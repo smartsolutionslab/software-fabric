@@ -220,6 +220,44 @@ public sealed class MinimumReleaseAgeTests
     }
 
     /// <summary>
+    /// #889 review: an entry is printed into an <c>::error::</c> line, so a line break inside it must not start a
+    /// workflow command of its own (<c>::add-mask::</c>, <c>::stop-commands::</c>).
+    /// </summary>
+    [Fact]
+    public void The_ci_gate_prints_no_line_an_entry_could_turn_into_a_workflow_command()
+    {
+        using var project = new GeneratedProject("saas-standard-react");
+        WriteExclusions(project.ProjectDirectory, "\"a@1.2.3\\n::add-mask::forged\\r::warning::forged\"");
+        var (script, workingDirectory) = CiStep(project.ProjectDirectory, ExclusionStep);
+
+        var (exitCode, output) = Shell.Run(workingDirectory, "bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", script);
+        exitCode.ShouldNotBe(0, output);
+
+        var lines = output.Split('\n', '\r');
+        lines.ShouldNotContain(line => line.TrimStart().StartsWith("::add-mask::", StringComparison.Ordinal), output);
+        lines.ShouldNotContain(line => line.TrimStart().StartsWith("::warning::", StringComparison.Ordinal), output);
+        lines.Count(line => line.StartsWith("::error::", StringComparison.Ordinal)).ShouldBe(1, output);
+    }
+
+    /// <summary>
+    /// #889 review: a young release often comes with young dependencies (TypeScript's platform packages share its
+    /// version), so the rule says to list each package pnpm names, each as its exact version, not the one release alone.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Workspaces))]
+    public void The_rules_say_to_exclude_each_young_package_pnpm_names_by_its_exact_version(string workspace)
+    {
+        var files = Files("saas-standard-react", $"{Dimension}={workspace}");
+        var adr = $"docs/adr/fabric/{Dimension.Replace('.', '-')}-{workspace}.md";
+
+        foreach (var file in new[] { "AGENTS.md", adr, "web/pnpm-workspace.yaml" })
+        {
+            files[file].ShouldContain("each package pnpm names", Case.Sensitive, $"{file} of {workspace}");
+            files[file].ShouldNotContain("only that version", Case.Sensitive, $"{file} of {workspace}");
+        }
+    }
+
+    /// <summary>
     /// #889: a scalar (<c>minimumReleaseAgeExclude: "*"</c>) is not a list; pnpm 10.34.9 prints it as the JSON string
     /// <c>"*"</c>, and the step fails rather than reading it as no exclusions.
     /// </summary>
