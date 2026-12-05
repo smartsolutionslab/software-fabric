@@ -12,4 +12,4 @@
 
 - Commit `web/pnpm-lock.yaml` once `pnpm install` has created it; CI then installs exactly what you tested.
 - Dependabot updates the workspace's packages through its npm entry for `/web`, which also updates `pnpm-lock.yaml`.
-- A committed lockfile still installs as is. `pnpm add`, or a pin of a release less than a day old, fails with `ERR_PNPM_NO_MATURE_MATCHING_VERSION` until the release is a day old. A security fix that cannot wait is taken by listing only that version under `minimumReleaseAgeExclude`, with the reason in the pull request; the setting itself is never removed or lowered.
+- A committed lockfile still installs as is. `pnpm add`, or a pin of a release less than a day old, fails with `ERR_PNPM_NO_MATURE_MATCHING_VERSION` until the release is a day old. A security fix that cannot wait is taken by listing only that version under `minimumReleaseAgeExclude`, with the reason in the pull request; the setting itself is never removed or lowered. CI fails on any entry that is not one exact version (`<package>@<exact version>`, scoped names included); `*`, a bare name or a range would turn the protection off.
