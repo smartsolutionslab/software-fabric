@@ -11,5 +11,5 @@
 ## Consequences
 
 - Commit `web/pnpm-lock.yaml` once `pnpm install` has created it; CI then installs exactly what you tested.
-- Dependabot updates the workspace's packages through its npm entry for `/web`, which also updates `pnpm-lock.yaml`.
+- Dependabot updates the workspace's packages through its npm entry for `/web`, which also updates `pnpm-lock.yaml`. Its npm entry has `cooldown: { default-days: 1 }`, so Dependabot waits the same day `minimumReleaseAge` does and never proposes a release pnpm would hold back (#890).
 - A committed lockfile still installs as is. `pnpm add`, or a pin of a release less than a day old, fails with `ERR_PNPM_NO_MATURE_MATCHING_VERSION` until the release is a day old. A security fix that cannot wait is taken by listing only that version under `minimumReleaseAgeExclude`, with the reason in the pull request; the setting itself is never removed or lowered.

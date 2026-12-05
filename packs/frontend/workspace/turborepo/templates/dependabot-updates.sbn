@@ -2,6 +2,10 @@
     directory: /web
     schedule:
       interval: weekly
+    # pnpm installs no release less than a day old (minimumReleaseAge: 1440 in web/pnpm-workspace.yaml); Dependabot
+    # waits as long, so no update proposes a release that setting holds back.
+    cooldown:
+      default-days: 1
     commit-message:
       prefix: chore(deps)
     groups:
