@@ -1,5 +1,6 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Dotnet;
 using Aspire.Hosting.Testing;
 using Microsoft.Extensions.Configuration;
 
@@ -15,7 +16,7 @@ namespace {{ namespace }}.Mcp.Tests;
 internal static class DeclaredServers
 {
     public static async Task<IConfiguration> HostConfigurationAsync(
-        Action<IDistributedApplicationTestingBuilder, IResourceBuilder<ProjectResource>> declare,
+        Action<IDistributedApplicationTestingBuilder, IResourceBuilder<DotnetProjectResource>> declare,
         IReadOnlyDictionary<string, string> parameters,
         CancellationToken cancellationToken)
     {
@@ -47,7 +48,7 @@ internal static class DeclaredServers
 
     private static async Task<Dictionary<string, string?>> ServiceHostConfigurationAsync(
         string module,
-        Action<IDistributedApplicationTestingBuilder, IResourceBuilder<ProjectResource>> declare,
+        Action<IDistributedApplicationTestingBuilder, IResourceBuilder<DotnetProjectResource>> declare,
         IReadOnlyDictionary<string, string> parameters,
         CancellationToken cancellationToken)
     {
@@ -57,7 +58,7 @@ internal static class DeclaredServers
             builder.Configuration[$"Parameters:{name}"] = value;
         }
 
-        var host = builder.CreateResourceBuilder(builder.Resources.OfType<ProjectResource>().Single(resource => resource.Name == module));
+        var host = builder.CreateResourceBuilder(builder.Resources.OfType<DotnetProjectResource>().Single(resource => resource.Name == module));
         var application = host.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>().ToHashSet();
         declare(builder, host);
 
@@ -92,7 +93,7 @@ internal static class DeclaredServers
 internal static class DeclaredServers
 {
     public static async Task<IConfiguration> HostConfigurationAsync(
-        Action<IDistributedApplicationTestingBuilder, IResourceBuilder<ProjectResource>> declare,
+        Action<IDistributedApplicationTestingBuilder, IResourceBuilder<DotnetProjectResource>> declare,
         IReadOnlyDictionary<string, string> parameters,
         CancellationToken cancellationToken)
     {
@@ -102,7 +103,7 @@ internal static class DeclaredServers
             builder.Configuration[$"Parameters:{name}"] = value;
         }
 
-        var host = builder.CreateResourceBuilder(builder.Resources.OfType<ProjectResource>().Single(resource => resource.Name == "host"));
+        var host = builder.CreateResourceBuilder(builder.Resources.OfType<DotnetProjectResource>().Single(resource => resource.Name == "host"));
         var application = host.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>().ToHashSet();
         declare(builder, host);
 

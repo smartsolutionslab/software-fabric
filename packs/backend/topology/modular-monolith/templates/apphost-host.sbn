@@ -1,2 +1,2 @@
-builder.AddProject<Projects.Host>("host")
+builder.AddDotnetProject("host", "../Host/Host.csproj")
     .WithHttpHealthCheck("/health")

@@ -1,1 +1,1 @@
-    <ProjectReference Include="../MigrationRunner/MigrationRunner.csproj" />
+    <ProjectReference Include="../MigrationRunner/MigrationRunner.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" ExcludeAssets="all" Private="false" />

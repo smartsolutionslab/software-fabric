@@ -5,6 +5,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Dotnet;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace {{ namespace }}.Integration.Tests;
@@ -57,12 +58,19 @@ public class McpEndpointTests({{ integration_fixture }})
 {{~ end ~}}
 
     /// <summary>The modules the AppHost started a service for: its projects under src/Services, named after their modules.</summary>
-    private List<string> Modules() =>
-        [.. {{ running_application }}.Services.GetRequiredService<DistributedApplicationModel>().Resources
-            .OfType<ProjectResource>()
+    private List<string> Modules()
+    {
+        // The edge is always one of the AppHost's .NET projects: none at all would leave nothing to check.
+        var projects = {{ running_application }}.Services.GetRequiredService<DistributedApplicationModel>().Resources
+            .OfType<DotnetProjectResource>()
+            .ToList();
+        {{ `projects` | should_not_be_empty }};
+
+        return [.. projects
             .Where(resource => resource.GetProjectMetadata().ProjectPath.Contains(ServicesFolder, StringComparison.Ordinal))
             .Select(resource => resource.Name)
             .Order(StringComparer.Ordinal)];
+    }
 
     private string Expected(HttpStatusCode status) => string.Join(", ", Modules().Select(module => $"/{module}/mcp {status}"));
 

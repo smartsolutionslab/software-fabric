@@ -6,14 +6,14 @@
 
 Azure Service Bus carries the integration events this host exchanges with other services. Events between modules of the host do not cross it: the messaging library delivers them through durable local queues in the host (see its ADR). In development Aspire runs the Azure Service Bus emulator (`RunAsEmulator()`) with the SQL Server it keeps its entities in; the host receives the emulator's address as the connection string `messaging`. Queues follow the messaging library's conventions and are created on startup through the management API. The emulator answers management requests on a port of its own, so in run mode the AppHost also passes `messaging-management`. A published AppHost runs no emulator and passes no management address: against Azure the one connection string serves both, and the host uses `messaging` for management when `messaging-management` is not set.
 
-Versions and licences, checked on 2026-11-08; each version had been published for more than a week, except Aspire's patch release 13.6.5, which every Aspire package of the project took on 2026-11-11, and Wolverine's minor release 6.64.0, which every Wolverine package took on 2026-11-11 (#588):
+Versions and licences, checked on 2026-11-08; each version had been published for more than a week, except Wolverine's minor release 6.64.0, which every Wolverine package took on 2026-11-11 (#588), and Aspire 17.0.1, which every Aspire package of the project took on 2026-12-06 (#895), with the emulator image it chooses:
 
 | Component | Version | Published | Licence |
 |---|---|---|---|
-| `Aspire.Hosting.Azure.ServiceBus` (AppHost) | 13.6.5 | 2026-11-10 | MIT |
+| `Aspire.Hosting.Azure.ServiceBus` (AppHost) | 17.0.1 | 2026-12-03 | MIT |
 | `WolverineFx.AzureServiceBus` (host), with `Azure.Messaging.ServiceBus` 7.20.1 | 6.64.0 | 2026-11-09 | MIT |
 | `Testcontainers.ServiceBus` (with `backend.test.integration` testcontainers) | 4.16.0 | 2026-10-08 | MIT |
-| Emulator image `mcr.microsoft.com/azure-messaging/servicebus-emulator`, chosen by Aspire | 2.0.0 | 2026-01-12 | Microsoft's emulator licence (EULA), not open source |
+| Emulator image `mcr.microsoft.com/azure-messaging/servicebus-emulator`, chosen by Aspire | 2.0.1 | 2026-07-01 | Microsoft's emulator licence (EULA), not open source |
 | `mcr.microsoft.com/mssql/server`, chosen by Aspire | 2022-latest | moving tag | Microsoft SQL Server licence, Developer edition (not for production) |
 
 Running the emulator accepts both images' licences (`ACCEPT_EULA=Y`): Aspire sets it, and the Testcontainers fixture accepts it explicitly. Both licences allow development and testing only; production uses a real Azure Service Bus namespace.

@@ -1,1 +1,1 @@
-    <ProjectReference Include="../Host/Host.csproj" />
+    <ProjectReference Include="../Host/Host.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" ExcludeAssets="all" Private="false" />

@@ -62,6 +62,7 @@ public sealed class ServicesOllamaTests
     /// <summary>Runs inside the generated integration tests: no Ollama resource runs, and no service host waits on one.</summary>
     private const string WithoutTheModelServer = """
         using Aspire.Hosting.ApplicationModel;
+        using Aspire.Hosting.Dotnet;
         using Microsoft.Extensions.DependencyInjection;
 
         namespace Shop.Integration.Tests;
@@ -76,7 +77,8 @@ public sealed class ServicesOllamaTests
                 resources.Select(resource => resource.Name).ShouldNotContain(name => name.StartsWith("ollama", StringComparison.Ordinal));
                 resources.Select(resource => resource.Name).ShouldContain("billing");
                 resources.Select(resource => resource.Name).ShouldContain("shipping");
-                resources.OfType<ProjectResource>()
+                resources.OfType<DotnetProjectResource>().ShouldNotBeEmpty();
+                resources.OfType<DotnetProjectResource>()
                     .SelectMany(resource => resource.Annotations.OfType<WaitAnnotation>(), (resource, wait) => $"{resource.Name} -> {wait.Resource.Name}")
                     .ShouldNotContain(wait => wait.Contains("-> ollama", StringComparison.Ordinal));
             }

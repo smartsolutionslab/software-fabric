@@ -5,9 +5,10 @@ using YamlDotNet.RepresentationModel;
 namespace Fabric.Packs.Tests;
 
 /// <summary>
-/// The AppHost's build compiles every project it runs, so Aspire starts each with <c>dotnet run --no-build</c>; a
-/// project added by path is rebuilt at every start, which made a services project's integration fixture miss its start-up
-/// limit (#872). The generated CI's jobs end at a timeout of their own, not GitHub's six hours.
+/// Aspire 17 adds every .NET project with <c>AddDotnetProject(name, path)</c> and builds them all in one coordinated
+/// build at start (#895); <c>AddProject&lt;Projects.X&gt;</c> is obsolete, and #873's <c>AddBuiltProject</c>, which ran a
+/// project from the AppHost's build, is gone with it. The generated CI's jobs end at a timeout of their own, not GitHub's
+/// six hours (#872).
 /// </summary>
 public sealed partial class AppHostRunsItsOwnBuildTests
 {
@@ -17,45 +18,79 @@ public sealed partial class AppHostRunsItsOwnBuildTests
 
     private const string Rule = "tests/Architecture.Tests/Rules/TheAppHostRunsWhatItBuilt.cs";
 
+    private const string RuleTemplate = "packs/base/core/templates/tests/TheAppHostRunsWhatItBuilt.cs.sbn";
+
     [Theory]
     [InlineData(Monolith)]
     [InlineData(Services)]
-    public void No_AppHost_source_adds_a_project_by_path_but_AddBuiltProject(string profile)
+    public void No_AppHost_source_calls_AddProject_and_none_is_the_AddBuiltProject_helper(string profile)
     {
         var files = WithModules(profile, "billing", "shipping");
 
-        var byPath = files
+        var legacy = files
             .Where(file => file.Key.StartsWith("src/AppHost/", StringComparison.Ordinal) && file.Key.EndsWith(".cs", StringComparison.Ordinal))
-            .Where(file => file.Key != "src/AppHost/Wiring/BuiltProjects.cs" && ByPath().IsMatch(file.Value))
+            .Where(file => LegacyAdd().IsMatch(file.Value))
             .Select(file => file.Key)
             .ToList();
-        byPath.ShouldBeEmpty();
+        legacy.ShouldBeEmpty();
+        files.Keys.ShouldNotContain("src/AppHost/Wiring/BuiltProjects.cs");
+        files["src/AppHost/AppHost.cs"].ShouldContain("AddDotnetProject(");
         files.Keys.ShouldContain(Rule);
     }
 
     [Fact]
-    public void A_services_AppHost_adds_the_edge_and_every_service_with_AddBuiltProject()
+    public void A_modular_monolith_AppHost_adds_the_host_with_AddDotnetProject()
+    {
+        var appHost = WithModules(Monolith, "billing")["src/AppHost/AppHost.cs"];
+
+        appHost.ShouldContain("""var host = builder.AddDotnetProject("host", "../Host/Host.csproj")""");
+    }
+
+    [Fact]
+    public void A_services_AppHost_adds_the_edge_and_every_service_with_AddDotnetProject()
     {
         var appHost = WithModules(Services, "billing")["src/AppHost/AppHost.cs"];
 
-        appHost.ShouldContain("""builder.AddBuiltProject("host", "../Edge/Edge.csproj")""");
-        appHost.ShouldContain("builder.AddBuiltProject(module, project)");
+        appHost.ShouldContain("""builder.AddDotnetProject("host", "../Edge/Edge.csproj")""");
+        appHost.ShouldContain("builder.AddDotnetProject(module, project)");
     }
 
     [Fact]
-    public void The_integration_tests_check_that_every_project_starts_from_the_AppHosts_build()
+    public void No_pack_template_names_the_legacy_ProjectResource_or_calls_AddProject()
+    {
+        var named = Directory.EnumerateFiles(Path.Combine(Repository.Root, "packs"), "*.sbn", SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(Repository.Root, path).Replace('\\', '/'))
+            .Where(path => !path.EndsWith(".md.sbn", StringComparison.Ordinal) && path != RuleTemplate)
+            .SelectMany(path => File.ReadAllLines(Path.Combine(Repository.Root, path))
+                .Select((line, index) => (Path: path, Number: index + 1, Line: line)))
+            .Where(entry => LegacyProjectResource().IsMatch(entry.Line) || LegacyAdd().IsMatch(entry.Line))
+            .Select(entry => $"{entry.Path}:{entry.Number}: {entry.Line.Trim()}")
+            .ToList();
+
+        named.ShouldBeEmpty(string.Join(Environment.NewLine, named));
+    }
+
+    [Fact]
+    public void The_integration_tests_check_that_the_app_model_holds_no_legacy_project_resource()
     {
         var tests = WithModules(Services)["tests/Integration.Tests/HostTests.cs"];
 
-        tests.ShouldContain("public async Task Every_project_starts_from_the_AppHosts_build()");
-        tests.ShouldContain("GetProjectMetadata().SuppressBuild");
+        tests.ShouldContain("public async Task Every_project_is_added_with_AddDotnetProject()");
+        tests.ShouldContain(".GetProjectResources()");
+        tests.ShouldNotContain("Every_project_starts_from_the_AppHosts_build");
+        tests.ShouldNotContain("SuppressBuild");
     }
 
     [Fact]
-    public void A_services_project_passes_the_rule_and_fails_it_naming_a_project_added_by_path()
+    public void A_services_project_passes_the_rule_and_fails_it_naming_a_project_added_with_AddProject()
     {
         using var project = new GeneratedProject(Services);
         project.AddModule("billing");
+
+        // Build first: Aspire 17 marks AddProject obsolete (CS0618), so the AppHost would not compile with the call in it.
+        // The rule reads the sources when the architecture tests run (--no-build), which is the case it guards: an
+        // AppHost source that calls AddProject.
+        project.Build();
         project.Write("src/AppHost/Wiring/Extra.cs", """
             namespace Aspire.Hosting;
 
@@ -66,14 +101,12 @@ public sealed partial class AppHostRunsItsOwnBuildTests
             }
 
             """);
-        project.Build();
 
         var (exitCode, output) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
 
         exitCode.ShouldNotBe(0, output);
-        output.ShouldContain("src/AppHost/Wiring/Extra.cs:6: adds a project by path with AddProject, so Aspire rebuilds it at every start; add it with AddBuiltProject, which runs it from the AppHost's build.");
+        output.ShouldContain("src/AppHost/Wiring/Extra.cs:6: adds a project with AddProject, which Aspire 17 makes obsolete; add it with AddDotnetProject(name, path).");
         output.ShouldNotContain("src/AppHost/AppHost.cs:");
-        output.ShouldNotContain("src/AppHost/Wiring/BuiltProjects.cs:");
     }
 
     [Theory]
@@ -124,7 +157,11 @@ public sealed partial class AppHostRunsItsOwnBuildTests
         return files;
     }
 
-    /// <summary>A call of the AddProject overloads that take a project path rather than a <c>Projects</c> type.</summary>
-    [GeneratedRegex(@"\.AddProject\(")]
-    private static partial Regex ByPath();
+    /// <summary>A call of Aspire's legacy ways to add a .NET project: <c>AddProject</c>, by type or by path, and <c>AddCSharpApp</c>.</summary>
+    [GeneratedRegex(@"\b(?:AddProject|AddCSharpApp|AddBuiltProject)\s*[<(]")]
+    private static partial Regex LegacyAdd();
+
+    /// <summary>The legacy <c>ProjectResource</c> type, named on its own rather than as <c>DotnetProjectResource</c>.</summary>
+    [GeneratedRegex(@"(?<!\w)ProjectResource(?!\w)")]
+    private static partial Regex LegacyProjectResource();
 }
