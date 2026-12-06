@@ -86,6 +86,11 @@ public sealed partial class AppHostRunsItsOwnBuildTests
     {
         using var project = new GeneratedProject(Services);
         project.AddModule("billing");
+
+        // Build first: Aspire 17 marks AddProject obsolete (CS0618), so the AppHost would not compile with the call in it.
+        // The rule reads the sources when the architecture tests run (--no-build), which is the case it guards: an
+        // AppHost source that calls AddProject.
+        project.Build();
         project.Write("src/AppHost/Wiring/Extra.cs", """
             namespace Aspire.Hosting;
 
@@ -96,7 +101,6 @@ public sealed partial class AppHostRunsItsOwnBuildTests
             }
 
             """);
-        project.Build();
 
         var (exitCode, output) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
 
