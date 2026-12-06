@@ -7,6 +7,34 @@
       - name: The workspace installs only releases a day old
         run: v=$(pnpm config get minimumReleaseAge); [[ "$v" =~ ^[0-9]+$ ]] && (( v >= 1440 )) || { echo "::error::web/pnpm-workspace.yaml sets no minimumReleaseAge of a day (1440) or more; it has '$v' (AGENTS.md, Frontend workspace)."; exit 1; }
         working-directory: web
+      - name: The workspace excludes only exact versions from the release age
+        run: |
+          if ! excluded=$(pnpm config get minimumReleaseAgeExclude --json); then
+            echo "::error::pnpm could not read minimumReleaseAgeExclude of web/pnpm-workspace.yaml (AGENTS.md, Frontend workspace)."
+            exit 1
+          fi
+          if [[ -n "${excluded//[[:space:]]/}" ]]; then
+            node -e '
+              const exact = /^(@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*@(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/;
+              const clean = (text) => String(text).replace(/[\x00-\x1f\x7f]/g, "?");
+              const fail = (message) => { console.log(`::error::${message}`); process.exit(1); };
+              let entries;
+              try {
+                entries = JSON.parse(process.argv[1]);
+              } catch {
+                fail(`pnpm printed minimumReleaseAgeExclude as ${clean(process.argv[1])}, which is not JSON (AGENTS.md, Frontend workspace).`);
+              }
+              if (!Array.isArray(entries) || !entries.every((entry) => typeof entry === "string")) {
+                fail(`web/pnpm-workspace.yaml sets minimumReleaseAgeExclude to ${JSON.stringify(entries)}, which is not a list of "<package>@<version>" (AGENTS.md, Frontend workspace).`);
+              }
+              const bad = entries.filter((entry) => !exact.test(entry));
+              for (const entry of bad) {
+                console.log(`::error::web/pnpm-workspace.yaml excludes \x27${clean(entry)}\x27 from minimumReleaseAge, which is not an exact version; list only "<package>@<version>" (AGENTS.md, Frontend workspace).`);
+              }
+              process.exit(bad.length === 0 ? 0 : 1);
+            ' "$excluded"
+          fi
+        working-directory: web
       - name: The lockfile is committed
         run: test -f web/pnpm-lock.yaml || { echo "::error::web/pnpm-lock.yaml is missing. Run pnpm install in web/ and commit it (README, First steps)."; exit 1; }
       - run: pnpm install --frozen-lockfile
