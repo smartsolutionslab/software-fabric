@@ -76,6 +76,29 @@ public sealed partial class DependabotTests
         }
     }
 
+    public static TheoryData<string> Workspaces => ["pnpm-workspaces", "nx", "turborepo"];
+
+    /// <summary>
+    /// pnpm installs no release less than a day old (<c>minimumReleaseAge: 1440</c>, #876); the npm entry makes Dependabot
+    /// wait as long, so an update never brings in a release the setting holds back (#890).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Workspaces))]
+    public void The_npm_entry_waits_at_least_a_day_as_minimum_release_age_does(string workspace)
+    {
+        var generated = Fabric.Core.Generation.Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", "saas-standard-react", [$"frontend.workspace={workspace}"]);
+        generated.Errors.ShouldBeEmpty();
+        var text = generated.Files.Single(file => file.Path == ".github/dependabot.yml").Content;
+        var stream = new YamlStream();
+        stream.Load(new StringReader(text));
+        var npm = ((YamlSequenceNode)Value(stream.Documents[0].RootNode, "updates")!).Children
+            .Single(entry => Scalar(entry, "package-ecosystem") == "npm");
+
+        var cooldown = Value(npm, "cooldown").ShouldBeOfType<YamlMappingNode>("the npm entry has a cooldown");
+        int.Parse(Scalar(cooldown, "default-days").ShouldNotBeNull(), System.Globalization.CultureInfo.InvariantCulture).ShouldBeGreaterThanOrEqualTo(1);
+        text[..text.IndexOf("cooldown:", StringComparison.Ordinal)].ShouldContain("minimumReleaseAge");
+    }
+
     /// <summary>The project's commit check refuses anything else, so Dependabot's commits name a type and a known scope.</summary>
     [Theory]
     [MemberData(nameof(Profiles))]
