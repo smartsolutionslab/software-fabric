@@ -399,6 +399,24 @@ public sealed class FakeEmbeddingsEndpointTests
                 first.Requests.ShouldBeEmpty();
             }
 
+            [Fact]
+            public async Task Disposing_a_replaced_registration_of_the_same_client_leaves_the_one_that_replaced_it()
+            {
+                var cancellationToken = TestContext.Current.CancellationToken;
+                await using var server = new FakeEmbeddingsServer();
+                using var model = new FakeChatClient("again");
+                var firstAnswering = server.Answer("reused", model);
+                using var secondAnswering = server.Answer("reused", model);
+
+                firstAnswering.Dispose();
+                firstAnswering.Dispose();
+                using var client = new HttpClient();
+                var status = await Ask(client, server, "is it reused", cancellationToken);
+
+                status.ShouldBe(HttpStatusCode.OK);
+                model.Requests.Count.ShouldBe(1);
+            }
+
             private static async Task<HttpStatusCode> Ask(HttpClient client, FakeEmbeddingsServer server, string question, CancellationToken cancellationToken)
             {
                 using var response = await client.PostAsJsonAsync(
