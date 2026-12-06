@@ -14,22 +14,18 @@ namespace Fabric.Packs.Tests;
 public sealed partial class DependabotHoldsTests
 {
     /// <summary>
-    /// The holds: Roslyn at 5.0.0, which Wolverine's runtime compiler requires exactly (#596); EF Core at the build
-    /// Npgsql 11.0.0-rc.3 requires, in PostgreSQL projects only, until Npgsql 11 ships (#550, #551).
+    /// The holds: Roslyn at 5.0.0, which Wolverine's runtime compiler requires exactly (#596). EF Core is no longer held
+    /// in PostgreSQL projects: Npgsql 11.0.0 takes EF Core 11.0.0 (#551).
     /// </summary>
     private static readonly (string Package, string Version)[] Held =
     [
         ("Microsoft.CodeAnalysis.CSharp", "5.0.0"),
-        ("Microsoft.EntityFrameworkCore", "11.0.0-rc.3.26522.148"),
-        ("Microsoft.EntityFrameworkCore.Design", "11.0.0-rc.3.26522.148"),
-        ("Microsoft.EntityFrameworkCore.Relational", "11.0.0-rc.3.26522.148"),
-        ("Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore", "11.0.0-rc.3.26522.148"),
     ];
 
     /// <summary>A held package admits no newer version at all, so every kind of update is ignored.</summary>
     private static readonly string[] EveryUpdateType = ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"];
 
-    /// <summary>Every profile, and lean-crud on SQL Server, whose EF Core is not held.</summary>
+    /// <summary>Every profile, and lean-crud on SQL Server.</summary>
     public static TheoryData<string, string> Projects
     {
         get
