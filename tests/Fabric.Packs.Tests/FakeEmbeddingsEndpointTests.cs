@@ -164,6 +164,7 @@ public sealed class FakeEmbeddingsEndpointTests
         var fixture = integration == Testcontainers ? "ContainerFixture" : "AspireFixture";
         project.Write("tests/Integration.Tests/NotesTests.cs", NotesTests(fixture));
         project.Write("tests/Integration.Tests/AskTests.cs", AskTests(fixture));
+        project.Write("tests/Integration.Tests/FakeChatTests.cs", FakeChatTests(provider == "ollama" ? "/api/chat" : "/chat/completions"));
         project.Build();
         DockerPorts.EnsureRunsAlone();
 
@@ -331,6 +332,86 @@ public sealed class FakeEmbeddingsEndpointTests
             }
 
             private sealed record Note(string Text);
+        }
+        """;
+
+    /// <summary>
+    /// The fake server on its own (#906): requests it answers at the same time are each recorded by the client registered
+    /// for their word, and a registration's disposal ends only the answer it installed.
+    /// </summary>
+    private static string FakeChatTests(string chatPath) => $$"""
+        using System.Net;
+        using System.Net.Http.Json;
+        using System.Text.Json.Nodes;
+        using Microsoft.Extensions.AI;
+        using Shop.Tests.Fakes;
+
+        namespace Shop.Integration.Tests;
+
+        public class FakeChatTests
+        {
+            private const string ChatPath = "{{chatPath}}";
+
+            [Fact]
+            public async Task A_fake_chat_client_keeps_every_request_it_is_asked_at_the_same_time()
+            {
+                using var model = new FakeChatClient("yes");
+
+                await Parallel.ForAsync(0, 10_000, TestContext.Current.CancellationToken, async (index, cancellationToken) =>
+                    await model.GetResponseAsync([new ChatMessage(ChatRole.User, $"question {index}")], cancellationToken: cancellationToken));
+
+                model.Requests.Count.ShouldBe(10_000);
+                model.Requests.ShouldAllBe(request => request.Count == 1);
+            }
+
+            [Fact]
+            public async Task The_fake_server_records_every_chat_request_it_answers_at_the_same_time()
+            {
+                var cancellationToken = TestContext.Current.CancellationToken;
+                await using var server = new FakeEmbeddingsServer();
+                using var model = new FakeChatClient("yes");
+                using var answering = server.Answer("concurrently", model);
+                using var client = new HttpClient();
+
+                var responses = await Task.WhenAll(Enumerable.Range(0, 200).Select(index => Ask(client, server, $"asked concurrently {index}", cancellationToken)));
+
+                responses.ShouldAllBe(status => status == HttpStatusCode.OK);
+                model.Requests.Count.ShouldBe(200);
+            }
+
+            [Fact]
+            public async Task Disposing_a_replaced_registration_leaves_the_answer_that_replaced_it()
+            {
+                var cancellationToken = TestContext.Current.CancellationToken;
+                await using var server = new FakeEmbeddingsServer();
+                using var first = new FakeChatClient("first");
+                using var second = new FakeChatClient("second");
+                var firstAnswering = server.Answer("replaced", first);
+                using var secondAnswering = server.Answer("replaced", second);
+
+                firstAnswering.Dispose();
+                firstAnswering.Dispose();
+                using var client = new HttpClient();
+                var status = await Ask(client, server, "is it replaced", cancellationToken);
+
+                status.ShouldBe(HttpStatusCode.OK);
+                second.Requests.Count.ShouldBe(1);
+                first.Requests.ShouldBeEmpty();
+            }
+
+            private static async Task<HttpStatusCode> Ask(HttpClient client, FakeEmbeddingsServer server, string question, CancellationToken cancellationToken)
+            {
+                using var response = await client.PostAsJsonAsync(
+                    new Uri(server.Endpoint + ChatPath),
+                    new JsonObject
+                    {
+                        ["model"] = "fake-model",
+                        ["stream"] = false,
+                        ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = question }),
+                    },
+                    cancellationToken);
+                return response.StatusCode;
+            }
         }
         """;
 
