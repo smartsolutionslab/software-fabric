@@ -81,6 +81,7 @@ jobs:
       head: ${{ steps.target.outputs.head }}
       author: ${{ steps.target.outputs.author }}
       gate: ${{ steps.target.outputs.gate }}
+      after-the-fact: ${{ steps.target.outputs.after-the-fact }}
     steps:
       - id: target
         name: The pull request under review and its diff
@@ -96,6 +97,7 @@ jobs:
               echo "head=$EVENT_HEAD"
               echo "author=$EVENT_AUTHOR"
               echo "gate=$EVENT_BASE"
+              echo "after-the-fact=false"
             } >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -127,6 +129,7 @@ jobs:
             echo "head=$head"
             echo "author=$author"
             echo "gate=$SHA"
+            echo "after-the-fact=true"
           } >> "$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ github.token }}
@@ -353,6 +356,7 @@ jobs:
       POSTPONED: ${{ needs.review.outputs.postponed }}
       KEPT: ${{ needs.choose.outputs.kept }}
       KEPT_FROM: ${{ needs.choose.outputs.kept-from }}
+      AFTER_THE_FACT: ${{ needs.target.outputs.after-the-fact }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -376,15 +380,13 @@ jobs:
           FINGERPRINT: ${{ needs.choose.outputs.fingerprint }}
           HEAD: ${{ needs.target.outputs.head }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        # An exempt pull request posts nothing: Dependabot's token cannot write to it.
-        # A postponed review posts nothing either: it found nothing, because it did not run.
+        # An exempt pull request posts nothing: Dependabot's token cannot write to it. After the fact the token is the
+        # default branch's, and nothing else sets a closed pull request's verdict, so an exempt one gets it here.
+        # A postponed review posts nothing either: it found nothing, because it did not run. The retry workflow re-runs
+        # only open pull requests' reviews, so a postponed review after the fact is dispatched again.
         # A base branch without review-status.sh sets no status (the pull request's copy is never run), and then a
         # postponed review fails this check rather than pass it.
         run: |
-          if [ "$EXEMPT" = true ]; then
-            echo "::notice title=cross-model review::$NOTE"
-            exit 0
-          fi
           verdict() {
             if [ -f "$GATE/scripts/board/review-status.sh" ]; then
               bash "$GATE/scripts/board/review-status.sh" "$HEAD" "$1" "$2" "$RUN"
@@ -395,6 +397,13 @@ jobs:
               echo "The base branch has no review-status.sh yet: no verdict status is set."
             fi
           }
+          if [ "$EXEMPT" = true ]; then
+            echo "::notice title=cross-model review::$NOTE"
+            if [ "$AFTER_THE_FACT" = true ]; then
+              verdict success "$NOTE"
+            fi
+            exit 0
+          fi
           if [ "$KEPT" = pass ]; then
             verdict success "Kept from $KEPT_FROM: the pull request's diff is unchanged, and nothing blocked."
             exit 0
@@ -405,7 +414,11 @@ jobs:
           fi
           if [ "$POSTPONED" = true ]; then
             echo "::warning title=cross-model review::Postponed: Copilot's usage limit was reached; the verdict stays pending."
-            verdict pending "Postponed: Copilot's usage limit was reached. Re-run hourly until it has a verdict."
+            if [ "$AFTER_THE_FACT" = true ]; then
+              verdict pending "Postponed: Copilot's usage limit was reached. Dispatch this review again later."
+            else
+              verdict pending "Postponed: Copilot's usage limit was reached. Re-run hourly until it has a verdict."
+            fi
             exit 0
           fi
           if bash "$GATE/scripts/board/report-review.sh" "$PR" "$RUNNER_TEMP/review/answer" "$REVIEWER ($MODEL)" "$FINGERPRINT" \
