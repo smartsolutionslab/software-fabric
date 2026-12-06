@@ -51,7 +51,7 @@ public sealed partial class AppHostRunsItsOwnBuildTests
     [InlineData(Services, "projects")]
     public void The_upgrade_summary_names_no_AppHost_or_test_source_the_generator_writes(string profile, string name)
     {
-        var named = WithModules(name, profile, "billing", "shipping")
+        var named = NamedWithModules(name, profile, "billing", "shipping")
             .Where(file => (file.Key.StartsWith("src/AppHost/", StringComparison.Ordinal) || file.Key.StartsWith("tests/", StringComparison.Ordinal))
                 && file.Key.EndsWith(".cs", StringComparison.Ordinal))
             .Select(file => (Path: file.Key, Usages: LegacyAspireCode.Usages(file.Value)))
@@ -160,9 +160,9 @@ public sealed partial class AppHostRunsItsOwnBuildTests
         fixture.ShouldNotContain("TimeSpan.FromMinutes(5)");
     }
 
-    private static Dictionary<string, string> WithModules(string profile, params string[] modules) => WithModules("shop", profile, modules);
+    private static Dictionary<string, string> WithModules(string profile, params string[] modules) => NamedWithModules("shop", profile, modules);
 
-    private static Dictionary<string, string> WithModules(string name, string profile, params string[] modules)
+    private static Dictionary<string, string> NamedWithModules(string name, string profile, params string[] modules)
     {
         var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, name, profile, []);
         generated.Errors.ShouldBeEmpty();

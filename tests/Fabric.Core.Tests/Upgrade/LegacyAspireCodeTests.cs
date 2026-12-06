@@ -21,6 +21,9 @@ public sealed class LegacyAspireCodeTests
     [InlineData("var metadata = new Projects.Shop_Host();", new[] { "Projects.<type>" })]
     [InlineData("var metadata = new global::Projects.Shop_Host();", new[] { "Projects.<type>" })]
     [InlineData("var type = typeof(Projects._Worker);", new[] { "Projects.<type>" })]
+    [InlineData("""var message = $"Type: {typeof(Projects.Shop_Host)}";""", new[] { "Projects.<type>" })]
+    [InlineData("""var message = $@"Host: {builder.AddProject<Projects.Shop_Host>("host")}";""", new[] { "AddProject", "Projects.<type>" })]
+    [InlineData("""var s = $"{(ready ? "//" : "b")}"; builder.AddProject("a", "../A/A.csproj");""", new[] { "AddProject" })]
     public void Names_each_use_of_the_api_aspire_17_drops(string source, string[] usages) =>
         LegacyAspireCode.Usages(source).ShouldBe(usages);
 
@@ -54,6 +57,8 @@ public sealed class LegacyAspireCodeTests
     [InlineData("namespace Projects.Architecture.Tests;")]
     [InlineData("namespace Projects;")]
     [InlineData("namespace Projects.Modules.Billing { }")]
+    [InlineData("namespace Projects.Integration { public class Example { } }")]
+    [InlineData("""var message = $"{{literal braces}} Projects.Modules.Billing and AddProject( in text";""")]
     [InlineData("using Projects.Modules.Billing.Domain;")]
     [InlineData("global using Projects.BuildingBlocks;")]
     [InlineData("using static Projects.Architecture.Tests.Rules;")]
