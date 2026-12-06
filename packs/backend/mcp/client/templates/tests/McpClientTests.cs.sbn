@@ -1,5 +1,6 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Dotnet;
 using Aspire.Hosting.Testing;
 using {{ namespace }}.BuildingBlocks.Mcp;
 using {{ namespace }}.Mcp.TestServer;
@@ -139,7 +140,7 @@ public sealed class McpClientTests
     {
         var cancellationToken = {{ test_cancellation_token }};
         await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.AppHost>(cancellationToken);
-        var edge = builder.CreateResourceBuilder(builder.Resources.OfType<ProjectResource>().Single(resource => resource.Name == "host"));
+        var edge = builder.CreateResourceBuilder(builder.Resources.OfType<DotnetProjectResource>().Single(resource => resource.Name == "host"));
 
         var refusal = {{ should_throw `ArgumentException` `() => edge.WithMcpServerUrl("echo-server", builder.AddParameter("echo-server-url"))` }};
 
@@ -150,7 +151,7 @@ public sealed class McpClientTests
     /// <summary>The check a test passes when the call itself is not under test; a project checks the arguments.</summary>
     private static bool AllowEveryCall(McpToolCall call) => true;
 
-    private static Action<IDistributedApplicationTestingBuilder, IResourceBuilder<ProjectResource>> DeclareByUrl(bool withToken) =>
+    private static Action<IDistributedApplicationTestingBuilder, IResourceBuilder<DotnetProjectResource>> DeclareByUrl(bool withToken) =>
         (builder, host) => host.WithMcpServerUrl(
             "echo-server",
             builder.AddParameter("echo-server-url"),
@@ -162,7 +163,7 @@ public sealed class McpClientTests
     private static string Endpoint(WebApplication server) => $"{server.Urls.Single()}/mcp";
 
     private static async Task<ServiceProvider> HostServicesAsync(
-        Action<IDistributedApplicationTestingBuilder, IResourceBuilder<ProjectResource>> declare,
+        Action<IDistributedApplicationTestingBuilder, IResourceBuilder<DotnetProjectResource>> declare,
         IReadOnlyDictionary<string, string> parameters,
         CancellationToken cancellationToken)
     {

@@ -43,7 +43,7 @@ func database_fixture_file(space)
     else if $rag
       $resources = `var postgres = builder.Resources.OfType<PostgresServerResource>().Single();
         builder.CreateResourceBuilder(postgres).AddDatabase("database");
-        var migrationRuns = builder.Resources.OfType<ProjectResource>()
+        var migrationRuns = builder.Resources
             .Where(resource => resource.Name.EndsWith(MigrationRun, StringComparison.Ordinal))
             .Select(resource => resource.Name)
             .ToList();

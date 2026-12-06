@@ -1,4 +1,4 @@
-<Project Sdk="Aspire.AppHost.Sdk/13.6.5">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -9,9 +9,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" />
 {{ slots["apphost.packages"] }}
   </ItemGroup>
 
+  <!-- The projects the AppHost runs, referenced for the build only: building the AppHost compiles them, and
+       AddDotnetProject runs each by its path. -->
   <ItemGroup>
 {{ slots["apphost.project-references"] }}
   </ItemGroup>
