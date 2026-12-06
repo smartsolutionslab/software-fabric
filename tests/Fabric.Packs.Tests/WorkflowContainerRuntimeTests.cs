@@ -101,13 +101,16 @@ public sealed class WorkflowContainerRuntimeTests : IClassFixture<WorkflowContai
         public MinimalAppHost()
         {
             File.WriteAllText(Path.Combine(root, "AppHost.csproj"), $"""
-                <Project Sdk="Aspire.AppHost.Sdk/13.6.5">
+                <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup>
                     <OutputType>Exe</OutputType>
                     <TargetFramework>{GeneratedProject.TargetFramework}</TargetFramework>
                     <ImplicitUsings>enable</ImplicitUsings>
                     <Nullable>enable</Nullable>
                   </PropertyGroup>
+                  <ItemGroup>
+                    <PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.1" />
+                  </ItemGroup>
                 </Project>
                 """);
             File.WriteAllText(Path.Combine(root, "Program.cs"), Program);

@@ -12,7 +12,7 @@ public sealed class KurrentDbTests
 {
     private const string Profile = "industrial-event-driven-mfe";
     private const string ClientVersion = "1.6.1";
-    private const string HostingVersion = "13.6.1";
+    private const string HostingVersion = "17.0.0";
 
     /// <summary>The image the Aspire integration runs, which the Testcontainers fixture runs too.</summary>
     private const string Image = "docker.kurrent.io/kurrent-latest/kurrentdb:26.1.1";

@@ -127,7 +127,7 @@ public sealed class BlobStorageTests
             appHost);
         appHost.ShouldContain("    .WithReference(blobs)\n    .WaitFor(blobs)", Case.Sensitive, appHost);
         files["src/AppHost/AppHost.csproj"].ShouldContain("<PackageReference Include=\"Aspire.Hosting.Azure.Storage\" />");
-        files["Directory.Packages.props"].ShouldContain("<PackageVersion Include=\"Aspire.Hosting.Azure.Storage\" Version=\"13.6.5\" />");
+        files["Directory.Packages.props"].ShouldContain("<PackageVersion Include=\"Aspire.Hosting.Azure.Storage\" Version=\"17.0.1\" />");
     }
 
     [Fact]

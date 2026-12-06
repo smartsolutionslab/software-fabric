@@ -4,7 +4,7 @@ using YamlDotNet.RepresentationModel;
 namespace Fabric.Packs.Tests;
 
 /// <summary>
-/// A generated CI job that starts an AppHost names Docker as Aspire's container runtime (#830). Unnamed, Aspire 13.6.5's
+/// A generated CI job that starts an AppHost names Docker as Aspire's container runtime (#830). Unnamed, Aspire 17.0.1's
 /// orchestrator also runs <c>podman container ls</c>, and GitHub's runners carry podman: that call hung past the job and
 /// failed the AppHost's dependency check. A job starts an AppHost when it runs <c>.github/scripts/e2e.sh</c>, or runs
 /// <c>.github/scripts/test.sh</c> in a project whose tests reference Aspire's testing host. A job that starts none names
