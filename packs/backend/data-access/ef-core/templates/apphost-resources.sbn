@@ -1,5 +1,5 @@
 {{- if project["backend.topology"] != "services" -}}
-var migrations = builder.AddProject<Projects.MigrationRunner>("migrations")
+var migrations = builder.AddDotnetProject("migrations", "../MigrationRunner/MigrationRunner.csproj")
     .WithReference(database)
     .WaitFor(database);
 {{- end -}}

@@ -27,7 +27,7 @@ public sealed class ServiceDatabasesTests
         appHost.ShouldContain(server);
         appHost.ShouldNotContain(".AddDatabase(\"database\")", customMessage: "with services there is no single database.");
         var loop = appHost.IndexOf("foreach (var (module, project) in builder.ServiceHosts())", StringComparison.Ordinal);
-        var service = appHost.IndexOf("var service = builder.AddProject(module, project)", StringComparison.Ordinal);
+        var service = appHost.IndexOf("var service = builder.AddDotnetProject(module, project)", StringComparison.Ordinal);
         appHost.IndexOf(perService, StringComparison.Ordinal).ShouldBeInRange(loop, service, "the loop adds the service's database before the service.");
         var serviceWiring = appHost[service..appHost.IndexOf("host.WithReference(service)", StringComparison.Ordinal)];
         serviceWiring.ShouldContain(".WithReference(database, \"database\")", customMessage: "the service reads its own database under the connection name it already reads.");
@@ -52,10 +52,10 @@ public sealed class ServiceDatabasesTests
     {
         var appHost = WithModules(Services, "billing", "shipping")["src/AppHost/AppHost.cs"];
 
-        appHost.ShouldNotContain("AddProject<Projects.MigrationRunner>(\"migrations\")", customMessage: "with services no run migrates every module.");
+        appHost.ShouldNotContain("(\"migrations\",", customMessage: "with services no run migrates every module.");
         var loop = appHost.IndexOf("foreach (var (module, project) in builder.ServiceHosts())", StringComparison.Ordinal);
-        var service = appHost.IndexOf("var service = builder.AddProject(module, project)", StringComparison.Ordinal);
-        var migrations = appHost.IndexOf("var migrations = builder.AddProject<Projects.MigrationRunner>($\"{module}-migrations\")", StringComparison.Ordinal);
+        var service = appHost.IndexOf("var service = builder.AddDotnetProject(module, project)", StringComparison.Ordinal);
+        var migrations = appHost.IndexOf("var migrations = builder.AddDotnetProject($\"{module}-migrations\", \"../MigrationRunner/MigrationRunner.csproj\")", StringComparison.Ordinal);
         migrations.ShouldBeInRange(loop, service, "the loop adds the service's migration run before the service.");
         var run = appHost[migrations..service];
         run.ShouldContain(".WithReference(database, \"database\")");
@@ -101,7 +101,7 @@ public sealed class ServiceDatabasesTests
         var files = WithModules(["backend.tenancy=none", "backend.authorization=roles"], "billing");
 
         files["src/AppHost/AppHost.cs"].ShouldContain(".AddDatabase(\"database\");");
-        files["src/AppHost/AppHost.cs"].ShouldContain("builder.AddProject<Projects.MigrationRunner>(\"migrations\")");
+        files["src/AppHost/AppHost.cs"].ShouldContain("builder.AddDotnetProject(\"migrations\", \"../MigrationRunner/MigrationRunner.csproj\")");
         files["src/AppHost/AppHost.cs"].ShouldNotContain("{module}-database");
         files["src/MigrationRunner/Program.cs"].ShouldNotContain("Migrations:Module");
     }

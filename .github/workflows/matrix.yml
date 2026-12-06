@@ -54,12 +54,12 @@ jobs:
           global-json-file: global.json
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          version: 10.0.0
+          version: 10.34.9
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
       # Generated AppHosts, which the integration tests start, use the Aspire CLI bundle.
-      - run: dnx --yes aspire.cli@13.6.5 -- setup --install-path "$HOME/.aspire"
+      - run: dnx --yes aspire.cli@17.0.1 -- setup --install-path "$HOME/.aspire"
       - run: dotnet build src/Fabric.Cli/Fabric.Cli.csproj -c Release
       - run: build/matrix-combination.sh "${{ matrix.combination }}" "$RUNNER_TEMP/matrix-results"
       - if: always()

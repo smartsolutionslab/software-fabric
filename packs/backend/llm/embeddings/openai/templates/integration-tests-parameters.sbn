@@ -5,11 +5,11 @@
 {{~ if project["backend.topology"] == "services" ~}}
         // Every service host embeds; the edge does not. They are the AppHost's own, by its convention.
         string[] embeddingHosts = [.. builder.ServiceHosts().Select(service => service.Module)];
-        foreach (var embeddingHost in builder.Resources.OfType<ProjectResource>().Where(resource => embeddingHosts.Contains(resource.Name)))
+        foreach (var embeddingHost in embeddingHosts.Select(name => builder.Resources.OfType<DotnetProjectResource>().Single(resource => resource.Name == name)).ToList())
         {
             builder.CreateResourceBuilder(embeddingHost).WithEnvironment("OpenAI__EmbeddingEndpoint", embeddings.Endpoint);
         }
 {{- else ~}}
-        builder.CreateResourceBuilder(builder.Resources.OfType<ProjectResource>().Single(resource => resource.Name == "host"))
+        builder.CreateResourceBuilder(builder.Resources.OfType<DotnetProjectResource>().Single(resource => resource.Name == "host"))
             .WithEnvironment("OpenAI__EmbeddingEndpoint", embeddings.Endpoint);
 {{- end }}

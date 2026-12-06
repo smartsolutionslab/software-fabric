@@ -1,0 +1,60 @@
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// The AppHost adds every .NET project with <c>AddDotnetProject(name, path)</c>, and Aspire builds them all in one
+/// build at start. <c>AddProject</c>, by type or by path, and <c>AddCSharpApp</c> are obsolete in Aspire 17, and
+/// <c>AddBuiltProject</c>, the helper that ran a project from the AppHost's build, is gone with them. Sources are parsed,
+/// not grepped: a comment is prose.
+/// </summary>
+public sealed class TheAppHostRunsWhatItBuilt : IArchitectureRule
+{
+    private static readonly string[] Legacy = ["AddProject", "AddCSharpApp", "AddBuiltProject"];
+
+    public string Description => "The AppHost adds every .NET project with AddDotnetProject(name, path), never with AddProject, AddCSharpApp or AddBuiltProject, which Aspire 17 makes obsolete.";
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        var root = RepositoryRoot();
+        var appHost = Path.Combine(root, "src", "AppHost");
+        List<string> violations = [];
+        foreach (var path in Directory.EnumerateFiles(appHost, "*.cs", SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
+            .Where(path => !path.Contains("/bin/", StringComparison.Ordinal) && !path.Contains("/obj/", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal))
+        {
+            var source = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, path))).GetRoot();
+            foreach (var call in source.DescendantNodes().OfType<InvocationExpressionSyntax>())
+            {
+                var name = call.Expression switch
+                {
+                    MemberAccessExpressionSyntax member => member.Name,
+                    SimpleNameSyntax simple => simple,
+                    _ => null,
+                };
+                if (name is not null && Legacy.Contains(name.Identifier.Text, StringComparer.Ordinal))
+                {
+                    violations.Add($"{path}:{name.GetLocation().GetLineSpan().StartLinePosition.Line + 1}: adds a project with {name.Identifier.Text}, which Aspire 17 makes obsolete; add it with AddDotnetProject(name, path).");
+                }
+            }
+        }
+
+        return violations;
+    }
+
+    /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
+    private static string RepositoryRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "build.proj")))
+        {
+            directory = directory.Parent;
+        }
+
+        return directory?.FullName ?? throw new InvalidOperationException("build.proj not found above the test output directory.");
+    }
+}

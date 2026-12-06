@@ -62,7 +62,7 @@ public sealed class AzureServiceBusTests
         appHost.ShouldNotContain("AddRabbitMQ");
 
         var versions = File.ReadAllText(Path.Combine(project.ProjectDirectory, "Directory.Packages.props"));
-        versions.ShouldContain("<PackageVersion Include=\"Aspire.Hosting.Azure.ServiceBus\" Version=\"13.6.5\" />");
+        versions.ShouldContain("<PackageVersion Include=\"Aspire.Hosting.Azure.ServiceBus\" Version=\"17.0.1\" />");
         versions.ShouldContain("<PackageVersion Include=\"WolverineFx.AzureServiceBus\" Version=\"6.64.0\" />");
 
         var messaging = File.ReadAllText(Path.Combine(project.ProjectDirectory, "src", "Host", "Wiring", "Messaging.cs"));
@@ -172,7 +172,7 @@ public sealed class AzureServiceBusTests
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
         // The project's own integration tests and the billing sample's five (#734).
-        output.ShouldContain("succeeded: 16");
+        output.ShouldContain("succeeded: 17");
     }
 
     [Fact]

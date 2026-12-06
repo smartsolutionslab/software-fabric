@@ -120,7 +120,9 @@ public sealed class UpgradeCommandTests : IDisposable
 
     private CliRun UpgradeFromOld() => Upgrade("--from", oldFabric);
 
-    private string Read(string path) => File.ReadAllText(Path.Combine(project, path));
+    private string Read(string path) => Read(project, path);
+
+    private static string Read(string directory, string path) => File.ReadAllText(Path.Combine(directory, path));
 
     private void Write(string path, string content) => Write(project, path, content);
 
@@ -199,6 +201,74 @@ public sealed class UpgradeCommandTests : IDisposable
         run.Output.ShouldContain("  A src/billing/page.test.md");
         run.Output.ShouldNotContain("conflict");
         run.Output.ShouldNotContain("builds");
+    }
+
+    [Fact]
+    public void A_project_with_a_module_of_a_style_new_did_not_choose_comes_out_exactly_as_this_fabric_writes_it_fresh()
+    {
+        var mixed = Path.Combine(root, "mixed", "shop");
+        Run(oldFabric, ["new", mixed, .. NewArguments]);
+        Git.Run(mixed, "init", "-q");
+        Git.Commit(mixed, "generate with fabric 0.0.1");
+        Run(oldFabric, ["add-module", "audit", "--project", mixed, "--set", "module.style=crud"]);
+        Git.Commit(mixed, "add audit with fabric 0.0.1");
+
+        var run = CliRun.Of(["upgrade", "--project", mixed, "--from", oldFabric, "--catalog", Paths.FixtureCatalog, "--packs", newPacks]);
+
+        run.ExitCode.ShouldBe(0, run.Error);
+        run.Output.ShouldStartWith($"upgraded shop from fabric {OldVersion} to fabric {Running}; nothing is committed.");
+        run.Output.ShouldContain("  M README.md");
+        run.Output.ShouldContain("  A docs/notes.md");
+        run.Output.ShouldNotContain("conflict");
+        Git.Run(mixed, "ls-files", "-u").ShouldBeEmpty();
+
+        var fresh = Path.Combine(root, "fresh-mixed", "shop");
+        CliRun.Of(["new", fresh, .. NewArguments, "--catalog", Paths.FixtureCatalog, "--packs", newPacks]).ExitCode.ShouldBe(0);
+        Git.Run(fresh, "init", "-q");
+        Git.Commit(fresh, "generate");
+        var added = CliRun.Of("add-module", "audit", "--set", "module.style=crud", "--project", fresh, "--catalog", Paths.FixtureCatalog, "--packs", newPacks);
+        added.ExitCode.ShouldBe(0, added.Error);
+        Tree(mixed).ShouldBe(Tree(fresh));
+        Read(mixed, "README.md").ShouldContain("## modules: crud");
+    }
+
+    [Fact]
+    public void A_namespaced_project_keeps_its_namespace_through_an_add_module_merge_and_upgrades_to_exactly_a_fresh_generation()
+    {
+        foreach (var packs in (string[])[oldPacks, newPacks])
+        {
+            AddFile(
+                Path.Combine(packs, "module", "style", "crud"),
+                "namespace.sbn",
+                "src/{{ module.name }}/Namespace.txt",
+                perModule: true,
+                "{{ namespace }}.Modules.{{ module.namespace }}\n");
+        }
+
+        var fresh = Path.Combine(root, "fresh-namespaced-mixed", "shop");
+        CliRun.Of(["new", fresh, "--namespace", "Acme.Shop", .. NewArguments, "--catalog", Paths.FixtureCatalog, "--packs", newPacks]).ExitCode.ShouldBe(0);
+        Git.Run(fresh, "init", "-q");
+        Git.Commit(fresh, "generate in Acme.Shop");
+        var added = CliRun.Of("add-module", "audit", "--set", "module.style=crud", "--project", fresh, "--catalog", Paths.FixtureCatalog, "--packs", newPacks);
+        added.ExitCode.ShouldBe(0, added.Error);
+        added.Output.ShouldContain("merging in what its packs new to the project write");
+        Read(fresh, "src/audit/Namespace.txt").ShouldBe("Acme.Shop.Modules.Audit\n");
+        Read(fresh, ".claude/agents/backend-engineer.md").ShouldStartWith("# Backend engineer (Acme.Shop)\n");
+        Read(fresh, "fabric.yaml").ShouldContain("\nname: shop\nnamespace: Acme.Shop\n");
+
+        var mixed = Path.Combine(root, "namespaced-mixed", "shop");
+        Run(oldFabric, ["new", mixed, "--namespace", "Acme.Shop", .. NewArguments]);
+        Git.Run(mixed, "init", "-q");
+        Git.Commit(mixed, "generate with fabric 0.0.1 in Acme.Shop");
+        Run(oldFabric, ["add-module", "audit", "--project", mixed, "--set", "module.style=crud"]);
+        Git.Commit(mixed, "add audit with fabric 0.0.1");
+
+        var run = CliRun.Of(["upgrade", "--project", mixed, "--from", oldFabric, "--catalog", Paths.FixtureCatalog, "--packs", newPacks]);
+
+        run.ExitCode.ShouldBe(0, run.Error);
+        run.Output.ShouldNotContain("conflict");
+        Git.Run(mixed, "ls-files", "-u").ShouldBeEmpty();
+        Tree(mixed).ShouldBe(Tree(fresh));
     }
 
     [Fact]
@@ -574,6 +644,39 @@ public sealed class UpgradeCommandTests : IDisposable
         run.Output.ShouldContain(
             "  - that the project's edits of a moved pack ADR reach its new name: carry them from docs/adr/0003-backend-database-postgres.md " +
             "to docs/adr/fabric/backend-database-postgres.md, then git rm the old file.");
+    }
+
+    [Fact]
+    public void A_project_recorded_with_a_root_namespace_upgrades_to_exactly_what_this_fabric_writes_fresh_with_it()
+    {
+        var directory = Path.Combine(root, "namespaced");
+        Directory.CreateDirectory(directory);
+        var fabric = OldFabric.Create(directory, OldVersion, Paths.FixtureCatalog, oldPacks);
+        var namespaced = Path.Combine(directory, "shop");
+        Run(fabric, ["new", namespaced, "--namespace", "Acme.Shop", .. NewArguments]);
+        foreach (var module in Modules)
+        {
+            Run(fabric, ["add-module", module, "--project", namespaced]);
+        }
+
+        Git.Run(namespaced, "init", "-q");
+        Git.Commit(namespaced, "generate with fabric 0.0.1 in Acme.Shop");
+
+        var run = CliRun.Of("upgrade", "--project", namespaced, "--from", fabric, "--catalog", Paths.FixtureCatalog, "--packs", newPacks);
+
+        run.ExitCode.ShouldBe(0, run.Error);
+        Git.Run(namespaced, "ls-files", "-u").ShouldBeEmpty();
+        var fresh = Path.Combine(root, "fresh-namespaced", "shop");
+        CliRun.Of(["new", fresh, "--namespace", "Acme.Shop", .. NewArguments, "--catalog", Paths.FixtureCatalog, "--packs", newPacks]).ExitCode.ShouldBe(0);
+        foreach (var module in Modules)
+        {
+            CliRun.Of("add-module", module, "--project", fresh, "--catalog", Paths.FixtureCatalog, "--packs", newPacks).ExitCode.ShouldBe(0);
+        }
+
+        Tree(namespaced).ShouldBe(Tree(fresh));
+        File.ReadAllText(Path.Combine(namespaced, "fabric.yaml")).ShouldContain("\nnamespace: Acme.Shop\n");
+        File.ReadAllText(Path.Combine(namespaced, ".claude/agents/backend-engineer.md")).ShouldStartWith("# Backend engineer (Acme.Shop)\n");
+        run.Output.ShouldNotContain(".claude/agents/backend-engineer.md");
     }
 
     [Fact]

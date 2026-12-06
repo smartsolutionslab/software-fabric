@@ -54,6 +54,11 @@ public sealed class SettingsSecretsTests
                 "placeholder": "amqp://shop:@broker:5672",
                 "site": "http://localhost:5080/callback?from=a:b@c"
               },
+              "Sources": {
+                "Repository": "https://ghp_not-a-real-github-token@github.com/owner/repo.git",
+                "Mirror": "http://not-a-real-mirror-user@mirror.example/repo",
+                "Upstream": "https://github.com/owner/repo.git"
+              },
               "Localization": {
                 "DefaultCulture": "sk-SK"
               }
@@ -77,6 +82,10 @@ public sealed class SettingsSecretsTests
         output.ShouldContain("src/Host/appsettings.Development.json: 'ConnectionStrings:messaging' holds a password in a URI");
         output.ShouldContain("src/Host/appsettings.Development.json: 'ConnectionStrings:cache' holds a password in a URI");
         output.ShouldContain("src/AppHost/appsettings.Development.json: 'Parameters:rabbitmq-password' holds a secret");
+        output.ShouldContain("src/Host/appsettings.Development.json: 'Sources:Repository' holds a credential in a URI");
+        output.ShouldContain("src/Host/appsettings.Development.json: 'Sources:Mirror' holds a credential in a URI");
+        output.ShouldNotContain("'Sources:Upstream'");
+        output.ShouldNotContain("in a URI; a connection string comes from Aspire");
         output.ShouldNotContain("'Keycloak:TokenEndpoint'");
         output.ShouldNotContain("'ConnectionStrings:guest'");
         output.ShouldNotContain("'ConnectionStrings:placeholder'");

@@ -263,7 +263,7 @@ Templates are [Scriban](https://github.com/scriban/scriban).
 | Name | Content |
 |---|---|
 | `name` | The project's name, lower kebab-case (`smart-shop`) |
-| `namespace` | The same in PascalCase (`SmartShop`), for C# namespaces |
+| `namespace` | The root C# namespace: the name in PascalCase (`SmartShop`), or what `fabric new --namespace` chose (`SmartSolutionsLab.SmartShop`), which `fabric.yaml` then records. Templates use it only as a prefix of a namespace, never as a single identifier, since it may contain dots |
 | `project["<dimension>"]` | The project's choice: a string, or a list for multi-valued dimensions |
 | `module_defaults["<dimension>"]` | What new modules start from |
 | `settings["<dimension>.<option>.<setting>"]` | A chosen option's setting, a number: the value `fabric.yaml` records, the declared default unless set (`settings["backend.llm.extras.evals.threshold"]` is `4`). Only chosen options' settings are present (ADR-0014) |
@@ -448,9 +448,13 @@ the new module adds into the frontend's copy of the OpenAPI document,
 `web.openapi-paths` or `web.openapi-schemas` contribution loops over
 `modules` gets a later module's entries there without rewriting the copy.
 If a module chooses an option
-whose pack the project does not use yet, and that pack has project files
-or slot contributions, add-module refuses: that content would have to be
-merged into files that may have changed
-(`AddModuleTests.Rejects_an_option_whose_pack_would_change_existing_files`).
-Keep project-wide content of module options small, or expect it to be
-chosen at generation time.
+whose pack the project does not use yet, another style or event store,
+add-module merges instead (ADR-0005, amended for #848): it writes the whole
+project with the module and merges it three-way into the project, against
+what the project's `fabric.yaml` writes, as `fabric change` does; that needs
+a git repository with a clean working tree, and a project this fabric and
+catalog wrote
+(`AddModuleTests.An_option_new_to_the_project_gives_the_whole_project_with_the_module_to_merge_and_creates_nothing_by_itself`).
+Project-wide content of module options then reaches existing files as a
+reviewed merge, so keep it small and in slots: what overlaps a project's
+edits is left as a git conflict.
