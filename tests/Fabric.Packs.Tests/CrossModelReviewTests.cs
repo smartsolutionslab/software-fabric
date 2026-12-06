@@ -507,6 +507,75 @@ public sealed partial class CrossModelReviewTests(BoardProject board) : IClassFi
         BoardProject.Git(Path.Combine(state, "workspace-review"), "diff", "--name-only", range.Groups[1].Value).ShouldBe("src/Invoice.cs");
     }
 
+    /// <summary>
+    /// The owner's decision on #896: a merged pull request is reviewed after the fact by dispatching this workflow with its
+    /// number. Its diff is its head against the commit it was merged onto, not against main as it is now, which already
+    /// holds the head (an empty diff, as on #683). The verdict goes on the merged head, the review on the pull request.
+    /// </summary>
+    [Fact]
+    public void A_merged_pull_request_reviewed_after_the_fact_reads_its_own_diff_and_gets_a_verdict_on_its_head()
+    {
+        var change = new Dictionary<string, (string, string)> { ["src/Invoice.cs"] = ("", "class Invoice;\n") };
+
+        var run = Review("Change\n\nAgent-Executor: claude-cloud/lane-backend", NoFindings, change: change, afterTheFact: new AfterTheFact());
+
+        run.ExitCode.ShouldBe(0, run.Log);
+        var arguments = run.CopilotArguments.ShouldNotBeNull(run.Log);
+        arguments[arguments.IndexOf("--model") + 1].ShouldBe(WorkflowEnvironment()["REVIEW_MODEL_CODEX"]);
+        var range = DiffRange().Match(Values(arguments, "-p").ShouldHaveSingleItem());
+        range.Success.ShouldBeTrue(run.Log);
+        BoardProject.Git(Path.Combine(state, "workspace-review"), "diff", "--name-only", range.Groups[1].Value).ShouldBe("src/Invoice.cs");
+
+        var head = BoardProject.Git(Path.Combine(state, "workspace-report"), "rev-parse", "topic");
+        var status = Statuses().ShouldHaveSingleItem(run.Log)!;
+        ((string)status["sha"]!).ShouldBe(head);
+        ((string)status["state"]!).ShouldBe("success");
+        ((string)Reviews().ShouldHaveSingleItem()!["body"]!).ShouldNotContain("diff=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    }
+
+    /// <summary>An open pull request is reviewed on its own pushes; after the fact, only a merged one is.</summary>
+    [Fact]
+    public void An_open_pull_request_is_not_reviewed_after_the_fact()
+    {
+        var run = Review("Change\n\nAgent-Executor: claude-cloud/lane-backend", NoFindings, afterTheFact: new AfterTheFact(Merged: false));
+
+        run.ExitCode.ShouldNotBe(0, run.Log);
+        run.FailedJob.ShouldBe("target", run.Log);
+        run.Log.ShouldContain("not merged");
+        run.CopilotArguments.ShouldBeNull(run.Log);
+        Statuses().ShouldBeEmpty();
+        Reviews().ShouldBeEmpty();
+    }
+
+    /// <summary>The gate's files come from the default branch: a dispatch from any other branch reviews nothing.</summary>
+    [Fact]
+    public void A_review_after_the_fact_runs_only_from_the_default_branch()
+    {
+        var run = Review("Change\n\nAgent-Executor: claude-cloud/lane-backend", NoFindings, afterTheFact: new AfterTheFact(Ref: "refs/heads/topic"));
+
+        run.ExitCode.ShouldNotBe(0, run.Log);
+        run.FailedJob.ShouldBe("target", run.Log);
+        run.CopilotArguments.ShouldBeNull(run.Log);
+        Statuses().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_workflow_can_be_dispatched_with_a_pull_request_number_and_one_run_per_pull_request_is_kept()
+    {
+        var on = (YamlMappingNode)Root()["on"];
+        var inputs = (YamlMappingNode)((YamlMappingNode)on["workflow_dispatch"])["inputs"];
+        var input = (YamlMappingNode)inputs["pull-request"];
+        ((YamlScalarNode)input["required"]).Value.ShouldBe("true");
+        ((YamlScalarNode)input["type"]).Value.ShouldBe("number");
+        on.Children.ShouldContainKey(new YamlScalarNode("pull_request"));
+
+        // By ref, every dispatch (all on main) would cancel every other.
+        var group = ((YamlScalarNode)((YamlMappingNode)Root()["concurrency"])["group"]).Value!;
+        group.ShouldNotContain("github.ref");
+        group.ShouldContain("github.event.pull_request.number");
+        group.ShouldContain("inputs.pull-request");
+    }
+
     private static readonly (string MainCommit, string MergeMessage) MainMovedByCodex =
         ("Merged on main\n\nAgent-Executor: codex-cloud/other", "Merge main\n\nAgent-Executor: claude-cloud/lane-backend");
 
@@ -742,7 +811,8 @@ public sealed partial class CrossModelReviewTests(BoardProject board) : IClassFi
         IReadOnlyDictionary<string, (string Before, string After)>? change = null,
         (string MainCommit, string MergeMessage)? mainMoved = null,
         string[]? limitedModels = null,
-        string[]? baseLacks = null)
+        string[]? baseLacks = null,
+        AfterTheFact? afterTheFact = null)
     {
         WriteFakes(answer, copilotExitCode, tamper, limitedModels ?? []);
 
@@ -756,12 +826,42 @@ public sealed partial class CrossModelReviewTests(BoardProject board) : IClassFi
             ["github.event.pull_request.head.sha"] = "HEAD",
             ["github.event.pull_request.number"] = "5",
             ["github.event.pull_request.user.login"] = author,
+            ["github.event.repository.default_branch"] = "main",
+            ["github.ref"] = "refs/pull/5/merge",
+            ["github.sha"] = "merge-of-5",
             ["github.token"] = "workflow-token",
+            ["inputs.pull-request"] = "",
         };
-        var log = "";
-        foreach (var name in new[] { "choose", "review", "report" })
+        if (afterTheFact is not null)
         {
-            var workspace = Workspace(name, commitMessage, change ?? new Dictionary<string, (string, string)>(), mainMoved);
+            // A workflow_dispatch run: no pull request in the event, only the input; the run's ref and SHA are main's.
+            var probe = Workspace("probe", commitMessage, change ?? new Dictionary<string, (string, string)>(), mainMoved, afterTheFact);
+            var merge = BoardProject.Git(probe, "rev-parse", "main");
+            var head = BoardProject.Git(probe, "rev-parse", "topic");
+            Directory.CreateDirectory(Path.Combine(state, "pulls"));
+            File.WriteAllText(Path.Combine(state, "pulls", "5.json"), new JsonObject
+            {
+                ["number"] = 5,
+                ["state"] = afterTheFact.Merged ? "closed" : "open",
+                ["merged"] = afterTheFact.Merged,
+                ["merge_commit_sha"] = merge,
+                ["head"] = new JsonObject { ["sha"] = head },
+                ["user"] = new JsonObject { ["login"] = author },
+            }.ToJsonString());
+            expressions["github.base_ref"] = "";
+            expressions["github.event.pull_request.base.sha"] = "";
+            expressions["github.event.pull_request.head.sha"] = "";
+            expressions["github.event.pull_request.number"] = "";
+            expressions["github.event.pull_request.user.login"] = "";
+            expressions["github.ref"] = afterTheFact.Ref;
+            expressions["github.sha"] = merge;
+            expressions["inputs.pull-request"] = "5";
+        }
+
+        var log = "";
+        foreach (var name in Jobs())
+        {
+            var workspace = Workspace(name, commitMessage, change ?? new Dictionary<string, (string, string)>(), mainMoved, afterTheFact);
             foreach (var script in baseLacks ?? [])
             {
                 File.Delete(Path.Combine(workspace, ".gate", ".github", "scripts", "board", script));
@@ -783,6 +883,12 @@ public sealed partial class CrossModelReviewTests(BoardProject board) : IClassFi
         return new ReviewRun(0, log, CopilotArguments());
     }
 
+    /// <summary>The workflow's jobs in the order they are written, which is the order their needs run them in.</summary>
+    private List<string> Jobs() => [.. ((YamlMappingNode)Root()["jobs"]).Children.Keys.Select(key => ((YamlScalarNode)key).Value!)];
+
+    /// <summary>A workflow_dispatch run for pull request #5, from <paramref name="Ref"/>, which is merged or not.</summary>
+    private sealed record AfterTheFact(bool Merged = true, string Ref = "refs/heads/main");
+
     private List<string>? CopilotArguments()
     {
         var arguments = Path.Combine(Fakes, "copilot-args");
@@ -799,7 +905,8 @@ public sealed partial class CrossModelReviewTests(BoardProject board) : IClassFi
         string job,
         string commitMessage,
         IReadOnlyDictionary<string, (string Before, string After)> change,
-        (string MainCommit, string MergeMessage)? mainMoved = null)
+        (string MainCommit, string MergeMessage)? mainMoved = null,
+        AfterTheFact? afterTheFact = null)
     {
         var workspace = Path.Combine(state, $"workspace-{job}");
         if (Directory.Exists(workspace))
@@ -808,6 +915,13 @@ public sealed partial class CrossModelReviewTests(BoardProject board) : IClassFi
         }
 
         Directory.CreateDirectory(workspace);
+        if (afterTheFact is not null)
+        {
+            MergedWorkspace(workspace, commitMessage, change);
+            CopyGate(workspace);
+            return workspace;
+        }
+
         BoardProject.Git(workspace, "init", "--quiet", "--initial-branch=main");
         foreach (var (file, (before, _)) in change)
         {
@@ -837,12 +951,57 @@ public sealed partial class CrossModelReviewTests(BoardProject board) : IClassFi
             BoardProject.Git(workspace, "merge", "--quiet", "--no-ff", "-m", mergeMessage, "moved");
         }
 
+        CopyGate(workspace);
+        return workspace;
+    }
+
+    private void CopyGate(string workspace)
+    {
         foreach (var entry in new[] { ".github", ".claude", "AGENTS.md" })
         {
             Copy(Path.Combine(board.Project.ProjectDirectory, entry), Path.Combine(workspace, ".gate", entry));
         }
+    }
 
-        return workspace;
+    /// <summary>
+    /// A main branch on which the pull request (branch <c>topic</c>, one commit off <c>base</c>) is already merged: main
+    /// gained a commit of its own (main.txt) after the pull request opened, then merged it with a merge commit. Checked
+    /// out at main, as a workflow_dispatch run on main checks out; origin/main is the same commit. The dates are fixed,
+    /// so every job's workspace has the same SHAs the fake pull request names.
+    /// </summary>
+    private static void MergedWorkspace(string workspace, string commitMessage, IReadOnlyDictionary<string, (string Before, string After)> change)
+    {
+        Dictionary<string, string> dated = new(BoardProject.GitIdentity)
+        {
+            ["GIT_AUTHOR_DATE"] = "2026-12-01T00:00:00Z",
+            ["GIT_COMMITTER_DATE"] = "2026-12-01T00:00:00Z",
+        };
+        void Git(params string[] arguments) => BoardProject.Git(workspace, dated, arguments);
+
+        Git("init", "--quiet", "--initial-branch=main");
+        foreach (var (file, (before, _)) in change)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(workspace, file))!);
+            File.WriteAllText(Path.Combine(workspace, file), before);
+        }
+
+        Git("add", "--all");
+        Git("commit", "--quiet", "--allow-empty", "-m", "base");
+        Git("tag", "base");
+        Git("checkout", "--quiet", "-b", "topic");
+        foreach (var (file, (_, after)) in change)
+        {
+            File.WriteAllText(Path.Combine(workspace, file), after);
+        }
+
+        Git("add", "--all");
+        Git("commit", "--quiet", "--allow-empty", "-m", commitMessage);
+        Git("checkout", "--quiet", "main");
+        File.WriteAllText(Path.Combine(workspace, "main.txt"), "main\n");
+        Git("add", "main.txt");
+        Git("commit", "--quiet", "-m", "Merged on main\n\nAgent-Executor: claude-cloud/other");
+        Git("merge", "--quiet", "--no-ff", "-m", "Merge pull request #5", "topic");
+        Git("update-ref", "refs/remotes/origin/main", "main");
     }
 
     private static void Copy(string source, string target)
