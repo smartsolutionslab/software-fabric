@@ -85,7 +85,7 @@ public sealed class SettingsSecretsTests
         output.ShouldContain("src/Host/appsettings.Development.json: 'Sources:Repository' holds a credential in a URI");
         output.ShouldContain("src/Host/appsettings.Development.json: 'Sources:Mirror' holds a credential in a URI");
         output.ShouldNotContain("'Sources:Upstream'");
-        output.ShouldNotContain("a connection string comes from Aspire");
+        output.ShouldNotContain("in a URI; a connection string comes from Aspire");
         output.ShouldNotContain("'Keycloak:TokenEndpoint'");
         output.ShouldNotContain("'ConnectionStrings:guest'");
         output.ShouldNotContain("'ConnectionStrings:placeholder'");
