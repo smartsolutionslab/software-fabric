@@ -160,7 +160,8 @@ fails on such a registration and names it; delete it); that the project's
 own AppHost and test code (`src/AppHost/**/*.cs`, `tests/**/*.cs`) uses
 Aspire 17's API for .NET projects, when it uses `AddProject`,
 `AddCSharpApp`, `AddBuiltProject`, `ProjectResource` or a `Projects` type
-outside comments (the summary names each such file and what it uses; add
+in its code, not in a comment, a string or a namespace or using directive
+(the summary names each such file and what it uses; add
 projects with `AddDotnetProject(name, path)`, use `DotnetProjectResource`
 for builders and model queries, and assert such a query is not empty); and
 that the project's own ADRs and code agree with a changed pack ADR.

@@ -25,7 +25,9 @@ public static partial class LegacyAspireCode
     {
         ArgumentNullException.ThrowIfNull(source);
 
-        var code = WithoutComments(source);
+        // A namespace or using directive names namespaces, never a Projects type: a project named "projects" has the root
+        // namespace Projects, and its own namespace lines must not be named (#900).
+        var code = Directive().Replace(WithoutComments(source), string.Empty);
         return [.. Labels.Where(label => label.Pattern.IsMatch(code)).Select(label => label.Label)];
     }
 
@@ -60,8 +62,8 @@ public static partial class LegacyAspireCode
     }
 
     /// <summary>
-    /// <paramref name="source"/> with its line and block comments blanked; string and character literals are kept, and a
-    /// comment marker inside one is not a comment.
+    /// <paramref name="source"/> with its line and block comments and the text of its string and character literals
+    /// blanked, line breaks kept; a comment marker inside a literal is not a comment.
     /// </summary>
     private static string WithoutComments(string source)
     {
@@ -86,8 +88,14 @@ public static partial class LegacyAspireCode
             }
             else if (current == '"' || current == '\'')
             {
+                // Text in a literal is not code: it is blanked too, its line breaks kept, and a comment marker inside it is
+                // not a comment.
                 var end = LiteralEnd(source, index);
-                code.Append(source, index, end - index);
+                for (var position = index; position < end; position++)
+                {
+                    code.Append(source[position] == '\n' ? '\n' : ' ');
+                }
+
                 index = end;
             }
             else
@@ -166,6 +174,14 @@ public static partial class LegacyAspireCode
     [GeneratedRegex(@"\bProjectResource\b")]
     private static partial Regex ProjectResource();
 
-    [GeneratedRegex(@"(?<![\w.])Projects\.(?!AppHost\b)[A-Za-z_]\w*")]
+    /// <summary>
+    /// A type Aspire generated for a project reference: one name after <c>Projects.</c>, so a project's own qualified
+    /// name under a root namespace Projects (<c>Projects.Integration.Tests.AspireFixture</c>) is not one.
+    /// </summary>
+    [GeneratedRegex(@"(?<![\w.])Projects\.(?!AppHost\b)(?>[A-Za-z_]\w*)(?!\s*\.)")]
     private static partial Regex ProjectsType();
+
+    /// <summary>A namespace declaration, or a using directive (global, static or an alias), up to its end.</summary>
+    [GeneratedRegex(@"^[ \t]*(?:namespace[ \t]+[\w.@]+|(?:global[ \t]+)?using[ \t]+(?:static[ \t]+)?(?:@?\w+[ \t]*=[ \t]*)?(?:global::)?[\w.@]+(?:<[^;\r\n]*>)?[ \t]*;)", RegexOptions.Multiline)]
+    private static partial Regex Directive();
 }
