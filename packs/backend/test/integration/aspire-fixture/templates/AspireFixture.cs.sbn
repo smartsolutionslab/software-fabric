@@ -15,9 +15,10 @@ namespace {{ namespace }}.Integration.Tests;
 public sealed class AspireFixture : {{ test_lifetime }}
 {
     // Twice the start-up measured on fabric's profile CI when this limit was set (profile-saas-services-vue, an edge and
-    // two services, every project run from the AppHost's build; fabric #872). A project with more services starts more
-    // projects and may need more: the fixture writes each start-up's time to the test output, so the log shows how close
-    // a run came to this limit.
+    // two services; fabric #872, on Aspire 13). Aspire 17 builds every project once at start, which takes seconds when
+    // the projects are already built (fabric #895). A project with more services starts more projects and may need
+    // more: the fixture writes each start-up's time to the test output, so the log shows how close a run came to this
+    // limit.
     private static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(138);
 
     private DistributedApplication? app;{{ if slots["integration-tests.members"] != "" }}
