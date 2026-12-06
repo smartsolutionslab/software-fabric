@@ -4,7 +4,7 @@
 
 ## Decision
 
-Event-sourced modules keep their events in KurrentDB (formerly EventStoreDB), a database built for event streams. In development Aspire runs a single insecure node with a data volume through the Community Toolkit's hosting integration (`CommunityToolkit.Aspire.Hosting.KurrentDB` 13.6.1, MIT, published 2026-10-26; image `docker.kurrent.io/kurrent-latest/kurrentdb:26.1.1`); the host receives it as the connection string `eventstore` and talks to it through the official client (`KurrentDB.Client` 1.6.1, Apache-2.0, published 2026-10-27). Every module shares that one client.
+Event-sourced modules keep their events in KurrentDB (formerly EventStoreDB), a database built for event streams. In development Aspire runs a single insecure node with a data volume through the Community Toolkit's hosting integration (`CommunityToolkit.Aspire.Hosting.KurrentDB` 17.0.0, MIT, published 2026-11-20; image `docker.kurrent.io/kurrent-latest/kurrentdb:26.1.1`); the host receives it as the connection string `eventstore` and talks to it through the official client (`KurrentDB.Client` 1.6.1, Apache-2.0, published 2026-10-27). Every module shares that one client.
 
 Each module has its own category of streams, named after the module (`billing`, or `billing_2` for `billing-2`: KurrentDB's category ends at the first hyphen): one stream per aggregate, `<category>-<aggregate id>`. An event is stored as System.Text.Json under its type's name (`InvoicePaid`), so two domain events of one module may not share a name; the module fails to start if they do.
 
