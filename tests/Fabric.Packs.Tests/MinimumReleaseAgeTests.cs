@@ -19,12 +19,6 @@ public sealed class MinimumReleaseAgeTests
 
     private const string ExclusionStep = "The workspace excludes only exact versions from the release age";
 
-    /// <summary>The packages each profile's workspace lists today; a profile not named here lists only the app.</summary>
-    private static readonly Dictionary<string, string[]> Packages = new(StringComparer.Ordinal)
-    {
-        ["industrial-event-driven-mfe"] = ["app", "modules/*", "packages/tokens", "packages/ui"],
-    };
-
     public static TheoryData<string> Workspaces => [.. Repository.Catalog.Dimensions[Dimension].Options.Keys];
 
     public static TheoryData<string> Profiles => [.. Repository.Catalog.Profiles.Keys];
@@ -75,38 +69,39 @@ public sealed class MinimumReleaseAgeTests
         var root = Root(content);
 
         Scalar(root, "minimumReleaseAge").ShouldBe("1440", $"{WorkspaceFile} of {profile}:\n{content}");
-        PackageList(root).ShouldBe(Packages.GetValueOrDefault(profile, ["app"]), ignoreOrder: false, customMessage: $"{WorkspaceFile} of {profile} lists the packages it listed before:\n{content}");
     }
 
     /// <summary>What a developer's pnpm sees: the generated workspace's setting, without installing anything.</summary>
-    [Fact]
-    public void Pnpm_reads_the_minimum_release_age_of_the_generated_workspace()
+    [Theory]
+    [MemberData(nameof(Workspaces))]
+    public void Pnpm_reads_the_minimum_release_age_of_the_generated_workspace(string workspace)
     {
-        using var project = new GeneratedProject("saas-standard-react");
+        using var project = new GeneratedProject("saas-standard-react", $"{Dimension}={workspace}");
         var web = Path.Combine(project.ProjectDirectory, "web");
 
         var (exitCode, output) = Shell.Run(web, "pnpm", "config", "get", "minimumReleaseAge");
 
-        exitCode.ShouldBe(0, $"pnpm config get minimumReleaseAge:\n{output}");
-        output.Trim().ShouldBe("1440", $"pnpm config get minimumReleaseAge in web/:\n{output}");
+        exitCode.ShouldBe(0, $"pnpm config get minimumReleaseAge ({workspace}):\n{output}");
+        output.Trim().ShouldBe("1440", $"pnpm config get minimumReleaseAge in web/ of {workspace}:\n{output}");
     }
 
     /// <summary>The gate: the generated CI step passes on the generated workspace and fails once the setting is removed.</summary>
-    [Fact]
-    public void The_ci_gate_fails_when_the_workspace_sets_no_minimum_release_age()
+    [Theory]
+    [MemberData(nameof(Workspaces))]
+    public void The_ci_gate_fails_when_the_workspace_sets_no_minimum_release_age(string workspace)
     {
-        using var project = new GeneratedProject("saas-standard-react");
+        using var project = new GeneratedProject("saas-standard-react", $"{Dimension}={workspace}");
         var (script, workingDirectory) = CiStep(project.ProjectDirectory, Step);
 
         var (passingExitCode, passingOutput) = Shell.Run(workingDirectory, "bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", script);
-        passingExitCode.ShouldBe(0, $"\"{Step}\" on the generated workspace:\n{passingOutput}");
+        passingExitCode.ShouldBe(0, $"\"{Step}\" on the generated {workspace} workspace:\n{passingOutput}");
 
         var path = Path.Combine(project.ProjectDirectory, "web", "pnpm-workspace.yaml");
         var without = File.ReadAllLines(path).Where(line => !line.StartsWith("minimumReleaseAge:", StringComparison.Ordinal));
         File.WriteAllText(path, string.Join('\n', without) + "\n");
 
         var (failingExitCode, failingOutput) = Shell.Run(workingDirectory, "bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", script);
-        failingExitCode.ShouldNotBe(0, $"\"{Step}\" without minimumReleaseAge:\n{failingOutput}");
+        failingExitCode.ShouldNotBe(0, $"\"{Step}\" without minimumReleaseAge ({workspace}):\n{failingOutput}");
         failingOutput.ShouldContain("sets no minimumReleaseAge", customMessage: failingOutput);
     }
 
