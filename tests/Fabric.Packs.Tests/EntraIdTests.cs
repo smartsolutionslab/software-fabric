@@ -69,7 +69,7 @@ public sealed partial class EntraIdTests
         files.ShouldContainKey(StandInProject);
 
         var appHost = files["src/AppHost/AppHost.cs"];
-        appHost.ShouldContain("AddProject<Projects.IdentityStandIn>(\"identity\")");
+        appHost.ShouldContain("AddDotnetProject(\"identity\", \"../IdentityStandIn/IdentityStandIn.csproj\")");
         appHost.ShouldContain(".WithStandIn(identity, \"api://shop-api\")");
         appHost.ShouldNotContain("Keycloak");
         var wiring = files["src/AppHost/Wiring/StandInWiring.cs"];

@@ -3,7 +3,7 @@
    services = project["backend.topology"] == "services"
    usings = ["System.Collections.Concurrent", "System.Net.Http.Json", "Microsoft.AspNetCore.SignalR.Client"]
    if services
-     usings = array.concat usings ["Aspire.Hosting", "Aspire.Hosting.ApplicationModel", "Microsoft.Extensions.DependencyInjection"]
+     usings = array.concat usings ["Aspire.Hosting", "Aspire.Hosting.ApplicationModel", "Aspire.Hosting.Dotnet", "Microsoft.Extensions.DependencyInjection"]
    end
    if signed_in
      usings = array.concat (usings | array.add "System.Net" | array.add "System.Net.Http.Headers") (short_lived_test_user_token_namespaces | string.split " ")
@@ -130,12 +130,19 @@ public class ServerEventsTests({{ integration_fixture }})
 
 {{~ if services ~}}
     /// <summary>The modules the AppHost started a service for: its projects under src/Services, named after their modules.</summary>
-    private List<string> Modules() =>
-        [.. {{ running_application }}.Services.GetRequiredService<DistributedApplicationModel>().Resources
-            .OfType<ProjectResource>()
+    private List<string> Modules()
+    {
+        // The edge is always one of the AppHost's .NET projects: none at all would leave nothing to check.
+        var projects = {{ running_application }}.Services.GetRequiredService<DistributedApplicationModel>().Resources
+            .OfType<DotnetProjectResource>()
+            .ToList();
+        {{ `projects` | should_not_be_empty }};
+
+        return [.. projects
             .Where(resource => resource.GetProjectMetadata().ProjectPath.Contains(ServicesFolder, StringComparison.Ordinal))
             .Select(resource => resource.Name)
             .Order(StringComparer.Ordinal)];
+    }
 
     /// <summary>
     /// Sends test events from the module's service until the browser has received one, and returns its text: the event

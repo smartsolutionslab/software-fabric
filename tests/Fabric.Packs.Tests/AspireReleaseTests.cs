@@ -4,15 +4,18 @@ using Fabric.Core.Generation;
 namespace Fabric.Packs.Tests;
 
 /// <summary>
-/// Generated projects take Aspire 13.6.5 (#562): every Aspire package, the AppHost SDK and the Aspire CLI that sets up
-/// its bundle, in the packs and in this repository's own workflows, which set the bundle up for the projects they
-/// generate. Community Toolkit integrations are versioned on their own and are not Aspire's. Every Microsoft.Extensions
+/// Generated projects take Aspire 17.0.1 (#562, #895): every Aspire package and the Aspire CLI that sets up its bundle,
+/// in the packs and in this repository's own workflows, which set the bundle up for the projects they generate. The
+/// AppHost is a plain <c>Microsoft.NET.Sdk</c> project that references <c>Aspire.Hosting.AppHost</c> and
+/// <c>Aspire.Hosting.Dotnet</c>; Aspire 17 makes the AppHost SDK obsolete. Community Toolkit integrations are versioned
+/// on their own and are not Aspire's: they take 17.0.0, the newest stable (#895). Every Microsoft.Extensions
 /// package takes 11.0.0 (#574), the AI packages included; the one exception is the EF Core health check, which moves
 /// with EF Core (see <see cref="GeneratedDotNetTests"/>).
 /// </summary>
 public sealed partial class AspireReleaseTests
 {
-    private const string Aspire = "13.6.5";
+    private const string Aspire = "17.0.1";
+    private const string CommunityToolkit = "17.0.0";
     private const string Extensions = "11.0.0";
     private const string EfCoreHealthCheck = "Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore";
 
@@ -28,7 +31,7 @@ public sealed partial class AspireReleaseTests
     public static TheoryData<string> Profiles => [.. Repository.Catalog.Profiles.Keys];
 
     [Fact]
-    public void No_pack_or_workflow_names_an_Aspire_version_other_than_13_6_5()
+    public void No_pack_or_workflow_names_an_Aspire_version_other_than_17_0_1()
     {
         var others = Scanned
             .SelectMany(directory => Directory.EnumerateFiles(Path.Combine(Repository.Root, directory), "*", SearchOption.AllDirectories))
@@ -52,9 +55,23 @@ public sealed partial class AspireReleaseTests
         others.ShouldBeEmpty();
     }
 
+    [Fact]
+    public void No_pack_pins_a_Community_Toolkit_integration_at_a_version_other_than_17_0_0()
+    {
+        var packages = Directory.EnumerateFiles(Path.Combine(Repository.Root, "packs"), "*", SearchOption.AllDirectories)
+            .SelectMany(path => CommunityToolkitVersion().Matches(File.ReadAllText(path))
+                .Select(match => (Path: Path.GetRelativePath(Repository.Root, path), Match: match)))
+            .ToList();
+
+        packages.ShouldNotBeEmpty();
+        packages.Where(package => package.Match.Groups["version"].Value != CommunityToolkit)
+            .Select(package => $"{package.Path}: {package.Match.Value}")
+            .ShouldBeEmpty();
+    }
+
     [Theory]
     [MemberData(nameof(Profiles))]
-    public void Every_profile_takes_Aspire_13_6_5_and_Microsoft_Extensions_11_0_0(string profile)
+    public void Every_profile_takes_Aspire_17_0_1_the_Community_Toolkit_17_0_0_and_Microsoft_Extensions_11_0_0(string profile)
     {
         var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, []);
         generated.Errors.ShouldBeEmpty();
@@ -73,7 +90,15 @@ public sealed partial class AspireReleaseTests
 
         versions.Where(version => version.Key.StartsWith("Aspire.", StringComparison.Ordinal))
             .ShouldAllBe(version => version.Value == Aspire);
-        files["src/AppHost/AppHost.csproj"].ShouldStartWith($"<Project Sdk=\"Aspire.AppHost.Sdk/{Aspire}\">");
+        versions.Where(version => version.Key.StartsWith("CommunityToolkit.Aspire.", StringComparison.Ordinal))
+            .ShouldAllBe(version => version.Value == CommunityToolkit);
+        versions["Aspire.Hosting.AppHost"].ShouldBe(Aspire);
+        versions["Aspire.Hosting.Dotnet"].ShouldBe(Aspire);
+
+        var appHost = files["src/AppHost/AppHost.csproj"];
+        appHost.ShouldStartWith("<Project Sdk=\"Microsoft.NET.Sdk\">");
+        appHost.ShouldContain("<PackageReference Include=\"Aspire.Hosting.AppHost\" />");
+        appHost.ShouldContain("<PackageReference Include=\"Aspire.Hosting.Dotnet\" />");
         files[".github/workflows/ci.yml"].ShouldContain($"aspire.cli@{Aspire} ");
     }
 
@@ -82,6 +107,9 @@ public sealed partial class AspireReleaseTests
 
     [GeneratedRegex("""(?<![\w.])(?:Aspire\.[A-Za-z.]+" Version="|Aspire\.AppHost\.Sdk/|aspire\.cli@)(?<version>[0-9][^"\s]*)""")]
     private static partial Regex AspireVersion();
+
+    [GeneratedRegex("""Include="CommunityToolkit\.Aspire\.[A-Za-z.]+" Version="(?<version>[^"]+)""")]
+    private static partial Regex CommunityToolkitVersion();
 
     [GeneratedRegex("""(?:Include="Microsoft\.Extensions\.[A-Za-z.]+" Version="|"microsoft\.extensions\.[a-z.]+": \{\s*"version": ")(?<version>[0-9][^"]*)""")]
     private static partial Regex ExtensionsVersion();

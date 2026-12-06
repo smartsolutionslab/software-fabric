@@ -30,7 +30,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - run: dnx --yes aspire.cli@13.6.5 -- setup --install-path "$HOME/.aspire"
+      - run: dnx --yes aspire.cli@17.0.1 -- setup --install-path "$HOME/.aspire"
       - run: dotnet build Fabric.slnx -c Release -p:VersionSuffix=
       # The generator's own tests; the pack and profile tests ran in ci.yml on the commit before it was tagged.
       - run: |

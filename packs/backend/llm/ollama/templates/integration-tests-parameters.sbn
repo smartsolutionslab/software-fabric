@@ -19,7 +19,7 @@ end ~}}
 
         // Every service host calls the model and waits on it; the edge does neither. They are the AppHost's own, by its convention.
         string[] modelHosts = [.. builder.ServiceHosts().Select(service => service.Module)];
-        foreach (var modelHost in builder.Resources.OfType<ProjectResource>().Where(resource => modelHosts.Contains(resource.Name)).ToList())
+        foreach (var modelHost in modelHosts.Select(name => builder.Resources.OfType<DotnetProjectResource>().Single(resource => resource.Name == name)).ToList())
         {
             foreach (var wait in modelHost.Annotations.OfType<WaitAnnotation>().Where(wait => modelServer.Contains(wait.Resource.Name)).ToList())
             {
@@ -30,7 +30,7 @@ end ~}}
         }
 {{- else ~}}
 
-        var modelHost = builder.Resources.OfType<ProjectResource>().Single(resource => resource.Name == "host");
+        var modelHost = builder.Resources.OfType<DotnetProjectResource>().Single(resource => resource.Name == "host");
         foreach (var wait in modelHost.Annotations.OfType<WaitAnnotation>().Where(wait => modelServer.Contains(wait.Resource.Name)).ToList())
         {
             modelHost.Annotations.Remove(wait);

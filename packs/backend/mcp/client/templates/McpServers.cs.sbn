@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Dotnet;
 
 namespace Aspire.Hosting;
 
@@ -26,8 +27,8 @@ public static partial class McpServers
     /// <param name="name">The server's name; the host's code names it in calls.</param>
     /// <param name="url">The server's endpoint, a parameter: it differs per environment.</param>
     /// <param name="bearerToken">The token the server expects, a secret parameter; null when it expects none.</param>
-    public static IResourceBuilder<ProjectResource> WithMcpServerUrl(
-        this IResourceBuilder<ProjectResource> host,
+    public static IResourceBuilder<DotnetProjectResource> WithMcpServerUrl(
+        this IResourceBuilder<DotnetProjectResource> host,
         string name,
         IResourceBuilder<ParameterResource> url,
         IResourceBuilder<ParameterResource>? bearerToken = null)
@@ -61,8 +62,8 @@ public static partial class McpServers
     /// <param name="command">The executable, a parameter: where it is installed differs per environment.</param>
     /// <param name="arguments">The arguments it is started with.</param>
     /// <param name="environment">Variables the process needs (an API key, say), each a secret parameter.</param>
-    public static IResourceBuilder<ProjectResource> WithMcpServerCommand(
-        this IResourceBuilder<ProjectResource> host,
+    public static IResourceBuilder<DotnetProjectResource> WithMcpServerCommand(
+        this IResourceBuilder<DotnetProjectResource> host,
         string name,
         IResourceBuilder<ParameterResource> command,
         IReadOnlyList<string> arguments,
@@ -92,7 +93,7 @@ public static partial class McpServers
 
 {{~ if project["backend.topology"] == "services" ~}}
     /// <summary>Only a service host calls AddMcpClients; what is declared on the edge or another resource reaches no client.</summary>
-    private static void RequireServiceHost(IResourceBuilder<ProjectResource> host)
+    private static void RequireServiceHost(IResourceBuilder<DotnetProjectResource> host)
     {
         var project = Path.GetFullPath(host.Resource.GetProjectMetadata().ProjectPath);
         if (!host.ApplicationBuilder.ServiceHosts().Any(service => string.Equals(Path.GetFullPath(service.ProjectPath), project, StringComparison.Ordinal)))

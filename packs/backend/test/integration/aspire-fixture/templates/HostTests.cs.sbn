@@ -13,6 +13,7 @@ using System.Net.Http.Json;
 using System.Text.Json.Serialization;
 {{~ end ~}}
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Dotnet;
 {{~ if project["backend.auth"] == "keycloak" ~}}
 using Aspire.Hosting.Testing;
 {{~ end ~}}
@@ -57,19 +58,19 @@ public class HostTests(AspireFixture aspire)
     }
 
     {{ test_attribute }}
-    public async Task Every_project_starts_from_the_AppHosts_build()
+    public async Task Every_project_is_added_with_AddDotnetProject()
     {
         await aspire.App.ResourceNotifications.WaitForResourceHealthyAsync("host", {{ test_cancellation_token }});
 
-        // The AppHost's build compiles every project it runs, so Aspire runs each with --no-build; one it rebuilt would
-        // build at every start, all at once, and slow the start-up towards the fixture's limit.
-        var rebuilt = aspire.App.Services.GetRequiredService<DistributedApplicationModel>().Resources
-            .OfType<ProjectResource>()
-            .Where(project => !project.GetProjectMetadata().SuppressBuild)
+        // Aspire 17 adds a .NET project by path with AddDotnetProject and builds every one in a single build at start;
+        // AddProject, which it makes obsolete, adds a project resource of the old kind instead.
+        var model = aspire.App.Services.GetRequiredService<DistributedApplicationModel>();
+        var legacy = model.GetProjectResources()
             .Select(project => project.Name)
             .ToList();
 
-        {{ equal "string.Join(\", \", rebuilt)" "string.Empty" }}
+        {{ should_not_be_empty "model.Resources.OfType<DotnetProjectResource>()" }};
+        {{ equal "string.Join(\", \", legacy)" "string.Empty" }}
     }
 
     {{ test_attribute }}

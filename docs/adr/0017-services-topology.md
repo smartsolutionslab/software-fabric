@@ -2,7 +2,9 @@
 
 **Status:** Accepted (owner, 2026-11-17: D1 to D7 decided, see the end).
 Amended (owner, 2026-11-18, #707): the singletons with services, see the
-amendment at the end.
+amendment at the end. Amended (owner, 2026-12-06, #895): the AppHost adds
+every project with `AddDotnetProject(name, path)`, see the amendment at the
+end.
 **Date:** 2026-11-17
 
 ## Context
@@ -89,7 +91,8 @@ service hosts are added by a loop over `src/Services/*/Host/*.csproj`
 (`AddProject(name, path)`), with the module name as the resource name, so
 `add-module` still only creates files. The AppHost project references the
 service hosts by glob for the build, as the monolith host references the
-modules.
+modules. (Amended 2026-12-06: `AddDotnetProject(name, path)`, since Aspire 17
+makes `AddProject` obsolete; see the amendment at the end.)
 
 `apphost.host-wiring` keeps its meaning too: its chained calls (references
 to the bus, Keycloak, the LLM, `.WaitFor(...)`) apply to every service host
@@ -263,3 +266,16 @@ precedence.
 
 ADR-0013 (AG-UI) and ADR-0010 (the MCP server) state the same for services,
 in amendments of their own.
+
+## Amendment (owner, 2026-12-06): `AddDotnetProject` with Aspire 17 (#895)
+
+Aspire 17 makes `AddProject`, by type and by path, obsolete, and the
+`Aspire.AppHost.Sdk` with it. The AppHost is a `Microsoft.NET.Sdk` project
+referencing `Aspire.Hosting.AppHost` and `Aspire.Hosting.Dotnet`, and adds the
+edge and every service host found by the loop with
+`AddDotnetProject(name, path)`; Aspire builds every project it adds in one
+build at start. Its `ProjectReference`s to them are for the build only:
+building the AppHost compiles them, and they are no Aspire project resources.
+`AddBuiltProject` (#873), which ran a project from the AppHost's build through
+the `Projects` type Aspire generated for it, is gone, and so is the
+`src/AppHost/Wiring/BuiltProjects.cs` it lived in.

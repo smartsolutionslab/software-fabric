@@ -43,7 +43,7 @@ func database_fixture_file(space)
     else if $rag
       $resources = `var postgres = builder.Resources.OfType<PostgresServerResource>().Single();
         builder.CreateResourceBuilder(postgres).AddDatabase("database");
-        var migrationRuns = builder.Resources.OfType<ProjectResource>()
+        var migrationRuns = builder.Resources
             .Where(resource => resource.Name.EndsWith(MigrationRun, StringComparison.Ordinal))
             .Select(resource => resource.Name)
             .ToList();
@@ -140,7 +140,11 @@ public sealed class ApplicationDatabase : ` + test_lifetime + `
 
         ` + $resources + `
 
-        foreach (var resource in builder.Resources.Where(resource => !database.Contains(resource)).ToList())
+        // Aspire builds every AddDotnetProject project in one build resource of its own (__dotnet-project-build) that a
+        // migration run waits for; it stays, or the run waits for a build that never starts.
+        foreach (var resource in builder.Resources
+            .Where(resource => !database.Contains(resource) && !resource.Name.StartsWith("__dotnet-project-build", StringComparison.Ordinal))
+            .ToList())
         {
             builder.Resources.Remove(resource);
         }
@@ -233,7 +237,11 @@ public sealed class ApplicationDatabase : ` + test_lifetime + `
 
         ` + $resources + `
 
-        foreach (var resource in builder.Resources.Where(resource => !database.Contains(resource)).ToList())
+        // Aspire builds every AddDotnetProject project in one build resource of its own (__dotnet-project-build) that a
+        // migration run waits for; it stays, or the run waits for a build that never starts.
+        foreach (var resource in builder.Resources
+            .Where(resource => !database.Contains(resource) && !resource.Name.StartsWith("__dotnet-project-build", StringComparison.Ordinal))
+            .ToList())
         {
             builder.Resources.Remove(resource);
         }

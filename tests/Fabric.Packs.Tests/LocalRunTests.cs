@@ -12,7 +12,7 @@ namespace Fabric.Packs.Tests;
 /// </summary>
 public sealed partial class LocalRunTests
 {
-    /// <summary>What the Aspire 13.6.5 CLI writes on a first <c>aspire run</c>, with the newline every generated file ends with.</summary>
+    /// <summary>What the Aspire 17.0.1 CLI writes on a first <c>aspire run</c>, with the newline every generated file ends with.</summary>
     private const string AspireConfig = "{\n  \"appHost\": {\n    \"path\": \"src/AppHost/AppHost.csproj\"\n  }\n}\n";
 
     private const string ArchitectureTests = "tests/Architecture.Tests/Architecture.Tests.csproj";

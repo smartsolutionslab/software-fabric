@@ -1,11 +1,12 @@
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Dotnet;
 
 namespace Aspire.Hosting;
 
 /// <summary>The tenants of schema-per-tenant tenancy, given to a project as Tenancy:Tenants, one entry each.</summary>
 internal static class TenantEnvironment
 {
-    public static IResourceBuilder<ProjectResource> WithTenants(this IResourceBuilder<ProjectResource> project, IReadOnlyList<string> tenants)
+    public static IResourceBuilder<DotnetProjectResource> WithTenants(this IResourceBuilder<DotnetProjectResource> project, IReadOnlyList<string> tenants)
     {
         for (var index = 0; index < tenants.Count; index++)
         {

@@ -1,6 +1,7 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
+using Aspire.Hosting.Dotnet;
 using Aspire.Hosting.Testing;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -65,10 +66,16 @@ public sealed class AppHostBlobContainersTests
     }
 
     /// <summary>Every module's service host, found as the AppHost finds them: src/Services/*/Host/Host.csproj.</summary>
-    private static List<ProjectResource> Services(IDistributedApplicationTestingBuilder builder) =>
-        [.. builder.Resources.OfType<ProjectResource>()
+    private static List<DotnetProjectResource> Services(IDistributedApplicationTestingBuilder builder)
+    {
+        // The edge is always one of the AppHost's .NET projects: none at all would leave nothing to check.
+        var projects = builder.Resources.OfType<DotnetProjectResource>().ToList();
+        {{ `projects` | should_not_be_empty }};
+
+        return [.. projects
             .Where(project => IsServiceHost(project.GetProjectMetadata().ProjectPath))
             .OrderBy(project => project.Name, StringComparer.Ordinal)];
+    }
 
     private static bool IsServiceHost(string projectPath)
     {

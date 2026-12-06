@@ -1,3 +1,5 @@
+using Aspire.Hosting.Dotnet;
+
 namespace Aspire.Hosting;
 
 /// <summary>
@@ -7,7 +9,7 @@ namespace Aspire.Hosting;
 public static class StandInWiring
 {
     /// <summary>The host accepts the stand-in's tokens for the audience, from its two directories{{ if project["backend.tenancy"] == "column" }}{{ if cross_tenant_reads }} and its staff directory{{ end }}{{ end }}.</summary>
-    public static IResourceBuilder<ProjectResource> WithStandIn(this IResourceBuilder<ProjectResource> host, IResourceBuilder<ProjectResource>? identity, string audience)
+    public static IResourceBuilder<DotnetProjectResource> WithStandIn(this IResourceBuilder<DotnetProjectResource> host, IResourceBuilder<DotnetProjectResource>? identity, string audience)
     {
         ArgumentNullException.ThrowIfNull(host);
 
@@ -35,7 +37,7 @@ public static class StandInWiring
 {{~ else ~}}
     /// <summary>The browser signs in at the stand-in, for any of its directories.</summary>
 {{~ end ~}}
-    public static IResourceBuilder<T> WithStandInAuthority<T>(this IResourceBuilder<T> web, IResourceBuilder<ProjectResource>? identity)
+    public static IResourceBuilder<T> WithStandInAuthority<T>(this IResourceBuilder<T> web, IResourceBuilder<DotnetProjectResource>? identity)
         where T : IResourceWithEnvironment, IResourceWithWaitSupport
     {
         ArgumentNullException.ThrowIfNull(web);

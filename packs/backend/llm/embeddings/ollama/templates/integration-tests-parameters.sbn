@@ -14,7 +14,7 @@
 
         // Every service host embeds and waits on the model; the edge does neither. They are the AppHost's own, by its convention.
         string[] embeddingHosts = [.. builder.ServiceHosts().Select(service => service.Module)];
-        foreach (var embeddingHost in builder.Resources.OfType<ProjectResource>().Where(resource => embeddingHosts.Contains(resource.Name)).ToList())
+        foreach (var embeddingHost in embeddingHosts.Select(name => builder.Resources.OfType<DotnetProjectResource>().Single(resource => resource.Name == name)).ToList())
         {
             foreach (var wait in embeddingHost.Annotations.OfType<WaitAnnotation>().Where(wait => embeddingServer.Contains(wait.Resource.Name)).ToList())
             {
@@ -25,7 +25,7 @@
         }
 {{- else ~}}
 
-        var embeddingHost = builder.Resources.OfType<ProjectResource>().Single(resource => resource.Name == "host");
+        var embeddingHost = builder.Resources.OfType<DotnetProjectResource>().Single(resource => resource.Name == "host");
         foreach (var wait in embeddingHost.Annotations.OfType<WaitAnnotation>().Where(wait => embeddingServer.Contains(wait.Resource.Name)).ToList())
         {
             embeddingHost.Annotations.Remove(wait);
