@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Fabric.Core.Choices;
 using Fabric.Core.Generation;
 
 namespace Fabric.Packs.Tests;
@@ -24,6 +25,13 @@ public sealed partial class GeneratedDotNetTests
     public static TheoryData<string> Profiles => [.. Repository.Catalog.Profiles.Keys];
 
     public static TheoryData<string> PostgresProfiles => [.. Repository.ProfilesChoosing("backend.database", "postgres")];
+
+    /// <summary>
+    /// The PostgreSQL profiles whose modules have an EF Core migration: every one but an event-sourced module with physical
+    /// CQRS, whose state is its event stream (the ef-core pack's sample migration is not written for it).
+    /// </summary>
+    public static TheoryData<string> PostgresProfilesWithMigrations => [.. Repository.ProfilesChoosing("backend.database", "postgres")
+        .Where(profile => !(ModuleDefault(profile, "module.style") == "event-sourced" && ModuleDefault(profile, "module.cqrs") == "physical"))];
 
     public static TheoryData<string, string[]> AuthenticationPackages => new()
     {
@@ -93,7 +101,7 @@ public sealed partial class GeneratedDotNetTests
     }
 
     [Theory]
-    [MemberData(nameof(PostgresProfiles))]
+    [MemberData(nameof(PostgresProfilesWithMigrations))]
     public void A_postgres_modules_migration_records_EF_Core_11_0_0(string profile)
     {
         using var project = new GeneratedProject(profile);
@@ -163,6 +171,9 @@ public sealed partial class GeneratedDotNetTests
 
         ((string?)tools["tools"]?["dotnet-ef"]?["version"]).ShouldBe(Release);
     }
+
+    private static string? ModuleDefault(string profile, string dimension) =>
+        ChoiceResolver.Resolve(Repository.Catalog, profile, []).Choices!.ModuleDefaults.TryGetValue(dimension, out var options) ? options.Single() : null;
 
     private static Dictionary<string, string> Files(string profile, params string[] overrides)
     {
