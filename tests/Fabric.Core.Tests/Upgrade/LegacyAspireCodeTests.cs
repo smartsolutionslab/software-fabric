@@ -24,6 +24,10 @@ public sealed class LegacyAspireCodeTests
     [InlineData("""var message = $"Type: {typeof(Projects.Shop_Host)}";""", new[] { "Projects.<type>" })]
     [InlineData("""var message = $@"Host: {builder.AddProject<Projects.Shop_Host>("host")}";""", new[] { "AddProject", "Projects.<type>" })]
     [InlineData("""var s = $"{(ready ? "//" : "b")}"; builder.AddProject("a", "../A/A.csproj");""", new[] { "AddProject" })]
+    [InlineData("var s = $\"\"\"Type: {typeof(Projects.Shop_Host)}\"\"\";", new[] { "Projects.<type>" })]
+    [InlineData("var s = $$\"\"\"{literal} {{typeof(Projects.Shop_Host)}}\"\"\";", new[] { "Projects.<type>" })]
+    [InlineData("""var s = $"{/* } */ typeof(Projects.Shop_Host)}";""", new[] { "Projects.<type>" })]
+    [InlineData("""var s = $"{(ready ? typeof(Projects.Shop_Host) : null)}";""", new[] { "Projects.<type>" })]
     public void Names_each_use_of_the_api_aspire_17_drops(string source, string[] usages) =>
         LegacyAspireCode.Usages(source).ShouldBe(usages);
 
@@ -58,6 +62,10 @@ public sealed class LegacyAspireCodeTests
     [InlineData("namespace Projects;")]
     [InlineData("namespace Projects.Modules.Billing { }")]
     [InlineData("namespace Projects.Integration { public class Example { } }")]
+    [InlineData("""var s = $"{1 /* ProjectResource */}";""")]
+    [InlineData("""var s = $"{1:ProjectResource}";""")]
+    [InlineData("var s = $\"\"\"Text with AddProject( and Projects.Modules.X but {count}\"\"\";")]
+    [InlineData("var s = $$\"\"\"{ProjectResource} is text, {{count}} is code\"\"\";")]
     [InlineData("""var message = $"{{literal braces}} Projects.Modules.Billing and AddProject( in text";""")]
     [InlineData("using Projects.Modules.Billing.Domain;")]
     [InlineData("global using Projects.BuildingBlocks;")]
