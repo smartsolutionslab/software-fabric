@@ -89,14 +89,8 @@ public static partial class LegacyAspireCode
             else if (current == '"' || current == '\'')
             {
                 // Text in a literal is not code: it is blanked too, its line breaks kept, and a comment marker inside it is
-                // not a comment.
-                var end = LiteralEnd(source, index);
-                for (var position = index; position < end; position++)
-                {
-                    code.Append(source[position] == '\n' ? '\n' : ' ');
-                }
-
-                index = end;
+                // not a comment. The holes of an interpolated string are code, and stay.
+                index = AppendLiteral(source, index, code);
             }
             else
             {
@@ -106,6 +100,100 @@ public static partial class LegacyAspireCode
         }
 
         return code.ToString();
+    }
+
+    /// <summary>
+    /// Appends the literal that starts at <paramref name="start"/> with its text blanked and, for an interpolated string
+    /// that is not raw, the code of its holes kept; returns the index just past it.
+    /// </summary>
+    private static int AppendLiteral(string source, int start, StringBuilder code)
+    {
+        var before = start > 0 ? source[start - 1] : '\0';
+        var beforeThat = start > 1 ? source[start - 2] : '\0';
+        var raw = source[start] == '"' && start + 2 < source.Length && source[start + 1] == '"' && source[start + 2] == '"';
+        var interpolated = source[start] == '"' && !raw && (before == '$' || (before == '@' && beforeThat == '$'));
+        if (!interpolated)
+        {
+            var end = LiteralEnd(source, start);
+            Blank(source, start, end, code);
+            return end;
+        }
+
+        var verbatim = before == '@' || beforeThat == '@';
+        code.Append(' ');
+        var index = start + 1;
+        while (index < source.Length)
+        {
+            var current = source[index];
+            var next = index + 1 < source.Length ? source[index + 1] : '\0';
+            if ((current == '{' && next == '{') || (current == '}' && next == '}') || (verbatim && current == '"' && next == '"') || (!verbatim && current == '\\'))
+            {
+                Blank(source, index, Math.Min(index + 2, source.Length), code);
+                index += 2;
+            }
+            else if (current == '{')
+            {
+                code.Append(' ');
+                index = AppendHole(source, index + 1, code);
+            }
+            else if (current == '"')
+            {
+                code.Append(' ');
+                return index + 1;
+            }
+            else if (!verbatim && current == '\n')
+            {
+                return index;
+            }
+            else
+            {
+                code.Append(current == '\n' ? '\n' : ' ');
+                index++;
+            }
+        }
+
+        return source.Length;
+    }
+
+    /// <summary>Appends the code of an interpolation hole up to its closing brace, its own literals blanked; returns the index past it.</summary>
+    private static int AppendHole(string source, int start, StringBuilder code)
+    {
+        var depth = 0;
+        var index = start;
+        while (index < source.Length)
+        {
+            var current = source[index];
+            if (current == '"' || current == '\'')
+            {
+                index = AppendLiteral(source, index, code);
+                continue;
+            }
+
+            if (current == '}' && depth == 0)
+            {
+                code.Append(' ');
+                return index + 1;
+            }
+
+            depth += current switch
+            {
+                '{' => 1,
+                '}' => -1,
+                _ => 0,
+            };
+            code.Append(current);
+            index++;
+        }
+
+        return source.Length;
+    }
+
+    private static void Blank(string source, int start, int end, StringBuilder code)
+    {
+        for (var position = start; position < end; position++)
+        {
+            code.Append(source[position] == '\n' ? '\n' : ' ');
+        }
     }
 
     /// <summary>The index just past the string or character literal that starts at <paramref name="start"/>.</summary>
