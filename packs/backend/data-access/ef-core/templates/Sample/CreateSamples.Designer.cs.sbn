@@ -3,8 +3,6 @@
 {{~ entity = summaries ? "Application.ReadModels.SampleSummary" : "Domain.Samples.Sample" ~}}
 {{~ table = summaries ? "sample_summaries" : "samples" ~}}
 {{~ sqlserver = project["backend.database"] == "sqlserver" ~}}
-{{~ # The EF Core version dotnet ef records, the one package-versions.sbn pins for the database. ~}}
-{{~ ef_core = project["backend.database"] == "postgres" ? "11.0.0-rc.3.26522.148" : "11.0.0" ~}}
 {{~ # The tenant column pack adds a TenantId to every table; a schema per tenant keeps tenants apart without one. ~}}
 {{~ tenant_column = project["backend.tenancy"] == "column" ~}}
 {{~ # The module's schema, as its DbContext names it. ~}}
@@ -37,7 +35,7 @@ partial class _20261118000000_CreateSamples
 #pragma warning disable 612, 618
         modelBuilder
             .HasDefaultSchema("{{ schema }}")
-            .HasAnnotation("ProductVersion", "{{ ef_core }}")
+            .HasAnnotation("ProductVersion", "11.0.0")
             .HasAnnotation("Relational:MaxIdentifierLength", {{ sqlserver ? 128 : 63 }});
 
         {{ sqlserver ? "SqlServerModelBuilderExtensions.UseIdentityColumns" : "NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns" }}(modelBuilder);
