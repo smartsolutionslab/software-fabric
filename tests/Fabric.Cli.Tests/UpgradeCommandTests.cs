@@ -16,6 +16,50 @@ public sealed class UpgradeCommandTests : IDisposable
 
     private const string ProbeTest = "web/app/src/modules/{{ module.name }}/{{ module.namespace }}Page.probe.test.tsx";
 
+    /// <summary>The summary's note on a project's own code that uses the API for .NET projects Aspire 17 drops (#900), before its files.</summary>
+    private const string LegacyAspireNote =
+        "  - that the project's own code uses Aspire 17's API for .NET projects: AddProject and AddCSharpApp are obsolete (CS0618), " +
+        "AddBuiltProject and the Projects types of the AppHost's project references are gone, and a ProjectResource builder or model query " +
+        "matches nothing AddDotnetProject adds; add projects with AddDotnetProject(name, path), use DotnetProjectResource (namespace " +
+        "Aspire.Hosting.Dotnet) for builders and model queries, and assert such a query is not empty. Files:";
+
+    /// <summary>AppHost wiring of the project's own, written for Aspire 9: AddProject, ProjectResource and a Projects type.</summary>
+    private const string OurWiring = """
+        using Aspire.Hosting.ApplicationModel;
+
+        namespace Aspire.Hosting;
+
+        public static class OurWiring
+        {
+            public static IResourceBuilder<ProjectResource> WithOurDefaults(this IResourceBuilder<ProjectResource> project) =>
+                project.WithEnvironment("OUR_SETTING", "on");
+
+            public static void AddOurWorker(this IDistributedApplicationBuilder builder) =>
+                builder.AddProject<Projects.Shop_Worker>("worker").WithOurDefaults();
+        }
+
+        """;
+
+    /// <summary>An integration test of the project's own that queries the app model for ProjectResource, which finds nothing on Aspire 17.</summary>
+    private const string OurTests = """
+        using Aspire.Hosting.ApplicationModel;
+
+        namespace Integration.Tests;
+
+        public sealed class OurTests(AspireFixture fixture) : IClassFixture<AspireFixture>
+        {
+            [Fact]
+            public void Every_project_has_our_setting()
+            {
+                foreach (var project in fixture.Model.Resources.OfType<ProjectResource>())
+                {
+                    project.Annotations.ShouldNotBeEmpty();
+                }
+            }
+        }
+
+        """;
+
     private static readonly string Running =
         typeof(FabricCli).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
 
@@ -143,6 +187,24 @@ public sealed class UpgradeCommandTests : IDisposable
         Git.Run(numbered, "init", "-q");
         Git.Commit(numbered, "generate with fabric 0.0.1, numbered");
         return (numbered, fabric);
+    }
+
+    /// <summary>
+    /// The same project, generated and committed by a fabric 0.0.1 whose packs are the old ones changed by
+    /// <paramref name="change"/>, in a directory of its own under <paramref name="name"/>.
+    /// </summary>
+    private (string Project, string Fabric) ProjectFrom(string name, Action<string> change)
+    {
+        var directory = Path.Combine(root, name);
+        var packs = Path.Combine(directory, "old-packs");
+        CopyDirectory(oldPacks, packs);
+        change(packs);
+        var fabric = OldFabric.Create(directory, OldVersion, Paths.FixtureCatalog, packs);
+        var generated = Path.Combine(directory, "shop");
+        Generate(fabric, generated);
+        Git.Run(generated, "init", "-q");
+        Git.Commit(generated, $"generate with fabric 0.0.1, {name}");
+        return (generated, fabric);
     }
 
     private string Unmerged() => Git.Run(project, "ls-files", "-u");
@@ -538,6 +600,123 @@ public sealed class UpgradeCommandTests : IDisposable
         run.ExitCode.ShouldBe(0, run.Error);
         run.Output.ShouldContain("migration");
         run.Output.ShouldNotContain("EveryModuleServiceIsRegisteredOnce");
+    }
+
+    [Fact]
+    public void Names_the_projects_own_AppHost_and_test_code_that_uses_the_API_Aspire_17_drops()
+    {
+        Write("src/AppHost/Wiring/OurWiring.cs", OurWiring);
+        Write("tests/Integration.Tests/OurTests.cs", OurTests);
+        Git.Commit(project, "our AppHost wiring and its tests");
+
+        var run = UpgradeFromOld();
+
+        run.ExitCode.ShouldBe(0, run.Error);
+        var nl = Environment.NewLine;
+        run.Output.ShouldContain(
+            LegacyAspireNote + nl +
+            "      src/AppHost/Wiring/OurWiring.cs: AddProject, ProjectResource, Projects.<type>" + nl +
+            "      tests/Integration.Tests/OurTests.cs: ProjectResource" + nl,
+            Case.Sensitive);
+        run.Output.IndexOf(LegacyAspireNote, StringComparison.Ordinal)
+            .ShouldBeGreaterThan(run.Output.IndexOf("not guaranteed (ADR-0016 D1):" + nl, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Does_not_name_code_that_uses_Aspire_17s_API_or_mentions_the_old_one_in_comments()
+    {
+        Write("src/AppHost/Wiring/OurWiring.cs", """
+            using Aspire.Hosting.ApplicationModel;
+            using Aspire.Hosting.Dotnet;
+
+            namespace Aspire.Hosting;
+
+            /// <summary>Our wiring; it replaced <see cref="ProjectResource"/> and AddProject(name, path) in the upgrade to Aspire 17.</summary>
+            public static class OurWiring
+            {
+                public static IResourceBuilder<DotnetProjectResource> WithOurDefaults(this IResourceBuilder<DotnetProjectResource> project) =>
+                    project.WithEnvironment("OUR_SETTING", "on");
+
+                // builder.AddProject<Projects.Old>("old");
+                public static void AddOurWorker(this IDistributedApplicationBuilder builder) =>
+                    builder.AddDotnetProject("worker", "../Worker/Worker.csproj") /* ProjectResource */ .WithOurDefaults();
+            }
+
+            """);
+        Write("tests/Integration.Tests/OurTests.cs", """
+            namespace Integration.Tests;
+
+            public sealed class OurTests
+            {
+                [Fact]
+                public async Task Every_project_has_our_setting()
+                {
+                    var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.AppHost>();
+                    var projects = builder.Resources.GetProjectResources().ToList();
+                    projects.ShouldNotBeEmpty();
+                }
+            }
+
+            """);
+        Write("src/Host/Our.cs", "// not the AppHost\npublic static class Our { public static void Add(dynamic builder) => builder.AddProject(\"x\", \"../X/X.csproj\"); }\n");
+        Write("src/AppHost/notes.md", "We used to call builder.AddProject<Projects.Shop_Host>(\"host\").\n");
+        Git.Commit(project, "our AppHost wiring on Aspire 17");
+
+        var run = UpgradeFromOld();
+
+        run.ExitCode.ShouldBe(0, run.Error);
+        run.Output.ShouldContain("not guaranteed (ADR-0016 D1):");
+        run.Output.ShouldNotContain("AddDotnetProject(name, path)");
+        run.Output.ShouldNotContain("src/Host/Our.cs");
+        run.Output.ShouldNotContain("src/AppHost/notes.md");
+    }
+
+    [Fact]
+    public void Does_not_name_old_generated_AppHost_code_the_upgrade_replaces()
+    {
+        const string legacyPath = "src/AppHost/Legacy.cs";
+        const string newLegacy = "public static class Legacy { public static void Add(dynamic builder) => builder.AddDotnetProject(\"host\", \"../Host/Host.csproj\"); }\n";
+        var (legacy, legacyFabric) = ProjectFrom("legacy-apphost", packs => AddFile(
+            Path.Combine(packs, "base", "core"),
+            "legacy.sbn",
+            legacyPath,
+            perModule: false,
+            "public static class Legacy { public static IResourceBuilder<ProjectResource> Add(dynamic builder) => builder.AddProject<Projects.Host>(\"host\"); }\n"));
+        AddFile(Path.Combine(newPacks, "base", "core"), "legacy.sbn", legacyPath, perModule: false, newLegacy);
+
+        var run = CliRun.Of("upgrade", "--project", legacy, "--from", legacyFabric, "--catalog", Paths.FixtureCatalog, "--packs", newPacks);
+
+        run.ExitCode.ShouldBe(0, run.Error);
+        Read(legacy, legacyPath).ShouldBe(newLegacy);
+        run.Output.ShouldContain($"  M {legacyPath}");
+        run.Output.ShouldNotContain("AddDotnetProject(name, path)");
+        run.Output.ShouldNotContain($"{legacyPath}: ");
+    }
+
+    [Fact]
+    public void Names_the_files_that_use_the_API_Aspire_17_drops_in_path_order_and_the_same_on_every_upgrade()
+    {
+        Write("tests/Integration.Tests/OurTests.cs", OurTests);
+        Write("src/AppHost/alpha.cs", "public static class Alpha { public static void Add(dynamic builder) => builder.AddCSharpApp(\"alpha\", \"../Alpha\"); }\n");
+        Write("src/AppHost/Zeta.cs", "public static class Zeta { public static object Metadata => new global::Projects.Shop_Zeta(); }\n");
+        Write("src/AppHost/Wiring/OurWiring.cs", OurWiring);
+        Git.Commit(project, "our AppHost code");
+        var head = Git.Run(project, "rev-parse", "HEAD");
+        var first = UpgradeFromOld();
+        first.ExitCode.ShouldBe(0, first.Error);
+        Git.Run(project, "reset", "-q", "--hard", head.Trim());
+
+        var second = UpgradeFromOld();
+
+        second.Output.ShouldBe(first.Output);
+        var nl = Environment.NewLine;
+        first.Output.ShouldContain(
+            LegacyAspireNote + nl +
+            "      src/AppHost/Wiring/OurWiring.cs: AddProject, ProjectResource, Projects.<type>" + nl +
+            "      src/AppHost/Zeta.cs: Projects.<type>" + nl +
+            "      src/AppHost/alpha.cs: AddCSharpApp" + nl +
+            "      tests/Integration.Tests/OurTests.cs: ProjectResource" + nl,
+            Case.Sensitive);
     }
 
     [Fact]

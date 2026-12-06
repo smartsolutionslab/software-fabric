@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Fabric.Core.Generation;
+using Fabric.Core.Upgrade;
 using YamlDotNet.RepresentationModel;
 
 namespace Fabric.Packs.Tests;
@@ -36,6 +37,29 @@ public sealed partial class AppHostRunsItsOwnBuildTests
         files.Keys.ShouldNotContain("src/AppHost/Wiring/BuiltProjects.cs");
         files["src/AppHost/AppHost.cs"].ShouldContain("AddDotnetProject(");
         files.Keys.ShouldContain(Rule);
+    }
+
+    /// <summary>
+    /// The upgrade summary names a project's own AppHost and test code that uses the API Aspire 17 drops (#900); what
+    /// the generator writes there must not be named, or every upgraded project would be told to change it. A project
+    /// named "projects" has the root namespace Projects, which its namespace and using lines name.
+    /// </summary>
+    [Theory]
+    [InlineData(Monolith, "shop")]
+    [InlineData(Services, "shop")]
+    [InlineData(Monolith, "projects")]
+    [InlineData(Services, "projects")]
+    public void The_upgrade_summary_names_no_AppHost_or_test_source_the_generator_writes(string profile, string name)
+    {
+        var named = NamedWithModules(name, profile, "billing", "shipping")
+            .Where(file => (file.Key.StartsWith("src/AppHost/", StringComparison.Ordinal) || file.Key.StartsWith("tests/", StringComparison.Ordinal))
+                && file.Key.EndsWith(".cs", StringComparison.Ordinal))
+            .Select(file => (Path: file.Key, Usages: LegacyAspireCode.Usages(file.Value)))
+            .Where(file => file.Usages.Count > 0)
+            .Select(file => $"{file.Path}: {string.Join(", ", file.Usages)}")
+            .ToList();
+
+        named.ShouldBeEmpty(string.Join(Environment.NewLine, named));
     }
 
     [Fact]
@@ -136,9 +160,11 @@ public sealed partial class AppHostRunsItsOwnBuildTests
         fixture.ShouldNotContain("TimeSpan.FromMinutes(5)");
     }
 
-    private static Dictionary<string, string> WithModules(string profile, params string[] modules)
+    private static Dictionary<string, string> WithModules(string profile, params string[] modules) => NamedWithModules("shop", profile, modules);
+
+    private static Dictionary<string, string> NamedWithModules(string name, string profile, params string[] modules)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, []);
+        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, name, profile, []);
         generated.Errors.ShouldBeEmpty();
         var files = generated.Files.ToDictionary(file => file.Path, file => file.Content, StringComparer.Ordinal);
         foreach (var module in modules)

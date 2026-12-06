@@ -83,9 +83,10 @@ public static class Upgrader
                 theirsTree,
                 ("project", $"fabric {recorded}", $"fabric {GeneratorVersion.Current}"),
                 Path.Combine(scratch, "merge"));
+            var legacyAspireCode = LegacyAspireCode.Find(repository, projectDirectory);
             var servesOpenApiDocument = theirs.Files.Any(file => file.Path == UpgradeSummary.OpenApiDocument);
             var hasBaseApi = theirs.Files.Any(file => file.Path == UpgradeSummary.BaseApi);
-            return new UpgradeResult(UpgradeSummary.Write(record.Name, recorded, GeneratorVersion.Current, outcome, servesOpenApiDocument, hasBaseApi, skipped), [])
+            return new UpgradeResult(UpgradeSummary.Write(record.Name, recorded, GeneratorVersion.Current, outcome, servesOpenApiDocument, hasBaseApi, skipped, legacyAspireCode), [])
             {
                 Experimental = theirs.Experimental,
             };
