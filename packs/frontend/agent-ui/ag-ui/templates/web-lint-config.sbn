@@ -30,7 +30,8 @@
       'no-restricted-syntax': [
         'error',
         {
-          selector: "ImportSpecifier[imported.name='HttpAgent']",
+          // An import named with a string literal (import { 'HttpAgent' as Agent }) has a value, not a name.
+          selector: "ImportSpecifier:matches([imported.name='HttpAgent'], [imported.value='HttpAgent'])",
           message: 'Talk to an agent through connectAgent; only src/agents/connectAgent.ts calls the host by hand.',
         },
       ],
