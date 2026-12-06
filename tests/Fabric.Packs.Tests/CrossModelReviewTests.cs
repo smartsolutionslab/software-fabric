@@ -534,6 +534,42 @@ public sealed partial class CrossModelReviewTests(BoardProject board) : IClassFi
         ((string)Reviews().ShouldHaveSingleItem()!["body"]!).ShouldNotContain("diff=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
     }
 
+    /// <summary>
+    /// The retry workflow re-runs postponed reviews of open pull requests only: a postponed review after the fact is
+    /// dispatched again, and its pending verdict says so rather than promise a retry that never comes.
+    /// </summary>
+    [Fact]
+    public void A_postponed_review_after_the_fact_stays_pending_and_says_to_dispatch_it_again()
+    {
+        var run = Review("Change\n\nAgent-Executor: claude-cloud/lane-backend", NoFindings, change: Invoice, limitedModels: ["*"], afterTheFact: new AfterTheFact());
+
+        run.ExitCode.ShouldBe(0, run.Log);
+        Reviews().ShouldBeEmpty();
+        var status = Statuses().ShouldHaveSingleItem(run.Log)!;
+        ((string)status["sha"]!).ShouldBe(BoardProject.Git(Path.Combine(state, "workspace-report"), "rev-parse", "topic"));
+        ((string)status["state"]!).ShouldBe("pending");
+        ((string)status["description"]!).ShouldContain("Dispatch this review again");
+        ((string)status["description"]!).ShouldNotContain("hourly");
+    }
+
+    /// <summary>
+    /// A merged Dependabot update of dependency manifests only is exempt after the fact too, and gets its verdict then:
+    /// the dispatch's token may set statuses, and nothing else would set one on a closed pull request.
+    /// </summary>
+    [Fact]
+    public void An_exempt_dependency_update_reviewed_after_the_fact_gets_a_success_verdict_with_the_note()
+    {
+        var run = Review("chore(deps): Bump the dependencies", Blocking, author: Dependabot, change: DependencyUpdate, afterTheFact: new AfterTheFact());
+
+        run.ExitCode.ShouldBe(0, run.Log);
+        run.CopilotArguments.ShouldBeNull(run.Log);
+        Reviews().ShouldBeEmpty();
+        var status = Statuses().ShouldHaveSingleItem(run.Log)!;
+        ((string)status["sha"]!).ShouldBe(BoardProject.Git(Path.Combine(state, "workspace-report"), "rev-parse", "topic"));
+        ((string)status["state"]!).ShouldBe("success");
+        ((string)status["description"]!).ShouldBe(DependabotNote + ".");
+    }
+
     /// <summary>An open pull request is reviewed on its own pushes; after the fact, only a merged one is.</summary>
     [Fact]
     public void An_open_pull_request_is_not_reviewed_after_the_fact()
