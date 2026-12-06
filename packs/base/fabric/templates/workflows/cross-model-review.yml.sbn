@@ -7,10 +7,10 @@
 # that needs the organisation policy "Copilot CLI billed to the organization" and both models enabled. No secret, no
 # personal token and no model vendor's API key is used.
 #
-# Three jobs: choose picks the model, review runs the reviewer, report posts its findings (a blocking one fails report;
-# a reviewer that crashes fails review). The reviewer reads an untrusted diff, so its job holds no token that can write
-# to the pull request, and nothing it writes reaches the verdict but its answer, which report takes as an artifact into
-# a fresh checkout.
+# Four jobs: target names the pull request and its diff, choose picks the model, review runs the reviewer, report posts
+# its findings (a blocking one fails report; a reviewer that crashes fails review). The reviewer reads an untrusted
+# diff, so its job holds no token that can write to the pull request, and nothing it writes reaches the verdict but its
+# answer, which report takes as an artifact into a fresh checkout.
 #
 # The verdict is the commit status cross-model-review/verdict on the pull request's head, which report sets: success
 # when nothing blocks, failure otherwise, and pending while the review is postponed. Copilot's usage or rate limit is
@@ -30,15 +30,29 @@
 # secrets. choose decides it with the base branch's dependency-update.sh (the pull request's author is
 # dependabot[bot], and it changes dependency manifests and lockfiles only); review and report then pass with a note,
 # and every other check still applies.
+#
+# A merged pull request is reviewed after the fact by dispatching this workflow on the default branch with its number
+# (#896), one at a time: gh workflow run cross-model-review.yml -f pull-request=<number>. Its diff is its head against
+# the commit it was merged onto (the merge commit's first parent), not against the default branch as it is now, which
+# already holds the head. The gate's files and this workflow come from the default branch; the verdict goes on the
+# merged head and the review on the pull request. An open pull request is reviewed on its own pushes, and a dispatch for
+# one is refused.
 on:
   pull_request:
     types: [opened, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      pull-request:
+        description: The number of a merged pull request to review after the fact.
+        required: true
+        type: number
 
 # One run per workflow and ref; a review of a head that a newer push replaced is pointless, so it is cancelled
-# and the new head is reviewed instead.
+# and the new head is reviewed instead. A review after the fact is never cancelled while it runs, but every dispatch
+# runs on the default branch and so shares its group, which holds one waiting run: dispatch them one at a time.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -54,7 +68,80 @@ env:
   REVIEWER_CLI_VERSION: 1.0.105
 
 jobs:
+  target:
+    runs-on: ubuntu-latest
+    # Names the pull request under review and the diff it is reviewed by, and writes nothing.
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      pr: ${{ steps.target.outputs.pr }}
+      base: ${{ steps.target.outputs.base }}
+      base-sha: ${{ steps.target.outputs.base-sha }}
+      head: ${{ steps.target.outputs.head }}
+      author: ${{ steps.target.outputs.author }}
+      gate: ${{ steps.target.outputs.gate }}
+    steps:
+      - id: target
+        name: The pull request under review and its diff
+        # On a pull request event, the event's: base is the base branch as it is now, base-sha the event's base SHA,
+        # and the gate's files come from that SHA. After the fact, a merged pull request's: both bases are the commit it
+        # was merged onto, and the gate's files come from the default branch the run is on.
+        run: |
+          if [ -n "$EVENT_PR" ]; then
+            {
+              echo "pr=$EVENT_PR"
+              echo "base=origin/$BASE_REF"
+              echo "base-sha=$EVENT_BASE"
+              echo "head=$EVENT_HEAD"
+              echo "author=$EVENT_AUTHOR"
+              echo "gate=$EVENT_BASE"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
+            echo "A review after the fact runs on $DEFAULT_BRANCH, whose gate it uses; this run is on $REF." >&2
+            exit 1
+          fi
+          if ! [[ "$INPUT_PR" =~ ^[1-9][0-9]*$ ]]; then
+            echo "'$INPUT_PR' is not a pull request number." >&2
+            exit 1
+          fi
+          pull="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$INPUT_PR")"
+          if [ "$(jq -r .merged <<< "$pull")" != true ]; then
+            echo "Pull request #$INPUT_PR is not merged: an open one is reviewed on its own pushes, after the fact only a merged one." >&2
+            exit 1
+          fi
+          merge="$(jq -r .merge_commit_sha <<< "$pull")"
+          head="$(jq -r .head.sha <<< "$pull")"
+          author="$(jq -r .user.login <<< "$pull")"
+          if ! [[ "$merge" =~ ^[0-9a-f]{40,64}$ && "$head" =~ ^[0-9a-f]{40,64}$ && "$author" =~ ^[A-Za-z0-9-]+(\[bot\])?$ ]]; then
+            echo "Pull request #$INPUT_PR names no merge commit, head or author this review can use." >&2
+            exit 1
+          fi
+          echo "::notice title=cross-model review::Pull request #$INPUT_PR after the fact: $head against $merge^1."
+          {
+            echo "pr=$INPUT_PR"
+            echo "base=$merge^1"
+            echo "base-sha=$merge^1"
+            echo "head=$head"
+            echo "author=$author"
+            echo "gate=$SHA"
+          } >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_PR: ${{ github.event.pull_request.number }}
+          EVENT_BASE: ${{ github.event.pull_request.base.sha }}
+          EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
+          EVENT_AUTHOR: ${{ github.event.pull_request.user.login }}
+          BASE_REF: ${{ github.base_ref }}
+          INPUT_PR: ${{ inputs.pull-request }}
+          REF: ${{ github.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          SHA: ${{ github.sha }}
+
   choose:
+    needs: target
     runs-on: ubuntu-latest
     # Reads the pull request's reviews for a verdict to keep, and writes nothing.
     permissions:
@@ -74,13 +161,22 @@ jobs:
           fetch-depth: 0
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ needs.target.outputs.gate }}
           path: .gate
       - name: Use the gate's files from the base branch
         run: |
           if [ -f .gate/.github/scripts/board/reviewer.sh ]; then gate=.gate; else gate=.; fi
           echo "GATE=$gate/.github" >> "$GITHUB_ENV"
           echo "BRIEFS=$gate" >> "$GITHUB_ENV"
+      - name: The pull request's head
+        # A head merged by squash or rebase is on no branch: fetch it from the pull request's ref.
+        run: |
+          if ! git cat-file -e "$HEAD^{commit}" 2>/dev/null; then
+            git fetch --no-tags origin "refs/pull/$PR/head"
+          fi
+        env:
+          PR: ${{ needs.target.outputs.pr }}
+          HEAD: ${{ needs.target.outputs.head }}
       - id: exempt
         name: A dependency update by Dependabot is not reviewed by a model
         # The author is the pull request's, not the actor of a re-run.
@@ -94,9 +190,9 @@ jobs:
             echo "exempt=false" >> "$GITHUB_OUTPUT"
           fi
         env:
-          AUTHOR: ${{ github.event.pull_request.user.login }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          AUTHOR: ${{ needs.target.outputs.author }}
+          BASE: ${{ needs.target.outputs.base-sha }}
+          HEAD: ${{ needs.target.outputs.head }}
       - id: choose
         # Assigned first: inside echo's arguments a failing reviewer.sh would not fail the step, and no review would run.
         # Against the base branch as it is now: the event's base.sha can predate commits merged in from it.
@@ -112,8 +208,8 @@ jobs:
           echo "model=$model" >> "$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ github.token }}
-          BASE: origin/${{ github.base_ref }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ needs.target.outputs.base }}
+          HEAD: ${{ needs.target.outputs.head }}
       - id: previous
         name: A diff already reviewed keeps its verdict
         # The pull request's own diff, against the base branch as it is now, like the review's. A base branch without
@@ -138,12 +234,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EXEMPT: ${{ steps.exempt.outputs.exempt }}
           REVIEWER: ${{ steps.choose.outputs.reviewer }}
-          PR: ${{ github.event.pull_request.number }}
-          BASE: origin/${{ github.base_ref }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ needs.target.outputs.pr }}
+          BASE: ${{ needs.target.outputs.base }}
+          HEAD: ${{ needs.target.outputs.head }}
 
   review:
-    needs: choose
+    needs: [target, choose]
     runs-on: ubuntu-latest
     # Read the repository and call Copilot: nothing that writes to the pull request.
     permissions:
@@ -160,13 +256,22 @@ jobs:
           fetch-depth: 0
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ needs.target.outputs.gate }}
           path: .gate
       - name: Use the gate's files from the base branch
         run: |
           if [ -f .gate/.github/scripts/board/reviewer.sh ]; then gate=.gate; else gate=.; fi
           echo "GATE=$gate/.github" >> "$GITHUB_ENV"
           echo "BRIEFS=$gate" >> "$GITHUB_ENV"
+      - name: The pull request's head
+        # A head merged by squash or rebase is on no branch: fetch it from the pull request's ref.
+        run: |
+          if ! git cat-file -e "$HEAD^{commit}" 2>/dev/null; then
+            git fetch --no-tags origin "refs/pull/$PR/head"
+          fi
+        env:
+          PR: ${{ needs.target.outputs.pr }}
+          HEAD: ${{ needs.target.outputs.head }}
       - name: Install the Copilot CLI
         run: |
           if [ "$EXEMPT" = true ]; then
@@ -193,9 +298,9 @@ jobs:
         env:
           COPILOT_GITHUB_TOKEN: ${{ github.token }}
           MODEL: ${{ needs.choose.outputs.model }}
-          PR: ${{ github.event.pull_request.number }}
-          BASE: origin/${{ github.base_ref }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ needs.target.outputs.pr }}
+          BASE: ${{ needs.target.outputs.base }}
+          HEAD: ${{ needs.target.outputs.head }}
         run: |
           if [ "$EXEMPT" = true ]; then
             echo "Dependency update by Dependabot: not reviewed by a model." | tee "$RUNNER_TEMP/answer"
@@ -234,7 +339,7 @@ jobs:
           if-no-files-found: error
 
   report:
-    needs: [choose, review]
+    needs: [target, choose, review]
     runs-on: ubuntu-latest
     # The only job that can write to the pull request. It never runs the reviewer, and takes the gate's files from a
     # checkout of its own: of the review, only the answer reaches it.
@@ -252,7 +357,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ needs.target.outputs.gate }}
           path: .gate
       - name: Use the gate's files from the base branch
         run: |
@@ -265,11 +370,11 @@ jobs:
       - name: Post the findings and the verdict; a blocking finding fails this check
         env:
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
+          PR: ${{ needs.target.outputs.pr }}
           REVIEWER: ${{ needs.choose.outputs.reviewer }}
           MODEL: ${{ needs.choose.outputs.model }}
           FINGERPRINT: ${{ needs.choose.outputs.fingerprint }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          HEAD: ${{ needs.target.outputs.head }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         # An exempt pull request posts nothing: Dependabot's token cannot write to it.
         # A postponed review posts nothing either: it found nothing, because it did not run.

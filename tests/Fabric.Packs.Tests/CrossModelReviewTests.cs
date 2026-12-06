@@ -61,7 +61,7 @@ public sealed partial class CrossModelReviewTests(BoardProject board) : IClassFi
         var root = Root();
         var jobs = (YamlMappingNode)root["jobs"];
 
-        jobs.Children.Keys.Select(key => ((YamlScalarNode)key).Value).ShouldBe(["choose", "review", "report"]);
+        jobs.Children.Keys.Select(key => ((YamlScalarNode)key).Value).ShouldBe(["target", "choose", "review", "report"]);
         SecretReference().Matches(workflow).ShouldBeEmpty();
         workflow.ShouldNotContain("ANTHROPIC_API_KEY");
         workflow.ShouldNotContain("OPENAI_API_KEY");
@@ -78,17 +78,18 @@ public sealed partial class CrossModelReviewTests(BoardProject board) : IClassFi
         });
         Mapping(root, "permissions").Values.ShouldNotContain("write");
         Mapping((YamlMappingNode)jobs["choose"], "permissions").Values.ShouldNotContain("write");
+        Mapping((YamlMappingNode)jobs["target"], "permissions").Values.ShouldNotContain("write");
     }
 
     [Fact]
-    public void The_report_job_takes_the_gate_from_the_base_sha_and_never_runs_the_reviewer()
+    public void The_report_job_takes_the_gate_from_the_target_s_ref_and_never_runs_the_reviewer()
     {
         var jobs = (YamlMappingNode)Root()["jobs"];
         var report = ((YamlSequenceNode)((YamlMappingNode)jobs["report"])["steps"]).Cast<YamlMappingNode>().ToList();
         var review = ((YamlSequenceNode)((YamlMappingNode)jobs["review"])["steps"]).Cast<YamlMappingNode>().ToList();
 
         report.ShouldContain(step => Uses(step).StartsWith("actions/checkout@", StringComparison.Ordinal)
-            && Mapping(step, "with").GetValueOrDefault("ref") == "${{ github.event.pull_request.base.sha }}"
+            && Mapping(step, "with").GetValueOrDefault("ref") == "${{ needs.target.outputs.gate }}"
             && Mapping(step, "with").GetValueOrDefault("path") == ".gate");
         report.ShouldNotContain(step => Script(step).Contains("copilot", StringComparison.Ordinal));
         review.ShouldNotContain(step => Script(step).Contains("report-review.sh", StringComparison.Ordinal));
@@ -560,7 +561,7 @@ public sealed partial class CrossModelReviewTests(BoardProject board) : IClassFi
     }
 
     [Fact]
-    public void The_workflow_can_be_dispatched_with_a_pull_request_number_and_one_run_per_pull_request_is_kept()
+    public void The_workflow_can_be_dispatched_with_a_pull_request_number_and_never_cancels_a_dispatched_review()
     {
         var on = (YamlMappingNode)Root()["on"];
         var inputs = (YamlMappingNode)((YamlMappingNode)on["workflow_dispatch"])["inputs"];
@@ -569,11 +570,8 @@ public sealed partial class CrossModelReviewTests(BoardProject board) : IClassFi
         ((YamlScalarNode)input["type"]).Value.ShouldBe("number");
         on.Children.ShouldContainKey(new YamlScalarNode("pull_request"));
 
-        // By ref, every dispatch (all on main) would cancel every other.
-        var group = ((YamlScalarNode)((YamlMappingNode)Root()["concurrency"])["group"]).Value!;
-        group.ShouldNotContain("github.ref");
-        group.ShouldContain("github.event.pull_request.number");
-        group.ShouldContain("inputs.pull-request");
+        // Every dispatch runs on the default branch: a running review after the fact is never cancelled by the next.
+        Mapping(Root(), "concurrency")["cancel-in-progress"].ShouldBe("${{ github.event_name == 'pull_request' }}");
     }
 
     private static readonly (string MainCommit, string MergeMessage) MainMovedByCodex =
