@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Fabric.Core.Generation;
+using Fabric.Core.Upgrade;
 using YamlDotNet.RepresentationModel;
 
 namespace Fabric.Packs.Tests;
@@ -36,6 +37,26 @@ public sealed partial class AppHostRunsItsOwnBuildTests
         files.Keys.ShouldNotContain("src/AppHost/Wiring/BuiltProjects.cs");
         files["src/AppHost/AppHost.cs"].ShouldContain("AddDotnetProject(");
         files.Keys.ShouldContain(Rule);
+    }
+
+    /// <summary>
+    /// The upgrade summary names a project's own AppHost and test code that uses the API Aspire 17 drops (#900); what
+    /// the generator writes there must not be named, or every upgraded project would be told to change it.
+    /// </summary>
+    [Theory]
+    [InlineData(Monolith)]
+    [InlineData(Services)]
+    public void The_upgrade_summary_names_no_AppHost_or_test_source_the_generator_writes(string profile)
+    {
+        var named = WithModules(profile, "billing", "shipping")
+            .Where(file => (file.Key.StartsWith("src/AppHost/", StringComparison.Ordinal) || file.Key.StartsWith("tests/", StringComparison.Ordinal))
+                && file.Key.EndsWith(".cs", StringComparison.Ordinal))
+            .Select(file => (Path: file.Key, Usages: LegacyAspireCode.Usages(file.Value)))
+            .Where(file => file.Usages.Count > 0)
+            .Select(file => $"{file.Path}: {string.Join(", ", file.Usages)}")
+            .ToList();
+
+        named.ShouldBeEmpty(string.Join(Environment.NewLine, named));
     }
 
     [Fact]
