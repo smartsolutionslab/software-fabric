@@ -156,8 +156,14 @@ page, so the upgrade leaves it out and names it; the project generates it with
 fabric and adds it by hand if the page keeps a Manage section); that a hand
 registration of an adapter the convention now registers is deleted, when the
 upgrade brings or changes the rule `EveryModuleServiceIsRegisteredOnce` (it
-fails on such a registration and names it; delete it); and that the
-project's own ADRs and code agree with a changed pack ADR.
+fails on such a registration and names it; delete it); that the project's
+own AppHost and test code (`src/AppHost/**/*.cs`, `tests/**/*.cs`) uses
+Aspire 17's API for .NET projects, when it uses `AddProject`,
+`AddCSharpApp`, `AddBuiltProject`, `ProjectResource` or a `Projects` type
+outside comments (the summary names each such file and what it uses; add
+projects with `AddDotnetProject(name, path)`, use `DotnetProjectResource`
+for builders and model queries, and assert such a query is not empty); and
+that the project's own ADRs and code agree with a changed pack ADR.
 
 The OpenAPI line is not a further choice: it is the same "may not build" that
 (b) leaves to the project, named because the pilot's first upgrade (0.1.0 to
@@ -179,6 +185,15 @@ module's stores, which every project generated before it registers by hand,
 and the pilot's trial upgrade to 0.8.0 (fabric-pilot#85) registered each store
 twice without a word. The summary does not search the project's code for such
 a registration; the architecture rule names it.
+The Aspire line is the same kind of record (#900): #899 (#895) moved
+generated projects to Aspire 17, whose AppHosts add projects with
+`AddDotnetProject`, and a project generated before it can have AppHost code
+or tests of its own that call `AddProject` (obsolete, so its build fails
+under warnings-as-errors), bind to `ProjectResource` (which matches nothing
+`AddDotnetProject` adds, so a test querying it can pass without checking
+anything) or name a `Projects` type (no longer generated). Unlike #845's,
+the summary searches the code here, after the merge, since no rule names a
+`ProjectResource` builder, a `Projects` type or an empty test query.
 
 ### D2. Where the old generator comes from
 

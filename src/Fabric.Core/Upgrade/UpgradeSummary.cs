@@ -28,7 +28,8 @@ public static class UpgradeSummary
     /// Writes the summary. <paramref name="hasOpenApiDocument"/> and <paramref name="hasBaseApi"/> say whether the
     /// project's choices write <see cref="OpenApiDocument"/> and <see cref="BaseApi"/>, so the summary names each only
     /// for a project that has it. <paramref name="skippedProbeTests"/> are the probe tests the upgrade left out beside a
-    /// page the project rewrote (#676).
+    /// page the project rewrote (#676). <paramref name="legacyAspireCode"/> are the project's own AppHost and test files
+    /// that use the API for .NET projects Aspire 17 drops (#900), each named with what it uses.
     /// </summary>
     public static string Write(
         string name,
@@ -37,10 +38,12 @@ public static class UpgradeSummary
         UpgradeOutcome outcome,
         bool hasOpenApiDocument,
         bool hasBaseApi,
-        IReadOnlyList<string> skippedProbeTests)
+        IReadOnlyList<string> skippedProbeTests,
+        IReadOnlyList<LegacyAspireFile> legacyAspireCode)
     {
         ArgumentNullException.ThrowIfNull(outcome);
         ArgumentNullException.ThrowIfNull(skippedProbeTests);
+        ArgumentNullException.ThrowIfNull(legacyAspireCode);
 
         return Write(
             $"upgraded {name} from fabric {oldVersion} to fabric {newVersion}; nothing is committed.",
@@ -50,7 +53,29 @@ public static class UpgradeSummary
             hasBaseApi,
             [.. skippedProbeTests.Select(path =>
                 $"- that {path} is added: the project's page beside it differs from what fabric {oldVersion} wrote, and the test asserts " +
-                "the generated page; generate it with fabric and add it by hand if the page keeps a Manage section.")]);
+                "the generated page; generate it with fabric and add it by hand if the page keeps a Manage section."),
+                .. LegacyAspireNotes(legacyAspireCode)]);
+    }
+
+    /// <summary>
+    /// The note on the project's own code that uses the API for .NET projects Aspire 17 drops (#900), then one line per
+    /// file with what it uses; nothing when there is none. The generated code moved with #899; the project's own does not.
+    /// </summary>
+    private static IEnumerable<string> LegacyAspireNotes(IReadOnlyList<LegacyAspireFile> files)
+    {
+        if (files.Count == 0)
+        {
+            yield break;
+        }
+
+        yield return "- that the project's own code uses Aspire 17's API for .NET projects: AddProject and AddCSharpApp are obsolete (CS0618), " +
+            "AddBuiltProject and the Projects types of the AppHost's project references are gone, and a ProjectResource builder or model query " +
+            "matches nothing AddDotnetProject adds; add projects with AddDotnetProject(name, path), use DotnetProjectResource (namespace " +
+            "Aspire.Hosting.Dotnet) for builders and model queries, and assert such a query is not empty. Files:";
+        foreach (var file in files)
+        {
+            yield return $"    {file.Path}: {string.Join(", ", file.Usages)}";
+        }
     }
 
     /// <summary>
