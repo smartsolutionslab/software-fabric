@@ -96,6 +96,11 @@ func browser_authority
   end
   ret "http://localhost:8080/organizations/v2.0"
 end
+func developer_id_token_claims
+  # The standard claims of the ID token the stand-in issues the local user developer (IdentityStandIn's TokenIssuer):
+  # its name is its user name; its roles and department come with id_token_roles and the claims the project maps.
+  ret ["preferred_username: 'developer'", "name: 'developer'"]
+end
 func id_token_roles(roles)
   ret "roles: [" + roles + "]"
 end

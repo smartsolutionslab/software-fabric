@@ -26,6 +26,7 @@ public sealed partial class IdentityVocabularyTests
         "accept_query_token_namespaces",
         "browser_sign_in",
         "browser_authority",
+        "developer_id_token_claims",
         "id_token_roles",
         "id_token_has_role",
         "id_token_roles_claim",
