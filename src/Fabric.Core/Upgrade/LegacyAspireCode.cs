@@ -103,23 +103,36 @@ public static partial class LegacyAspireCode
     }
 
     /// <summary>
-    /// Appends the literal that starts at <paramref name="start"/> with its text blanked and, for an interpolated string
-    /// that is not raw, the code of its holes kept; returns the index just past it.
+    /// Appends the literal that starts at <paramref name="start"/> with its text blanked and, for an interpolated string,
+    /// raw or not, the code of its holes kept; returns the index just past it.
     /// </summary>
     private static int AppendLiteral(string source, int start, StringBuilder code)
     {
-        var before = start > 0 ? source[start - 1] : '\0';
-        var beforeThat = start > 1 ? source[start - 2] : '\0';
-        var raw = source[start] == '"' && start + 2 < source.Length && source[start + 1] == '"' && source[start + 2] == '"';
-        var interpolated = source[start] == '"' && !raw && (before == '$' || (before == '@' && beforeThat == '$'));
-        if (!interpolated)
+        var verbatim = start > 0 && source[start - 1] == '@';
+        var dollars = 0;
+        var prefixEnd = verbatim ? start - 1 : start;
+        while (prefixEnd - dollars - 1 >= 0 && source[prefixEnd - dollars - 1] == '$')
+        {
+            dollars++;
+        }
+
+        verbatim = verbatim || (dollars > 0 && prefixEnd - dollars - 1 >= 0 && source[prefixEnd - dollars - 1] == '@');
+        var quotes = source[start] == '"' ? Run(source, start, '"') : 0;
+        if (source[start] != '"' || dollars == 0)
         {
             var end = LiteralEnd(source, start);
             Blank(source, start, end, code);
             return end;
         }
 
-        var verbatim = before == '@' || beforeThat == '@';
+        return quotes >= 3
+            ? AppendRawInterpolated(source, start, quotes, dollars, code)
+            : AppendInterpolated(source, start, verbatim, code);
+    }
+
+    /// <summary>Appends an interpolated string that is not raw: its text blanked, the code of its holes kept.</summary>
+    private static int AppendInterpolated(string source, int start, bool verbatim, StringBuilder code)
+    {
         code.Append(' ');
         var index = start + 1;
         while (index < source.Length)
@@ -134,7 +147,7 @@ public static partial class LegacyAspireCode
             else if (current == '{')
             {
                 code.Append(' ');
-                index = AppendHole(source, index + 1, code);
+                index = AppendHole(source, index + 1, 1, code);
             }
             else if (current == '"')
             {
@@ -155,37 +168,117 @@ public static partial class LegacyAspireCode
         return source.Length;
     }
 
-    /// <summary>Appends the code of an interpolation hole up to its closing brace, its own literals blanked; returns the index past it.</summary>
-    private static int AppendHole(string source, int start, StringBuilder code)
+    /// <summary>
+    /// Appends a raw interpolated string (<c>$"""</c>, <c>$$"""</c>): its text blanked, the code of its holes kept; a hole
+    /// opens and closes with as many braces as the string has dollar signs.
+    /// </summary>
+    private static int AppendRawInterpolated(string source, int start, int quotes, int dollars, StringBuilder code)
+    {
+        Blank(source, start, start + quotes, code);
+        var index = start + quotes;
+        while (index < source.Length)
+        {
+            if (source[index] == '"' && Run(source, index, '"') >= quotes)
+            {
+                Blank(source, index, index + quotes, code);
+                return index + quotes;
+            }
+
+            if (source[index] == '{')
+            {
+                var braces = Run(source, index, '{');
+                if (braces >= dollars)
+                {
+                    Blank(source, index, index + braces, code);
+                    index = AppendHole(source, index + braces, dollars, code);
+                    continue;
+                }
+
+                Blank(source, index, index + braces, code);
+                index += braces;
+                continue;
+            }
+
+            Blank(source, index, index + 1, code);
+            index++;
+        }
+
+        return source.Length;
+    }
+
+    /// <summary>
+    /// Appends the code of an interpolation hole up to its closing braces (<paramref name="closers"/> of them): its own
+    /// literals and comments blanked, and its format text after a top-level colon blanked too; returns the index past it.
+    /// An unparenthesized conditional cannot stand in a hole, so a top-level colon always starts the format.
+    /// </summary>
+    private static int AppendHole(string source, int start, int closers, StringBuilder code)
     {
         var depth = 0;
         var index = start;
         while (index < source.Length)
         {
             var current = source[index];
+            var next = index + 1 < source.Length ? source[index + 1] : '\0';
             if (current == '"' || current == '\'')
             {
                 index = AppendLiteral(source, index, code);
-                continue;
             }
-
-            if (current == '}' && depth == 0)
+            else if (current == '/' && next == '*')
             {
-                code.Append(' ');
-                return index + 1;
+                var close = source.IndexOf("*/", index + 2, StringComparison.Ordinal);
+                var end = close < 0 ? source.Length : close + 2;
+                Blank(source, index, end, code);
+                index = end;
             }
-
-            depth += current switch
+            else if (current == '/' && next == '/')
             {
-                '{' => 1,
-                '}' => -1,
-                _ => 0,
-            };
-            code.Append(current);
-            index++;
+                var close = source.IndexOf('\n', index);
+                var end = close < 0 ? source.Length : close;
+                Blank(source, index, end, code);
+                index = end;
+            }
+            else if (depth == 0 && current == '}' && Run(source, index, '}') >= closers)
+            {
+                Blank(source, index, index + closers, code);
+                return index + closers;
+            }
+            else if (depth == 0 && current == ':' && next != ':' && (index == 0 || source[index - 1] != ':'))
+            {
+                var end = index;
+                while (end < source.Length && !(source[end] == '}' && Run(source, end, '}') >= closers))
+                {
+                    end++;
+                }
+
+                Blank(source, index, end, code);
+                index = end;
+            }
+            else
+            {
+                depth = current switch
+                {
+                    '(' or '[' or '{' => depth + 1,
+                    ')' or ']' or '}' => Math.Max(0, depth - 1),
+                    _ => depth,
+                };
+                code.Append(current);
+                index++;
+            }
         }
 
         return source.Length;
+    }
+
+    /// <summary>How many times <paramref name="character"/> repeats from <paramref name="start"/>.</summary>
+    private static int Run(string source, int start, char character)
+    {
+        var end = start;
+        while (end < source.Length && source[end] == character)
+        {
+            end++;
+        }
+
+        return end - start;
     }
 
     private static void Blank(string source, int start, int end, StringBuilder code)
