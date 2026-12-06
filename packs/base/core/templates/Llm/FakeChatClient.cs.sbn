@@ -11,12 +11,31 @@ public sealed class FakeChatClient(string answer) : IChatClient
 {
     private readonly List<IReadOnlyList<ChatMessage>> requests = [];
 
-    /// <summary>The messages of every request, in the order they came.</summary>
-    public IReadOnlyList<IReadOnlyList<ChatMessage>> Requests => requests;
+    private readonly Lock recording = new();
+
+    /// <summary>
+    /// The messages of every request, in the order they came: a copy taken when read, so requests asked at the same time
+    /// (a host serving several at once) are each kept.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<ChatMessage>> Requests
+    {
+        get
+        {
+            lock (recording)
+            {
+                return [.. requests];
+            }
+        }
+    }
 
     public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
     {
-        requests.Add([.. messages]);
+        IReadOnlyList<ChatMessage> request = [.. messages];
+        lock (recording)
+        {
+            requests.Add(request);
+        }
+
         return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, answer)) { ModelId = Metadata.DefaultModelId });
     }
 

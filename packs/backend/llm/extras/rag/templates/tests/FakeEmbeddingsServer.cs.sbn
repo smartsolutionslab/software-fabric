@@ -79,12 +79,13 @@ public sealed class FakeEmbeddingsServer : IAsyncDisposable
 {{~ if chat ~}}
     /// <summary>
     /// Answers every chat request whose messages contain the word with the client, which keeps what it was asked, until
-    /// the returned registration is disposed. A word no other test uses keeps tests that run at the same time apart.
+    /// the returned registration is disposed. A word no other test uses keeps tests that run at the same time apart. A
+    /// later registration for the same word replaces this one, and disposing this one then leaves the later one in place.
     /// </summary>
     public IDisposable Answer(string word, FakeChatClient model)
     {
         chats[word] = model;
-        return new Registration(() => chats.TryRemove(word, out _));
+        return new Registration(() => chats.TryRemove(new KeyValuePair<string, FakeChatClient>(word, model)));
     }
 
 {{~ end ~}}
