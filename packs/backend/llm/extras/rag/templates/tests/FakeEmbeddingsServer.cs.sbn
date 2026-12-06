@@ -49,7 +49,7 @@ public sealed class FakeEmbeddingsServer : IAsyncDisposable
     private readonly CancellationTokenSource stopping = new();
     private readonly ConcurrentDictionary<string, HeldEmbeddings> held = new(StringComparer.OrdinalIgnoreCase);
 {{~ if chat ~}}
-    private readonly ConcurrentDictionary<string, FakeChatClient> chats = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, Answering> chats = new(StringComparer.OrdinalIgnoreCase);
 {{~ end ~}}
     private readonly Task serving;
 
@@ -84,8 +84,9 @@ public sealed class FakeEmbeddingsServer : IAsyncDisposable
     /// </summary>
     public IDisposable Answer(string word, FakeChatClient model)
     {
-        chats[word] = model;
-        return new Registration(() => chats.TryRemove(new KeyValuePair<string, FakeChatClient>(word, model)));
+        var answering = new Answering(model);
+        chats[word] = answering;
+        return new Registration(() => chats.TryRemove(new KeyValuePair<string, Answering>(word, answering)));
     }
 
 {{~ end ~}}
@@ -283,7 +284,7 @@ public sealed class FakeEmbeddingsServer : IAsyncDisposable
         var body = await JsonNode.ParseAsync(request.InputStream) ?? new JsonObject();
         List<ChatMessage> messages = [.. (body["messages"] as JsonArray ?? []).Select(message =>
             new ChatMessage(Role(message?["role"]?.GetValue<string>()), Text(message?["content"])))];
-        var model = chats.FirstOrDefault(chat => messages.Any(message => message.Text.Contains(chat.Key, StringComparison.OrdinalIgnoreCase))).Value;
+        var model = chats.FirstOrDefault(chat => messages.Any(message => message.Text.Contains(chat.Key, StringComparison.OrdinalIgnoreCase))).Value?.Model;
         if (model is null)
         {
             response.StatusCode = (int)HttpStatusCode.NotFound;
@@ -312,7 +313,7 @@ public sealed class FakeEmbeddingsServer : IAsyncDisposable
         var body = await JsonNode.ParseAsync(request.InputStream) ?? new JsonObject();
         List<ChatMessage> messages = [.. (body["messages"] as JsonArray ?? []).Select(message =>
             new ChatMessage(Role(message?["role"]?.GetValue<string>()), Text(message?["content"])))];
-        var model = chats.FirstOrDefault(chat => messages.Any(message => message.Text.Contains(chat.Key, StringComparison.OrdinalIgnoreCase))).Value;
+        var model = chats.FirstOrDefault(chat => messages.Any(message => message.Text.Contains(chat.Key, StringComparison.OrdinalIgnoreCase))).Value?.Model;
         if (model is null)
         {
             response.StatusCode = (int)HttpStatusCode.NotFound;
@@ -380,6 +381,12 @@ public sealed class FakeEmbeddingsServer : IAsyncDisposable
         }
     }
 {{~ if chat ~}}
+
+    /// <summary>One registration's answer: compared by reference, so a registration removes only the answer it installed.</summary>
+    private sealed class Answering(FakeChatClient model)
+    {
+        public FakeChatClient Model { get; } = model;
+    }
 
     /// <summary>A registration that ends when it is disposed.</summary>
     private sealed class Registration(Action end) : IDisposable
