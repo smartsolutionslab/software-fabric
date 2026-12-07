@@ -7,7 +7,9 @@ import { AuthContext, type AuthContextProps } from 'react-oidc-context';
 const developer = {
   user: {
     profile: {
-      preferred_username: 'developer',
+{{~ for claim in developer_id_token_claims ~}}
+      {{ claim }},
+{{~ end ~}}
 {{~ if roles ~}}
       {{ id_token_roles "'manager'" }},
 {{~ end ~}}

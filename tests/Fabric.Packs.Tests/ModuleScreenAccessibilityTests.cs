@@ -478,6 +478,8 @@ public sealed class ModuleScreenAccessibilityTests
 
     private const string Roles = "backend.authorization=roles";
 
+    private const string Claims = "backend.authorization=claims";
+
     /// <summary>Each router, API client and framework the axe check has a branch for, with and without a permission probe.</summary>
     public static TheoryData<string, string[]> OwnScreens => new()
     {
@@ -592,7 +594,33 @@ public sealed class ModuleScreenAccessibilityTests
     /// </summary>
     [Theory]
     [MemberData(nameof(SignedInScreens))]
-    public void With_browser_sign_in_the_axe_check_renders_the_screen_for_the_signed_in_developer(string profile, string[] overrides)
+    public void With_browser_sign_in_the_axe_check_renders_the_screen_for_the_signed_in_developer(string profile, string[] overrides) =>
+        TheAxeCheckSeesTheFieldTheDeveloperSees(profile, overrides, "role=\"manager\"");
+
+    /// <summary>Each browser sign-in with claims, and a standard claim the local user developer's ID token has.</summary>
+    public static TheoryData<string, string[], string> StandardClaimScreens => new()
+    {
+        { "saas-standard-react", [Claims], "claim=\"email_verified\" value=\"true\"" },
+        { "saas-standard-vue", [Claims], "claim=\"email_verified\" value=\"true\"" },
+        { "saas-standard-react", [Claims, "backend.auth=generic-oidc"], "claim=\"email\" value=\"developer@example.com\"" },
+        { "saas-standard-react", [Claims, "backend.auth=entra-id", "frontend.auth-client=msal"], "claim=\"name\" value=\"developer\"" },
+        { "saas-standard-vue", [Claims, "backend.auth=entra-id", "frontend.auth-client=msal"], "claim=\"name\" value=\"developer\"" },
+    };
+
+    /// <summary>
+    /// The axe check's developer has the standard claims the local user developer's ID token has (#907), not only its
+    /// roles and department: a field shown only for one of them is checked, and fails while it has no label.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(StandardClaimScreens))]
+    public void With_browser_sign_in_the_axe_check_sees_what_a_standard_claim_of_the_developer_shows(string profile, string[] overrides, string requirement) =>
+        TheAxeCheckSeesTheFieldTheDeveloperSees(profile, overrides, requirement);
+
+    /// <summary>
+    /// Writes a screen that shows its field only to a user meeting the requirement, and checks the axe check passes once
+    /// the field has a label and fails while it has none, because the signed-in developer sees it.
+    /// </summary>
+    private static void TheAxeCheckSeesTheFieldTheDeveloperSees(string profile, string[] overrides, string requirement)
     {
         using var project = new GeneratedProject(profile, overrides);
         project.AddModule("billing");
@@ -600,7 +628,7 @@ public sealed class ModuleScreenAccessibilityTests
         var screen = Screens(project).ShouldHaveSingleItem();
         var vue = screen.EndsWith(".vue", StringComparison.Ordinal);
         var generated = TestOf(screen);
-        var forManagers = vue ? VueScreenForManagers : ReactScreenForManagers;
+        var forManagers = (vue ? VueScreenForManagers : ReactScreenForManagers).Replace("role=\"manager\"", requirement, StringComparison.Ordinal);
         var (installExitCode, installOutput) = Shell.Run(web, "pnpm", "install");
         installExitCode.ShouldBe(0, $"pnpm install:\n{installOutput}");
 

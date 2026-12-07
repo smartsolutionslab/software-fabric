@@ -11,7 +11,9 @@ const developer: Auth = {
       ({
         username: 'developer',
         idTokenClaims: {
-          preferred_username: 'developer',
+{{~ for claim in developer_id_token_claims ~}}
+          {{ claim }},
+{{~ end ~}}
 {{~ if roles ~}}
           {{ id_token_roles "'manager'" }},
 {{~ end ~}}

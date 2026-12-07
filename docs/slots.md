@@ -345,6 +345,7 @@ copy of it (*#322*).
 | `accept_query_token_namespaces` | the namespaces that expression needs, separated by spaces |
 | `browser_sign_in page user` | Playwright statements that sign the local user `user` (a TS string) in on the provider's login page |
 | `browser_authority` | the provider's local authority URL (`http://localhost:8080/realms/<name>`), the browser's fallback when `VITE_OIDC_AUTHORITY` is unset |
+| `developer_id_token_claims` | the standard claims of the local user `developer`'s ID token, besides its roles and department, as TS object entries (`email_verified: true`), one per item, for the axe check's signed-in developer (*#907*) |
 | `id_token_roles roles` | the ID token property holding the roles `roles` (TS array items), for test tokens |
 | `id_token_has_role profile role` | TS statements returning whether the ID token claims `profile` hold `role` |
 | `id_token_roles_claim` | prose naming the ID token claim that holds the roles: `realm_access.roles` (*#251*) |

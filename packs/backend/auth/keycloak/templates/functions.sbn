@@ -126,6 +126,12 @@ end
 func browser_authority
   ret "http://localhost:8080/realms/" + name
 end
+func developer_id_token_claims
+  # The standard claims of the local user developer's ID token (realm.json: Local Developer, developer@example.com,
+  # email verified), from the profile and email scopes; its roles and department come with id_token_roles and the
+  # claims the project maps.
+  ret ["preferred_username: 'developer'", "name: 'Local Developer'", "given_name: 'Local'", "family_name: 'Developer'", "email: 'developer@example.com'", "email_verified: true"]
+end
 func id_token_roles(roles)
   ret "realm_access: { roles: [" + roles + "] }"
 end
