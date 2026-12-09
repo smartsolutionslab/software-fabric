@@ -193,9 +193,11 @@ public sealed partial class UnionResultStyleTests
         project.Write("tests/Modules/Billing.Tests/InvoiceResultTests.cs", InvoiceTests);
         project.Build();
 
-        var (exitCode, output) = project.Test("tests/Modules/Billing.Tests/Billing.Tests.csproj");
+        var (exitCode, output) = project.DotNetCommand(
+            new Dictionary<string, string>(),
+            "test", "--project", "tests/Modules/Billing.Tests/Billing.Tests.csproj", "-c", "Release", "--no-build", "--no-ansi", "--filter-class", "Shop.Modules.Billing.Tests.InvoiceResultTests");
         exitCode.ShouldBe(0, output);
-        output.ShouldContain("InvoiceResultTests");
+        output.ShouldContain("total: 7");
     }
 
     [Fact]
@@ -226,7 +228,7 @@ public sealed partial class UnionResultStyleTests
         var (exitCode, output) = project.TryBuild();
 
         exitCode.ShouldNotBe(0, output);
-        output.ShouldContain("InvoiceDescriptions.cs(15,");
+        output.ShouldContain("the pattern 'Shop.Kernel.ApiError' is not covered");
         Errors(output).ShouldBe(["CS8509"], output);
     }
 
@@ -240,8 +242,10 @@ public sealed partial class UnionResultStyleTests
 
             public sealed class FindNumberHandler
             {
+                private readonly string prefix = "INV-";
+
                 public Task<Result<string, ApiError>> HandleAsync(Guid invoiceId, CancellationToken cancellationToken) =>
-                    Task.FromResult<Result<string, ApiError>>(invoiceId.ToString());
+                    Task.FromResult<Result<string, ApiError>>(prefix + invoiceId);
             }
             """);
         project.Build();
