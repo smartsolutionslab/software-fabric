@@ -134,6 +134,17 @@ public sealed class AgUiTests
 
         """;
 
+    /// <summary>
+    /// The agent client re-exported by its name, renamed and through a string-literal name (#946), each on its own line;
+    /// another module could import it under a name lint does not know.
+    /// </summary>
+    private const string AgentClientReExported = """
+        export { HttpAgent } from '@ag-ui/client';
+        export { HttpAgent as Agent } from '@ag-ui/client';
+        export { 'HttpAgent' as Client } from '@ag-ui/client';
+
+        """;
+
     /// <summary>A second agent client, its import named with a string literal (#904).</summary>
     private const string AgentClientThroughAStringLiteralName = """
         import { 'HttpAgent' as Agent } from '@ag-ui/client';
@@ -547,6 +558,30 @@ public sealed class AgUiTests
 
         exitCode.ShouldNotBe(0, output);
         LintFindings(output).ShouldBe("no-restricted-syntax", output);
+        output.ShouldContain("Talk to an agent through connectAgent");
+    }
+
+    /// <summary>
+    /// #946: a re-export of <c>HttpAgent</c> lets another module import it under a name lint does not know, so each
+    /// re-export fails lint as an import does, React or Vue.
+    /// </summary>
+    [Theory]
+    [InlineData(Profile)]
+    [InlineData("saas-standard-vue")]
+    public void An_agent_client_re_exported_by_name_renamed_or_through_a_string_literal_fails_the_web_apps_lint(string profile)
+    {
+        using var project = profile == Profile
+            ? NewProject(Anthropic, AgentFramework, AgUi)
+            : new GeneratedProject(profile, Anthropic, AgentFramework, AgUi);
+        var web = Path.Combine(project.ProjectDirectory, "web");
+        var (installExitCode, installOutput) = Shell.Run(web, "pnpm", "install");
+        installExitCode.ShouldBe(0, installOutput);
+
+        project.Write("web/app/src/pages/agent.ts", AgentClientReExported);
+        var (exitCode, output) = Shell.Run(web, "pnpm", "lint");
+
+        exitCode.ShouldNotBe(0, output);
+        LintFindings(output).ShouldBe("no-restricted-syntax, no-restricted-syntax, no-restricted-syntax", output);
         output.ShouldContain("Talk to an agent through connectAgent");
     }
 
