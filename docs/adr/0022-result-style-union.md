@@ -84,7 +84,7 @@ changed:
 
 - **O1. A command that returns nothing returns `Result<Unit>`.** `Unit` stays as it is
   (`readonly record struct Unit { Value }`): the handler returns `Unit.Value`, and the endpoint answers `204 No
-  Content` through `ToNoContentHttpResult()`, a member of the same extension block as `ToHttpResult`. No third case
+  Content` through `ToNoContentHttpResult()`, an extension of `Result<Unit>` beside `ToHttpResult`. No third case
   and no non-generic `Result` are added.
 - **O2. `Result<Guid>` and `Result<int>` box their value, and that is accepted.** A union declaration stores its case
   as `object`, so every value-type success allocates once, every create's `Result<Guid>` among them. Non-boxing
@@ -109,11 +109,13 @@ keeps those pairs out of the matrix until they can pass.
 
 **D8. What part one renders.** The Kernel declares the two unions, each in a file of its own (`Result.cs` and
 `Result{T,TError}.cs`, SA1649), and keeps `ApiError`, `ApiError.From`, `DomainFailure`, `DomainError` and `Unit`;
-there is no `Outcome`, `SuccessOutcome`, `FailureOutcome` or `using static`. `ToHttpResult`, `ToCreatedHttpResult`
-and `ToNoContentHttpResult` are an extension block over `Result<T>`, and `ToProblem` one over `ApiError`
-(`src/BuildingBlocks/Http/Wiring/ResultHttpExtensions.cs`). The rule `HandlersReturnResults` accepts `Result<T>` and
-names a handler that returns the Domain's `Result<T, TError>` instead. A test reads a result's case from its `Value`,
-the union's `object?`: `created.Value.ShouldBeOfType<Guid>()`. The mediator packs (hand-rolled and Wolverine) are generic in a request's
+there is no `Outcome`, `SuccessOutcome`, `FailureOutcome` or `using static`. `ToHttpResult` and `ToCreatedHttpResult`
+are an extension block over `Result<T>`, `ToNoContentHttpResult` one over `Result<Unit>` and `ToProblem` one over
+`ApiError` (`src/BuildingBlocks/Http/Wiring/ResultHttpExtensions.cs`). The rule `HandlersReturnResults` accepts
+`Result<T>` and names a handler that returns the Domain's `Result<T, TError>` instead. The DDD style's
+`DomainErrorsCarryNoHttp` counts a Domain method that returns `Result<T>` as returning an `ApiError`, which that union
+holds although no type argument names it. A test reads a result's case from its `Value`, the union's `object?`:
+`created.Value.ShouldBeOfType<Guid>()`. The mediator packs (hand-rolled and Wolverine) are generic in a request's
 result, `ICommand<TResult>` and `IQuery<TResult>`, and name no result type, so they render the same for every result
 style and need no branch.
 
