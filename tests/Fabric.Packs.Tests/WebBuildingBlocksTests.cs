@@ -73,6 +73,23 @@ public sealed class WebBuildingBlocksTests
         files["web/app/src/lib/settle.ts"].ShouldContain("export async function settle");
     }
 
+    /// <summary>
+    /// With notify, the query client reports a failed refetch of a query that still shows data and a mutation without
+    /// its own onError (owner, 2026-12-09, on #929); a project overrides that through the factory's parameters.
+    /// </summary>
+    [Theory]
+    [InlineData(Lean, "web/app/src/providers/query.tsx")]
+    [InlineData(Vue, "web/app/src/providers/query.ts")]
+    [InlineData(React, "web/app/src/providers/query.tsx", "frontend.state=zustand-tanstack-query", "frontend.api-client=orval")]
+    public void With_notify_the_query_client_reports_errors_through_hooks_the_factory_takes(string profile, string path, params string[] overrides)
+    {
+        var provider = Files(profile, overrides)[path];
+
+        provider.ShouldContain("new QueryCache({ onError: onQueryError })");
+        provider.ShouldContain("new MutationCache(");
+        provider.ShouldContain("notify.failure(");
+    }
+
     /// <summary>Out of scope: the other UI libraries, form libraries and routers do not get them.</summary>
     [Theory]
     [InlineData(React, "web/app/src/components/ui/load-failure.tsx", "frontend.ui-library=radix-headless")]
@@ -114,6 +131,9 @@ public sealed class WebBuildingBlocksTests
             ?
             [
                 "src/lib/settle.test.ts > a mutation that fails settles to its error instead of throwing",
+                "src/providers/query-errors.test.ts > a refetch that fails while the query still shows data is reported with notify.failure",
+                "src/providers/query-errors.test.ts > a mutation without its own onError that fails is reported with notify.failure",
+                "src/providers/query-errors.test.ts > a 401 is left to the sign-in client, for a refetch and for a mutation",
                 "src/lib/paging.test.ts > choosing a page puts it in the address and keeps the rest of the address",
                 "src/lib/paging.test.ts > choosing a page size starts again from the first page",
                 "src/components/ui/ListPager.test.ts > a list longer than a page says which page it shows and asks for the page before and after",

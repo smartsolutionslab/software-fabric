@@ -5,6 +5,8 @@ files:
   # A mutation's outcome as a value, { ok, value } or { ok, error }, instead of a rejection to catch (#929).
   - { template: templates/settle/settle.ts.sbn, target: web/app/src/lib/settle.ts }
   - { template: templates/settle/settle.test.ts.sbn, target: web/app/src/lib/settle.test.ts }
+  # With notify (shadcn or shadcn-vue in a single-page app): the query client reports what nothing else would (#929).
+  - { template: templates/query-errors.test.tsx.sbn, target: web/app/src/providers/query-errors.test.tsx, when: 'project["frontend.framework"] == "react" && project["frontend.ui-library"] == "shadcn" && project["frontend.architecture"] == "spa" && object.has_key(project, "frontend.routing") && (project["frontend.routing"] == "react-router" || project["frontend.routing"] == "tanstack-router")' }
 slots:
   - { slot: web.dependencies, template: templates/dependencies.sbn }
   - { slot: web.imports, template: templates/import.sbn, order: 5 }
