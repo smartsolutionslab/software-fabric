@@ -105,7 +105,7 @@ public sealed class PwaTests
         using var project = new GeneratedProject("saas-standard-react", [Pwa, .. overrides]);
         var spec = File.ReadAllText(Path.Combine(project.ProjectDirectory, "web", "app", "e2e", "offline.spec.ts"));
 
-        spec.ShouldContain("await expect.poll(worker, { timeout: 20_000 }).toMatchObject({ controlled: true });");
+        spec.ShouldContain("await expect.poll(worker, { timeout: 20_000 }).toBe('controlled');");
         spec.ShouldContain("registered: registration !== undefined,");
         spec.ShouldContain("installing: registration?.installing?.state ?? null,");
         spec.ShouldContain("waiting: registration?.waiting?.state ?? null,");
