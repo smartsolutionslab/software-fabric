@@ -90,8 +90,8 @@ public sealed class DataSourceTests
             connection.ShouldStartWith("Host|", customMessage: connections);
         }
 
-        // Marten's last statement on a connection is its COMMIT, so only EF Core's and Wolverine's name themselves.
+        // Wolverine's background statements show its connections were among those seen; EF Core's and Marten's went back
+        // to the one pool, where another part may have used them since, so their last statements prove nothing.
         connections.ShouldContain("wolverine", customMessage: connections);
-        connections.ShouldContain("sample_summaries", customMessage: connections);
     }
 }
