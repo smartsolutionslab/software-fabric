@@ -257,6 +257,27 @@ public sealed partial class UnionResultStyleTests
     }
 
     [Fact]
+    public void A_domain_method_that_returns_the_application_s_result_breaks_the_domain_rule()
+    {
+        using var project = new GeneratedProject("saas-standard-react", Union);
+        project.AddModule("billing");
+        project.Write("src/Modules/Billing/Billing.Domain/Invoices/InvoiceNumbers.cs", """
+            namespace Shop.Modules.Billing.Domain.Invoices;
+
+            public static class InvoiceNumbers
+            {
+                public static Result<string> Next(int last) => $"INV-{last + 1}";
+            }
+            """);
+        project.Build();
+
+        var (exitCode, output) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
+
+        exitCode.ShouldNotBe(0, output);
+        output.ShouldContain("InvoiceNumbers.Next returns an ApiError; return a DomainError and let Application map it.");
+    }
+
+    [Fact]
     public void Its_agents_md_shows_the_union_and_none_of_the_outcome_wrappers()
     {
         using var project = new GeneratedProject("saas-standard-react", Union);
