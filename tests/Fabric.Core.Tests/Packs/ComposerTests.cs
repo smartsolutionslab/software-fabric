@@ -66,6 +66,30 @@ public class ComposerTests
     }
 
     [Fact]
+    public void Composes_the_report_only_rules_of_the_selected_packs_from_their_gates_named_after_their_files()
+    {
+        PackGate[] gates =
+        [
+            new(GateKind.ArchitectureTest, "Holds no primitives.", "templates/HoldsNoPrimitives.cs.sbn", "0.13.0"),
+            new(GateKind.ArchitectureTest, "Names identifiers.", "templates/NamesIdentifiers.cs.sbn", "0.14.0"),
+            new(GateKind.ArchitectureTest, "Enforced at once.", "templates/EnforcedAtOnce.cs.sbn"),
+        ];
+        var postgres = Pack(
+            "backend.database.postgres",
+            files:
+            [
+                new("templates/HoldsNoPrimitives.cs.sbn", "tests/Architecture.Tests/Rules/{{ module.namespace }}HoldsNoPrimitives.cs", true),
+                new("templates/NamesIdentifiers.cs.sbn", "tests/Architecture.Tests/Rules/NamesIdentifiers.cs", false),
+                new("templates/EnforcedAtOnce.cs.sbn", "tests/Architecture.Tests/Rules/EnforcedAtOnce.cs", false),
+            ]) with { Gates = gates };
+
+        var composition = Composer.Compose(Catalog, Packs(Base, postgres, Pack("backend.database.sqlserver") with { Gates = [gates[1]] }, Ddd), Choices(("billing", "ddd")));
+
+        composition.Errors.ShouldBeEmpty();
+        composition.ReportOnlyRules.ShouldBe([new ReportOnlyRule("*HoldsNoPrimitives", "0.13.0"), new ReportOnlyRule("NamesIdentifiers", "0.14.0")]);
+    }
+
+    [Fact]
     public void A_chosen_option_without_a_pack_is_an_error()
     {
         Composer.Compose(Catalog, Packs(Base, Ddd), Choices(("billing", "ddd")))

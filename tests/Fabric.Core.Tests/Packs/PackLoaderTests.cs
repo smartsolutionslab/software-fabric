@@ -310,6 +310,73 @@ public sealed class PackLoaderTests : IDisposable
         SingleError().ShouldStartWith("backend/database/postgres/pack.yaml: /gates/0/kind:");
     }
 
+    private const string RuleManifest = """
+        option: backend.database.postgres
+        files:
+          - { template: templates/readme.md.sbn, target: docs/readme.md }
+          - { template: templates/HoldsNoPrimitives.cs.sbn, target: tests/Architecture.Tests/Rules/HoldsNoPrimitives.cs }
+        agents:
+          agents-md: docs/agents.md
+        adr: docs/adr.md
+        gates:
+          - { kind: architecture-test, describes: "Holds no primitives.", file: templates/HoldsNoPrimitives.cs.sbn, enforced-from: 0.13.0 }
+        """;
+
+    private static readonly string[] RuleFiles = ["templates/readme.md.sbn", "templates/HoldsNoPrimitives.cs.sbn", "templates/Other.cs.sbn", "docs/agents.md", "docs/adr.md"];
+
+    [Fact]
+    public void Reads_the_release_an_architecture_rule_is_enforced_from()
+    {
+        packs.Add("backend.database.postgres", RuleManifest, RuleFiles);
+
+        var result = Load();
+
+        result.Errors.ShouldBeEmpty();
+        result.Packs["backend.database.postgres"].Gates.ShouldHaveSingleItem().EnforcedFrom.ShouldBe("0.13.0");
+    }
+
+    [Theory]
+    [InlineData("0.13")]
+    [InlineData("0.13.1")]
+    [InlineData("v0.13.0")]
+    [InlineData("0.13.0-dev")]
+    public void Rejects_an_enforced_from_that_is_not_a_minor_release(string release)
+    {
+        packs.Add("backend.database.postgres", RuleManifest.Replace("enforced-from: 0.13.0", $"enforced-from: \"{release}\"", StringComparison.Ordinal), RuleFiles);
+
+        SingleError().ShouldStartWith("backend/database/postgres/pack.yaml: /gates/0/enforced-from:");
+    }
+
+    [Fact]
+    public void Rejects_enforced_from_on_a_gate_that_is_not_an_architecture_test()
+    {
+        packs.Add("backend.database.postgres", RuleManifest.Replace("kind: architecture-test", "kind: unit-test", StringComparison.Ordinal), RuleFiles);
+
+        SingleError().ShouldBe(
+            "backend/database/postgres/pack.yaml: gate 'Holds no primitives.' has enforced-from, which only an architecture-test gate " +
+            "whose file the pack renders to a .cs file may have (ADR-0021).");
+    }
+
+    [Fact]
+    public void Rejects_enforced_from_on_a_gate_whose_file_the_pack_does_not_render()
+    {
+        packs.Add("backend.database.postgres", RuleManifest.Replace("file: templates/HoldsNoPrimitives.cs.sbn", "file: templates/Other.cs.sbn", StringComparison.Ordinal), RuleFiles);
+
+        SingleError().ShouldBe(
+            "backend/database/postgres/pack.yaml: gate 'Holds no primitives.' has enforced-from, which only an architecture-test gate " +
+            "whose file the pack renders to a .cs file may have (ADR-0021).");
+    }
+
+    [Fact]
+    public void Rejects_enforced_from_on_a_gate_without_a_file()
+    {
+        packs.Add("backend.database.postgres", RuleManifest.Replace(" file: templates/HoldsNoPrimitives.cs.sbn,", string.Empty, StringComparison.Ordinal), RuleFiles);
+
+        SingleError().ShouldBe(
+            "backend/database/postgres/pack.yaml: gate 'Holds no primitives.' has enforced-from, which only an architecture-test gate " +
+            "whose file the pack renders to a .cs file may have (ADR-0021).");
+    }
+
     [Fact]
     public void Loads_an_end_to_end_gate()
     {

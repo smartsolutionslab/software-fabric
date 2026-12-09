@@ -94,6 +94,21 @@ public sealed class RendererTests : IDisposable
     }
 
     [Fact]
+    public void Templates_see_the_report_only_rules_of_the_selected_packs()
+    {
+        var pack = Pack("base.core", ("t.sbn", "{{ for rule in report_only_rules }}{{ rule.name }}={{ rule.release }};{{ end }}"));
+        var composition = Compose([Composed(pack, "t.sbn", "out.txt")]) with
+        {
+            ReportOnlyRules = [new ReportOnlyRule("*HoldsNoPrimitives", "0.13.0"), new ReportOnlyRule("NamesIdentifiers", "0.14.0")],
+        };
+
+        var rendered = Renderer.Render(Catalog, composition, Choices, "shop");
+
+        rendered.Errors.ShouldBeEmpty();
+        rendered.Files.ShouldHaveSingleItem().Content.ShouldBe("*HoldsNoPrimitives=0.13.0;NamesIdentifiers=0.14.0;");
+    }
+
+    [Fact]
     public void A_multi_valued_dimension_renders_as_a_list()
     {
         RenderSingle("{{ project[\"backend.api-protocols\"] | array.join \",\" }}").Content.ShouldBe("rest,grpc");
