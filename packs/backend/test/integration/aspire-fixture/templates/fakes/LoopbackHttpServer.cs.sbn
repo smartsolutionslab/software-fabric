@@ -47,9 +47,10 @@ public sealed class LoopbackHttpServer : IAsyncDisposable
             {
                 await handler(context);
             }
-            catch (Exception exception)
+            catch (Exception exception) when (!context.RequestAborted.IsCancellationRequested)
             {
-                // Kept, and thrown when the server is disposed: the test learns of it there.
+                // Kept, and thrown when the server is disposed: the test learns of it there. A request its client gave up
+                // on is no failure of the handler's.
                 failures.Enqueue(exception);
                 if (!context.Response.HasStarted)
                 {
