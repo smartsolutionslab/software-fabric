@@ -1,0 +1,31 @@
+using System.Security.Claims;
+
+namespace {{ namespace }}.BuildingBlocks.Identity;
+
+/// <summary>
+/// The person an access token names: its subject (<c>sub</c>), or the <see cref="ClaimTypes.NameIdentifier"/> the token
+/// handler maps it to, when it is a Guid other than the empty one. Anything else names no person.
+/// </summary>
+public static class SubjectClaims
+{
+    private static readonly string[] Types = ["sub", ClaimTypes.NameIdentifier];
+
+    extension(ClaimsPrincipal user)
+    {
+        /// <summary>The person the token names, or null when it names none.</summary>
+        public Guid? SubjectId()
+        {
+            {{ not_null "user" }}
+
+            var subject = Types
+                .Select(type => user.FindFirst(type)?.Value)
+                .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
+            if (Guid.TryParse(subject, out var person) && person != Guid.Empty)
+            {
+                return person;
+            }
+
+            return null;
+        }
+    }
+}

@@ -1,0 +1,28 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
+
+namespace Microsoft.Extensions.DependencyInjection;
+
+public static class SettingsRegistration
+{
+    /// <summary>
+    /// Binds <typeparamref name="TSettings"/> to the configuration section and checks it against its data annotations
+    /// (<c>[Range]</c>, <c>[Required]</c>, ...) when the host starts: a host whose section is missing or holds a value out of
+    /// range does not start, and says which. Take the settings as <c>IOptions&lt;TSettings&gt;</c>.
+    /// </summary>
+    public static OptionsBuilder<TSettings> AddValidatedSettings<TSettings>(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        string section)
+        where TSettings : class
+    {
+        {{ not_null "services" }}
+        {{ not_null "configuration" }}
+        {{ not_blank "section" }}
+
+        return services.AddOptions<TSettings>()
+            .Bind(configuration.GetSection(section))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+    }
+}

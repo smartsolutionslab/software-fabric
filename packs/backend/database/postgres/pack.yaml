@@ -1,5 +1,7 @@
 option: backend.database.postgres
 files:
+  # A transaction-level advisory lock under a text key, waited for at most a timeout (#928).
+  - { template: templates/BuildingBlocks/AdvisoryLocks.cs.sbn, target: src/BuildingBlocks/Persistence/AdvisoryLocks.cs }
   # The advisory lock's own tests (#928), against the application's database alone.
   - { template: templates/tests/AdvisoryLocks.Tests.csproj.sbn, target: tests/AdvisoryLocks.Tests/AdvisoryLocks.Tests.csproj }
   - { template: templates/tests/ApplicationDatabase.cs.sbn, target: tests/AdvisoryLocks.Tests/ApplicationDatabase.cs }
@@ -24,3 +26,4 @@ agents:
 adr: docs/adr.md
 gates:
   - { kind: ci-step, describes: "/health reports every module's database context healthy against PostgreSQL; checked by the integration tests of the aspire-fixture pack against the running stack." }
+  - { kind: unit-test, describes: "Against the application's database alone: HoldAdvisoryLockAsync makes a second transaction asking for the same key give up past its timeout with lock_not_available (55P03), or take it once the first commits; different keys do not wait; a key is a parameter, never SQL; the transaction's own lock_timeout is put back; no transaction, or a timeout of zero, is refused.", file: templates/tests/AdvisoryLockTests.cs.sbn }

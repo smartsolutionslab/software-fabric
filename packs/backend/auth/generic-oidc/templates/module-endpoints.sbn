@@ -1,1 +1,1 @@
-        group.RequireAuthorization();
+        group.RequireAuthorization().RequireAPerson();

@@ -1,0 +1,52 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Policy;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Routing.Patterns;
+
+namespace {{ namespace }}.BuildingBlocks.Identity;
+
+/// <summary>
+/// Answers a signed-in caller whose token names no person (<see cref="TokenNamesAPerson"/>) with 403 problem details and
+/// the code <c>&lt;module&gt;.identity-incomplete</c>, the module being the first segment of the endpoint's route, as a
+/// module's group maps it. Every other result is answered as ASP.NET Core answers it.
+/// </summary>
+public sealed class IdentityIncompleteResponses : IAuthorizationMiddlewareResultHandler
+{
+    public const string CodeSuffix = "identity-incomplete";
+
+    private readonly AuthorizationMiddlewareResultHandler fallback = new();
+
+    public async Task HandleAsync(
+        RequestDelegate next,
+        HttpContext context,
+        AuthorizationPolicy policy,
+        PolicyAuthorizationResult authorizeResult)
+    {
+        {{ not_null "context" }}
+        {{ not_null "authorizeResult" }}
+
+        if (!authorizeResult.Forbidden
+            || authorizeResult.AuthorizationFailure?.FailedRequirements.OfType<TokenNamesAPerson>().Any() != true)
+        {
+            await fallback.HandleAsync(next, context, policy, authorizeResult);
+            return;
+        }
+
+        await TypedResults.Problem(
+            title: "The access token names no person: its object id is missing, or no Guid.",
+            statusCode: StatusCodes.Status403Forbidden,
+            extensions: new Dictionary<string, object?> { ["code"] = Code(context) }).ExecuteAsync(context);
+    }
+
+    private static string Code(HttpContext context)
+    {
+        if (context.GetEndpoint() is RouteEndpoint { RoutePattern.PathSegments: [var first, ..] }
+            && first.Parts is [RoutePatternLiteralPart module])
+        {
+            return $"{module.Content}.{CodeSuffix}";
+        }
+
+        return CodeSuffix;
+    }
+}

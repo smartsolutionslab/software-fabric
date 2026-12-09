@@ -27,7 +27,7 @@ public static class Authentication
                 options.RequireHttpsMetadata = !environment.IsDevelopment();
                 options.MapInboundClaims = false;
             });
-        services.AddAuthorization();
+        services.AddAuthorization().AddPersonRequirement();
 
         return services;
     }
