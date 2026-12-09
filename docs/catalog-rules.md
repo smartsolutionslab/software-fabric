@@ -41,6 +41,7 @@ dotnet run --project src/Fabric.Cli -- reference --catalog catalog/catalog.yaml 
 | `conflicts` | List of conditions, **none** of which may hold when this option is chosen. |
 | `note` | Human text. Not interpreted. |
 | `settings` | Numbers the option needs besides being chosen, by id: each has `default`, `minimum` and `maximum` (and an optional `note`). Only on a project-scoped dimension; the id is lower-case letters, digits and hyphens; `minimum <= default <= maximum` (ADR-0014). |
+| `changeable-from` | List of options of the same dimension a module may change from to this one with `fabric change --module <name> --set <dimension>=<option>` (ADR-0016 C4); a change along a transition not listed is refused. Only on a module-scoped dimension (a project-scoped one uses `changeable: true`), naming other options of its own dimension; the catalog lint fails otherwise. Marked today: `module.style.ddd` from `crud`, `module.ddd-depth.strict` from `light`, `module.cqrs.logical` from `none`. An option with a data model of its own, such as `event-sourced`, lists none. A dimension the change makes active, such as `module.ddd-depth` for a module changing from `crud` to `ddd`, is a new choice, not a transition, and needs no entry. |
 
 ## Settings
 
