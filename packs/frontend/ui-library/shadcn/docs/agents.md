@@ -13,4 +13,6 @@
 - Report what a mutation did with `notify.success('…')` or `notify.failure('…')` from `@/lib/notify`: a toast that is a status message or an alert. Call it rather than sonner's `toast`, which gives a toast no role.
 {{~ end ~}}
 - While a list's query is pending, show `Skeleton`s (`@/components/ui/skeleton`) shaped like its content, not a `Loading…` paragraph; when it has nothing, an `EmptyState` (`@/components/ui/empty-state`): an icon (`<Inbox />` from lucide-react), one sentence saying what is missing and the primary action that fills it.
+- When a query fails with nothing to show, show `<LoadFailure onRetry={() => refetch()} retrying={isFetching}>` (`@/components/ui/load-failure`) in its place: one sentence of what could not be loaded, as an alert, and Try again. A failed refetch that still has data keeps showing it.
+- When the focused element goes (a row removed, a dialog closed), move focus with `const focusAfter = useFocusAfter()` from `@/lib/useFocusAfter`: `focusAfter(nextRowButton, previousRowButton, 'heading-id')` focuses the first target still there once the page has rendered; a heading it may land on has `tabIndex={-1}`. Never leave focus to fall to the page's body.
 - Compose screens from those components; do not install MUI, Ant Design, Mantine or Chakra (lint refuses them).

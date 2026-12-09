@@ -3,6 +3,7 @@ files:
   - { template: templates/query-provider.ts.sbn, target: web/app/src/providers/query.ts }
   - { template: templates/pinia-provider.ts.sbn, target: web/app/src/providers/pinia.ts }
   # A mutation's outcome as a value, { ok, value } or { ok, error }, instead of a rejection to catch (#929).
+  - { template: templates/settle/settle.ts.sbn, target: web/app/src/lib/settle.ts }
   - { template: templates/settle/settle.test.ts.sbn, target: web/app/src/lib/settle.test.ts }
 slots:
   - { slot: web.dependencies, template: templates/dependencies.sbn }
@@ -14,3 +15,4 @@ agents:
 adr: docs/adr.md
 gates:
   - { kind: lint-rule, describes: "Importing another store library (Vuex, MobX) or another server-data cache (swrv, Apollo, Pinia Colada) fails lint.", file: templates/restricted.sbn }
+  - { kind: unit-test, describes: "settle answers a mutation's value as { ok: true, value } and its failure as { ok: false, error } instead of rejecting (src/lib/settle.test.ts).", file: templates/settle/settle.test.ts.sbn }

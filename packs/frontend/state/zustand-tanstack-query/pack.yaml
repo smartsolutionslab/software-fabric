@@ -2,6 +2,7 @@ option: frontend.state.zustand-tanstack-query
 files:
   - { template: templates/query-provider.tsx.sbn, target: web/app/src/providers/query.tsx }
   # A mutation's outcome as a value, { ok, value } or { ok, error }, instead of a rejection to catch (#929).
+  - { template: templates/settle/settle.ts.sbn, target: web/app/src/lib/settle.ts }
   - { template: templates/settle/settle.test.ts.sbn, target: web/app/src/lib/settle.test.ts }
 slots:
   - { slot: web.dependencies, template: templates/dependencies.sbn }
@@ -13,3 +14,4 @@ agents:
 adr: docs/adr.md
 gates:
   - { kind: lint-rule, describes: "Importing another store library (Redux, MobX, Jotai, Recoil, Valtio) or another server-data cache (SWR, Apollo) fails lint.", file: templates/restricted.sbn }
+  - { kind: unit-test, describes: "settle answers a mutation's value as { ok: true, value } and its failure as { ok: false, error } instead of rejecting (src/lib/settle.test.ts).", file: templates/settle/settle.test.ts.sbn }

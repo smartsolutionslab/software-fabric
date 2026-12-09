@@ -4,6 +4,7 @@ files:
   - { template: templates/store-provider.tsx.sbn, target: web/app/src/providers/store.tsx }
   - { template: templates/hooks.ts.sbn, target: web/app/src/hooks.ts }
   # A mutation's outcome as a value, { ok, value } or { ok, error }, instead of a rejection to catch (#929).
+  - { template: templates/settle/settle.ts.sbn, target: web/app/src/lib/settle.ts }
   - { template: templates/settle/settle.test.ts.sbn, target: web/app/src/lib/settle.test.ts }
 declares-slots:
   - { slot: web.store-imports, description: "Import lines of src/store.ts." }
@@ -19,3 +20,4 @@ agents:
 adr: docs/adr.md
 gates:
   - { kind: lint-rule, describes: "Importing another state library (Zustand, MobX, Jotai, Recoil) fails lint.", file: templates/restricted.sbn }
+  - { kind: unit-test, describes: "settle answers a mutation's value as { ok: true, value } and its failure as { ok: false, error } instead of rejecting (src/lib/settle.test.ts).", file: templates/settle/settle.test.ts.sbn }

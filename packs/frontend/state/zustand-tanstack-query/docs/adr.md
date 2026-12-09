@@ -11,3 +11,5 @@ Two kinds of state, two places. Server data lives in TanStack Query's cache (`@t
 - A store never holds a copy of server data: after a mutation, invalidate the queries it changes (`queryClient.invalidateQueries({ queryKey: getGetBillingNotesQueryKey() })`) instead of patching a copy in a store.
 - A store is a module-level singleton, so tests that change one reset it (`useSelection.setState(initial)`) before the next test. Component tests that render a screen using a generated hook wrap it in a `QueryClientProvider` with a fresh `QueryClient`.
 - The gate is a lint rule: importing another store library (Redux, MobX, Jotai, Recoil, Valtio) or another server-data cache (SWR, Apollo) fails `pnpm lint`. It sees imports only. It does not see server data copied into a store, nor a fetch inside a store's action; those are for review.
+
+A screen that acts on a mutation's outcome awaits it through `settle` (`src/lib/settle.ts`), which answers `{ ok: true, value }` or `{ ok: false, error }` instead of rejecting: generated projects wrote that wrapper by hand, once per mutation (#929).

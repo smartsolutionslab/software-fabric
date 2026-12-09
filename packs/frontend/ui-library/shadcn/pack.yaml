@@ -32,6 +32,8 @@ files:
   # With the shell (#698): axe's colour-contrast rule on its frosted surfaces in a real browser, light and dark.
   - { template: templates/e2e/glass.spec.ts.sbn, target: web/app/e2e/glass.spec.ts, when: 'project["frontend.ui-library"] == "shadcn" && project["frontend.architecture"] == "spa" && (project["frontend.routing"] == "react-router" || project["frontend.routing"] == "tanstack-router")' }
   # A failed load with a retry, and focus moved to what is still there after a row or a dialog goes (#929).
+  - { template: templates/load-failure/load-failure.tsx.sbn, target: web/app/src/components/ui/load-failure.tsx }
+  - { template: templates/focus/useFocusAfter.ts.sbn, target: web/app/src/lib/useFocusAfter.ts }
   - { template: templates/load-failure/load-failure.test.tsx.sbn, target: web/app/src/components/ui/load-failure.test.tsx }
   - { template: templates/load-failure/load-failure.axe.test.tsx.sbn, target: web/app/src/components/ui/load-failure.axe.test.tsx, when: 'object.has_key(project, "frontend.test.extras") && array.contains(project["frontend.test.extras"], "accessibility")' }
   - { template: templates/focus/useFocusAfter.test.tsx.sbn, target: web/app/src/lib/useFocusAfter.test.tsx }
@@ -58,3 +60,5 @@ gates:
   - { kind: unit-test, describes: "The empty state shows its sentence and its action and hides its icon from screen readers (src/components/ui/empty-state.test.tsx).", file: templates/empty-state/empty-state.test.tsx.sbn }
   - { kind: unit-test, describes: "With react-router or TanStack Router in a single-page app, notify reports a mutation's success in a toast as a status message and its failure as an alert (src/lib/notify.test.tsx).", file: templates/shell/notify.test.tsx.sbn }
   - { kind: end-to-end-test, describes: "With the app shell, axe's colour-contrast rule finds no violation on the frosted header, sidebar and command palette over the start page, in the light and the dark theme (web/app/e2e/glass.spec.ts).", file: templates/e2e/glass.spec.ts.sbn }
+  - { kind: unit-test, describes: "LoadFailure says what could not be loaded as an alert and asks again on Try again, which is disabled while it does (src/components/ui/load-failure.test.tsx); with the accessibility tests axe checks it in both themes.", file: templates/load-failure/load-failure.test.tsx.sbn }
+  - { kind: unit-test, describes: "useFocusAfter moves focus to the row that took a removed row's place, the one before it, or the heading, and back to a closed dialog's opener (src/lib/useFocusAfter.test.tsx).", file: templates/focus/useFocusAfter.test.tsx.sbn }

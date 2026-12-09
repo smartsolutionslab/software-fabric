@@ -1,0 +1,44 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import type { FieldControl } from './FieldControl';
+
+// A form's field: its label, its control, a hint and its error, tied together for screen readers. The default slot
+// renders the control with `control` bound to it: `<template #default="{ control }"><Textarea v-bind="control"
+// v-model="note" /></template>`.
+const { id, label, description, error } = defineProps<{
+  /** The control's id, which the label names. */
+  id: string;
+  label: string;
+  /** A hint below the control, such as its limits. */
+  description?: string;
+  /** The field's error, `errors.<field>`: announced, and the control is invalid while it shows. */
+  error?: string;
+}>();
+
+defineSlots<{ default: (props: { control: FieldControl }) => unknown }>();
+
+const descriptionId = computed(() => `${id}-description`);
+const errorId = computed(() => `${id}-error`);
+const invalid = computed(() => error !== undefined && error !== '');
+const control = computed<FieldControl>(() => {
+  const describedBy = [description === undefined ? '' : descriptionId.value, invalid.value ? errorId.value : '']
+    .filter((part) => part !== '')
+    .join(' ');
+  return {
+    id,
+    ...(invalid.value ? { 'aria-invalid': true } : {}),
+    ...(describedBy === '' ? {} : { 'aria-describedby': describedBy }),
+  };
+});
+</script>
+
+{%{<template>
+  <div data-slot="form-field" class="flex flex-col gap-2">
+    <label :for="id" class="text-body font-medium">{{ label }}</label>
+    <slot :control="control" />
+    <p v-if="description !== undefined" :id="descriptionId" class="text-caption text-muted-foreground">
+      {{ description }}
+    </p>
+    <p v-if="invalid" :id="errorId" role="alert" class="text-caption text-destructive">{{ error }}</p>
+  </div>
+</template>}%}

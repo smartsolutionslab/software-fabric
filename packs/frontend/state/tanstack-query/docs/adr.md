@@ -27,3 +27,5 @@ Server data lives in TanStack Query's cache, one `QueryClient` provided around t
 - Component tests that render a screen using a generated hook wrap it in a `QueryClientProvider` with a fresh `QueryClient`.
 - The gate is a lint rule: importing a store library (Redux, Zustand, MobX, Jotai, Recoil, Valtio) or another server-data cache (SWR, Apollo) fails `pnpm lint`. It sees imports only. It does not see server data copied into `useState` or a context, nor a cache that is hand-written; those are for review.
 {{~ end ~}}
+
+A screen that acts on a mutation's outcome awaits it through `settle` (`src/lib/settle.ts`), which answers `{ ok: true, value }` or `{ ok: false, error }` instead of rejecting: generated projects wrote that wrapper by hand, once per mutation (#929).
