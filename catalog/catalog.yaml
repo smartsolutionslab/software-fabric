@@ -110,6 +110,8 @@ dimensions:
   backend.mediator:
     scope: project
     default: hand-rolled
+    role-slots:
+      use-cases.exception-statuses: { description: "Arms of the switch expression of UseCaseLog.StatusOf(Exception exception) in src/BuildingBlocks/Messaging/UseCaseLog.cs, each indented eight spaces and ending in a comma: an exception one of the host's exception handlers answers with a status, mapped to that status as an int (GuardException => 400,), so a use case that throws it logs at that status's level. A type outside the file's usings is written with its namespace." }
     options:
       hand-rolled: { tier: supported }
       wolverine:

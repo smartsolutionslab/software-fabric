@@ -2,9 +2,13 @@ option: backend.bus.library.wolverine
 files:
   - { template: templates/Messaging.cs.sbn, target: src/Host/Wiring/Messaging.cs }
   - { template: templates/ModuleUnitOfWorkBase.cs.sbn, target: src/BuildingBlocks/Messaging/ModuleUnitOfWork.cs }
+  - { template: templates/ConsumerEntry.cs.sbn, target: src/BuildingBlocks/Messaging/ConsumerEntry.cs }
+  - { template: templates/ConsumerEntryPolicy.cs.sbn, target: src/BuildingBlocks/Messaging/ConsumerEntryPolicy.cs }
+  - { template: templates/ConsumerLogging.cs.sbn, target: src/BuildingBlocks/Messaging/Wiring/ConsumerLogging.cs }
   - { template: templates/UnitOfWorkRegistration.cs.sbn, target: src/BuildingBlocks/Messaging/Wiring/UnitOfWorkRegistration.cs }
   - { template: templates/ModuleUnitOfWork.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Infrastructure/{{ module.namespace }}UnitOfWork.cs", per-module: true }
   - { template: templates/ConsumersHandleIntegrationEvents.cs.sbn, target: tests/Architecture.Tests/Rules/ConsumersHandleIntegrationEvents.cs }
+  - { template: templates/ConsumersAreLoggedOnce.cs.sbn, target: tests/Architecture.Tests/Rules/ConsumersAreLoggedOnce.cs }
   # With services, the edge is on the broker, without a database, only when a realtime option sends it browser events (ADR-0017).
   - { template: templates/EdgeMessaging.cs.sbn, target: src/Edge/Wiring/EdgeMessaging.cs, when: 'project["backend.topology"] == "services" && (project["frontend.realtime"] == "signalr" || project["frontend.realtime"] == "sse")' }
 declares-slots:
@@ -22,4 +26,5 @@ agents:
 adr: docs/adr.md
 gates:
   - { kind: architecture-test, describes: "Every consumer handles integration events and nothing else.", file: templates/ConsumersHandleIntegrationEvents.cs.sbn }
+  - { kind: architecture-test, describes: "Every consumer run Wolverine makes, with LogConsumers() as the host's messaging calls it, writes one entry and one Activity: at Information, or at Error with the exception when it throws, and the exception still reaches Wolverine, which retries the message. With mediator wolverine, a command sent through IDispatcher is logged once, not also as a consumer.", file: templates/ConsumersAreLoggedOnce.cs.sbn }
   - { kind: ci-step, describes: "An integration event published by one module reaches a consumer in another; checked by the integration tests of the aspire-fixture pack against the running stack." }

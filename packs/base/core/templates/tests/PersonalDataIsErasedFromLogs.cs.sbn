@@ -1,0 +1,106 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using {{ namespace }}.Compliance;
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// A value classified as personal data never reaches a log: logged through the service defaults, as every host logs,
+/// a <c>[PersonalData]</c> parameter of a <c>[LoggerMessage]</c> and a <c>[PersonalData]</c> member of an object logged
+/// with <c>[LogProperties]</c> are erased, in Development as in Production, and the rest of the entry is kept.
+/// </summary>
+public sealed partial class PersonalDataIsErasedFromLogs : IArchitectureRule
+{
+    private const string Address = "probe.person@example.com";
+    private const string Reference = "probe-reference";
+
+    public string Description => "A [PersonalData] value logged through AddServiceDefaults()' logging is erased in every environment; the rest of the entry is kept.";
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        return new[] { Environments.Development, Environments.Production }.SelectMany(Probe);
+    }
+
+    private static List<string> Probe(string environment)
+    {
+        var recorder = new Recorder();
+
+        // Qualified: once a rule references the host project, a bare Host names the {{ namespace }}.Host namespace.
+        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = environment });
+        builder.AddServiceDefaults();
+        builder.Logging.AddProvider(recorder).SetMinimumLevel(LogLevel.Information);
+        using (var host = builder.Build())
+        {
+            var logger = host.Services.GetRequiredService<ILogger<PersonalDataIsErasedFromLogs>>();
+            var notification = new Notification(Reference, Address);
+            Notified(logger, Reference, Address);
+            Queued(logger, notification);
+        }
+
+        List<string> violations = [];
+        foreach (var name in new[] { nameof(Notified), nameof(Queued) })
+        {
+            var entries = recorder.Entries.Where(entry => entry.Name == name).ToList();
+            if (entries.Count != 1 || !entries[0].Text.Contains(Reference, StringComparison.Ordinal))
+            {
+                violations.Add($"In {environment}, the probe entry {name} was not logged with its reference, so the rule saw nothing to check.");
+            }
+            else if (entries[0].Text.Contains(Address, StringComparison.Ordinal))
+            {
+                violations.Add($"In {environment}, the probe entry {name} kept a [PersonalData] value; AddServiceDefaults() must erase every value classified as personal data.");
+            }
+        }
+
+        return violations;
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Notified {Reference} at {Address}")]
+    private static partial void Notified(ILogger logger, string reference, [PersonalData] string address);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Queued a notification")]
+    private static partial void Queued(ILogger logger, [LogProperties] Notification notification);
+
+    /// <summary>An object logged whole, one of whose members is personal data.</summary>
+    private sealed record Notification(string Reference, [property: PersonalData] string Address);
+
+    /// <summary>One entry as a logger provider received it: its event's name, and its message and field values as text.</summary>
+    private sealed record Entry(string? Name, string Text);
+
+    /// <summary>A logger provider that keeps every entry written through it.</summary>
+    private sealed class Recorder : ILoggerProvider
+    {
+        private readonly ConcurrentQueue<Entry> entries = [];
+
+        public IReadOnlyList<Entry> Entries => [.. entries];
+
+        public ILogger CreateLogger(string categoryName) => new Logger(entries);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Logger(ConcurrentQueue<Entry> entries) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state)
+                where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                List<string?> texts = [formatter(state, exception)];
+                if (state is IEnumerable<KeyValuePair<string, object?>> fields)
+                {
+                    texts.AddRange(fields.Select(field => Convert.ToString(field.Value, CultureInfo.InvariantCulture)));
+                }
+
+                entries.Enqueue(new Entry(eventId.Name, string.Join('\n', texts)));
+            }
+        }
+    }
+}

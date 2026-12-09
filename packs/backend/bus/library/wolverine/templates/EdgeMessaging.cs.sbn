@@ -75,6 +75,9 @@ public static class EdgeMessaging
             options.Discovery.DisableConventionalDiscovery();
             options.Discovery.CustomizeHandlerDiscovery(query => query.Includes.WithNameSuffix("Consumer"));
             options.Discovery.IncludeAssembly(typeof(EdgeMessaging).Assembly);
+
+            // Every consumer run writes the use case's entry and Activity; requests keep the dispatcher's.
+            options.LogConsumers();
         });
 
         return services;

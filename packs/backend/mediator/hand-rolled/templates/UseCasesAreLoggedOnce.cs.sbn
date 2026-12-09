@@ -1,0 +1,229 @@
+{{~ result = object.has_key(project, "backend.result-style") ~}}
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Globalization;
+{{~ if result }}
+using System.Net;
+{{~ end }}
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using {{ namespace }}.BuildingBlocks.Messaging;
+{{~ if result }}
+using ProbeAnswer = {{ namespace }}.Kernel.Result<string, {{ namespace }}.Kernel.ApiError>;
+{{~ else }}
+using ProbeAnswer = string;
+{{~ end }}
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// Every command and query sent through the dispatcher writes one entry and one Activity when it ends, at the level its
+/// outcome has, and a handler's exception still reaches the caller as itself. The probe sends requests of its own
+/// through the real dispatcher and reads what a logger provider and an
+/// Activity listener receive.
+/// </summary>
+public sealed class UseCasesAreLoggedOnce : IArchitectureRule
+{
+    public string Description => "Every command and query sent through IDispatcher writes one entry and one Activity: a command at Information, a successful query at Debug,{{ if result }} a failed Result at Warning for 401, 403 and 429, Information for other 4xx, Error for 5xx,{{ end }} an exception at Error and rethrown, one the caller cancelled at Information.";
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        return ProbeAsync().GetAwaiter().GetResult();
+    }
+
+    private static async Task<List<string>> ProbeAsync()
+    {
+        List<string> violations = [];
+        var recorder = new Recorder();
+        using var activities = new ActivityRecorder();
+        await using var services = Services(recorder);
+        await using var scope = services.CreateAsyncScope();
+        var dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>();
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        (string Case, Func<Task> Send, Type Request, LogLevel Level, string Outcome)[] cases =
+        [
+            ("A command that succeeds", () => dispatcher.SendAsync(new ProbeCommand(0), CancellationToken.None), typeof(ProbeCommand), LogLevel.Information, "Succeeded"),
+            ("A query that succeeds", () => dispatcher.QueryAsync(new ProbeQuery(), CancellationToken.None), typeof(ProbeQuery), LogLevel.Debug, "Succeeded"),
+{{~ if result }}
+            ("A command that fails with 401", () => dispatcher.SendAsync(new ProbeCommand(401), CancellationToken.None), typeof(ProbeCommand), LogLevel.Warning, "Failed"),
+            ("A command that fails with 404", () => dispatcher.SendAsync(new ProbeCommand(404), CancellationToken.None), typeof(ProbeCommand), LogLevel.Information, "Failed"),
+            ("A command that fails with 500", () => dispatcher.SendAsync(new ProbeCommand(500), CancellationToken.None), typeof(ProbeCommand), LogLevel.Error, "Failed"),
+{{~ end }}
+            ("A command whose handler throws", () => dispatcher.SendAsync(new ProbeCommand(ProbeCommand.Throws), CancellationToken.None), typeof(ProbeCommand), LogLevel.Error, "Threw"),
+            ("A command the caller cancelled", () => dispatcher.SendAsync(new ProbeCommand(0), cancelled.Token), typeof(ProbeCommand), LogLevel.Information, "Threw"),
+        ];
+
+        foreach (var (name, send, request, level, outcome) in cases)
+        {
+            recorder.Clear();
+            activities.Clear();
+            Exception? thrown = null;
+            try
+            {
+                await send();
+            }
+            catch (InvalidOperationException exception) when (exception.Message == ProbeCommand.Failure)
+            {
+                thrown = exception;
+            }
+            catch (OperationCanceledException exception)
+            {
+                thrown = exception;
+            }
+
+            var entries = recorder.Entries.Where(entry => entry.Field("UseCase") == request.FullName).ToList();
+            if (entries.Count != 1)
+            {
+                violations.Add($"{name} wrote {entries.Count} use-case entries; expected one.");
+                continue;
+            }
+
+            var entry = entries[0];
+            if (entry.Level != level || entry.Field("Outcome") != outcome)
+            {
+                violations.Add($"{name} wrote its entry at {entry.Level} with the outcome {entry.Field("Outcome")}; expected {level} and {outcome}.");
+            }
+
+            if (outcome == "Threw" && level == LogLevel.Error && (thrown is null || !ReferenceEquals(entry.Exception, thrown)))
+            {
+                violations.Add($"{name} did not reach the caller as itself with its entry's exception attached.");
+            }
+
+            if (activities.Of(request).Count != 1)
+            {
+                violations.Add($"{name} started {activities.Of(request).Count} Activities on {UseCaseLog.SourceName}; expected one.");
+            }
+        }
+
+        return violations;
+    }
+
+    private static ServiceProvider Services(Recorder recorder)
+    {
+        return new ServiceCollection()
+            .AddLogging(logging => logging.AddProvider(recorder).SetMinimumLevel(LogLevel.Trace))
+            .AddDispatcher()
+            .AddScoped<ICommandHandler<ProbeCommand, ProbeAnswer>, ProbeCommandHandler>()
+            .AddScoped<IQueryHandler<ProbeQuery, ProbeAnswer>, ProbeQueryHandler>()
+            .BuildServiceProvider();
+    }
+
+{{~ if result }}
+    /// <summary>The probe's failure, with the status the command asks for.</summary>
+    public sealed record ProbeRefused(int StatusCode)
+        : ApiError("probe.refused", "The probe was refused.", (HttpStatusCode)StatusCode);
+
+{{~ end }}
+    /// <summary>A command whose handler succeeds (0){{ if result }}, fails with the given status{{ end }} or throws (<see cref="Throws"/>).</summary>
+    public sealed record ProbeCommand(int Status) : ICommand<ProbeAnswer>
+    {
+        public const int Throws = -1;
+
+        public const string Failure = "The probe's handler failed.";
+    }
+
+    public sealed record ProbeQuery : IQuery<ProbeAnswer>;
+
+    public sealed class ProbeCommandHandler : ICommandHandler<ProbeCommand, ProbeAnswer>
+    {
+        public Task<ProbeAnswer> HandleAsync(ProbeCommand command, CancellationToken cancellationToken)
+        {
+            {{ not_null "command" }}
+
+            cancellationToken.ThrowIfCancellationRequested();
+            return command.Status switch
+            {
+                ProbeCommand.Throws => throw new InvalidOperationException(ProbeCommand.Failure),
+{{~ if result }}
+                0 => Task.FromResult(ProbeAnswer.Success("done")),
+                _ => Task.FromResult(ProbeAnswer.Failure(new ProbeRefused(command.Status))),
+{{~ else }}
+                _ => Task.FromResult("done"),
+{{~ end }}
+            };
+        }
+    }
+
+    public sealed class ProbeQueryHandler : IQueryHandler<ProbeQuery, ProbeAnswer>
+    {
+        public Task<ProbeAnswer> HandleAsync(ProbeQuery query, CancellationToken cancellationToken) =>
+{{~ if result }}
+            Task.FromResult(ProbeAnswer.Success("found"));
+{{~ else }}
+            Task.FromResult("found");
+{{~ end }}
+    }
+
+    /// <summary>One entry as a logger provider received it: its level, its fields as text and its exception.</summary>
+    private sealed record Entry(LogLevel Level, IReadOnlyDictionary<string, string?> Fields, Exception? Exception)
+    {
+        public string? Field(string name) => Fields.GetValueOrDefault(name);
+    }
+
+    /// <summary>A logger provider that keeps every entry written through it, at every level.</summary>
+    private sealed class Recorder : ILoggerProvider
+    {
+        private readonly ConcurrentQueue<Entry> entries = [];
+
+        public IReadOnlyList<Entry> Entries => [.. entries];
+
+        public void Clear() => entries.Clear();
+
+        public ILogger CreateLogger(string categoryName) => new Logger(entries);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Logger(ConcurrentQueue<Entry> entries) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state)
+                where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                Dictionary<string, string?> fields = [];
+                if (state is IEnumerable<KeyValuePair<string, object?>> pairs)
+                {
+                    foreach (var (key, value) in pairs)
+                    {
+                        fields[key] = Convert.ToString(value, CultureInfo.InvariantCulture);
+                    }
+                }
+
+                entries.Enqueue(new Entry(logLevel, fields, exception));
+            }
+        }
+    }
+
+    /// <summary>Every Activity the use cases' source stops while it listens.</summary>
+    private sealed class ActivityRecorder : IDisposable
+    {
+        private readonly ConcurrentQueue<Activity> activities = [];
+        private readonly ActivityListener listener;
+
+        public ActivityRecorder()
+        {
+            listener = new ActivityListener
+            {
+                ShouldListenTo = source => source.Name == UseCaseLog.SourceName,
+                Sample = (ref ActivityCreationOptions<ActivityContext> options) => ActivitySamplingResult.AllDataAndRecorded,
+                ActivityStopped = activities.Enqueue,
+            };
+            ActivitySource.AddActivityListener(listener);
+        }
+
+        public IReadOnlyList<Activity> Of(Type request) =>
+            [.. activities.Where(activity => activity.GetTagItem("use_case.type") as string == request.FullName)];
+
+        public void Clear() => activities.Clear();
+
+        public void Dispose() => listener.Dispose();
+    }
+}

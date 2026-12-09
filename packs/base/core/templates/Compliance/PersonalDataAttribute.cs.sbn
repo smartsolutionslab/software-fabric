@@ -1,0 +1,10 @@
+using Microsoft.Extensions.Compliance.Classification;
+
+namespace {{ namespace }}.Compliance;
+
+/// <summary>
+/// Marks a member or a parameter that holds personal data (<see cref="DataTaxonomy.PersonalData"/>): a
+/// <c>[LoggerMessage]</c> parameter, a member of an object logged with <c>[LogProperties]</c>, or a positional record's
+/// property (<c>[property: PersonalData]</c>). The log's redactor erases its value.
+/// </summary>
+public sealed class PersonalDataAttribute() : DataClassificationAttribute(DataTaxonomy.PersonalData);

@@ -1,18 +1,24 @@
 using System.Collections.Concurrent;
 using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace {{ namespace }}.BuildingBlocks.Messaging;
 
 /// <summary>
 /// Resolves the one handler registered for the request's runtime type. The typed call to it is made once per request
 /// type and kept, so a handler's exception reaches the caller as itself, with its stack trace, and is not wrapped in a
-/// <see cref="TargetInvocationException"/> the host's exception handlers do not recognise.
+/// <see cref="TargetInvocationException"/> the host's exception handlers do not recognise. Every request writes its entry
+/// and Activity (<see cref="UseCaseLog"/>), so a handler logs neither its start nor its end.
 /// </summary>
 public sealed class Dispatcher(IServiceProvider services) : IDispatcher
 {
     private static readonly ConcurrentDictionary<(Type Request, Type Result), Delegate> Commands = new();
     private static readonly ConcurrentDictionary<(Type Request, Type Result), Delegate> Queries = new();
+
+    private readonly ILogger logger = services.GetService<ILogger<Dispatcher>>() ?? NullLogger<Dispatcher>.Instance;
+    private readonly TimeProvider time = services.GetService<TimeProvider>() ?? TimeProvider.System;
 
     public Task<TResult> SendAsync<TResult>(ICommand<TResult> command, CancellationToken cancellationToken)
     {
@@ -21,7 +27,7 @@ public sealed class Dispatcher(IServiceProvider services) : IDispatcher
         var handle = (Func<IServiceProvider, object, CancellationToken, Task<TResult>>)Commands.GetOrAdd(
             (command.GetType(), typeof(TResult)),
             static key => Call(nameof(HandleCommandAsync), key));
-        return handle(services, command, cancellationToken);
+        return UseCaseLog.RunAsync(logger, time, UseCaseKind.Command, command.GetType(), () => handle(services, command, cancellationToken), cancellationToken);
     }
 
     public Task<TResult> QueryAsync<TResult>(IQuery<TResult> query, CancellationToken cancellationToken)
@@ -31,7 +37,7 @@ public sealed class Dispatcher(IServiceProvider services) : IDispatcher
         var handle = (Func<IServiceProvider, object, CancellationToken, Task<TResult>>)Queries.GetOrAdd(
             (query.GetType(), typeof(TResult)),
             static key => Call(nameof(HandleQueryAsync), key));
-        return handle(services, query, cancellationToken);
+        return UseCaseLog.RunAsync(logger, time, UseCaseKind.Query, query.GetType(), () => handle(services, query, cancellationToken), cancellationToken);
     }
 
     private static Delegate Call(string handler, (Type Request, Type Result) key) =>
