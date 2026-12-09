@@ -67,6 +67,7 @@ files:
   - { template: templates/tests/RetryEveryMethodOptsAClientBackIn.cs.sbn, target: tests/Architecture.Tests/Rules/RetryEveryMethodOptsAClientBackIn.cs }
   - { template: templates/tests/StandardResilienceHandlerOnlyInServiceDefaults.cs.sbn, target: tests/Architecture.Tests/Rules/StandardResilienceHandlerOnlyInServiceDefaults.cs }
   - { template: templates/tests/WorkflowActionsArePinned.cs.sbn, target: tests/Architecture.Tests/Rules/WorkflowActionsArePinned.cs }
+  - { template: templates/tests/WorkflowsDeclareTheirPermissions.cs.sbn, target: tests/Architecture.Tests/Rules/WorkflowsDeclareTheirPermissions.cs }
   - { template: templates/tests/TheAppHostRunsWhatItBuilt.cs.sbn, target: tests/Architecture.Tests/Rules/TheAppHostRunsWhatItBuilt.cs }
   - { template: templates/tests/GlobalJsonSelectsTheTestingPlatform.cs.sbn, target: tests/Architecture.Tests/Rules/GlobalJsonSelectsTheTestingPlatform.cs }
   - { template: templates/tests/NoSecretInSettings.cs.sbn, target: tests/Architecture.Tests/Rules/NoSecretInSettings.cs }
@@ -175,6 +176,7 @@ gates:
   - { kind: architecture-test, describes: "With authorization choices (backend.authorization not empty): every policy a module endpoint names is registered by that module's IModulePolicies, and by no other module.", file: templates/tests/EveryEndpointPolicyIsRegisteredByItsModule.cs.sbn }
   - { kind: architecture-test, describes: "With authorization choices (backend.authorization not empty): no two modules register a policy under the same name, whether or not an endpoint or MCP tool names it; the host refuses to start on the same names (ModulePolicyOwners), naming both modules.", file: templates/tests/EveryPolicyIsRegisteredByOneModule.cs.sbn }
   - { kind: architecture-test, describes: "Every workflow step uses an action pinned to a full commit SHA, a local action or a docker image by digest.", file: templates/tests/WorkflowActionsArePinned.cs.sbn }
+  - { kind: architecture-test, describes: "Every workflow declares its token's permissions at the top; one without (a job's own permissions do not count) fails.", file: templates/tests/WorkflowsDeclareTheirPermissions.cs.sbn }
   - { kind: architecture-test, describes: "The AppHost adds every .NET project with AddDotnetProject(name, path), never with AddProject, AddCSharpApp or AddBuiltProject, which Aspire 17 makes obsolete. The violation names the file and the line.", file: templates/tests/TheAppHostRunsWhatItBuilt.cs.sbn }
   - { kind: architecture-test, describes: "global.json's test.runner is Microsoft.Testing.Platform, without which dotnet test --project fails with MSB1001: Unknown switch; the violation names global.json.", file: templates/tests/GlobalJsonSelectsTheTestingPlatform.cs.sbn }
   - { kind: analyzer, describes: "DateTime.Now, DateTime.UtcNow, DateTimeOffset.Now and DateTimeOffset.UtcNow are banned (RS0030) in every project but the AppHost; the time comes from TimeProvider.", file: templates/TimeBannedSymbols.txt.sbn }
