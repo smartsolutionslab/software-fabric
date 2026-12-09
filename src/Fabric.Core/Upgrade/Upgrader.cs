@@ -86,7 +86,20 @@ public static class Upgrader
             var legacyAspireCode = LegacyAspireCode.Find(repository, projectDirectory);
             var servesOpenApiDocument = theirs.Files.Any(file => file.Path == UpgradeSummary.OpenApiDocument);
             var hasBaseApi = theirs.Files.Any(file => file.Path == UpgradeSummary.BaseApi);
-            return new UpgradeResult(UpgradeSummary.Write(record.Name, recorded, GeneratorVersion.Current, outcome, servesOpenApiDocument, hasBaseApi, skipped, legacyAspireCode), [])
+            var reportOnlyRules = Composer.ReportOnlyRules(Composer.Select(catalog, packs, record.Choices))
+                .Where(rule => Releases.IsBefore(GeneratorVersion.Current, rule.Release))
+                .ToList();
+            var summary = UpgradeSummary.Write(
+                record.Name,
+                recorded,
+                GeneratorVersion.Current,
+                outcome,
+                servesOpenApiDocument,
+                hasBaseApi,
+                skipped,
+                legacyAspireCode,
+                reportOnlyRules);
+            return new UpgradeResult(summary, [])
             {
                 Experimental = theirs.Experimental,
             };
