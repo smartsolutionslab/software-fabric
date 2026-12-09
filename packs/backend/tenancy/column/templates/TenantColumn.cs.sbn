@@ -8,9 +8,9 @@ public static class TenantColumn
 {
     private const string Column = "TenantId";
 
-{{~ if across ~}}
     extension(ModelBuilder modelBuilder)
     {
+{{~ if across ~}}
         /// <summary>
         /// A TenantId shadow column on every entity and a filter to the context's current tenant, or to every tenant inside
         /// AcrossTenants(); an entity shared by all tenants (SharedByAllTenants()) has neither.
@@ -58,9 +58,9 @@ public static class TenantColumn
         }
     }
 
-{{~ if across ~}}
     extension(ModuleDbContext context)
     {
+{{~ if across ~}}
         /// <summary>
         /// Stamps new rows with the current tenant; saving one without a tenant fails, and so does saving anything inside
         /// AcrossTenants(). Records shared by all tenants are saved only inside WritesSharedRecords(), and nothing else is.

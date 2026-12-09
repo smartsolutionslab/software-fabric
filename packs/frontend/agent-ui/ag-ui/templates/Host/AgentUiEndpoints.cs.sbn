@@ -4,9 +4,9 @@ namespace Microsoft.AspNetCore.Builder;
 
 public static class AgentUiEndpoints
 {
-{{~ if project["backend.topology"] == "services" ~}}
     extension(WebApplication app)
     {
+{{~ if project["backend.topology"] == "services" ~}}
         /// <summary>
         /// The agent panel's endpoint for this service's own agents (ADR-0017, amended), <c>POST /&lt;module&gt;/agents/{name}</c>{{ if project["backend.auth"] == "none" }}, open to anyone (backend.auth: none){{ else }}, for signed-in users{{ end }}:
         /// it reads the AG-UI input, sends the named agent's query through the dispatcher and streams the agent's updates back

@@ -69,9 +69,10 @@ public sealed class McpClientTests
                 "echo-process",
                 builder.AddParameter("echo-process-command"),
                 [serverAssembly],
-                new Dictionary<string, IResourceBuilder<ParameterResource>> { [EchoServer.TokenVariable] = builder.AddParameter(
-                    "echo-process-token",
-                    secret: true) }),
+                new Dictionary<string, IResourceBuilder<ParameterResource>>
+                {
+                    [EchoServer.TokenVariable] = builder.AddParameter("echo-process-token", secret: true),
+                }),
             new Dictionary<string, string> { ["echo-process-command"] = "dotnet", ["echo-process-token"] = Token },
             cancellationToken);
         var tools = services.GetRequiredService<IMcpTools>();

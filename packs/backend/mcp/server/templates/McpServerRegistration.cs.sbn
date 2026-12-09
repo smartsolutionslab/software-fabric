@@ -15,7 +15,8 @@ public static class McpServerRegistration
         /// The MCP server over HTTP, offering every command and query a module marks with <see cref="McpToolAttribute"/>,
         /// and nothing else. A marked request that is not a valid tool stops the host, naming it.
         /// </summary>
-        public IServiceCollection AddMcpServerTools(IReadOnlyList<IModule> modules)
+        public IServiceCollection AddMcpServerTools(
+            IReadOnlyList<IModule> modules)
         {
             {{ not_null "services" }}
             {{ not_null "modules" }}
@@ -39,9 +40,10 @@ public static class McpServerRegistration
                 if (name[(name.LastIndexOf('.') + 1)..] != ServiceNamespace) continue;
 
 {{~ end ~}}
-                scans.Add(McpToolCatalog.Scan(name[(name.LastIndexOf('.') + 1)..], ModuleAssemblies.Of(
-                    module,
-                    "Application"){{ if policies }}, api{{ end }}));
+                scans.Add(McpToolCatalog.Scan(
+                    name[(name.LastIndexOf('.') + 1)..],
+                    ModuleAssemblies.Of(module, "Application"){{ if policies }},
+                    api{{ end }}));
             }
 
             // Each module's problems, and the names two modules share: one tool name must address one request.
@@ -59,10 +61,7 @@ public static class McpServerRegistration
             string module,
             Assembly application,
             Assembly api)
-
-    }{{~ else ~}}
-    extension(IServiceCollection services)
-    {
+{{~ else ~}}
         public IServiceCollection AddMcpRequestTools(
             string module,
             Assembly application)

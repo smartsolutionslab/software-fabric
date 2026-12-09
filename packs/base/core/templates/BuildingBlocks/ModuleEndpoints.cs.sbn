@@ -12,7 +12,7 @@ public static class ModuleEndpoints
             where TModule : IModule
         {
             {{ not_null "group" }}
-{{ slots["modules.endpoints"] }}
+{{ slots["modules.endpoints"] | regex.replace "(?m)^(?=.)" "    " }}
             return group;
         }
     }

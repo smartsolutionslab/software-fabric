@@ -370,10 +370,10 @@ public class DashboardsTests({{ integration_fixture }})
     private static object Dashboard(
         string name,
         params (string Source, string Visual)[] widgets) => new
-    {
-        name,
-        widgets = widgets.Select((widget, index) => new { key = $"w{index}", source = widget.Source, visual = widget.Visual, x = index * 6, y = 0, width = 6, height = 4 }).ToArray(),
-    };
+        {
+            name,
+            widgets = widgets.Select((widget, index) => new { key = $"w{index}", source = widget.Source, visual = widget.Visual, x = index * 6, y = 0, width = 6, height = 4 }).ToArray(),
+        };
 
     private static async Task<List<Guid>> Ids(
         HttpClient client,

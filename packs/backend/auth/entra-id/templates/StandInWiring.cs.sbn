@@ -31,10 +31,10 @@ public static class StandInWiring
         }
     }
 
-{{~ if project["frontend.auth-client"] == "msal" ~}}
     extension<T>(IResourceBuilder<T> web)
         where T : IResourceWithEnvironment, IResourceWithWaitSupport
     {
+{{~ if project["frontend.auth-client"] == "msal" ~}}
         /// <summary>
         /// The browser signs in at the stand-in, for any of its directories, at its https address: MSAL refuses any other
         /// authority. Locally that needs the trusted development certificate (dotnet dev-certs https --trust).

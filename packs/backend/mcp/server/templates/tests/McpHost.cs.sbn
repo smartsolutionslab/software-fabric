@@ -52,10 +52,9 @@ public sealed class McpHost : WebApplicationFactory<Program>
     {
         var http = CreateClient();
 {{~ end ~}}
+        var endpoint = new Uri(http.BaseAddress!, McpServerEndpoint.Route);
         var transport = new HttpClientTransport(
-            new HttpClientTransportOptions { Endpoint = new Uri(
-                http.BaseAddress!,
-                McpServerEndpoint.Route), TransportMode = HttpTransportMode.StreamableHttp },
+            new HttpClientTransportOptions { Endpoint = endpoint, TransportMode = HttpTransportMode.StreamableHttp },
             http,
             ownsHttpClient: true);
         return await McpClient.CreateAsync(transport, cancellationToken: cancellationToken);

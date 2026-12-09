@@ -48,10 +48,10 @@ public sealed class AgentRouteTable
     private static RouteConfig Route(
         string agent,
         string module) => new()
-    {
-        RouteId = "agents-" + agent,
-        ClusterId = module,
-        Match = new RouteMatch { Path = "/agents/" + agent, Methods = ["POST"] },
-        Transforms = [new Dictionary<string, string>(StringComparer.Ordinal) { ["PathPrefix"] = "/" + module }],
-    };
+        {
+            RouteId = "agents-" + agent,
+            ClusterId = module,
+            Match = new RouteMatch { Path = "/agents/" + agent, Methods = ["POST"] },
+            Transforms = [new Dictionary<string, string>(StringComparer.Ordinal) { ["PathPrefix"] = "/" + module }],
+        };
 }

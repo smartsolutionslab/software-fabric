@@ -36,10 +36,7 @@ public sealed class AspireFixture : {{ test_lifetime }}
         // Tests start from empty containers: never a developer's data, never a password a volume remembers.
         foreach (var resource in builder.Resources)
         {
-            foreach (var volume in resource.Annotations.OfType<ContainerMountAnnotation>().Where(
-                mount => 
-                mount.Type == 
-                ContainerMountType.Volume).ToList())
+            foreach (var volume in resource.Annotations.OfType<ContainerMountAnnotation>().Where(mount => mount.Type == ContainerMountType.Volume).ToList())
             {
                 resource.Annotations.Remove(volume);
             }

@@ -39,9 +39,8 @@ public sealed class FakeChatClient(string answer) : IChatClient
             requests.Add(request);
         }
 
-        return Task.FromResult(new ChatResponse(new ChatMessage(
-            ChatRole.Assistant,
-            answer)) { ModelId = Metadata.DefaultModelId });
+        var message = new ChatMessage(ChatRole.Assistant, answer);
+        return Task.FromResult(new ChatResponse(message) { ModelId = Metadata.DefaultModelId });
     }
 
     public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(

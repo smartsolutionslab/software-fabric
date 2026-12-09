@@ -141,10 +141,8 @@ public sealed class ModuleVectorIndex<TContext>(
             connection,
             transaction))
         {
-            breadth.Parameters.Add(new NpgsqlParameter { Value = Math.Clamp(
-                count,
-                MinimumBreadth,
-                MaximumBreadth).ToString(CultureInfo.InvariantCulture) });
+            var clamped = Math.Clamp(count, MinimumBreadth, MaximumBreadth).ToString(CultureInfo.InvariantCulture);
+            breadth.Parameters.Add(new NpgsqlParameter { Value = clamped });
             await breadth.ExecuteNonQueryAsync(cancellationToken);
         }
 

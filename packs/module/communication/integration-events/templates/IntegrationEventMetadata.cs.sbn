@@ -38,18 +38,20 @@ public static class IntegrationEventMetadata
             throw new InvalidOperationException($"{integrationEvent.GetType().Name} is published without a tenant; begin a TenantScope for work outside a request, or publish from an endpoint mapped with WritesSharedRecords().");
         }
 
-        return integrationEvent with { Metadata = new EventMetadata(
+        var metadata = new EventMetadata(
             Guid.CreateVersion7(),
             time.GetUtcNow(),
-            tenantId) };
+            tenantId);
+        return integrationEvent with { Metadata = metadata };
 {{~ else if project["backend.tenancy"] != "none" ~}}
         // Like a row, an event belongs to a tenant: one published without a tenant is refused, as saving one would be.
         var tenantId = services.GetService<ITenantContext>()?.TenantId
             ?? throw new InvalidOperationException($"{integrationEvent.GetType().Name} is published without a tenant; begin a TenantScope for work outside a request.");
-        return integrationEvent with { Metadata = new EventMetadata(
+        var metadata = new EventMetadata(
             Guid.CreateVersion7(),
             time.GetUtcNow(),
-            tenantId) };
+            tenantId);
+        return integrationEvent with { Metadata = metadata };
 {{~ else ~}}
         return integrationEvent with { Metadata = new EventMetadata(Guid.CreateVersion7(), time.GetUtcNow()) };
 {{~ end ~}}

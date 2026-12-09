@@ -192,14 +192,14 @@ public sealed class ModulesUseOnlyTheirOwnContainer : IArchitectureRule
         OperandType operand,
         byte[] il,
         int position) => operand switch
-    {
-        OperandType.InlineNone => 0,
-        OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
-        OperandType.InlineVar => 2,
-        OperandType.InlineI8 or OperandType.InlineR => 8,
-        OperandType.InlineSwitch => 4 + (4 * BitConverter.ToInt32(il, position)),
-        _ => 4,
-    };
+        {
+            OperandType.InlineNone => 0,
+            OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+            OperandType.InlineVar => 2,
+            OperandType.InlineI8 or OperandType.InlineR => 8,
+            OperandType.InlineSwitch => 4 + (4 * BitConverter.ToInt32(il, position)),
+            _ => 4,
+        };
 
     /// <summary>The violations inside a named type: the account itself, or a store over another module's type or a generic parameter, wherever it is nested.</summary>
     private static IEnumerable<string> Findings(

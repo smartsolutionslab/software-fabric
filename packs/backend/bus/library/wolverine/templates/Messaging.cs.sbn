@@ -168,7 +168,7 @@ public static class Messaging
                         "Application"));
                 }
 {{~ if slots["messaging.wolverine-options"] != "" ~}}
-{{ slots["messaging.wolverine-options"] }}
+{{ slots["messaging.wolverine-options"] | regex.replace "(?m)^(?=.)" "    " }}
 {{~ end ~}}
             });
 

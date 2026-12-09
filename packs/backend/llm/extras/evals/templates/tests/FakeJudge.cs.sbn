@@ -35,9 +35,8 @@ public sealed class FakeJudge(string score) : IChatClient
         requests.Add([.. messages]);
         this.options.Add(options);
         var judgement = $"<S0>A stand-in judge does not reason.</S0><S1>A fixed score.</S1><S2>{score}</S2>";
-        return Task.FromResult(new ChatResponse(new ChatMessage(
-            ChatRole.Assistant,
-            judgement)) { ModelId = Metadata.DefaultModelId });
+        var message = new ChatMessage(ChatRole.Assistant, judgement);
+        return Task.FromResult(new ChatResponse(message) { ModelId = Metadata.DefaultModelId });
     }
 
     public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(

@@ -30,9 +30,8 @@ private sealed record TokenResponse([property: JsonPropertyName("access_token")]
 end
 func short_lived_test_user_token(app, user, lifespan)
   ret `const string ShortLivedClient = "` + name + `-short-lived";
-using var identity = new HttpClient { BaseAddress = ` + app + `.GetEndpoint(
-    "identity",
-    "http") };
+var identityEndpoint = ` + app + `.GetEndpoint("identity", "http");
+using var identity = new HttpClient { BaseAddress = identityEndpoint };
 identity.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
     "Bearer",
     await AdminTokenAsync(
