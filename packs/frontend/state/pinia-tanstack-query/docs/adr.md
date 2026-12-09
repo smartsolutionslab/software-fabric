@@ -14,3 +14,7 @@ Two kinds of state, two places. Server data lives in TanStack Query's cache (`@t
 - The gate is a lint rule: importing another store library (Vuex, MobX) or another server-data cache (swrv, Apollo, Pinia Colada) fails `pnpm lint`. It sees imports only; server data copied into a store is for review.
 
 A screen that acts on a mutation's outcome awaits it through `settle` (`src/lib/settle.ts`), which answers `{ ok: true, value }` or `{ ok: false, error }` instead of rejecting: generated projects wrote that wrapper by hand, once per mutation (#929).
+
+{{~ if project["frontend.ui-library"] == "shadcn-vue" && project["frontend.architecture"] == "spa" && object.has_key(project, "frontend.routing") && project["frontend.routing"] == "vue-router" ~}}
+With the app's notify (shadcn or shadcn-vue in a single-page app), the query client's caches report failures nothing else would (owner, 2026-12-09, #929): `QueryCache`'s `onError` reports a refetch that fails while the query still shows data, which the page keeps showing, and `MutationCache`'s reports a mutation without an `onError` of its own, each with `notify.failure`. A first load that fails is shown by the screen (`LoadFailure`), a mutation that handles its failure says it itself, and a 401 is left to the sign-in client. `createQueryClient({ onQueryError, onMutationError })` replaces either default.
+{{~ end ~}}
