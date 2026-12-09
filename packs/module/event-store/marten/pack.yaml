@@ -14,6 +14,7 @@ slots:
   - { slot: modules.infrastructure, template: templates/module-infrastructure.sbn, order: 30 }
   - { slot: host.services, template: templates/host-services.sbn }
   - { slot: use-cases.exception-statuses, template: templates/use-cases-exception-statuses.sbn }
+  - { slot: use-cases.exception-status-probes, template: templates/use-cases-exception-status-probes.sbn }
   - { slot: migration-runner.steps, template: templates/migration-runner-step.sbn }
 agents:
   agents-md: docs/agents.md
