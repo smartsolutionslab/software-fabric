@@ -44,7 +44,7 @@
 - What a module still logs is a business event, through a `[LoggerMessage]` method on a `partial` class, with structured placeholders, never an interpolated string.
 - A value that names or reaches a person (a name, an e-mail address, a user name, a postal address, a phone number, an IP address) carries `[PersonalData]` (`src/Compliance`): on a `[LoggerMessage]` parameter, on a property of a type logged with `[LogProperties]`, and on a positional record's member as `[property: PersonalData]`. Its value is erased from every log, in every environment.
 - Never pass personal data into a log any other way: not in a message template's text, an exception's message, a scope or an Activity tag.
-- Never change the redactor `AddServiceDefaults()` gives the classification, and never drop `Microsoft.Extensions.Telemetry.Abstractions` from a project that logs: without its generator a classification is ignored. The architecture rule `PersonalDataIsErasedFromLogs` fails the tests when a `[PersonalData]` value reaches a log, in Development or in Production.
+- Never change the redactor `AddServiceDefaults()` gives the classification, and never drop `Microsoft.Extensions.Telemetry.Abstractions` from a project that logs: without its generator a classification is ignored. The architecture rule `PersonalDataIsErasedFromLogs` logs a `[PersonalData]` parameter and a `[LogProperties]` member through a host built with `AddServiceDefaults()`, in Development and in Production, and fails the tests when either value reaches the log; it does not check which projects reference the package.
 
 ## Module sample (base)
 

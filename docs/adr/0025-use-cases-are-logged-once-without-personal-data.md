@@ -25,8 +25,12 @@ with the fields `UseCaseKind` (`Command`, `Query`, `Consumer`), `UseCase` (a req
 `<consumer's full name>.<method>(<event's name>)`, since an event may have several consumers), `Outcome` (`Succeeded`,
 `Failed` for a failed Result, `Threw`), `ErrorCode` (a failed Result's `ApiError.Code`; the exception's full type name
 when it threw; absent on success), `Status` (a failed Result's status) and `ElapsedMilliseconds` (from the container's
-`TimeProvider`). The entry names types and outcomes only, never a request's or an event's members, so it cannot carry
-personal data. It is written by `UseCaseLog` (`src/BuildingBlocks/Messaging`), which both mediator packs own as one
+`TimeProvider`). The entry's fields name types and outcomes only, never a request's or an event's members. An exception
+is attached to the entry only when it logs at Error because nothing answers it with a status; the host already logged
+such an exception, message included, before this change. An exception the host answers with a status, and the caller's
+own cancellation, are not attached: their message can quote the request (SQL Server's "The duplicate key value is
+(...)", a guard's "got {value}"), so the entry keeps only their full type name as `ErrorCode`, and their level. A failed
+Result whose error is not an `ApiError` has no status: it logs at Information, without `Status`. It is written by `UseCaseLog` (`src/BuildingBlocks/Messaging`), which both mediator packs own as one
 identical template; the consumers' packs call it.
 
 Levels (owner decision 1 and the decisions on N1 and N2):
@@ -42,11 +46,14 @@ Levels (owner decision 1 and the decisions on N1 and N2):
 | An exception the caller's own cancellation caused | Information (N2) |
 | Any other exception | Error |
 
-An exception is attached to its entry and then rethrown unchanged (`throw;`, stack trace kept), so the host's
+An exception is rethrown unchanged after its entry is written (`throw;`, stack trace kept), so the host's
 exception handlers, Wolverine's retries and the outbox's see it as before. Which exceptions the host answers with a
 status is a role slot of `backend.mediator` (ADR-0008), `use-cases.exception-statuses`: the packs that own an exception
 handler map their exception there (the result pack `GuardException` to 400, ef-core a unique-index violation to 409,
-marten and kurrentdb a duplicate stream to 409), reading the same predicate their handler reads.
+marten and kurrentdb a duplicate stream to 409), reading the same predicate their handler reads. A second role slot,
+`use-cases.exception-status-probes`, takes from the same packs one exception per arm, built without a database, which
+the mediators' gate throws to check the arm; SQL Server's `SqlException` has no public constructor, so ef-core probes
+its arm on PostgreSQL only.
 
 ### The Activity
 
@@ -96,7 +103,8 @@ Infrastructure entries are left as they are: Wolverine's own entry for a failed 
 
 - Both mediators: `UseCasesAreLoggedOnce`, an architecture rule that sends its own requests through the real
   dispatcher (on Wolverine started in process for `wolverine`) and checks one entry at its level and one Activity per
-  request, and that an exception reaches the caller as itself.
+  request, that an exception reaches the caller as itself, attached only at Error, and that every exception of
+  `use-cases.exception-status-probes` logs at its status's level, with its type as `ErrorCode` and not attached.
 - `backend.bus.library.wolverine`: `ConsumersAreLoggedOnce`, which starts Wolverine in process with a consumer of its
   own and the host's `LogConsumers()`, and checks one entry and one Activity per run, the exception attached and
   Wolverine's retry intact; with `backend.mediator.wolverine`, that a request is logged once. Because the probe calls
@@ -124,5 +132,7 @@ waits for it; #923 stays open until it lands.
   project that logs gets the extended logging generator, with its own diagnostics.
 - A Domain that marks a member `[PersonalData]` references `src/Compliance`, which the domain-purity rules of the
   module styles do not allow; whether a Domain may is not decided here.
+- The hand-rolled dispatcher now looks its handler up inside the logged run, so a request without a registered handler
+  fails as a faulted task when it is awaited, not as an exception thrown by `SendAsync` or `QueryAsync` itself.
 - A use case that throws is logged at Error twice where Wolverine or the outbox also logs the failure, once as the use
   case and once as infrastructure.
