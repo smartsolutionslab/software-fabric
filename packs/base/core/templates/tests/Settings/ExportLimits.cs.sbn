@@ -1,13 +1,14 @@
-using System.ComponentModel.DataAnnotations;
-
 namespace {{ namespace }}.Settings.Tests;
 
-/// <summary>A limit and a duration a module reads from configuration, with the ranges it accepts.</summary>
+/// <summary>
+/// A limit and a duration a module reads from configuration, with the ranges it accepts. The attribute is named in full:
+/// NUnit, imported in every test project with it, has a [Range] of its own.
+/// </summary>
 public sealed class ExportLimits
 {
-    [Range(1, 10_000)]
+    [System.ComponentModel.DataAnnotations.Range(1, 10_000)]
     public int MaxRows { get; init; }
 
-    [Range(typeof(TimeSpan), "00:00:01", "00:10:00")]
+    [System.ComponentModel.DataAnnotations.Range(typeof(TimeSpan), "00:00:01", "00:10:00")]
     public TimeSpan Timeout { get; init; }
 }
