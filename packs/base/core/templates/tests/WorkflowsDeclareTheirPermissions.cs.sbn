@@ -1,0 +1,66 @@
+using YamlDotNet.Core;
+using YamlDotNet.RepresentationModel;
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// A workflow without a top-level <c>permissions</c> gives each job the repository's default token, read-write where the
+/// repository or its organisation is older; the code of a pull request, and every package its build installs, would run
+/// with a token that can push, label and approve. A job's own permissions do not count: they leave every other job, and a
+/// job added later, with the default.
+/// </summary>
+public sealed class WorkflowsDeclareTheirPermissions : IArchitectureRule
+{
+    public string Description => "Every workflow in .github/workflows declares its token's permissions at the top, contents: read unless a job needs more.";
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        var root = RepositoryRoot();
+        var workflows = Path.Combine(root, ".github", "workflows");
+        if (!Directory.Exists(workflows))
+        {
+            return [];
+        }
+
+        List<string> violations = [];
+        foreach (var path in Directory.EnumerateFiles(workflows)
+            .Where(path => path.EndsWith(".yml", StringComparison.Ordinal) || path.EndsWith(".yaml", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal))
+        {
+            var file = Path.GetRelativePath(root, path).Replace('\\', '/');
+            var stream = new YamlStream();
+            try
+            {
+                using var reader = new StreamReader(path);
+                stream.Load(reader);
+            }
+            catch (YamlException exception)
+            {
+                violations.Add($"{file}:{exception.Start.Line}: is not valid YAML: {exception.Message}");
+                continue;
+            }
+
+            if (!stream.Documents.All(document => document.RootNode is YamlMappingNode workflow
+                && workflow.Children.ContainsKey(new YamlScalarNode("permissions"))))
+            {
+                violations.Add($"{file}: declares no top-level permissions, so its jobs get the repository's default token; add `permissions: contents: read` above `jobs:`, and widen it in the job that needs more.");
+            }
+        }
+
+        return violations;
+    }
+
+    /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
+    private static string RepositoryRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "build.proj")))
+        {
+            directory = directory.Parent;
+        }
+
+        return directory?.FullName ?? throw new InvalidOperationException("build.proj not found above the test output directory.");
+    }
+}

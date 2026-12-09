@@ -34,6 +34,12 @@
           selector: "ImportSpecifier:matches([imported.name='HttpAgent'], [imported.value='HttpAgent'])",
           message: 'Talk to an agent through connectAgent; only src/agents/connectAgent.ts calls the host by hand.',
         },
+        {
+          // A re-export lets another module import HttpAgent under a name lint does not know.
+          selector:
+            "ExportNamedDeclaration[source] > ExportSpecifier:matches([local.name='HttpAgent'], [local.value='HttpAgent'])",
+          message: 'Talk to an agent through connectAgent; only src/agents/connectAgent.ts calls the host by hand.',
+        },
       ],
     },
   }{{ if project["frontend.framework"] == "vue" }},

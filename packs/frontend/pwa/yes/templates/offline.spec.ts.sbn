@@ -9,9 +9,21 @@ test('the app shell loads offline, and /api is never answered from the service w
 
   // The worker claims the page that registered it; a reload under its control lets it keep what the shell loads.
   // In development the dev server registers it over its websocket, then it installs: seconds on a loaded runner.
-  await expect
-    .poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null), { timeout: 30_000 })
-    .toBe(true);
+  // The wait ends before the test's own 30 s, and a page the worker never controls fails with the worker's whole state.
+  const worker = () =>
+    page.evaluate(async () => {
+      if (navigator.serviceWorker.controller !== null) {
+        return 'controlled';
+      }
+      const registration = await navigator.serviceWorker.getRegistration();
+      return JSON.stringify({
+        registered: registration !== undefined,
+        installing: registration?.installing?.state ?? null,
+        waiting: registration?.waiting?.state ?? null,
+        active: registration?.active?.state ?? null,
+      });
+    });
+  await expect.poll(worker, { timeout: 20_000 }).toBe('controlled');
   await page.reload();
   await expect(page.getByRole('heading', { name: '{{ name }}' })).toBeVisible();
 
