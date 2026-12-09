@@ -182,12 +182,13 @@ internal sealed partial class GeneratedProject : IDisposable
         DotNet.Run(ProjectDirectory, environment ?? new Dictionary<string, string>(), "test", "--project", project, "-c", "Release", "--no-build", "--no-ansi");
 
     /// <summary>Starts the built host on a free port, outside Aspire, with the given configuration.</summary>
-    public RunningHost StartHost(IReadOnlyDictionary<string, string> environment)
+    /// <param name="project">The host's project directory: src/Host, or src/Edge (whose assembly is named Host too).</param>
+    public RunningHost StartHost(IReadOnlyDictionary<string, string> environment, string project = "src/Host")
     {
         var port = FreePort();
         var start = new ProcessStartInfo("dotnet")
         {
-            WorkingDirectory = Path.Combine(ProjectDirectory, "src", "Host", "bin", "Release", TargetFramework),
+            WorkingDirectory = Path.Combine(ProjectDirectory, project, "bin", "Release", TargetFramework),
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };

@@ -1,0 +1,134 @@
+using System.Net;
+
+namespace Fabric.Packs.Tests;
+
+/// <summary>
+/// backend.bus.library.wolverine (#925): outside development the host loads Wolverine's handler code pre-generated and
+/// committed (<c>TypeLoadMode.Static</c>) instead of compiling it at startup, and CI fails while that code is missing
+/// or stale, as it does for web/app/openapi.json. <c>.github/scripts/codegen.sh</c> writes it.
+/// </summary>
+[Collection(FixedPorts.Name)]
+public sealed class WolverineGeneratedCodeTests
+{
+    private const string Profile = "saas-standard-react";
+    private const string DatabasePassword = "fabric-tests";
+    private const string GeneratedCode = "src/Host/Internal/Generated";
+
+    private const string Command = """
+        using Shop.BuildingBlocks.Messaging;
+
+        namespace Shop.Modules.Billing.Application.Commands.Shout;
+
+        public sealed record Shout(string Text) : ICommand<Result<string, ApiError>>;
+
+        public sealed class ShoutHandler : ICommandHandler<Shout, Result<string, ApiError>>
+        {
+            public Task<Result<string, ApiError>> HandleAsync(Shout command, CancellationToken cancellationToken)
+            {
+                Ensure.That(command).IsNotNull();
+                return Task.FromResult(Result<string, ApiError>.Success(command.Text.ToUpperInvariant()));
+            }
+        }
+        """;
+
+    private const string Endpoints = """
+        using Microsoft.AspNetCore.Builder;
+        using Microsoft.AspNetCore.Http;
+        using Microsoft.AspNetCore.Routing;
+        using Shop.BuildingBlocks.Api;
+        using Shop.BuildingBlocks.Messaging;
+        using Shop.Modules.Billing.Application.Commands.Shout;
+
+        namespace Shop.Modules.Billing.Api;
+
+        public sealed class Shouts : IEndpoint
+        {
+            public void Map(IEndpointRouteBuilder endpoints) =>
+                endpoints.MapPost("/shouts/{text}", async (string text, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+                    (await dispatcher.SendAsync(new Shout(text), cancellationToken)).ToHttpResult()).AllowAnonymous();
+        }
+        """;
+
+    [Fact]
+    public async Task Outside_development_the_host_runs_only_the_committed_generated_code_and_ci_fails_while_it_is_missing_or_stale()
+    {
+        using var project = new GeneratedProject(Profile, "backend.mediator=wolverine");
+        project.AddModule("billing");
+        project.WriteTypes("src/Modules/Billing/Billing.Application/Commands/Shout", Command);
+        project.Write("src/Modules/Billing/Billing.Api/Shouts.cs", Endpoints);
+        project.Build();
+        BoardProject.Git(project.ProjectDirectory, "init", "--quiet", "--initial-branch=main");
+        BoardProject.Git(project.ProjectDirectory, "add", "--all");
+        BoardProject.Git(project.ProjectDirectory, "commit", "--quiet", "--message", "generated");
+
+        using var postgres = Container.Postgres(DatabasePassword);
+        using var rabbitMq = Container.RabbitMq();
+        var environment = new Dictionary<string, string>
+        {
+            ["ConnectionStrings__database"] = $"Host=127.0.0.1;Port={postgres.Port};Database=postgres;Username=postgres;Password={DatabasePassword}",
+            ["ConnectionStrings__messaging"] = $"amqp://guest:guest@127.0.0.1:{rabbitMq.Port}",
+            // Outside development the authority must be HTTPS; nothing here signs in, so it is never asked.
+            ["Authentication__Authority"] = "https://127.0.0.1:1/realms/shop",
+            ["ASPNETCORE_ENVIRONMENT"] = "Production",
+        };
+        var (migrateExitCode, migrateOutput) = project.DotNetCommand(environment, $"src/MigrationRunner/bin/Release/{GeneratedProject.TargetFramework}/MigrationRunner.dll");
+        migrateExitCode.ShouldBe(0, migrateOutput);
+
+        // Nothing generated yet: in production the host compiles nothing, so it refuses to start without the code.
+        using (var host = project.StartHost(environment))
+        {
+            var output = await host.OutputOnceExitedAsync();
+            output.ShouldContain("TypeLoadMode.Static");
+        }
+
+        var (missingExitCode, missingOutput) = Shell.Run(project.ProjectDirectory, "bash", ".github/scripts/codegen.sh", "--verify-no-changes");
+        missingExitCode.ShouldNotBe(0, missingOutput);
+        missingOutput.ShouldContain(GeneratedCode);
+
+        var (writeExitCode, writeOutput) = Shell.Run(project.ProjectDirectory, "bash", ".github/scripts/codegen.sh");
+        writeExitCode.ShouldBe(0, writeOutput);
+        Directory.EnumerateFiles(Path.Combine(project.ProjectDirectory, GeneratedCode), "*.cs").ShouldNotBeEmpty();
+        BoardProject.Git(project.ProjectDirectory, "add", "--all");
+        BoardProject.Git(project.ProjectDirectory, "commit", "--quiet", "--message", "Wolverine's generated code");
+
+        var (currentExitCode, currentOutput) = Shell.Run(project.ProjectDirectory, "bash", ".github/scripts/codegen.sh", "--verify-no-changes");
+        currentExitCode.ShouldBe(0, currentOutput);
+
+        // With the code committed and built, the same host runs the command from it.
+        project.Build();
+        using (var host = project.StartHost(environment))
+        {
+            using var shouted = await host.PostOnceListeningAsync("/billing/shouts/fabric");
+            var body = await shouted.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+            shouted.StatusCode.ShouldBe(HttpStatusCode.OK, body);
+            body.ShouldBe("\"FABRIC\"");
+        }
+
+        // A new handler makes the committed code stale, and CI says so.
+        project.Write("src/Modules/Billing/Billing.Application/Commands/Shout/Whisper.cs", """
+            using Shop.BuildingBlocks.Messaging;
+
+            namespace Shop.Modules.Billing.Application.Commands.Shout;
+
+            public sealed record Whisper(string Text) : ICommand<Result<string, ApiError>>;
+            """);
+        project.Write("src/Modules/Billing/Billing.Application/Commands/Shout/WhisperHandler.cs", """
+            using Shop.BuildingBlocks.Messaging;
+
+            namespace Shop.Modules.Billing.Application.Commands.Shout;
+
+            public sealed class WhisperHandler : ICommandHandler<Whisper, Result<string, ApiError>>
+            {
+                public Task<Result<string, ApiError>> HandleAsync(Whisper command, CancellationToken cancellationToken)
+                {
+                    Ensure.That(command).IsNotNull();
+                    return Task.FromResult(Result<string, ApiError>.Success(command.Text.ToLowerInvariant()));
+                }
+            }
+            """);
+        project.Build();
+        var (staleExitCode, staleOutput) = Shell.Run(project.ProjectDirectory, "bash", ".github/scripts/codegen.sh", "--verify-no-changes");
+        staleExitCode.ShouldNotBe(0, staleOutput);
+        staleOutput.ShouldContain(GeneratedCode);
+    }
+}
