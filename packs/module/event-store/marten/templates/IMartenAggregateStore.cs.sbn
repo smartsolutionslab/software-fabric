@@ -1,0 +1,15 @@
+using Marten;
+
+namespace {{ namespace }}.BuildingBlocks.EventStore;
+
+/// <summary>What a module's unit of work needs from its Marten aggregate store to commit the events staged in the scope.</summary>
+public interface IMartenAggregateStore
+{
+    bool HasStagedEvents { get; }
+
+    /// <summary>A session of the module's event store{{ if project["backend.bus.transport"] != "none" }}; with messages to send, one enrolled in Wolverine's outbox{{ end }}.</summary>
+    IDocumentSession OpenSession(IServiceProvider services, bool withMessages);
+
+    /// <summary>Puts the staged events into the session that commits them.</summary>
+    void AppendStagedEvents(IDocumentSession session);
+}

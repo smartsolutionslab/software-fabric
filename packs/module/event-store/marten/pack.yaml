@@ -1,10 +1,16 @@
 option: module.event-store.marten
 files:
   - { template: templates/MartenAggregateStore.cs.sbn, target: src/BuildingBlocks/EventStore/MartenAggregateStore.cs }
+  - { template: templates/IMartenAggregateStore.cs.sbn, target: src/BuildingBlocks/EventStore/IMartenAggregateStore.cs }
+  # The module's unit of work commits its staged events and its integration events in one transaction (#924, docs/adr).
+  - { template: templates/MartenUnitOfWork.cs.sbn, target: src/BuildingBlocks/EventStore/MartenUnitOfWork.cs }
   - { template: templates/EventStoreRegistration.cs.sbn, target: src/BuildingBlocks/EventStore/Wiring/EventStoreRegistration.cs }
   - { template: templates/ModuleEventStore.cs.sbn, target: src/BuildingBlocks/EventStore/ModuleEventStore.cs }
   - { template: templates/DuplicateStreamResponses.cs.sbn, target: src/BuildingBlocks/EventStore/Wiring/DuplicateStreamResponses.cs }
   - { template: templates/ModuleAggregateStore.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Infrastructure/EventStore/{{ module.namespace }}AggregateStore.cs", per-module: true }
+  - { template: templates/ModuleEventStoreInterface.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Infrastructure/EventStore/I{{ module.namespace }}EventStore.cs", per-module: true }
+  # Instead of the bus's unit of work, whose per-module file is left out for a module on Marten.
+  - { template: templates/ModuleUnitOfWork.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Infrastructure/EventStore/{{ module.namespace }}UnitOfWork.cs", per-module: true }
   - { template: templates/OnlyInfrastructureUsesMarten.cs.sbn, target: tests/Architecture.Tests/Rules/OnlyInfrastructureUsesMarten.cs }
 declares-slots:
   - { slot: event-store.json-converters, description: "Statements on JsonSerializerOptions json, the System.Text.Json options every module's Marten store serialises its events and documents with, each indented twelve spaces: json.Converters.Add(new SomeConverter()). Rendered only with a contribution; a pack that is not always combined with Marten contributes with optional: true." }
@@ -19,3 +25,4 @@ agents:
 adr: docs/adr.md
 gates:
   - { kind: architecture-test, describes: "Only a module's Infrastructure project references Marten.", file: templates/OnlyInfrastructureUsesMarten.cs.sbn }
+  - { kind: ci-step, describes: "Over every bus transport, a request that fails before its commit stores no events and sends no integration event, a commit the event store refuses sends nothing, and a commit that succeeds sends its event once; checked against the running host (EventStoreOutboxTests)." }

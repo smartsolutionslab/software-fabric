@@ -10,6 +10,9 @@ using {{ namespace }}.BuildingBlocks.Modules;
 using JasperFx;
 using Marten;
 using Microsoft.Extensions.Configuration;
+{{~ if project["backend.bus.transport"] != "none" ~}}
+using Wolverine.Marten;
+{{~ end ~}}
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -17,9 +20,11 @@ public static class EventStoreRegistration
 {
     /// <summary>
     /// Gives the module its own Marten store when its Infrastructure project has adapters over one: classes whose
-    /// constructor takes an <see cref="IDocumentStore"/> (among other services). Each adapter is registered as the module's Application
-    /// interfaces it implements (I&lt;Module&gt;AggregateStore, ...). The store never changes the database's schema; the
-    /// MigrationRunner applies it (<see cref="ApplyEventStoreSchemasAsync"/>).
+    /// constructor takes the module's I&lt;Module&gt;EventStore or an <see cref="IDocumentStore"/> (among other services).
+    /// The store is registered under I&lt;Module&gt;EventStore{{ if project["backend.bus.transport"] != "none" }} and integrated with Wolverine's outbox, so the
+    /// events a commit appends and the messages it sends share one transaction{{ end }}. Each adapter is registered as the
+    /// module's Application interfaces it implements (I&lt;Module&gt;AggregateStore, ...). The store never changes the
+    /// database's schema; the MigrationRunner applies it (<see cref="ApplyEventStoreSchemasAsync"/>).
     /// </summary>
     public static IServiceCollection AddModuleEventStore<TModule>(this IServiceCollection services, IConfiguration configuration)
         where TModule : IModule
@@ -33,20 +38,54 @@ public static class EventStoreRegistration
         }
 
         var connectionString = ModuleEventStore.ConnectionString(configuration);
-        var key = typeof(TModule).FullName!;
-        services.AddKeyedSingleton<IDocumentStore>(key, (_, _) => DocumentStore.For(options => module.Configure(options, connectionString, AutoCreate.None)));
+        typeof(EventStoreRegistration)
+            .GetMethod(nameof(AddStore), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+            .MakeGenericMethod(module.Store)
+            .Invoke(null, [services, module, connectionString]);
 
         var application = ModuleAssemblies.Of<TModule>("Application");
         foreach (var adapter in module.Adapters)
         {
             foreach (var contract in adapter.GetInterfaces().Where(contract => contract.Assembly == application))
             {
-                services.AddScoped(contract, provider => ActivatorUtilities.CreateInstance(provider, adapter, provider.GetRequiredKeyedService<IDocumentStore>(key)));
+                services.AddScoped(contract, provider => ActivatorUtilities.CreateInstance(provider, adapter, provider.GetRequiredService(module.Store)));
             }
         }
 
         return services;
     }
+
+    private static void AddStore<TStore>(IServiceCollection services, ModuleEventStore module, string connectionString)
+        where TStore : class, IDocumentStore
+    {
+        services.AddMartenStore<TStore>(options => module.Configure(options, connectionString, AutoCreate.None));
+    }
+{{~ if project["backend.bus.transport"] != "none" ~}}
+
+    /// <summary>
+    /// Integrates every module's event store with Wolverine's outbox (IntegrateWithWolverine): a commit that publishes
+    /// stores its outgoing messages in the event store's transaction. The host's, beside its messaging; a module's own
+    /// registrations stay valid without Wolverine.
+    /// </summary>
+    public static IServiceCollection AddEventStoresToMessaging(this IServiceCollection services, IReadOnlyList<IModule> modules)
+    {
+        {{ not_null "modules" }}
+
+        foreach (var module in modules.Select(module => ModuleEventStore.Of(ModuleAssemblies.Of(module, "Infrastructure"))).OfType<ModuleEventStore>())
+        {
+            typeof(EventStoreRegistration)
+                .GetMethod(nameof(IntegrateWithWolverine), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+                .MakeGenericMethod(module.Store)
+                .Invoke(null, [services]);
+        }
+
+        return services;
+    }
+
+    private static void IntegrateWithWolverine<TStore>(IServiceCollection services)
+        where TStore : class, IDocumentStore =>
+        new MartenServiceCollectionExtensions.MartenStoreExpression<TStore>(services).IntegrateWithWolverine();
+{{~ end ~}}
 
 {{~ if project["backend.topology"] == "services" ~}}
     /// <summary>

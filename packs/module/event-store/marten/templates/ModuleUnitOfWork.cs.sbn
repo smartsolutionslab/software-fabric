@@ -1,0 +1,8 @@
+using {{ namespace }}.BuildingBlocks.EventStore;
+using {{ namespace }}.Modules.{{ module.namespace }}.Application;
+using {{ namespace }}.Modules.{{ module.namespace }}.Infrastructure.Persistence;
+
+namespace {{ namespace }}.Modules.{{ module.namespace }}.Infrastructure.EventStore;
+
+public sealed class {{ module.namespace }}UnitOfWork({{ module.namespace }}DbContext context, I{{ module.namespace }}AggregateStore aggregates, IServiceProvider services)
+    : MartenUnitOfWork<{{ module.namespace }}DbContext>(context, aggregates, services), I{{ module.namespace }}UnitOfWork;

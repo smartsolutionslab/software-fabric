@@ -90,14 +90,19 @@ public static class Outbox
 {{~ else ~}}
         var insert = Sql(SchemaOf(context), """insert into [$schema$].outbox_messages (id, type, payload) values ({0}, {1}, {2})""");
 {{~ end ~}}
-        foreach (var integrationEvent in integrationEvents)
+        foreach (var message in integrationEvents.Select(Message))
         {
-            var type = integrationEvent.GetType();
-            await context.Database.ExecuteSqlRawAsync(
-                insert,
-                [Guid.CreateVersion7(), $"{type.FullName}, {type.Assembly.GetName().Name}", JsonSerializer.Serialize(integrationEvent, type)],
-                cancellationToken);
+            await context.Database.ExecuteSqlRawAsync(insert, [message.Id, message.Type, message.Payload], cancellationToken);
         }
+    }
+
+    /// <summary>The row an event takes in the outbox table, for a transaction the module's DbContext does not own (its event store's).</summary>
+    public static OutboxMessage Message(IIntegrationEvent integrationEvent)
+    {
+        {{ not_null "integrationEvent" }}
+
+        var type = integrationEvent.GetType();
+        return new OutboxMessage(Guid.CreateVersion7(), $"{type.FullName}, {type.Assembly.GetName().Name}", JsonSerializer.Serialize(integrationEvent, type));
     }
 
     /// <summary>The oldest undelivered messages, locked for this transaction; another instance skips them.</summary>

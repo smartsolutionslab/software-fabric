@@ -1,0 +1,76 @@
+{{~ wolverine = project["backend.bus.transport"] != "none" ~}}
+using {{ namespace }}.BuildingBlocks.EventSourcing;
+using {{ namespace }}.BuildingBlocks.Messaging;
+using {{ namespace }}.Contracts;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+{{~ if wolverine ~}}
+using Wolverine;
+{{~ end ~}}
+
+namespace {{ namespace }}.BuildingBlocks.EventStore;
+
+/// <summary>
+/// The unit of work of an event-sourced module on Marten. The events its aggregate store staged and the integration
+/// events it published commit in one transaction of the module's event store{{ if wolverine }}, through Wolverine's outbox
+/// (IntegrateWithWolverine), which sends them once that transaction commits{{ else }}, which writes them to the module's outbox
+/// table; the host's dispatcher delivers them once it commits{{ end }}. What the module recorded through its DbContext (a
+/// table its queries read) is saved after them.
+/// </summary>
+public abstract class MartenUnitOfWork<TContext>(TContext context, IAggregateStore aggregates, IServiceProvider services) : IUnitOfWork
+    where TContext : DbContext
+{
+    private readonly List<IntegrationEvent> queued = [];
+
+    public Task PublishAsync(IntegrationEvent integrationEvent)
+    {
+        {{ not_null "integrationEvent" }}
+        queued.Add(IntegrationEventMetadata.Fill(integrationEvent, services));
+        return Task.CompletedTask;
+    }
+
+    public async Task CommitAsync(CancellationToken cancellationToken)
+    {
+        var events = aggregates as IMartenAggregateStore
+            ?? throw new InvalidOperationException($"{aggregates.GetType().Name} is not a Marten aggregate store; {GetType().Name} commits only what one staged.");
+        if (events.HasStagedEvents || queued.Count > 0)
+        {
+            await using (var session = events.OpenSession(services, withMessages: queued.Count > 0))
+            {
+                events.AppendStagedEvents(session);
+{{~ if wolverine ~}}
+                if (queued.Count > 0)
+                {
+                    var bus = services.GetRequiredService<IMessageBus>();
+                    foreach (var integrationEvent in queued)
+                    {
+                        await bus.PublishAsync(integrationEvent);
+                    }
+                }
+{{~ else ~}}
+                var insert = $"insert into \"{Schema}\".outbox_messages (id, type, payload) values (?, ?, ?)";
+                foreach (var integrationEvent in queued)
+                {
+                    var message = Outbox.Message(integrationEvent);
+                    session.QueueSqlCommand(insert, message.Id, message.Type, message.Payload);
+                }
+{{~ end ~}}
+
+                await session.SaveChangesAsync(cancellationToken);
+            }
+
+            queued.Clear();
+{{~ if !wolverine ~}}
+            services.GetService<OutboxSignal>()?.Notify();
+{{~ end ~}}
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+    }
+{{~ if !wolverine ~}}
+
+    // The module's own schema, never input: its outbox table and its event store live in it.
+    private string Schema => context.Model.GetDefaultSchema()
+        ?? throw new InvalidOperationException($"{typeof(TContext).Name} has no default schema; module contexts derive from ModuleDbContext.");
+{{~ end ~}}
+}

@@ -1,11 +1,26 @@
+{{~ wolverine = project["backend.bus.transport"] != "none" ~}}
 using {{ namespace }}.BuildingBlocks.EventSourcing;
 using Marten;
+{{~ if wolverine ~}}
+using Microsoft.Extensions.DependencyInjection;
+using Wolverine;
+using Wolverine.Marten.Publishing;
+{{~ end ~}}
 
 namespace {{ namespace }}.BuildingBlocks.EventStore;
 
-/// <summary>A module's aggregate store over its Marten event store: one stream per aggregate, in the module's schema.</summary>
-public abstract class MartenAggregateStore(IDocumentStore store) : IAggregateStore
+/// <summary>
+/// A module's aggregate store over its Marten event store (<typeparamref name="TStore"/>): one stream per aggregate, in
+/// the module's schema. A save only stages the aggregate's events; the module's unit of work commits them, together with
+/// the integration events published beside them.
+/// </summary>
+public abstract class MartenAggregateStore<TStore>(TStore store) : IAggregateStore, IMartenAggregateStore
+    where TStore : class, IDocumentStore
 {
+    private readonly List<Action<IDocumentSession>> staged = [];
+
+    public bool HasStagedEvents => staged.Count > 0;
+
 {{~ if project["backend.absence"] == "option" ~}}
     public async Task<Option<TAggregate>> LoadAsync<TAggregate>(IAggregateId id, CancellationToken cancellationToken)
 {{~ else ~}}
@@ -36,28 +51,57 @@ public abstract class MartenAggregateStore(IDocumentStore store) : IAggregateSto
 {{~ end ~}}
     }
 
-    public async Task SaveAsync(IEventSourced aggregate, CancellationToken cancellationToken)
+    /// <summary>Stages the aggregate's pending events; nothing is stored until the module's unit of work commits.</summary>
+    public Task SaveAsync(IEventSourced aggregate, CancellationToken cancellationToken)
     {
         {{ not_null "aggregate" }}
 
         object[] events = [.. aggregate.PendingEvents];
         if (events.Length == 0)
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        await using var session = store.LightweightSession();
+        var stream = aggregate.Id.Value;
         if (aggregate.Version == 0)
         {
-            session.Events.StartStream(aggregate.Id.Value, events);
+            staged.Add(session => session.Events.StartStream(stream, events));
         }
         else
         {
-            // The version the stream must reach: Marten rejects the save if another one appended in between.
-            session.Events.Append(aggregate.Id.Value, aggregate.Version + events.Length, events);
+            // The version the stream must reach: Marten rejects the commit if another one appended in between.
+            var version = aggregate.Version + events.Length;
+            staged.Add(session => session.Events.Append(stream, version, events));
         }
 
-        await session.SaveChangesAsync(cancellationToken);
         aggregate.MarkStored();
+        return Task.CompletedTask;
+    }
+
+    public IDocumentSession OpenSession(IServiceProvider services, bool withMessages)
+    {
+{{~ if wolverine ~}}
+        {{ not_null "services" }}
+
+        // A session enrolled in Wolverine's outbox (IntegrateWithWolverine): the messages the scope's bus publishes are
+        // stored in this session's transaction and sent once it commits.
+        return withMessages
+            ? services.GetRequiredService<OutboxedSessionFactory<TStore>>().OpenSession(services.GetRequiredService<IMessageBus>())
+            : store.LightweightSession();
+{{~ else ~}}
+        return store.LightweightSession();
+{{~ end ~}}
+    }
+
+    public void AppendStagedEvents(IDocumentSession session)
+    {
+        {{ not_null "session" }}
+
+        foreach (var append in staged)
+        {
+            append(session);
+        }
+
+        staged.Clear();
     }
 }

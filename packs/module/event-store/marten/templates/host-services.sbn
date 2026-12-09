@@ -1,1 +1,4 @@
 builder.Services.AddDuplicateStreamResponses();
+{{~ if project["backend.bus.transport"] != "none" ~}}
+builder.Services.AddEventStoresToMessaging(modules);
+{{~ end ~}}

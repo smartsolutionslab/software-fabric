@@ -1,0 +1,6 @@
+using Marten;
+
+namespace {{ namespace }}.Modules.{{ module.namespace }}.Infrastructure.EventStore;
+
+/// <summary>The {{ module.namespace }} module's own Marten store, registered as one of the host's stores under this type.</summary>
+public interface I{{ module.namespace }}EventStore : IDocumentStore;
