@@ -43,7 +43,11 @@ public static class PersistenceRegistration
     {
         services.AddDbContext<TContext>(options =>
         {
+{{~ if slots["persistence.host-options"] != "" ~}}
+{{ slots["persistence.host-options"] }}
+{{~ else ~}}
 {{ slots["persistence.options"] }}
+{{~ end ~}}
         });
         services.AddHealthChecks().AddDbContextCheck<TContext>(typeof(TContext).Name);
     }
