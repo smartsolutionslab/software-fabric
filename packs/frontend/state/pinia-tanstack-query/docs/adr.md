@@ -9,7 +9,8 @@ Two kinds of state, two places. Server data lives in TanStack Query's cache (`@t
 ## Consequences
 
 - A store never holds a copy of server data: after a mutation, invalidate the queries it changes ({{ if project["frontend.api-client"] == "openapi-fetch" }}`queryClient.invalidateQueries({ queryKey: ['/billing/notes'] })`{{ else }}`queryClient.invalidateQueries({ queryKey: getGetBillingNotesQueryKey() })`{{ end }}).
-- Component tests install the plugins they need: `VueQueryPlugin` for a screen using a generated hook, `createPinia()` for one using a store.
+- The query client asks a 4xx answer other than 408 (timeout) and 429 (rate limit) once: it would only come again, while the page shows its skeleton. Any other failure is retried as TanStack Query's default does, three times at most.
+- Component tests install the plugins they need: `VueQueryPlugin` with a fresh client from `createQueryClient`, the app's own without the wait between attempts, for a screen using a generated hook, `createPinia()` for one using a store.
 - The gate is a lint rule: importing another store library (Vuex, MobX) or another server-data cache (swrv, Apollo, Pinia Colada) fails `pnpm lint`. It sees imports only; server data copied into a store is for review.
 
 A screen that acts on a mutation's outcome awaits it through `settle` (`src/lib/settle.ts`), which answers `{ ok: true, value }` or `{ ok: false, error }` instead of rejecting: generated projects wrote that wrapper by hand, once per mutation (#929).

@@ -3,6 +3,8 @@ files:
   # The provider is React's context or Vue's plugin (ADR-0006); main.ts imports it from ./providers/query either way.
   - { template: templates/query-provider.tsx.sbn, target: web/app/src/providers/query.tsx, when: 'project["frontend.framework"] != "vue"' }
   - { template: templates/query-provider.ts.sbn, target: web/app/src/providers/query.ts, when: 'project["frontend.framework"] == "vue"' }
+  - { template: templates/query-provider.test.tsx.sbn, target: web/app/src/providers/query.test.tsx, when: 'project["frontend.framework"] != "vue"' }
+  - { template: templates/query-provider.test.ts.sbn, target: web/app/src/providers/query.test.ts, when: 'project["frontend.framework"] == "vue"' }
   # A mutation's outcome as a value, { ok, value } or { ok, error }, instead of a rejection to catch (#929).
   - { template: templates/settle/settle.ts.sbn, target: web/app/src/lib/settle.ts }
   - { template: templates/settle/settle.test.ts.sbn, target: web/app/src/lib/settle.test.ts }
@@ -16,4 +18,6 @@ agents:
 adr: docs/adr.md
 gates:
   - { kind: lint-rule, describes: "Importing a store library (Redux, Zustand, MobX, Jotai, Recoil, Valtio; with Vue, Pinia and Vuex) or another server-data cache (SWR, Apollo; with Vue, swrv, Apollo and Pinia Colada) fails lint.", file: templates/restricted.sbn }
+  - { kind: unit-test, describes: "With React, the query client (src/providers/query.tsx) asks a 4xx answer of the host other than 408 and 429 once, and asks again, three times at most, after a 408, a 429, a 500 or a request that never reached the host (src/providers/query.test.tsx).", file: templates/query-provider.test.tsx.sbn }
+  - { kind: unit-test, describes: "With Vue, the query client (src/providers/query.ts) asks a 4xx answer of the host other than 408 and 429 once, and asks again, three times at most, after a 408, a 429, a 500 or a request that never reached the host (src/providers/query.test.ts).", file: templates/query-provider.test.ts.sbn }
   - { kind: unit-test, describes: "settle answers a mutation's value as { ok: true, value } and its failure as { ok: false, error } instead of rejecting (src/lib/settle.test.ts).", file: templates/settle/settle.test.ts.sbn }
