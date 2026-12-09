@@ -3,8 +3,8 @@ using {{ namespace }}.BuildingBlocks.EventSourcing;
 using Marten;
 {{~ if wolverine ~}}
 using Microsoft.Extensions.DependencyInjection;
-using Wolverine;
 using Wolverine.Marten.Publishing;
+using Wolverine.Runtime;
 {{~ end ~}}
 
 namespace {{ namespace }}.BuildingBlocks.EventStore;
@@ -78,20 +78,18 @@ public abstract class MartenAggregateStore<TStore>(TStore store) : IAggregateSto
         return Task.CompletedTask;
     }
 
-    public IDocumentSession OpenSession(IServiceProvider services, bool withMessages)
-    {
+    public IDocumentSession OpenSession() => store.LightweightSession();
 {{~ if wolverine ~}}
+
+    public IDocumentSession OpenSession(IServiceProvider services, MessageContext messages)
+    {
         {{ not_null "services" }}
 
-        // A session enrolled in Wolverine's outbox (IntegrateWithWolverine): the messages the scope's bus publishes are
-        // stored in this session's transaction and sent once it commits.
-        return withMessages
-            ? services.GetRequiredService<OutboxedSessionFactory<TStore>>().OpenSession(services.GetRequiredService<IMessageBus>())
-            : store.LightweightSession();
-{{~ else ~}}
-        return store.LightweightSession();
-{{~ end ~}}
+        // Enrolled in Wolverine's outbox (IntegrateWithWolverine): what messages publishes is stored in this session's
+        // transaction and sent once it commits.
+        return services.GetRequiredService<OutboxedSessionFactory<TStore>>().OpenSession(messages);
     }
+{{~ end ~}}
 
     public void AppendStagedEvents(IDocumentSession session)
     {
@@ -101,7 +99,7 @@ public abstract class MartenAggregateStore<TStore>(TStore store) : IAggregateSto
         {
             append(session);
         }
-
-        staged.Clear();
     }
+
+    public void ClearStagedEvents() => staged.Clear();
 }

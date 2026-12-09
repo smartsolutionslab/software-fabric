@@ -51,7 +51,9 @@ public sealed class EventStoreOutboxTests
 
     /// <summary>
     /// Issues an invoice without looking for it first, stages its events, publishes the event announcing it, and commits;
-    /// with <c>?fail=true</c> it throws between the publish and the commit, as a handler that fails late would.
+    /// with <c>?fail=true</c> it throws between the publish and the commit, as a handler that fails late would; with
+    /// <c>?retry=true</c> its first commit fails (cancelled) and it commits again on the same unit of work; with
+    /// <c>?publish=false</c> it publishes nothing.
     /// </summary>
     private const string InvoiceEndpoints = """
         using Microsoft.AspNetCore.Builder;
@@ -68,13 +70,31 @@ public sealed class EventStoreOutboxTests
         {
             public void Map(IEndpointRouteBuilder endpoints)
             {
-                endpoints.MapPost("/invoices/{id}", async (Guid id, bool? fail, IBillingAggregateStore invoices, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
+                endpoints.MapPost("/invoices/{id}", async (Guid id, bool? fail, bool? retry, bool? publish, IBillingAggregateStore invoices, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
                 {
                     await invoices.SaveAsync(Invoice.Issue(new InvoiceId(id), 42m), cancellationToken);
-                    await unitOfWork.PublishAsync(new InvoiceIssuedV1(id));
+                    if (publish != false)
+                    {
+                        await unitOfWork.PublishAsync(new InvoiceIssuedV1(id));
+                    }
+
                     if (fail == true)
                     {
                         throw new InvalidOperationException("The request failed after the publish, before the commit.");
+                    }
+
+                    if (retry == true)
+                    {
+                        using var cancelled = new CancellationTokenSource();
+                        await cancelled.CancelAsync();
+                        try
+                        {
+                            await unitOfWork.CommitAsync(cancelled.Token);
+                            return Results.Problem("The cancelled commit did not fail.");
+                        }
+                        catch (OperationCanceledException)
+                        {
+                        }
                     }
 
                     await unitOfWork.CommitAsync(cancellationToken);
@@ -121,7 +141,7 @@ public sealed class EventStoreOutboxTests
     [InlineData("rabbitmq")]
     [InlineData("kafka")]
     [InlineData("azure-service-bus")]
-    public async Task An_append_whose_transaction_rolls_back_sends_nothing_and_one_that_commits_sends_its_event_once(string transport)
+    public async Task An_append_whose_transaction_rolls_back_sends_nothing_and_one_that_commits_sends_its_event_once_even_when_retried(string transport)
     {
         DockerPorts.EnsureRunsAlone();
         using var project = new GeneratedProject(
@@ -205,10 +225,38 @@ public sealed class EventStoreOutboxTests
             response.StatusCode.ShouldBe(HttpStatusCode.Conflict, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         }
 
+        // A commit that fails and is retried on the same unit of work commits the staged events with the message, once.
+        var retried = Guid.CreateVersion7();
+        using (var response = await host.PostAsync($"/billing/invoices/{retried}?retry=true"))
+        {
+            response.StatusCode.ShouldBe(HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        }
+
+        using (var response = await host.GetAsync($"/billing/invoices/{retried}"))
+        {
+            response.StatusCode.ShouldBe(HttpStatusCode.NoContent, "A retried commit lost the events its failed attempt had staged.");
+        }
+
+        received = await ReceivedAsync(host, retried, attempts: 240);
+        received.ShouldContain(retried.ToString(), Case.Sensitive, "The event of a retried commit never arrived.");
+
+        // The same without a message: the retry still stores the staged events.
+        var retriedQuietly = Guid.CreateVersion7();
+        using (var response = await host.PostAsync($"/billing/invoices/{retriedQuietly}?retry=true&publish=false"))
+        {
+            response.StatusCode.ShouldBe(HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        }
+
+        using (var response = await host.GetAsync($"/billing/invoices/{retriedQuietly}"))
+        {
+            response.StatusCode.ShouldBe(HttpStatusCode.NoContent, "A retried commit without a message lost the events its failed attempt had staged.");
+        }
+
         // Long enough for a message that should not exist to arrive: delivery took well under this above.
         await Task.Delay(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         received = await ReceivedAsync(host, issued, attempts: 1);
         Occurrences(received, issued).ShouldBe(1, $"Received: {received}");
+        Occurrences(received, retried).ShouldBe(1, $"Received: {received}");
         Occurrences(received, failed).ShouldBe(0, $"Received: {received}");
     }
 

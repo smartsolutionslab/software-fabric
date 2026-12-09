@@ -5,7 +5,7 @@ using {{ namespace }}.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 {{~ if wolverine ~}}
-using Wolverine;
+using Wolverine.Runtime;
 {{~ end ~}}
 
 namespace {{ namespace }}.BuildingBlocks.EventStore;
@@ -35,19 +35,24 @@ public abstract class MartenUnitOfWork<TContext>(TContext context, IAggregateSto
             ?? throw new InvalidOperationException($"{aggregates.GetType().Name} is not a Marten aggregate store; {GetType().Name} commits only what one staged.");
         if (events.HasStagedEvents || queued.Count > 0)
         {
-            await using (var session = events.OpenSession(services, withMessages: queued.Count > 0))
+{{~ if wolverine ~}}
+            // A message context of this attempt's own, as Wolverine's EF Core outbox has: what a failed attempt published
+            // is dropped with it, so a retry sends each event once.
+            var messages = queued.Count > 0 ? new MessageContext(services.GetRequiredService<IWolverineRuntime>()) : null;
+            await using (var session = messages is null ? events.OpenSession() : events.OpenSession(services, messages))
             {
                 events.AppendStagedEvents(session);
-{{~ if wolverine ~}}
-                if (queued.Count > 0)
+                if (messages is not null)
                 {
-                    var bus = services.GetRequiredService<IMessageBus>();
                     foreach (var integrationEvent in queued)
                     {
-                        await bus.PublishAsync(integrationEvent);
+                        await messages.PublishAsync(integrationEvent);
                     }
                 }
 {{~ else ~}}
+            await using (var session = events.OpenSession())
+            {
+                events.AppendStagedEvents(session);
                 var insert = $"insert into \"{Schema}\".outbox_messages (id, type, payload) values (?, ?, ?)";
                 foreach (var integrationEvent in queued)
                 {
@@ -59,6 +64,8 @@ public abstract class MartenUnitOfWork<TContext>(TContext context, IAggregateSto
                 await session.SaveChangesAsync(cancellationToken);
             }
 
+            // Only once the transaction committed: a failed commit keeps both, so a retry commits them together.
+            events.ClearStagedEvents();
             queued.Clear();
 {{~ if !wolverine ~}}
             services.GetService<OutboxSignal>()?.Notify();

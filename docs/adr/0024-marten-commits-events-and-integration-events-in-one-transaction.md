@@ -49,7 +49,9 @@ only the module commit their events without a running host.
 
 - A request that fails before its commit stores neither its events nor its messages; a commit the event store refuses
   (a duplicate stream, a lost update) keeps neither; a commit that succeeds sends each event once
-  (`EventStoreOutboxTests`, over every transport).
+  (`EventStoreOutboxTests`, over every transport). A failed commit keeps the staged events and the queued messages,
+  and each attempt publishes through a Wolverine message context of its own, so calling `CommitAsync` again on the
+  same unit of work commits both, and sends each event once.
 - `IAggregateStore.SaveAsync` means different things per event store: staged on Marten, stored on KurrentDB. A handler
   written for Marten (save, publish, commit) is correct on KurrentDB too; the reverse ordering advice stays only in
   KurrentDB's agent rules.
