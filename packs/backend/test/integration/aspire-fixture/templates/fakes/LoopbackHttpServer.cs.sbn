@@ -47,10 +47,9 @@ public sealed class LoopbackHttpServer : IAsyncDisposable
             {
                 await handler(context);
             }
-            catch (Exception exception) when (!context.RequestAborted.IsCancellationRequested)
+            catch (Exception exception) when (!IsTheClientLeaving(exception, context))
             {
-                // Kept, and thrown when the server is disposed: the test learns of it there. A request its client gave up
-                // on is no failure of the handler's.
+                // Kept, and thrown when the server is disposed: the test learns of it there.
                 failures.Enqueue(exception);
                 if (!context.Response.HasStarted)
                 {
@@ -61,6 +60,15 @@ public sealed class LoopbackHttpServer : IAsyncDisposable
         await app.StartAsync(cancellationToken);
         return new LoopbackHttpServer(app, failures);
     }
+
+    /// <summary>
+    /// Whether the exception is the request's own cancellation, or a read or write on a connection the client closed:
+    /// no failure of the handler's. Anything else it throws after the client left is still one.
+    /// </summary>
+    private static bool IsTheClientLeaving(
+        Exception exception,
+        HttpContext context) =>
+        context.RequestAborted.IsCancellationRequested && exception is OperationCanceledException or IOException;
 
     /// <summary>The handler's exceptions so far, which disposing the server then no longer reports.</summary>
     public IReadOnlyList<Exception> TakeFailures()
