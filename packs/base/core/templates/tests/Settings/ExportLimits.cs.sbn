@@ -1,8 +1,7 @@
 namespace {{ namespace }}.Settings.Tests;
 
 /// <summary>
-/// A limit and a duration a module reads from configuration, with the ranges it accepts. The attribute is named in full:
-/// NUnit, imported in every test project with it, has a [Range] of its own.
+/// A limit and a duration a module reads from configuration, with the ranges it accepts.
 /// </summary>
 public sealed class ExportLimits
 {
