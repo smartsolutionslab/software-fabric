@@ -11,6 +11,13 @@ files:
   # CSS Modules (ADR-0006): the table's classes come from a module beside it; one stylesheet, named after each framework's component.
   - { template: templates/data-table.module.css.sbn, target: web/app/src/components/ui/data-table.module.css, when: 'project["frontend.framework"] == "react" && project["frontend.styling"] == "css-modules" && project["frontend.ui-library"] != "mui"' }
   - { template: templates/data-table.module.css.sbn, target: web/app/src/components/ui/DataTable.module.css, when: 'project["frontend.framework"] == "vue" && project["frontend.styling"] == "css-modules" && project["frontend.ui-library"] != "vuetify"' }
+  # A list's pager of its own, below a table or any other list, and its page and page size in the address (#929).
+  - { template: templates/paging/list-pager.test.tsx.sbn, target: web/app/src/components/ui/list-pager.test.tsx, when: 'project["frontend.framework"] == "react" && project["frontend.ui-library"] == "shadcn"' }
+  - { template: templates/paging/list-pager.axe.test.tsx.sbn, target: web/app/src/components/ui/list-pager.axe.test.tsx, when: 'project["frontend.framework"] == "react" && project["frontend.ui-library"] == "shadcn" && object.has_key(project, "frontend.test.extras") && array.contains(project["frontend.test.extras"], "accessibility")' }
+  - { template: templates/paging/ListPager.test.ts.sbn, target: web/app/src/components/ui/ListPager.test.ts, when: 'project["frontend.framework"] == "vue" && project["frontend.ui-library"] == "shadcn-vue"' }
+  - { template: templates/paging/ListPager.axe.test.ts.sbn, target: web/app/src/components/ui/ListPager.axe.test.ts, when: 'project["frontend.framework"] == "vue" && project["frontend.ui-library"] == "shadcn-vue" && object.has_key(project, "frontend.test.extras") && array.contains(project["frontend.test.extras"], "accessibility")' }
+  - { template: templates/paging/paging.test.tsx.sbn, target: web/app/src/lib/paging.test.tsx, when: 'project["frontend.framework"] == "react" && object.has_key(project, "frontend.routing") && project["frontend.routing"] == "react-router"' }
+  - { template: templates/paging/paging.test.ts.sbn, target: web/app/src/lib/paging.test.ts, when: 'project["frontend.framework"] == "vue" && object.has_key(project, "frontend.routing") && project["frontend.routing"] == "vue-router"' }
 slots:
   - { slot: web.dependencies, template: templates/dependency.sbn }
   - { slot: web.restricted-imports, template: templates/restricted.sbn, order: 50 }

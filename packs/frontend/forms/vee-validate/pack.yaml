@@ -6,6 +6,9 @@ files:
   - { template: templates/toTypedSchema.test.ts.sbn, target: web/app/src/forms/toTypedSchema.test.ts }
   # The module's sample (#734): the form its page creates one with, in a Vue single-page app with shadcn-vue.
   - { template: templates/CreateSampleForm.vue.sbn, target: "web/app/src/modules/{{ module.name }}/Create{{ module.namespace }}SampleForm.vue", per-module: true, when: 'project["frontend.framework"] == "vue" && project["frontend.architecture"] == "spa" && object.has_key(project, "frontend.ui-library") && (project["frontend.ui-library"] == "shadcn" || project["frontend.ui-library"] == "shadcn-vue") && object.has_key(project, "frontend.api-client") && (project["frontend.api-client"] == "rtk-query-codegen" || project["frontend.api-client"] == "orval" || project["frontend.api-client"] == "openapi-fetch") && module.name != "dashboards" && module.name != "assistant"' }
+  # A form field's label, hint and error around its control, and the registry's textarea and native select (#929).
+  - { template: templates/fields/FormField.test.ts.sbn, target: web/app/src/components/ui/form-field/FormField.test.ts, when: 'project["frontend.framework"] == "vue" && project["frontend.ui-library"] == "shadcn-vue"' }
+  - { template: templates/fields/FormField.axe.test.ts.sbn, target: web/app/src/components/ui/form-field/FormField.axe.test.ts, when: 'project["frontend.framework"] == "vue" && project["frontend.ui-library"] == "shadcn-vue" && object.has_key(project, "frontend.test.extras") && array.contains(project["frontend.test.extras"], "accessibility")' }
 slots:
   - { slot: web.dependencies, template: templates/dependencies.sbn }
   - { slot: web.restricted-imports, template: templates/restricted.sbn, order: 30 }

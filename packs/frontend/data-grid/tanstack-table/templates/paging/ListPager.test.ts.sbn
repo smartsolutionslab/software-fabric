@@ -1,0 +1,35 @@
+import { render, screen } from '@testing-library/vue';
+import userEvent from '@testing-library/user-event';
+import { expect, test } from 'vitest';
+import ListPager from './ListPager.vue';
+
+test('a list longer than a page says which page it shows and asks for the page before and after', async () => {
+  const { emitted } = render(ListPager, { props: { paging: { page: 2, pageSize: 25, totalCount: 312 } } });
+
+  expect(screen.getByRole('navigation', { name: 'Pages' })).toHaveTextContent('Page 2 of 13');
+  await userEvent.click(screen.getByRole('button', { name: 'Previous page' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Next page' }));
+  expect(emitted('update:page')).toEqual([[1], [3]]);
+});
+
+test('on the first page there is no way back and on the last no way forward', async () => {
+  const { rerender } = render(ListPager, { props: { paging: { page: 1, pageSize: 25, totalCount: 60 } } });
+  expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Next page' })).toBeEnabled();
+
+  await rerender({ paging: { page: 3, pageSize: 25, totalCount: 60 } });
+  expect(screen.getByRole('button', { name: 'Previous page' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
+});
+
+test('the numbers the host may send as strings page the same way', () => {
+  render(ListPager, { props: { paging: { page: '1', pageSize: '25', totalCount: '26' } } });
+
+  expect(screen.getByRole('navigation', { name: 'Pages' })).toHaveTextContent('Page 1 of 2');
+});
+
+test('a list on one page has no pager', () => {
+  render(ListPager, { props: { paging: { page: 1, pageSize: 25, totalCount: 25 } } });
+
+  expect(screen.queryByRole('navigation', { name: 'Pages' })).not.toBeInTheDocument();
+});

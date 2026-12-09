@@ -3,6 +3,8 @@ files:
   # The provider is React's context or Vue's plugin (ADR-0006); main.ts imports it from ./providers/query either way.
   - { template: templates/query-provider.tsx.sbn, target: web/app/src/providers/query.tsx, when: 'project["frontend.framework"] != "vue"' }
   - { template: templates/query-provider.ts.sbn, target: web/app/src/providers/query.ts, when: 'project["frontend.framework"] == "vue"' }
+  # A mutation's outcome as a value, { ok, value } or { ok, error }, instead of a rejection to catch (#929).
+  - { template: templates/settle/settle.test.ts.sbn, target: web/app/src/lib/settle.test.ts }
 slots:
   - { slot: web.dependencies, template: templates/dependencies.sbn }
   - { slot: web.imports, template: templates/import.sbn, order: 5 }
