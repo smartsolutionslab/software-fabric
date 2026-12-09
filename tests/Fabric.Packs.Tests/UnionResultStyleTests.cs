@@ -289,10 +289,10 @@ public sealed partial class UnionResultStyleTests
         agents.ShouldContain("ToProblem()");
         foreach (var wrapper in new[] { "Success(", "Failure(", "SuccessOutcome", "FailureOutcome", "Result<TValue, TError>", "MapError" })
         {
-            agents.ShouldNotContain(wrapper, customMessage: $"AGENTS.md shows {wrapper}, which the union style does not have.");
+            agents.ShouldNotContain(wrapper, Case.Sensitive, $"AGENTS.md shows {wrapper}, which the union style does not have.");
         }
 
-        File.Exists(Path.Combine(project.ProjectDirectory, "docs", "adr", "fabric", "backend.result-style-union.md")).ShouldBeTrue();
+        File.Exists(Path.Combine(project.ProjectDirectory, "docs", "adr", "fabric", "backend-result-style-union.md")).ShouldBeTrue();
         File.Exists(Path.Combine(project.ProjectDirectory, "src", "Kernel", "SuccessOutcome.cs")).ShouldBeFalse();
         File.Exists(Path.Combine(project.ProjectDirectory, "src", "Kernel", "Outcome.cs")).ShouldBeFalse();
     }
