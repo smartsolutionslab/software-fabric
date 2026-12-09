@@ -23,18 +23,19 @@ public static class EventStoreRegistration
         {{ not_null "module" }}
         {{ not_null "configuration" }}
 
-        var module = ModuleEventStore.Of(ModuleAssemblies.Of(module, "Infrastructure"));
-        if (module is null)
+        var infrastructure = ModuleAssemblies.Of(module, "Infrastructure");
+        var eventStore = ModuleEventStore.Of(infrastructure);
+        if (eventStore is null)
         {
             return services;
         }
 
         services.TryAddSingleton(_ => new KurrentDBClient(KurrentDBClientSettings.Create(ModuleEventStore.ConnectionString(configuration))));
-        var key = ModuleAssemblies.Of(module, "Infrastructure").GetName().Name!;
-        services.AddKeyedSingleton(key, module);
+        var key = infrastructure.GetName().Name!;
+        services.AddKeyedSingleton(key, eventStore);
 
         var application = ModuleAssemblies.Of(module, "Application");
-        foreach (var adapter in module.Adapters)
+        foreach (var adapter in eventStore.Adapters)
         {
             foreach (var contract in adapter.GetInterfaces().Where(contract => contract.Assembly == application))
             {
