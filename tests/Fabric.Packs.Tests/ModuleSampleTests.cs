@@ -113,6 +113,40 @@ public sealed class ModuleSampleTests
         files.Keys.ShouldNotContain(Infrastructure + "Projections/SampleSummaryProjection.cs");
     }
 
+    /// <summary>
+    /// On Marten the sample's events and its messages commit together (#924): SaveAsync only stages, so the command ends
+    /// with the unit of work's commit under physical CQRS too, and the module's unit of work is the event store's.
+    /// </summary>
+    [Theory]
+    [InlineData("industrial-event-driven-mfe")]
+    [InlineData("industrial-event-driven-mfe", "module.cqrs=logical")]
+    [InlineData("industrial-event-driven-mfe", "backend.bus.transport=none")]
+    [InlineData("industrial-event-driven-mfe", "backend.bus.transport=rabbitmq")]
+    public void On_marten_the_samples_command_ends_with_the_unit_of_works_commit_which_is_the_event_stores(string profile, params string[] overrides)
+    {
+        var files = WithBilling(profile, overrides);
+
+        var handler = files[Application + "Commands/CreateSample/CreateSampleHandler.cs"];
+        handler.ShouldContain("IBillingUnitOfWork unitOfWork");
+        handler.IndexOf("samples.SaveAsync(sample, cancellationToken)", StringComparison.Ordinal)
+            .ShouldBeLessThan(handler.IndexOf("unitOfWork.CommitAsync(cancellationToken)", StringComparison.Ordinal));
+        files.Keys.ShouldNotContain(Infrastructure + "BillingUnitOfWork.cs");
+        files[Infrastructure + "EventStore/BillingUnitOfWork.cs"].ShouldContain(": MartenUnitOfWork<BillingDbContext>(");
+        files[Infrastructure + "EventStore/IBillingEventStore.cs"].ShouldContain("public interface IBillingEventStore : IDocumentStore;");
+        files["AGENTS.md"].ShouldNotContain("Save the aggregate before publishing");
+    }
+
+    /// <summary>KurrentDB has no transaction to share: its SaveAsync stores at once, and its module keeps the bus's unit of work.</summary>
+    [Fact]
+    public void On_kurrentdb_the_module_keeps_the_buses_unit_of_work_and_the_docs_say_saveasync_stores_at_once()
+    {
+        var files = WithBilling("industrial-event-driven-mfe", "module.event-store=kurrentdb", "module.cqrs=logical");
+
+        files.Keys.ShouldContain(Infrastructure + "BillingUnitOfWork.cs");
+        files.Keys.ShouldNotContain(Infrastructure + "EventStore/BillingUnitOfWork.cs");
+        files["AGENTS.md"].ShouldContain("`SaveAsync` stores the events at once");
+    }
+
     [Theory]
     [InlineData("saas-standard-react", true)]
     [InlineData("lean-crud", false)]
