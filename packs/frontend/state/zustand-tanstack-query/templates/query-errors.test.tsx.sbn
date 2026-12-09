@@ -16,7 +16,9 @@ const stale = 'The latest data could not be loaded; what is shown may be out of 
 const unsaved = 'The change could not be saved.';
 
 function wrapperOf(client: ReturnType<typeof createQueryClient>) {
-  return ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  return ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
 }
 
 // A query that answers once, then fails with the given error whenever it is asked again.
