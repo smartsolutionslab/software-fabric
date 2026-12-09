@@ -270,7 +270,7 @@ Templates are [Scriban](https://github.com/scriban/scriban).
 | `modules` | List of `{ name, namespace, values }` |
 | `module` | `{ name, namespace, values }`, per-module files only |
 | `slots["<slot>"]` | The slot's contributions in order, joined by its separator; files only, a slot contribution does not see it |
-| `report_only_rules` | List of `{ name, release }`: the selected packs' rules that are report-only until `release` (below), ordered by name |
+| `report_only_rules` | List of `{ name, release }`: the rules of the project's own files that are report-only until `release` (below), ordered by name; `module.report_only_rules` holds a module's |
 
 (`RendererTests.Renders_project_values`,
 `RendererTests.The_project_name_and_its_namespace_are_available`,
@@ -464,11 +464,14 @@ gates:
 - It is at most the minor release after the one the generator's version
   belongs to: at `0.12.0-dev`, `0.13.0`
   (`ReportOnlyRuleTests.Every_report_only_rule_of_the_repository_packs_fails_from_the_next_minor_release_at_the_latest`).
-- The rule is the class its file is named after; a per-module file's name
-  stands for one rule per module, its module part matched as `*`
+- The rule is the class its file is written as, by its exact name; a
+  per-module file is one rule per module it is written for, so a rule of
+  another pack with a similar name is never held back with it
+  (`ReportOnlyRuleScopeTests.A_report_only_rule_of_strict_depth_leaves_light_depth_s_rule_of_the_same_name_failing`,
   (`ComposerTests.Composes_the_report_only_rules_of_the_selected_packs_as_the_classes_their_gates_files_are_written_to_one_per_module`).
   The base writes them to `tests/Architecture.Tests/ReportOnlyRules.cs`,
-  which every test framework's runner asks: until the project's
+  a module's to `tests/Architecture.Tests/ModuleReportOnlyRules/<Module>ReportOnlyRules.cs`
+  (templates see `report_only_rules` and `module.report_only_rules`), which every test framework's runner asks: until the project's
   `fabric.yaml` records the release, the rule's findings are a skipped test
   whose reason lists them, and from it they fail the run.
 - `fabric upgrade` names each rule still report-only at the new version,

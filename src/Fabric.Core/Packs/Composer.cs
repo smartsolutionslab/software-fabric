@@ -42,32 +42,22 @@ public static partial class Composer
         var files = ComposeFiles(catalog, selected, choices, errors);
         var (slots, separators) = ComposeSlots(selected, errors);
 
-        return new Composition(selected, files, slots, errors, separators) { ReportOnlyRules = ReportOnlyRules(selected) };
+        return new Composition(selected, files, slots, errors, separators) { ReportOnlyRules = ReportOnlyRules(files) };
     }
 
     /// <summary>
     /// The architecture rules the packs ship report-only (ADR-0021), from their gates' <c>enforced-from</c>: each the class
-    /// its file is named after, with <c>*</c> for the module's part of a per-module file's name, ordered by name.
+    /// a gated file is written as, once per module for a per-module file, ordered by name.
     /// </summary>
-    public static IReadOnlyList<ReportOnlyRule> ReportOnlyRules(IReadOnlyList<PackManifest> packs)
-    {
-        ArgumentNullException.ThrowIfNull(packs);
-
-        return [.. packs
-            .SelectMany(pack => pack.Gates
-                .Where(gate => gate.EnforcedFrom is not null)
-                .SelectMany(gate => pack.Files
-                    .Where(file => file.Template == gate.File)
-                    .Select(file => new ReportOnlyRule(RuleName(file.Target), gate.EnforcedFrom!))))
+    private static List<ReportOnlyRule> ReportOnlyRules(List<ComposedFile> files) =>
+        [.. files
+            .SelectMany(file => file.Pack.Gates
+                .Where(gate => gate.EnforcedFrom is not null && gate.File == file.File.Template)
+                .Select(gate => new ReportOnlyRule(RuleName(file.Target), gate.EnforcedFrom!, file.Module)))
             .Distinct()
             .OrderBy(rule => rule.Name, StringComparer.Ordinal)];
-    }
 
-    private static string RuleName(string target)
-    {
-        var fileName = target[(target.LastIndexOf('/') + 1)..];
-        return ModulePlaceholder().Replace(fileName[..^".cs".Length], "*");
-    }
+    private static string RuleName(string target) => target[(target.LastIndexOf('/') + 1)..^".cs".Length];
 
     /// <summary>The packs a choice set selects, in composition order; an option without a pack is left out here and reported by <see cref="Compose"/>.</summary>
     public static IReadOnlyList<PackManifest> Select(CatalogModel catalog, IReadOnlyDictionary<string, PackManifest> packs, ProjectChoices choices)

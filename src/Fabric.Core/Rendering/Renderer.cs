@@ -13,7 +13,7 @@ namespace Fabric.Core.Rendering;
 
 /// <summary>
 /// Renders a composition with Scriban. Templates see <c>name</c>, <c>namespace</c> (the root namespace), <c>project</c>,
-/// <c>module_defaults</c>, <c>modules</c>, <c>settings</c> (chosen options' numbers, by <c>dimension.option.setting</c>), <c>report_only_rules</c> (ADR-0021), <c>module</c> (per-module files only) and <c>slots</c> (files only). Nothing from the clock or the machine is
+/// <c>module_defaults</c>, <c>modules</c>, <c>settings</c> (chosen options' numbers, by <c>dimension.option.setting</c>), <c>report_only_rules</c> (ADR-0021), <c>module</c> (with its own <c>report_only_rules</c>) (per-module files only) and <c>slots</c> (files only). Nothing from the clock or the machine is
 /// available, unknown variables are errors, and output uses LF, so the same input always renders the same bytes.
 /// A file's <c>when</c> condition sees the same names as its template; the file is written only when it is <c>true</c>.
 /// </summary>
@@ -57,7 +57,7 @@ public static partial class Renderer
             var scope = new ScriptObject { ["slots"] = slots };
             if (file.Module is { } module)
             {
-                scope["module"] = Module(catalog, module, choices.Modules[module]);
+                scope["module"] = Module(catalog, module, choices.Modules[module], composition.ReportOnlyRules);
             }
 
             if (file.File.When is { } condition && !Holds(file, condition, errors, model, scope))
@@ -199,16 +199,11 @@ public static partial class Renderer
 
     private static ScriptObject Model(CatalogModel catalog, ProjectChoices choices, string name, string rootNamespace, IReadOnlyList<ReportOnlyRule> reportOnlyRules)
     {
-        var rules = new ScriptArray();
-        foreach (var rule in reportOnlyRules)
-        {
-            rules.Add(new ScriptObject { ["name"] = rule.Name, ["release"] = rule.Release });
-        }
 
         var modules = new ScriptArray();
         foreach (var (moduleName, values) in choices.Modules)
         {
-            modules.Add(Module(catalog, moduleName, values));
+            modules.Add(Module(catalog, moduleName, values, reportOnlyRules));
         }
 
         return new ScriptObject
@@ -219,12 +214,34 @@ public static partial class Renderer
             ["module_defaults"] = Values(catalog, choices.ModuleDefaults),
             ["modules"] = modules,
             ["settings"] = Settings(choices.Settings),
-            ["report_only_rules"] = rules,
+            ["report_only_rules"] = Rules(reportOnlyRules, module: null),
         };
     }
 
-    private static ScriptObject Module(CatalogModel catalog, string name, IReadOnlyDictionary<string, IReadOnlyList<string>> values) =>
-        new() { ["name"] = name, ["namespace"] = Names.ToPascalCase(name), ["values"] = Values(catalog, values) };
+    private static ScriptObject Module(
+        CatalogModel catalog,
+        string name,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> values,
+        IReadOnlyList<ReportOnlyRule> reportOnlyRules) =>
+        new()
+        {
+            ["name"] = name,
+            ["namespace"] = Names.ToPascalCase(name),
+            ["values"] = Values(catalog, values),
+            ["report_only_rules"] = Rules(reportOnlyRules, name),
+        };
+
+    /// <summary>The report-only rules of the project's own files (<paramref name="module"/> <c>null</c>) or of one module's (ADR-0021).</summary>
+    private static ScriptArray Rules(IReadOnlyList<ReportOnlyRule> reportOnlyRules, string? module)
+    {
+        var rules = new ScriptArray();
+        foreach (var rule in reportOnlyRules.Where(rule => rule.Module == module))
+        {
+            rules.Add(new ScriptObject { ["name"] = rule.Name, ["release"] = rule.Release });
+        }
+
+        return rules;
+    }
 
     private static ScriptObject Settings(IReadOnlyDictionary<string, decimal> settings)
     {

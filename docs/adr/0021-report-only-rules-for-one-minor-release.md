@@ -36,12 +36,17 @@ the previous release already meets needs no transition and is enforced at once.
 
 - **The pack declares it on the rule's gate.** An `architecture-test` gate whose `file` is a template of the pack's own
   `files`, rendered to a `.cs` file, may carry `enforced-from: X.Y.0`, the release that fails on the rule's findings.
-  The rule is the class the file is named after (SA1649 makes them one); a per-module file names one rule per module,
-  each matched with the module's part as a wildcard. The pack loader refuses the field anywhere else. R1's "one minor
+  The rule is the class the file is written as (SA1649 makes them one), named exactly: a per-module file is one rule per
+  module it is written for, each by its own name, so another pack's rule of a similar name (light depth's
+  `AggregatesHaveNoPublicSetters` beside strict's `<Module>AggregatesHaveNoPublicSetters`) is never held back with it.
+  The pack loader refuses the field anywhere else. R1's "one minor
   release" is checked over the repository's packs: `enforced-from` is at most the minor release after the one this
   generator's version belongs to (`ReportOnlyRuleTests`), so a gate cannot hold a rule back for longer.
 - **The generated project knows it from fabric.** The base writes `tests/Architecture.Tests/ReportOnlyRules.cs` from
-  the selected packs' gates (templates see them as `report_only_rules`): each rule and its release, and the check. The
+  the selected packs' gates (templates see them as `report_only_rules`): each rule of the project's own files and its
+  release, and the check; a module with report-only rules gets
+  `tests/Architecture.Tests/ModuleReportOnlyRules/<Module>ReportOnlyRules.cs` (`module.report_only_rules`), which
+  `add-module` writes with the module and the check finds by convention. The
   runner of every test framework asks it before failing: a rule with findings whose release is later than the
   generator version the project's `fabric.yaml` records reports them, as a skipped test whose reason says
   `Report-only until fabric X.Y.0` and lists every finding, and the run passes. Once `fabric.yaml` records that release,

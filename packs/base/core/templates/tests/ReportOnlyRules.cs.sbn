@@ -1,5 +1,3 @@
-using System.Text.RegularExpressions;
-
 namespace {{ namespace }}.Architecture.Tests;
 
 /// <summary>
@@ -9,7 +7,7 @@ namespace {{ namespace }}.Architecture.Tests;
 /// </summary>
 public static class ReportOnlyRules
 {
-    /// <summary>Each rule by its class name, <c>*</c> standing for a module's part of it, with the release that fails on its findings.</summary>
+    /// <summary>Each rule of the project's own files by its class name, with the release that fails on its findings.</summary>
 {{~ if report_only_rules.size == 0 ~}}
     private static readonly (string Rule, string Release)[] EnforcedFrom = [];
 {{~ else ~}}
@@ -31,7 +29,7 @@ public static class ReportOnlyRules
         {{ not_null "violations" }}
 
         var name = rule.GetType().Name;
-        var release = EnforcedFrom.FirstOrDefault(entry => Matches(name, entry.Rule)).Release;
+        var release = All.FirstOrDefault(entry => entry.Rule == name).Release;
         if (violations.Count == 0 || release is null || ProjectGenerator() is not { } generator || !IsBefore(generator, release))
         {
             return null;
@@ -41,8 +39,11 @@ public static class ReportOnlyRules
             string.Join(Environment.NewLine, violations.Select(violation => $"- {violation}"));
     }
 
-    private static bool Matches(string name, string rule) =>
-        Regex.IsMatch(name, $"^{Regex.Escape(rule).Replace("\\*", ".*", StringComparison.Ordinal)}$", RegexOptions.CultureInvariant);
+    /// <summary>The project's entries and every module's, each module's from its <see cref="IModuleReportOnlyRules"/>.</summary>
+    private static IEnumerable<(string Rule, string Release)> All =>
+        EnforcedFrom.Concat(typeof(ReportOnlyRules).Assembly.GetTypes()
+            .Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IModuleReportOnlyRules).IsAssignableFrom(type))
+            .SelectMany(type => ((IModuleReportOnlyRules)Activator.CreateInstance(type)!).EnforcedFrom));
 
     /// <summary>The generator version fabric.yaml records; <c>null</c> without one, and every rule then fails.</summary>
     private static string? ProjectGenerator()
