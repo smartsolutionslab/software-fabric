@@ -1,8 +1,8 @@
 # ADR-0022: Result style `union`, where `Result<T>` is a C# 15 union declaration
 
-**Status:** Accepted (owner, 2026-12-09, on #919): the proposal is accepted as written. Three points the proposal
-leaves open (O1 to O3, below) are not decided here; they wait on the owner, and the option's packs are not written
-until they are.
+**Status:** Accepted (owner, 2026-12-09, on #919): the proposal is accepted as written. The points it left open were
+answered by the owner the same day (#919, amendment below): O1 and O2 are decided, O3 is a fact the nightly matrix
+establishes, and the option is delivered in parts (D7).
 **Date:** 2026-12-09
 
 ## Context
@@ -77,18 +77,45 @@ and `T`, the shape `ToHttpResult` needs; a union with a body; and `ApiError.ToPr
 - the architecture rules on results;
 - every `agents-md` section that shows a result.
 
-## Open: decided by the owner before the packs are written
+## Amendment (owner, 2026-12-09): what the proposal left open
 
-These are open in the proposal (#919, "Open in the ADR"). This ADR does not decide them. They are on #919 as
-`needs:decision`, and the answers are added here as an amendment before the packs that depend on them change.
+The proposal named three points open (#919, "Open in the ADR"). The owner answered them on #919 before any pack
+changed:
 
-- **O1. What `Unit` becomes for a command that returns nothing.** `Result<T>` needs a `T`; today's
-  `Unit` (`readonly record struct Unit { Value }`) would make it `Result<Unit>`.
-- **O2. `Result<int>` boxes the value.** A union declaration stores its value as `object`, so every value-type
-  success boxes, `Result<Guid>` among them, which every create returns. The question is whether to accept it or to
-  require non-boxing members, as `typed-outcomes` has.
-- **O3. Whether compiler-generated unions avoid #817's `InvalidProgramException` under coverage.** This is a fact to
-  establish, not a choice. The nightly matrix must prove it, coverage included, before the option is `supported`.
+- **O1. A command that returns nothing returns `Result<Unit>`.** `Unit` stays as it is
+  (`readonly record struct Unit { Value }`): the handler returns `Unit.Value`, and the endpoint answers `204 No
+  Content` through `ToNoContentHttpResult()`, a member of the same extension block as `ToHttpResult`. No third case
+  and no non-generic `Result` are added.
+- **O2. `Result<Guid>` and `Result<int>` box their value, and that is accepted.** A union declaration stores its case
+  as `object`, so every value-type success allocates once, every create's `Result<Guid>` among them. Non-boxing
+  members (`IUnionMembers` with `TryGetValue`) are what the proposal removes, and their static abstract `Create` is
+  where #817's coverage failure came from.
+- **O3. Whether compiler-generated unions avoid #817's `InvalidProgramException` under coverage** is not a choice. The
+  nightly matrix establishes it: the option stays `experimental` until every combination containing it passes there,
+  coverage included (D1).
+
+**D7. The option is delivered in parts.** The first part adds `backend.result-style: union` as `experimental`, with the
+Kernel, `backend/errors/result`, the mediators, the module styles, the base's module use cases (`CanManage`,
+`AskTheModel`), the architecture rules on results and every `agents-md` section that shows a result. The packs it
+does not branch yet (`backend/llm/agents/agent-framework`, `backend/mcp/server`, `backend/api-protocols/grpc`,
+`frontend/dashboards/user-editable`, `frontend/dashboards/generative`, `frontend/agent-ui/ag-ui`) are refused beside it
+by catalog conflicts on the option, one per choice, each removed by the follow-up issue that branches its pack.
+
+A conflict rather than an `#error` in each pack: both fail loudly (ADR-0006, rule 2), but an `#error` fails only when the
+generated project builds, and the pairwise matrix would keep generating such combinations. With the packs as they are,
+ten of its twelve combinations containing `union` combine it with one of them, so the nightly run would fail on them
+and hold up every other option whose pairs they cover. A conflict refuses the choice set at generation, naming it, and
+keeps those pairs out of the matrix until they can pass.
+
+**D8. What part one renders.** The Kernel declares the two unions, each in a file of its own (`Result.cs` and
+`Result{T,TError}.cs`, SA1649), and keeps `ApiError`, `ApiError.From`, `DomainFailure`, `DomainError` and `Unit`;
+there is no `Outcome`, `SuccessOutcome`, `FailureOutcome` or `using static`. `ToHttpResult`, `ToCreatedHttpResult`
+and `ToNoContentHttpResult` are an extension block over `Result<T>`, and `ToProblem` one over `ApiError`
+(`src/BuildingBlocks/Http/Wiring/ResultHttpExtensions.cs`). The rule `HandlersReturnResults` accepts `Result<T>` and
+names a handler that returns the Domain's `Result<T, TError>` instead. A test reads a result's case from its `Value`,
+the union's `object?`: `created.Value.ShouldBeOfType<Guid>()`. The mediator packs (hand-rolled and Wolverine) are generic in a request's
+result, `ICommand<TResult>` and `IQuery<TResult>`, and name no result type, so they render the same for every result
+style and need no branch.
 
 ## Consequences
 
@@ -98,4 +125,6 @@ These are open in the proposal (#919, "Open in the ADR"). This ADR does not deci
 - The Kernel loses `SuccessOutcome`, `FailureOutcome`, `Outcome` and the `IUnionMembers` plumbing for this option.
 - Some code has to change: `typed-outcomes` and `minimal` projects keep their option, and moving to `union` rewrites every
   result in a project. Whether `fabric change` offers the move is not part of this decision.
-- Until O1 and O2 are answered, the option has no pack, and `backend.result-style: union` is not in the catalog.
+- A value-type success allocates (O2).
+- Until the follow-ups of D7 land, `union` cannot be combined with agent-framework, the MCP server, gRPC, the
+  dashboards or AG-UI: `fabric new` refuses the choice set and names the conflict.

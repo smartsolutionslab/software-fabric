@@ -260,6 +260,7 @@ Settings:
 |---|---|---|---|---|---|
 | `minimal` | supported | — | — | — | a sealed class with Success, Failure and Match |
 | `typed-outcomes` | supported | — | — | `industrial-event-driven-mfe`, `lean-crud`, `saas-ai-react`, `saas-services-vue`, `saas-standard-react`, `saas-standard-vue`, `saas-strict-react` | readonly struct; handlers return Success(value) / Failure(error) without repeating type arguments |
+| `union` | experimental | — | `backend.llm.agents == agent-framework`, `backend.mcp has server`, `backend.api-protocols has grpc`, `frontend.dashboards has user-editable`, `frontend.dashboards has generative`, `frontend.agent-ui == ag-ui` | — | Result&lt;T> is a C# 15 union declaration of the value and an ApiError; either case converts into it (ADR-0022) |
 
 ### `backend.tenancy`
 
