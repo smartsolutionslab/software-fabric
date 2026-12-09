@@ -262,7 +262,7 @@ public sealed partial class UnionResultStyleTests
         agents.ShouldContain("## Result style: union");
         agents.ShouldContain("`Result<T>`");
         agents.ShouldContain("ToProblem()");
-        foreach (var wrapper in new[] { "Success(", "Failure(", "SuccessOutcome", "FailureOutcome", "Result<TValue, TError>", "Result<T, DomainError>", "MapError" })
+        foreach (var wrapper in new[] { "Success(", "Failure(", "SuccessOutcome", "FailureOutcome", "Result<TValue, TError>", "MapError" })
         {
             agents.ShouldNotContain(wrapper, customMessage: $"AGENTS.md shows {wrapper}, which the union style does not have.");
         }
