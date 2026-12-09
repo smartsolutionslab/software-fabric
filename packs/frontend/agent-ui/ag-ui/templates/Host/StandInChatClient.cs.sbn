@@ -38,16 +38,16 @@ public sealed class StandInChatClient : IChatClient
         if (result is null && Named(options, question) is { } named)
         {
             var call = new FunctionCallContent($"call-{Guid.CreateVersion7():N}", named.Tool.Name, named.Arguments);
-            var messageId = Guid.CreateVersion7().ToString("N");
-            yield return new ChatResponseUpdate(ChatRole.Assistant, [call]) { MessageId = messageId };
+            var callMessageId = Guid.CreateVersion7().ToString("N");
+            yield return new ChatResponseUpdate(ChatRole.Assistant, [call]) { MessageId = callMessageId };
             yield break;
         }
 
         if (result is null && options?.Tools?.OfType<AIFunctionDeclaration>().FirstOrDefault() is { } tool)
         {
             var call = new FunctionCallContent($"call-{Guid.CreateVersion7():N}", tool.Name, Arguments(tool, question));
-            var messageId = Guid.CreateVersion7().ToString("N");
-            yield return new ChatResponseUpdate(ChatRole.Assistant, [call]) { MessageId = messageId };
+            var callMessageId = Guid.CreateVersion7().ToString("N");
+            yield return new ChatResponseUpdate(ChatRole.Assistant, [call]) { MessageId = callMessageId };
             yield break;
         }
 
