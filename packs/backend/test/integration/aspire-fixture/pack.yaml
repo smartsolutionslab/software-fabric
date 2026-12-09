@@ -22,4 +22,4 @@ agents:
 adr: docs/adr.md
 gates:
   - { kind: unit-test, describes: "The running application: every resource healthy, every .NET project added with AddDotnetProject (none a legacy ProjectResource), the host healthy, and the gates of the chosen API, identity and tenancy options.", file: templates/HostTests.cs.sbn }
-  - { kind: unit-test, describes: "The loopback HTTP server answers through its handler on 127.0.0.1, servers started at once each bind a port of their own, and a handler's exception answers 500 and is thrown when the server is disposed unless the test took it.", file: templates/fakes/LoopbackHttpServerTests.cs.sbn }
+  - { kind: unit-test, describes: "The loopback HTTP server answers through its handler on 127.0.0.1, servers started at once each bind a port of their own, and a handler's exception answers 500 and is thrown when the server is disposed unless the test took it, also when it throws after its client gave up; only the cancellation the client's leaving causes goes unreported.", file: templates/fakes/LoopbackHttpServerTests.cs.sbn }

@@ -61,6 +61,7 @@ files:
   # Validated settings' own tests (#928).
   - { template: templates/tests/Settings/Settings.Tests.csproj.sbn, target: tests/Settings.Tests/Settings.Tests.csproj }
   - { template: templates/tests/Settings/ExportLimits.cs.sbn, target: tests/Settings.Tests/ExportLimits.cs }
+  - { template: templates/tests/Settings/ImportLimits.cs.sbn, target: tests/Settings.Tests/ImportLimits.cs }
   - { template: templates/tests/Settings/ValidatedSettingsTests.cs.sbn, target: tests/Settings.Tests/ValidatedSettingsTests.cs }
   - { template: templates/Modules/Directory.Build.props.sbn, target: src/Modules/Directory.Build.props }
   - { template: templates/tests/Directory.Build.props.sbn, target: tests/Directory.Build.props }
@@ -169,7 +170,7 @@ agents:
 adr: docs/adr.md
 gates:
   - { kind: architecture-test, describes: "Every module's Api assembly has exactly one IModule (ADR-0005).", file: templates/tests/EveryModuleHasOneIModule.cs.sbn }
-  - { kind: unit-test, describes: "AddValidatedSettings binds a settings class to its section and checks its data annotations when the host starts: a host with values in range starts and reads them; one without the section, or with a duration out of range, does not start and names the value.", file: templates/tests/Settings/ValidatedSettingsTests.cs.sbn }
+  - { kind: unit-test, describes: "AddValidatedSettings binds a settings class to its section and checks its data annotations when the host starts: a host with values in range starts and reads them; one without the section, or with a duration out of range, does not start and names the value; a value missing from the section is refused, naming it, even where the annotations would accept its default (a nullable property, an initial value in range).", file: templates/tests/Settings/ValidatedSettingsTests.cs.sbn }
   - { kind: architecture-test, describes: "HttpClients from AddServiceDefaults() retry only idempotent methods; a POST or PATCH gets one attempt.", file: templates/tests/HttpClientsRetryOnlyIdempotentMethods.cs.sbn }
   - { kind: architecture-test, describes: "RetryEveryMethod() opts one HttpClient back into retrying POST and PATCH on transient failures.", file: templates/tests/RetryEveryMethodOptsAClientBackIn.cs.sbn }
   - { kind: architecture-test, describes: "AddStandardResilienceHandler is called only in src/ServiceDefaults; a second call nests a second pipeline (4 attempts become 16).", file: templates/tests/StandardResilienceHandlerOnlyInServiceDefaults.cs.sbn }

@@ -64,6 +64,33 @@ public class LoopbackHttpServerTests
     }
 
     {{ test_attribute }}
+    public async Task A_handler_that_throws_after_its_client_gave_up_is_still_reported()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        var waiting = new TaskCompletionSource();
+        var server = await LoopbackHttpServer.StartAsync(
+            async context =>
+            {
+                var abandoned = new TaskCompletionSource();
+                using var registration = context.RequestAborted.Register(() => abandoned.TrySetResult());
+                waiting.TrySetResult();
+                await abandoned.Task;
+                throw new InvalidOperationException("the stand-in broke after its client left");
+            },
+            cancellationToken);
+        using var client = new HttpClient();
+        using var giveUp = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var call = client.GetAsync(server.Address, giveUp.Token);
+        await waiting.Task.WaitAsync(cancellationToken);
+        await giveUp.CancelAsync();
+        await {{ should_throw_async "TaskCanceledException" "() => call" }};
+
+        var reported = await {{ should_throw_async "AggregateException" ("() => server.DisposeAsync().AsTask()") }};
+        {{ `reported.InnerExceptions` | should_have_single_item }};
+        {{ `reported.InnerExceptions[0].Message` | should_be `"the stand-in broke after its client left"` }};
+    }
+
+    {{ test_attribute }}
     public async Task A_failure_the_test_took_is_not_reported_again()
     {
         var cancellationToken = {{ test_cancellation_token }};

@@ -34,7 +34,7 @@ public sealed class ValidatedSettingsTests
 
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
-        output.ShouldContain("succeeded: 3");
+        output.ShouldContain("succeeded: 5");
     }
 
     /// <summary>
@@ -47,7 +47,7 @@ public sealed class ValidatedSettingsTests
         using var project = new GeneratedProject(Profile, "backend.test.framework=nunit");
         project.Build();
 
-        foreach (var (testProject, count) in new[] { ("tests/Settings.Tests/Settings.Tests.csproj", 3), ("tests/Identity.Tests/Identity.Tests.csproj", 11), ("tests/Fakes.Tests/Fakes.Tests.csproj", 4) })
+        foreach (var (testProject, count) in new[] { ("tests/Settings.Tests/Settings.Tests.csproj", 5), ("tests/Identity.Tests/Identity.Tests.csproj", 11), ("tests/Fakes.Tests/Fakes.Tests.csproj", 5) })
         {
             var (exitCode, output) = project.Test(testProject);
             exitCode.ShouldBe(0, output);
