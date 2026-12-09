@@ -125,7 +125,7 @@ public static class UpgradeSummary
             hasOpenApiDocument,
             hasBaseApi,
             [
-                $"- that module {module}'s own code is migrated to its new choices (ADR-0016 C4): its entities to aggregates and value objects,",
+                $"- that the code of module {module} is migrated to its new choices (ADR-0016 C4): its entities to aggregates and value objects,",
                 "  its mappings, and its migrations (add the module's EF Core migration for the changed persistence model);",
                 $"- that module {module} complies with the rules the new style brings: they fail until its code does.",
             ]);
