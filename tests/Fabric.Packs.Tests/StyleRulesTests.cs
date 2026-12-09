@@ -40,6 +40,33 @@ public sealed class StyleRulesTests
         output.ShouldContain("failed: 0");
     }
 
+    /// <summary>
+    /// The rules that count characters (a long call, a guard on one line) hold for a project whose name and namespace are as
+    /// long as smartsolutionslab/pharma-training's, with its choices: services, roles, Azure OpenAI with agents, RAG and evals,
+    /// and the AG-UI panel. A line holding the project's name crosses 120 characters sooner than it does for <c>shop</c>.
+    /// </summary>
+    [Fact]
+    public void A_project_with_a_long_name_and_namespace_follows_the_style_rules()
+    {
+        using var project = GeneratedProject.Named(
+            "saas-services-vue",
+            "pharma-training",
+            "SmartSolutionsLab.PharmaTraining",
+            "backend.authorization=roles",
+            "backend.llm=azure-openai",
+            "backend.llm.agents=agent-framework",
+            "backend.llm.extras=rag,evals",
+            "backend.llm.embeddings=azure-openai",
+            "frontend.agent-ui=ag-ui");
+        project.AddModule("certification");
+        project.Build();
+
+        var (exitCode, output) = project.Test(ArchitectureTests);
+
+        exitCode.ShouldBe(0, output);
+        output.ShouldContain("failed: 0");
+    }
+
     [Fact]
     public void Each_style_rule_fails_on_a_probe_that_breaks_it_naming_the_line()
     {
