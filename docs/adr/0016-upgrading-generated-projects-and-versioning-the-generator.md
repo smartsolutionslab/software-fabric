@@ -5,7 +5,9 @@ recommendation, D1 to D8, accepted). Amended (owner, 2026-11-18, #720):
 a changed choice is applied by `fabric change`, C1 to C3 below. Amended
 (owner, 2026-11-20, #845): D1's line on hand registrations of adapters.
 Amended (owner, 2026-11-22, #861): C2 also allows M5's dimensions to be
-changeable, see the note at C2 and ADR-0019.
+changeable, see the note at C2 and ADR-0019. Amended (owner, 2026-12-09,
+#934): `fabric change --module` changes a module's style, depth and CQRS,
+C4 below.
 **Date:** 2026-11-11
 
 ## Context
@@ -479,6 +481,65 @@ ADR-0016 C2".)
   it is for a test a newer generator adds beside a page, and a change of
   choice brings no newer generator.
 
+## Amendment (owner, 2026-12-09): changing a module's choices (#934)
+
+C2 kept a module's choices fixed: `fabric change` sets project choices, and
+the catalog lint refuses a changeable dimension that is module-scoped. A
+project whose `crud` module outgrew its style could only edit `fabric.yaml`
+by hand. That leaves the old pack's per-module files behind as if the
+project had written them, and makes the next upgrade's base wrong.
+
+**Owner's decision (#934, the proposal accepted as written):**
+`fabric change --module <name> --set module.style=ddd --set
+module.ddd-depth=strict --set module.cqrs=logical`.
+
+### C4. `fabric change --module`
+
+- **The same rules as C3:**
+  - the project is at the running version, with a clean tree;
+  - base is the generation with the module's old choices, theirs the one
+    with its new choices, merged three ways;
+  - overlaps are left as conflicts;
+  - nothing is committed.
+- **Old per-module files:** those of the old packs that the project never
+  edited are deleted. Edited ones are modify/delete conflicts, as in an
+  upgrade.
+- **The summary names what the project must migrate itself:**
+  - entities to aggregates and value objects;
+  - mappings;
+  - the module's migrations;
+  - the rules the new style brings, which fail until the code complies.
+- **The catalog says which transitions are allowed:** `crud → ddd`,
+  `ddd-depth light → strict` and `cqrs none → logical`. A transition with
+  a data model of its own (`→ event-sourced`) is refused.
+
+The decision covers the behaviour. As C1's spelling and C2's marker were,
+the following are how it is built, proposed with the change that builds it
+(PR for #934) for the owner to accept in its review:
+
+- **The catalog's marker is `changeable-from` on the option a module
+  changes to**, listing the options it may change from:
+  `module.style.ddd: changeable-from: [crud]`,
+  `module.ddd-depth.strict: changeable-from: [light]` and
+  `module.cqrs.logical: changeable-from: [none]`
+  (`docs/catalog-rules.md`). Nothing lists `event-sourced`, so a change to
+  it is refused like any transition the catalog does not list. The lint
+  keeps the marker on module-scoped dimensions, naming other options of
+  its own dimension. C2's check that no other dimension names a changeable
+  one does not apply here: `crud → ddd` is meant to activate
+  `module.ddd-depth`, and the module's new choices are validated by the
+  catalog's rules when theirs is generated, as any generation is.
+- **A dimension the change makes active is a new choice, not a
+  transition.** A `crud` module records no `module.ddd-depth`, so
+  #934's own example sets it from nothing. Such a dimension may be set to
+  any of its options, as `add-module` would set it, or takes its default
+  when it is not set.
+- **`--module` and `--set` agree in scope.** With `--module`, a project
+  dimension is refused; without it, a module dimension is refused, naming
+  `--module`. A module `fabric.yaml` does not record is refused. A module a
+  pack brings keeps that pack's choices, which ADR-0001's regeneration
+  rule already refuses to change.
+
 ## Consequences
 
 - ADR-0001's "out of scope for V1" no longer holds: an upgrade reaches an
@@ -498,3 +559,7 @@ ADR-0016 C2".)
 - A presentation choice (the colour scheme) is no longer fixed at
   generation: `fabric change` applies it as a reviewed merge (amendment of
   2026-11-18). Every other choice still is, until the catalog marks it.
+- A module's style, depth and CQRS are no longer fixed at generation along
+  the transitions the catalog lists (amendment of 2026-12-09): the
+  generated files follow by merge, and the module's own code is the
+  project's to migrate, as the summary says.
