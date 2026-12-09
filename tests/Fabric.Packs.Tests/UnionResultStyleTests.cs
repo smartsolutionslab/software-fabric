@@ -155,6 +155,28 @@ public sealed partial class UnionResultStyleTests
             }
 
             [Fact]
+            public void An_error_in_a_result_whose_value_could_be_anything_still_answers_its_status_and_code()
+            {
+                Result<object> found = new InvoiceNotFound(Invoice);
+
+                var problem = found.ToHttpResult().Result.ShouldBeOfType<ProblemHttpResult>();
+                problem.StatusCode.ShouldBe(StatusCodes.Status404NotFound);
+                problem.ProblemDetails.Extensions["code"].ShouldBe("billing.invoice-not-found");
+            }
+
+            [Fact]
+            public void An_error_in_a_create_whose_value_could_be_anything_answers_its_status_and_asks_no_location()
+            {
+                Result<object> created = new InvoiceNotFound(Invoice);
+                var locationsAsked = 0;
+
+                var answer = created.ToCreatedHttpResult(_ => $"/billing/invoices/{++locationsAsked}");
+
+                answer.Result.ShouldBeOfType<ProblemHttpResult>().StatusCode.ShouldBe(StatusCodes.Status404NotFound);
+                locationsAsked.ShouldBe(0);
+            }
+
+            [Fact]
             public void An_error_is_a_problem_answer_with_its_status_and_code()
             {
                 var problem = new InvoiceNotFound(Invoice).ToProblem();
@@ -197,7 +219,7 @@ public sealed partial class UnionResultStyleTests
             new Dictionary<string, string>(),
             "test", "--project", "tests/Modules/Billing.Tests/Billing.Tests.csproj", "-c", "Release", "--no-build", "--no-ansi", "--filter-class", "Shop.Modules.Billing.Tests.InvoiceResultTests");
         exitCode.ShouldBe(0, output);
-        output.ShouldContain("total: 7");
+        output.ShouldContain("total: 9");
     }
 
     [Fact]
