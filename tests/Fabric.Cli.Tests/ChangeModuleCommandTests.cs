@@ -79,6 +79,37 @@ public sealed class ChangeModuleCommandTests : IDisposable
         Git.Run(project, "ls-files", "-u").ShouldContain(OldRule);
     }
 
+    /// <summary>
+    /// #934's end-to-end case: the crud sample is the project's own code (edited and committed), the change leaves whatever
+    /// overlaps as conflicts, the project migrates by taking the new style's version of each, and it builds.
+    /// </summary>
+    [Fact]
+    public void A_project_that_migrates_its_crud_module_to_the_new_style_builds()
+    {
+        const string Sample = "src/Modules/Orders/Orders.Domain/Samples/Sample.cs";
+        Write(Sample, "// Our own sample, written in the crud style.\n" + Read(Sample));
+        Git.Commit(project, "our own sample");
+
+        var run = Change(["--module", Module, .. ToStrictDdd]);
+
+        run.ExitCode.ShouldBe(0, run.Error);
+        foreach (var unmerged in Git.Run(project, "diff", "--name-only", "--diff-filter=U").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (File.Exists(Path.Combine(project, unmerged)) && Git.TryRun(project, "checkout", "--theirs", "--", unmerged).ExitCode == 0)
+            {
+                Git.Run(project, "add", "--", unmerged);
+            }
+            else
+            {
+                Git.Run(project, "rm", "-q", "--", unmerged);
+            }
+        }
+
+        Git.Run(project, "ls-files", "-u").ShouldBeEmpty();
+        var (exitCode, output, error) = Build(project);
+        exitCode.ShouldBe(0, output + error);
+    }
+
     [Theory]
     [InlineData("module.style=event-sourced", "module.style cannot change from crud to event-sourced: the catalog lists no such transition (ADR-0016 C4).")]
     [InlineData("module.cqrs=physical", "module.cqrs cannot change from none to physical: the catalog lists no such transition (ADR-0016 C4).")]
@@ -115,6 +146,34 @@ public sealed class ChangeModuleCommandTests : IDisposable
         run.Output.ShouldBeEmpty();
         Git.Run(project, "status", "--porcelain", "--untracked-files=all").ShouldBeEmpty();
         return run.Error;
+    }
+
+    /// <summary>
+    /// Builds the project as its CI does, with the test host's MSBuild variables removed so the project's own SDK resolves.
+    /// </summary>
+    private static (int ExitCode, string Output, string Error) Build(string directory)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo("dotnet")
+        {
+            WorkingDirectory = directory,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        foreach (var argument in new[] { "build", "build.proj", "-c", "Release" })
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        foreach (var variable in start.Environment.Keys.Where(key => key.StartsWith("MSBuild", StringComparison.OrdinalIgnoreCase)).ToList())
+        {
+            start.Environment.Remove(variable);
+        }
+
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var error = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return (process.ExitCode, output, error.Result);
     }
 
     private static CliRun New(string directory) =>
