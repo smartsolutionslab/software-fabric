@@ -36,4 +36,23 @@ public sealed class ValidatedSettingsTests
         output.ShouldContain("failed: 0");
         output.ShouldContain("succeeded: 3");
     }
+
+    /// <summary>
+    /// With NUnit, whose <c>[Range]</c> every test project imports, the new building blocks' tests still build and pass
+    /// (#928): the settings class names the data annotation's <c>[Range]</c> unambiguously.
+    /// </summary>
+    [Fact]
+    public void The_building_blocks_tests_build_and_pass_with_nunit()
+    {
+        using var project = new GeneratedProject(Profile, "backend.test.framework=nunit");
+        project.Build();
+
+        foreach (var (testProject, count) in new[] { ("tests/Settings.Tests/Settings.Tests.csproj", 3), ("tests/Identity.Tests/Identity.Tests.csproj", 11), ("tests/Fakes.Tests/Fakes.Tests.csproj", 4) })
+        {
+            var (exitCode, output) = project.Test(testProject);
+            exitCode.ShouldBe(0, output);
+            output.ShouldContain("failed: 0");
+            output.ShouldContain($"succeeded: {count}");
+        }
+    }
 }
