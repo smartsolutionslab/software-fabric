@@ -93,6 +93,27 @@ public sealed class PwaTests
         check.ShouldContain("/api/me offline: unreachable");
     }
 
+    /// <summary>
+    /// #944: a page the worker never controls failed the offline test on the test's own 30 s timeout, which says nothing of
+    /// the worker. The wait ends first, and what it last saw (registered, installing, waiting, active) is its failure.
+    /// </summary>
+    [Theory]
+    [InlineData()]
+    [InlineData("backend.auth=none", "backend.tenancy=none")]
+    public void The_offline_test_waits_for_the_worker_less_than_its_own_timeout_and_its_failure_names_the_workers_state(params string[] overrides)
+    {
+        using var project = new GeneratedProject("saas-standard-react", [Pwa, .. overrides]);
+        var spec = File.ReadAllText(Path.Combine(project.ProjectDirectory, "web", "app", "e2e", "offline.spec.ts"));
+
+        spec.ShouldContain("await expect.poll(worker, { timeout: 20_000 }).toBe('controlled');");
+        spec.ShouldContain("registered: registration !== undefined,");
+        spec.ShouldContain("installing: registration?.installing?.state ?? null,");
+        spec.ShouldContain("waiting: registration?.waiting?.state ?? null,");
+        spec.ShouldContain("active: registration?.active?.state ?? null,");
+        spec.ShouldNotContain("timeout: 30_000");
+        File.ReadAllText(Path.Combine(project.ProjectDirectory, "web", "app", "playwright.config.ts")).ShouldNotContain("timeout");
+    }
+
     [Theory]
     [InlineData("saas-standard-react")]
     [InlineData("saas-standard-vue")]
