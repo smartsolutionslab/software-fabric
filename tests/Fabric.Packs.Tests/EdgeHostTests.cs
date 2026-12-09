@@ -90,7 +90,7 @@ public sealed class EdgeHostTests
 
         files.Keys.ShouldNotContain(path => path.StartsWith("src/Edge/", StringComparison.Ordinal));
         files.Keys.ShouldNotContain(Gate);
-        files["src/Host/Program.cs"].ShouldContain("""app.MapGet("/me", """);
+        files["src/Host/Program.cs"].ShouldContain("app.MapGet(\n    \"/me\",");
         files["src/AppHost/AppHost.cs"].ShouldNotContain("Edge");
     }
 
