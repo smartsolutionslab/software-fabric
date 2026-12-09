@@ -24,7 +24,11 @@ const People = defineComponent({
           'ul',
           people.value.map((person) =>
             h('li', { key: person }, [
-              h('button', { id: `remove-${person}`, type: 'button', onClick: () => remove(person) }, `Remove ${person}`),
+              h(
+                'button',
+                { id: `remove-${person}`, type: 'button', onClick: () => remove(person) },
+                `Remove ${person}`,
+              ),
             ]),
           ),
         ),
