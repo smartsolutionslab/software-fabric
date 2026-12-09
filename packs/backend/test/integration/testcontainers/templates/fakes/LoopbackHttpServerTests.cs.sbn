@@ -36,7 +36,7 @@ public class LoopbackHttpServerTests
             using var client = new HttpClient();
             foreach (var server in servers)
             {
-                {{ `await client.GetStringAsync(server.Address, cancellationToken)` | should_be `"up"` }};
+                {{ `(await client.GetStringAsync(server.Address, cancellationToken))` | should_be `"up"` }};
             }
         }
         finally
