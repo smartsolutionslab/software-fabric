@@ -99,7 +99,8 @@ Infrastructure entries are left as they are: Wolverine's own entry for a failed 
   request, and that an exception reaches the caller as itself.
 - `backend.bus.library.wolverine`: `ConsumersAreLoggedOnce`, which starts Wolverine in process with a consumer of its
   own and the host's `LogConsumers()`, and checks one entry and one Activity per run, the exception attached and
-  Wolverine's retry intact; with `backend.mediator.wolverine`, that a request is logged once.
+  Wolverine's retry intact; with `backend.mediator.wolverine`, that a request is logged once. Because the probe calls
+  `LogConsumers()` itself, the rule also parses `src/` and fails on a file that starts Wolverine without calling it.
 - The base: `PersonalDataIsErasedFromLogs`, which logs a `[PersonalData]` parameter and a `[LogProperties]` member
   through a host built with `AddServiceDefaults()`, in Development and in Production, and fails when either value
   remains.
