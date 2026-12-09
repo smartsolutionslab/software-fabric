@@ -66,7 +66,7 @@ public class ComposerTests
     }
 
     [Fact]
-    public void Composes_the_report_only_rules_of_the_selected_packs_from_their_gates_named_after_their_files()
+    public void Composes_the_report_only_rules_of_the_selected_packs_as_the_classes_their_gates_files_are_written_to_one_per_module()
     {
         PackGate[] gates =
         [
@@ -83,10 +83,17 @@ public class ComposerTests
                 new("templates/EnforcedAtOnce.cs.sbn", "tests/Architecture.Tests/Rules/EnforcedAtOnce.cs", false),
             ]) with { Gates = gates };
 
-        var composition = Composer.Compose(Catalog, Packs(Base, postgres, Pack("backend.database.sqlserver") with { Gates = [gates[1]] }, Ddd), Choices(("billing", "ddd")));
+        var composition = Composer.Compose(
+            Catalog,
+            Packs(Base, postgres, Pack("backend.database.sqlserver") with { Gates = [gates[1]] }, Ddd),
+            Choices(("billing", "ddd"), ("order-handling", "ddd")));
 
         composition.Errors.ShouldBeEmpty();
-        composition.ReportOnlyRules.ShouldBe([new ReportOnlyRule("*HoldsNoPrimitives", "0.13.0"), new ReportOnlyRule("NamesIdentifiers", "0.14.0")]);
+        composition.ReportOnlyRules.ShouldBe([
+            new ReportOnlyRule("BillingHoldsNoPrimitives", "0.13.0", "billing"),
+            new ReportOnlyRule("NamesIdentifiers", "0.14.0"),
+            new ReportOnlyRule("OrderHandlingHoldsNoPrimitives", "0.13.0", "order-handling"),
+        ]);
     }
 
     [Fact]

@@ -94,18 +94,22 @@ public sealed class RendererTests : IDisposable
     }
 
     [Fact]
-    public void Templates_see_the_report_only_rules_of_the_selected_packs()
+    public void Templates_see_the_project_s_report_only_rules_and_a_per_module_file_its_module_s()
     {
-        var pack = Pack("base.core", ("t.sbn", "{{ for rule in report_only_rules }}{{ rule.name }}={{ rule.release }};{{ end }}"));
-        var composition = Compose([Composed(pack, "t.sbn", "out.txt")]) with
+        var pack = Pack(
+            "base.core",
+            ("t.sbn", "{{ for rule in report_only_rules }}{{ rule.name }}={{ rule.release }};{{ end }}"),
+            ("m.sbn", "{{ for rule in module.report_only_rules }}{{ rule.name }}={{ rule.release }};{{ end }}"));
+        var composition = Compose([Composed(pack, "t.sbn", "out.txt"), Composed(pack, "m.sbn", "billing.txt", module: "billing")]) with
         {
-            ReportOnlyRules = [new ReportOnlyRule("*HoldsNoPrimitives", "0.13.0"), new ReportOnlyRule("NamesIdentifiers", "0.14.0")],
+            ReportOnlyRules = [new ReportOnlyRule("BillingHoldsNoPrimitives", "0.13.0", "billing"), new ReportOnlyRule("NamesIdentifiers", "0.14.0")],
         };
 
         var rendered = Renderer.Render(Catalog, composition, Choices, "shop");
 
         rendered.Errors.ShouldBeEmpty();
-        rendered.Files.ShouldHaveSingleItem().Content.ShouldBe("*HoldsNoPrimitives=0.13.0;NamesIdentifiers=0.14.0;");
+        rendered.Files.Single(file => file.Path == "out.txt").Content.ShouldBe("NamesIdentifiers=0.14.0;");
+        rendered.Files.Single(file => file.Path == "billing.txt").Content.ShouldBe("BillingHoldsNoPrimitives=0.13.0;");
     }
 
     [Fact]

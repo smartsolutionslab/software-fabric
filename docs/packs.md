@@ -279,7 +279,7 @@ Templates are [Scriban](https://github.com/scriban/scriban).
 `RendererTests.Templates_see_the_projects_settings_by_key`,
 `RendererTests.A_per_module_file_sees_its_module`,
 `RendererTests.A_slot_contribution_does_not_see_the_slots`,
-`RendererTests.Templates_see_the_report_only_rules_of_the_selected_packs`.)
+`RendererTests.Templates_see_the_project_s_report_only_rules_and_a_per_module_file_its_module_s`.)
 
 Unknown variables are errors naming the pack and the template
 (`RendererTests.An_undefined_variable_is_an_error_naming_the_pack_and_template`).
@@ -466,7 +466,7 @@ gates:
   (`ReportOnlyRuleTests.Every_report_only_rule_of_the_repository_packs_fails_from_the_next_minor_release_at_the_latest`).
 - The rule is the class its file is named after; a per-module file's name
   stands for one rule per module, its module part matched as `*`
-  (`ComposerTests.Composes_the_report_only_rules_of_the_selected_packs_from_their_gates_named_after_their_files`).
+  (`ComposerTests.Composes_the_report_only_rules_of_the_selected_packs_as_the_classes_their_gates_files_are_written_to_one_per_module`).
   The base writes them to `tests/Architecture.Tests/ReportOnlyRules.cs`,
   which every test framework's runner asks: until the project's
   `fabric.yaml` records the release, the rule's findings are a skipped test
