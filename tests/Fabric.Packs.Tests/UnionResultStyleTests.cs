@@ -1,0 +1,299 @@
+using System.Text.RegularExpressions;
+using Fabric.Core.Generation;
+
+namespace Fabric.Packs.Tests;
+
+/// <summary>
+/// backend.result-style union (ADR-0022): <c>Result&lt;T&gt;</c> is a C# 15 union declaration of the value and an
+/// <c>ApiError</c>, a case converts into it implicitly, and an <c>ApiError</c> is a problem answer.
+/// </summary>
+public sealed partial class UnionResultStyleTests
+{
+    private const string Union = "backend.result-style=union";
+
+    private const string Invoices = """
+        using System.Net;
+
+        namespace Shop.Modules.Billing.Application;
+
+        public sealed record InvoiceNotFound(Guid InvoiceId)
+            : ApiError("billing.invoice-not-found", "No such invoice.", HttpStatusCode.NotFound);
+
+        public sealed record InvoiceAlreadyPaid()
+            : DomainError("billing.invoice-already-paid", "The invoice is paid already.");
+
+        public static class Invoices
+        {
+            public static Result<string> Find(Guid invoiceId, string number)
+            {
+                Ensure.That(invoiceId).IsNotEmpty();
+                if (number.Length == 0)
+                {
+                    return new InvoiceNotFound(invoiceId);
+                }
+
+                return number;
+            }
+
+            public static Result<int> NumberLength(Guid invoiceId, string number) =>
+                Find(invoiceId, number) switch
+                {
+                    string found => found.Length,
+                    ApiError error => error,
+                };
+
+            public static Result<Unit> Pay(Result<Unit, DomainError> paid)
+            {
+                if (paid is DomainError error)
+                {
+                    return ApiError.From(error, HttpStatusCode.Conflict);
+                }
+
+                return Unit.Value;
+            }
+
+            public static Result<Unit, DomainError> PayOnce(bool paidAlready)
+            {
+                if (paidAlready)
+                {
+                    return new InvoiceAlreadyPaid();
+                }
+
+                return Unit.Value;
+            }
+        }
+        """;
+
+    private const string InvoiceEndpoints = """
+        using Microsoft.AspNetCore.Builder;
+        using Microsoft.AspNetCore.Http;
+        using Microsoft.AspNetCore.Routing;
+        using Shop.BuildingBlocks.Api;
+        using Shop.Modules.Billing.Application;
+
+        namespace Shop.Modules.Billing.Api;
+
+        public sealed class InvoiceEndpoints : IEndpoint
+        {
+            public void Map(IEndpointRouteBuilder endpoints)
+            {
+                endpoints.MapPost("/invoices/{id:guid}/pay", (Guid id, bool paidAlready) =>
+                {
+                    if (id == Guid.Empty)
+                    {
+                        return new InvoiceNotFound(id).ToProblem();
+                    }
+
+                    return Invoices.Pay(Invoices.PayOnce(paidAlready)).ToNoContentHttpResult();
+                }).RequireAuthorization();
+                endpoints.MapGet("/invoices/{id:guid}/number", (Guid id, string number) =>
+                    Invoices.Find(id, number).ToHttpResult()).RequireAuthorization();
+            }
+        }
+        """;
+
+    private const string InvoiceTests = """
+        using Microsoft.AspNetCore.Http;
+        using Microsoft.AspNetCore.Http.HttpResults;
+        using Shop.Modules.Billing.Application;
+
+        namespace Shop.Modules.Billing.Tests;
+
+        public class InvoiceResultTests
+        {
+            private static readonly Guid Invoice = Guid.CreateVersion7();
+
+            [Fact]
+            public void A_value_converts_into_the_result_and_answers_200_with_it()
+            {
+                var answer = Invoices.Find(Invoice, "INV-1").ToHttpResult();
+
+                answer.Result.ShouldBeOfType<Ok<string>>().Value.ShouldBe("INV-1");
+            }
+
+            [Fact]
+            public void An_error_converts_into_the_result_and_answers_its_status_and_code()
+            {
+                var answer = Invoices.Find(Invoice, string.Empty).ToHttpResult();
+
+                var problem = answer.Result.ShouldBeOfType<ProblemHttpResult>();
+                problem.StatusCode.ShouldBe(StatusCodes.Status404NotFound);
+                problem.ProblemDetails.Extensions["code"].ShouldBe("billing.invoice-not-found");
+            }
+
+            [Fact]
+            public void An_error_passes_on_into_another_result_type()
+            {
+                Invoices.NumberLength(Invoice, "INV-12").Value.ShouldBe(6);
+                Invoices.NumberLength(Invoice, string.Empty).Value.ShouldBeOfType<InvoiceNotFound>();
+            }
+
+            [Fact]
+            public void A_domain_error_becomes_an_api_error_with_the_status_application_gives_it()
+            {
+                var paid = Invoices.Pay(Invoices.PayOnce(paidAlready: true));
+
+                var error = paid.Value.ShouldBeAssignableTo<ApiError>().ShouldNotBeNull();
+                error.Code.ShouldBe("billing.invoice-already-paid");
+                error.Status.ShouldBe(System.Net.HttpStatusCode.Conflict);
+            }
+
+            [Fact]
+            public void A_command_that_returns_nothing_answers_204()
+            {
+                Invoices.Pay(Invoices.PayOnce(paidAlready: false)).ToNoContentHttpResult().Result.ShouldBeOfType<NoContent>();
+            }
+
+            [Fact]
+            public void A_created_value_answers_201_with_its_location()
+            {
+                Result<Guid> created = Invoice;
+
+                var answer = created.ToCreatedHttpResult(id => $"/billing/invoices/{id}").Result.ShouldBeOfType<Created<Guid>>();
+                answer.Value.ShouldBe(Invoice);
+                answer.Location.ShouldBe($"/billing/invoices/{Invoice}");
+            }
+
+            [Fact]
+            public void An_error_is_a_problem_answer_with_its_status_and_code()
+            {
+                var problem = new InvoiceNotFound(Invoice).ToProblem();
+
+                problem.StatusCode.ShouldBe(StatusCodes.Status404NotFound);
+                problem.ProblemDetails.Title.ShouldBe("No such invoice.");
+                problem.ProblemDetails.Extensions["code"].ShouldBe("billing.invoice-not-found");
+            }
+        }
+        """;
+
+    [Theory]
+    [InlineData("saas-standard-react")]
+    [InlineData("lean-crud")]
+    [InlineData("industrial-event-driven-mfe")]
+    public void A_union_project_of_each_module_style_builds_and_passes_its_kernel_module_and_architecture_tests(string profile)
+    {
+        using var project = new GeneratedProject(profile, Union);
+        project.AddModule("billing");
+        project.Build();
+
+        foreach (var tests in new[] { "tests/Kernel/Results.Tests/Results.Tests.csproj", "tests/Modules/Billing.Tests/Billing.Tests.csproj", "tests/Architecture.Tests/Architecture.Tests.csproj" })
+        {
+            var (exitCode, output) = project.Test(tests);
+            exitCode.ShouldBe(0, output);
+        }
+    }
+
+    [Fact]
+    public void A_case_converts_into_the_result_and_an_error_is_a_problem_answer_at_the_edge()
+    {
+        using var project = new GeneratedProject("saas-standard-react", Union);
+        project.AddModule("billing");
+        project.WriteTypes("src/Modules/Billing/Billing.Application", Invoices);
+        project.Write("src/Modules/Billing/Billing.Api/InvoiceEndpoints.cs", InvoiceEndpoints);
+        project.Write("tests/Modules/Billing.Tests/InvoiceResultTests.cs", InvoiceTests);
+        project.Build();
+
+        var (exitCode, output) = project.Test("tests/Modules/Billing.Tests/Billing.Tests.csproj");
+        exitCode.ShouldBe(0, output);
+        output.ShouldContain("InvoiceResultTests");
+    }
+
+    [Fact]
+    public void A_switch_on_a_union_result_that_misses_a_case_does_not_compile()
+    {
+        using var project = new GeneratedProject("saas-standard-react", Union);
+        project.AddModule("billing");
+        project.Write("src/Modules/Billing/Billing.Application/InvoiceDescriptions.cs", """
+            namespace Shop.Modules.Billing.Application;
+
+            public static class InvoiceDescriptions
+            {
+                public static string Describe(Result<string> result) =>
+                    result switch
+                    {
+                        string number => number,
+                        ApiError error => error.Code,
+                    };
+
+                public static string Forget(Result<string> result) =>
+                    result switch
+                    {
+                        string number => number,
+                    };
+            }
+            """);
+
+        var (exitCode, output) = project.TryBuild();
+
+        exitCode.ShouldNotBe(0, output);
+        output.ShouldContain("InvoiceDescriptions.cs(15,");
+        Errors(output).ShouldBe(["CS8509"], output);
+    }
+
+    [Fact]
+    public void A_handler_that_returns_the_domain_s_result_breaks_the_handler_rule()
+    {
+        using var project = new GeneratedProject("saas-standard-react", Union);
+        project.AddModule("billing");
+        project.Write("src/Modules/Billing/Billing.Application/Queries/FindNumber/FindNumberHandler.cs", """
+            namespace Shop.Modules.Billing.Application.Queries.FindNumber;
+
+            public sealed class FindNumberHandler
+            {
+                public Task<Result<string, ApiError>> HandleAsync(Guid invoiceId, CancellationToken cancellationToken) =>
+                    Task.FromResult<Result<string, ApiError>>(invoiceId.ToString());
+            }
+            """);
+        project.Build();
+
+        var (exitCode, output) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
+
+        exitCode.ShouldNotBe(0, output);
+        output.ShouldContain("FindNumberHandler.HandleAsync returns Result`2, not a Result<T>.");
+    }
+
+    [Fact]
+    public void Its_agents_md_shows_the_union_and_none_of_the_outcome_wrappers()
+    {
+        using var project = new GeneratedProject("saas-standard-react", Union);
+        project.AddModule("billing");
+
+        var agents = File.ReadAllText(Path.Combine(project.ProjectDirectory, "AGENTS.md"));
+        agents.ShouldContain("## Result style: union");
+        agents.ShouldContain("`Result<T>`");
+        agents.ShouldContain("ToProblem()");
+        foreach (var wrapper in new[] { "Success(", "Failure(", "SuccessOutcome", "FailureOutcome", "Result<TValue, TError>", "Result<T, DomainError>", "MapError" })
+        {
+            agents.ShouldNotContain(wrapper, customMessage: $"AGENTS.md shows {wrapper}, which the union style does not have.");
+        }
+
+        File.Exists(Path.Combine(project.ProjectDirectory, "docs", "adr", "fabric", "backend.result-style-union.md")).ShouldBeTrue();
+        File.Exists(Path.Combine(project.ProjectDirectory, "src", "Kernel", "SuccessOutcome.cs")).ShouldBeFalse();
+        File.Exists(Path.Combine(project.ProjectDirectory, "src", "Kernel", "Outcome.cs")).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("saas-ai-react", new[] { "backend.mcp=server", "backend.api-protocols=rest,grpc" }, new[] { "agent-framework", "ag-ui", "user-editable", "generative", "mcp server", "grpc" })]
+    public void A_pack_that_does_not_branch_on_the_union_yet_fails_the_build_naming_the_choice(string profile, string[] overrides, string[] packs)
+    {
+        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, [Union, .. overrides]);
+        generated.Errors.ShouldBeEmpty();
+
+        var errors = generated.Files
+            .SelectMany(file => file.Content.ReplaceLineEndings("\n").Split('\n'))
+            .Where(line => line.StartsWith("#error", StringComparison.Ordinal) && line.Contains("backend.result-style union", StringComparison.Ordinal))
+            .ToList();
+
+        foreach (var pack in packs)
+        {
+            errors.ShouldContain(line => line.Contains($"The {pack} pack", StringComparison.Ordinal), $"no #error names the {pack} pack:\n{string.Join('\n', errors)}");
+        }
+    }
+
+    /// <summary>The distinct compiler and analyzer error codes in a build's output.</summary>
+    private static string[] Errors(string output) =>
+        [.. ErrorCode().Matches(output).Select(match => match.Groups["code"].Value).Distinct()];
+
+    [GeneratedRegex("error (?<code>[A-Z]+[0-9]+):")]
+    private static partial Regex ErrorCode();
+}
