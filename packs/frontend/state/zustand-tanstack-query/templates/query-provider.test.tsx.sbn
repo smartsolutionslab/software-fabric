@@ -1,0 +1,42 @@
+import { QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { cleanup, renderHook, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, expect, test, vi } from 'vitest';
+import { ApiError } from '@/api/baseApi';
+import { createQueryClient } from './query';
+
+// Without Vitest's globals, Testing Library does not unmount between tests by itself.
+afterEach(cleanup);
+
+// The app's query client, without the wait between attempts, asking through a query that asks the test instead of the host.
+function renderQuery(ask: () => Promise<string>) {
+  const client = createQueryClient({ retryDelay: 0 });
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  return renderHook(() => useQuery({ queryKey: ['probe'], queryFn: ask }), { wrapper }).result;
+}
+
+test('a 404 from the host is asked once, so the page shows it at once', async () => {
+  const ask = vi.fn(() => Promise.reject<string>(new ApiError(404, 'Not found')));
+  const query = renderQuery(ask);
+
+  await waitFor(() => expect(query.current.isError).toBe(true));
+  expect(ask).toHaveBeenCalledTimes(1);
+});
+
+test.each([408, 429, 500])('a %i from the host is asked again, three times at most', async (status) => {
+  const ask = vi.fn(() => Promise.reject<string>(new ApiError(status, 'Try again')));
+  const query = renderQuery(ask);
+
+  await waitFor(() => expect(query.current.isError).toBe(true));
+  expect(ask).toHaveBeenCalledTimes(4);
+});
+
+test('a request that never reaches the host is asked again, three times at most', async () => {
+  const ask = vi.fn(() => Promise.reject<string>(new TypeError('Failed to fetch')));
+  const query = renderQuery(ask);
+
+  await waitFor(() => expect(query.current.isError).toBe(true));
+  expect(ask).toHaveBeenCalledTimes(4);
+});
