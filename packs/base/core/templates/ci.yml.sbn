@@ -11,6 +11,12 @@ on:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 }%}
+
+# The token can read the repository and nothing else: the pull request's code, and every package its build installs,
+# runs with it.
+permissions:
+  contents: read
+
 jobs:
   backend:
     runs-on: ubuntu-latest
