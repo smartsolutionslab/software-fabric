@@ -85,6 +85,40 @@ public static class CatalogLinter
             {
                 CheckSetting(dimension, option, setting, problems);
             }
+
+            CheckChangeableFrom(dimension, option, problems);
+        }
+    }
+
+    /// <summary>
+    /// <c>changeable-from</c> lists a module's transitions to this option (ADR-0016 C4). C2's check that no other dimension
+    /// names the dimension does not apply: a transition such as crud to ddd is meant to activate another module dimension,
+    /// and the changed module's choices are validated by the catalog's rules as any generation is.
+    /// </summary>
+    private static void CheckChangeableFrom(Dimension dimension, CatalogOption option, List<string> problems)
+    {
+        if (option.ChangeableFrom.Count == 0)
+        {
+            return;
+        }
+
+        var subject = $"{dimension.Id}={option.Id}";
+        if (dimension.Scope != DimensionScope.Module)
+        {
+            problems.Add($"{subject}: changeable-from is on a project-scoped dimension; a project's dimension is changeable with changeable: true (ADR-0016 C2, C4).");
+            return;
+        }
+
+        foreach (var from in option.ChangeableFrom)
+        {
+            if (from == option.Id)
+            {
+                problems.Add($"{subject}: changeable-from names {from} itself; a module changes from one option to another (ADR-0016 C4).");
+            }
+            else if (!dimension.Options.ContainsKey(from))
+            {
+                problems.Add($"{subject}: changeable-from names '{from}', which is not an option of {dimension.Id} (ADR-0016 C4).");
+            }
         }
     }
 

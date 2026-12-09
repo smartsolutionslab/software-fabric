@@ -103,6 +103,35 @@ public static class UpgradeSummary
     }
 
     /// <summary>
+    /// Writes the summary of <c>fabric change --module</c> (ADR-0016 C4): the same sections as <see cref="WriteChange"/>,
+    /// and what the project migrates itself, since the module's own code was written for its old choices.
+    /// </summary>
+    public static string WriteModuleChange(
+        string name,
+        string module,
+        IReadOnlyList<ChoiceChange> changes,
+        UpgradeOutcome outcome,
+        bool hasOpenApiDocument,
+        bool hasBaseApi)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        ArgumentNullException.ThrowIfNull(outcome);
+
+        var described = string.Join(", ", changes.Select(change => $"{change.Dimension} from {change.From} to {change.To}"));
+        return Write(
+            $"changed {name}'s module {module}: {described}; nothing is committed.",
+            string.Join(' ', changes.Select(change => $"{change.Dimension}={change.To}")),
+            outcome,
+            hasOpenApiDocument,
+            hasBaseApi,
+            [
+                $"- that module {module}'s own code is migrated to its new choices (ADR-0016 C4): its entities to aggregates and value objects,",
+                "  its mappings, and its migrations (add the module's EF Core migration for the changed persistence model);",
+                $"- that module {module} complies with the rules the new style brings: they fail until its code does.",
+            ]);
+    }
+
+    /// <summary>
     /// Writes the summary of <c>add-module</c> for a module that selects packs new to the project (ADR-0005, amended
     /// 2026-11-20): the same sections as an upgrade's, with <c>add-module &lt;module&gt;</c> standing where an upgrade names
     /// the new generator.

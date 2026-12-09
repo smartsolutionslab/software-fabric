@@ -258,7 +258,8 @@ dimensions:
     default: ddd
     options:
       crud: { tier: supported }
-      ddd:  { tier: supported }
+      # fabric change --module (ADR-0016 C4): a crud module may become ddd; nothing becomes event-sourced, which has a data model of its own.
+      ddd:  { tier: supported, changeable-from: [crud] }
       event-sourced:
         tier: supported
         requires: ["module.cqrs != none"]
@@ -286,14 +287,14 @@ dimensions:
     default: light
     options:
       light:  { tier: supported, note: "aggregates and value objects for core concepts" }
-      strict: { tier: supported, note: "no primitives on the domain model; architecture test enforced" }
+      strict: { tier: supported, note: "no primitives on the domain model; architecture test enforced", changeable-from: [light] }
 
   module.cqrs:
     scope: module
     default: logical
     options:
       none:     { tier: supported }
-      logical:  { tier: supported, note: "separate command and query handlers, one store" }
+      logical:  { tier: supported, note: "separate command and query handlers, one store", changeable-from: [none] }
       physical:
         tier: supported
         note: "separate read models fed by projections"
