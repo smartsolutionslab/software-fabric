@@ -109,6 +109,7 @@ public static class Generator
         {
             Experimental = ExperimentalOptions.Chosen(catalog, choices),
             OpenApi = OpenApiAdded(documentBefore.Files, documentAfter.Files, name, project.Choices.Modules.Keys),
+            ReportOnlyRules = rendered.ReportOnlyRules,
         };
     }
 
@@ -180,6 +181,7 @@ public static class Generator
             Experimental = ExperimentalOptions.Chosen(catalog, choices),
             NewPacks = newPacks,
             Project = [.. rendered.Files.Append(new RenderedFile(FabricFile.FileName, fabricYaml)).OrderBy(file => file.Path, StringComparer.Ordinal)],
+            ReportOnlyRules = rendered.ReportOnlyRules,
         };
     }
 
@@ -303,6 +305,7 @@ public static class Generator
         return new GenerationResult([.. rendered.Files.Append(fabricFile).OrderBy(file => file.Path, StringComparer.Ordinal)], [])
         {
             Experimental = ExperimentalOptions.Chosen(catalog, choices),
+            ReportOnlyRules = rendered.ReportOnlyRules,
         };
     }
 
@@ -331,6 +334,7 @@ public static class Generator
 
         var files = generated.Files.ToDictionary(file => file.Path, StringComparer.Ordinal);
         var experimental = generated.Experimental;
+        List<ReportOnlyRule> reportOnlyRules = [.. generated.ReportOnlyRules];
         foreach (var module in regeneration.Modules)
         {
             var current = FabricFile.Read(new StringReader(files[FabricFile.FileName].Content), FabricFile.FileName);
@@ -358,6 +362,7 @@ public static class Generator
             {
                 files = whole.ToDictionary(file => file.Path, StringComparer.Ordinal);
                 experimental = addition.Experimental;
+                reportOnlyRules = [.. addition.ReportOnlyRules];
                 continue;
             }
 
@@ -383,9 +388,14 @@ public static class Generator
 
             files[FabricFile.FileName] = new RenderedFile(FabricFile.FileName, fabricYaml);
             experimental = addition.Experimental;
+            reportOnlyRules.AddRange(addition.ReportOnlyRules);
         }
 
-        return new GenerationResult([.. files.Values.OrderBy(file => file.Path, StringComparer.Ordinal)], []) { Experimental = experimental };
+        return new GenerationResult([.. files.Values.OrderBy(file => file.Path, StringComparer.Ordinal)], [])
+        {
+            Experimental = experimental,
+            ReportOnlyRules = [.. reportOnlyRules.Distinct().OrderBy(rule => rule.Name, StringComparer.Ordinal)],
+        };
     }
 
     /// <summary>

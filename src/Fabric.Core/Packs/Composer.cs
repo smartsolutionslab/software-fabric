@@ -57,7 +57,8 @@ public static partial class Composer
             .Distinct()
             .OrderBy(rule => rule.Name, StringComparer.Ordinal)];
 
-    private static string RuleName(string target) => target[(target.LastIndexOf('/') + 1)..^".cs".Length];
+    /// <summary>The class a rule file written to <paramref name="target"/> holds (SA1649).</summary>
+    internal static string RuleName(string target) => target[(target.LastIndexOf('/') + 1)..^".cs".Length];
 
     /// <summary>The packs a choice set selects, in composition order; an option without a pack is left out here and reported by <see cref="Compose"/>.</summary>
     public static IReadOnlyList<PackManifest> Select(CatalogModel catalog, IReadOnlyDictionary<string, PackManifest> packs, ProjectChoices choices)

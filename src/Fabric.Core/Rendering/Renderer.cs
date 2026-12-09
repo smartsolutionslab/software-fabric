@@ -36,7 +36,8 @@ public static partial class Renderer
         ArgumentNullException.ThrowIfNull(rootNamespace);
 
         List<string> errors = [];
-        var model = Model(catalog, choices, name, rootNamespace, composition.ReportOnlyRules);
+        var reportOnlyRules = Written(catalog, composition, choices, name, rootNamespace);
+        var model = Model(catalog, choices, name, rootNamespace, reportOnlyRules);
         var functions = Functions(composition, errors);
 
         var slots = new ScriptObject();
@@ -57,7 +58,7 @@ public static partial class Renderer
             var scope = new ScriptObject { ["slots"] = slots };
             if (file.Module is { } module)
             {
-                scope["module"] = Module(catalog, module, choices.Modules[module], composition.ReportOnlyRules);
+                scope["module"] = Module(catalog, module, choices.Modules[module], reportOnlyRules);
             }
 
             if (file.File.When is { } condition && !Holds(file, condition, errors, model, scope))
@@ -73,7 +74,7 @@ public static partial class Renderer
 
         return errors.Count > 0
             ? new RenderedProject([], errors)
-            : new RenderedProject([.. files.OrderBy(file => file.Path, StringComparer.Ordinal)], []);
+            : new RenderedProject([.. files.OrderBy(file => file.Path, StringComparer.Ordinal)], []) { ReportOnlyRules = reportOnlyRules };
     }
 
     /// <summary>
@@ -128,6 +129,28 @@ public static partial class Renderer
             return null;
         }
     }
+
+    /// <summary>
+    /// The composition's report-only rules whose file is written (ADR-0021): a gated file whose <c>when</c> is false
+    /// generates no rule. Its condition is evaluated before the templates see the rules, so it sees none itself; an error
+    /// in it is reported when the file is rendered.
+    /// </summary>
+    private static List<ReportOnlyRule> Written(CatalogModel catalog, Composition composition, ProjectChoices choices, string name, string rootNamespace)
+    {
+        var model = Model(catalog, choices, name, rootNamespace, []);
+        List<string> ignored = [];
+        return [.. composition.ReportOnlyRules.Where(rule => composition.Files.Any(file =>
+            file.Module == rule.Module
+            && file.Target.EndsWith(".cs", StringComparison.Ordinal)
+            && Composer.RuleName(file.Target) == rule.Name
+            && file.Pack.Gates.Any(gate => gate.EnforcedFrom == rule.Release && gate.File == file.File.Template)
+            && (file.File.When is not { } condition || Holds(file, condition, ignored, model, Scope(catalog, choices, file)))))];
+    }
+
+    private static ScriptObject Scope(CatalogModel catalog, ProjectChoices choices, ComposedFile file) =>
+        file.Module is { } module
+            ? new ScriptObject { ["slots"] = new ScriptObject(), ["module"] = Module(catalog, module, choices.Modules[module], []) }
+            : new ScriptObject { ["slots"] = new ScriptObject() };
 
     /// <summary>
     /// Evaluates a file's <c>when</c>. Only <c>true</c> or <c>false</c> is an answer: a condition that does not parse, fails or yields anything else is
