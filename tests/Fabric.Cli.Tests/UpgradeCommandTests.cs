@@ -459,6 +459,44 @@ public sealed class UpgradeCommandTests : IDisposable
     }
 
     [Fact]
+    public void The_summary_names_a_report_only_rule_of_a_pack_a_new_dimension_s_default_selects()
+    {
+        var catalog = Path.Combine(root, "catalog.yaml");
+        File.WriteAllText(catalog, File.ReadAllText(Paths.FixtureCatalog) + """
+
+              backend.audit:
+                scope: project
+                default: log
+                options:
+                  log: { tier: supported }
+
+            """);
+        var audit = Path.Combine(newPacks, "backend", "audit", "log");
+        Directory.CreateDirectory(Path.Combine(audit, "templates"));
+        Directory.CreateDirectory(Path.Combine(audit, "docs"));
+        File.WriteAllText(Path.Combine(audit, "templates", "AuditIsKept.cs.sbn"), "public sealed class AuditIsKept;\n");
+        File.WriteAllText(Path.Combine(audit, "docs", "adr.md"), "# Audit log\n");
+        File.WriteAllText(Path.Combine(audit, "docs", "agents.md"), "## Audit: log\n");
+        var release = Fabric.Core.Generation.Releases.NextMinor(Running);
+        File.WriteAllText(Path.Combine(audit, "pack.yaml"), $$"""
+            option: backend.audit.log
+            files:
+              - { template: templates/AuditIsKept.cs.sbn, target: tests/Architecture.Tests/Rules/AuditIsKept.cs }
+            agents:
+              agents-md: docs/agents.md
+            adr: docs/adr.md
+            gates:
+              - { kind: architecture-test, describes: "The audit is kept.", file: templates/AuditIsKept.cs.sbn, enforced-from: {{release}} }
+            """);
+
+        var run = CliRun.Of("upgrade", "--project", project, "--from", oldFabric, "--catalog", catalog, "--packs", newPacks);
+
+        run.ExitCode.ShouldBe(0, run.Error);
+        run.Output.ShouldContain("  A tests/Architecture.Tests/Rules/AuditIsKept.cs");
+        run.Output.ShouldContain($"  AuditIsKept: fails from fabric {release}");
+    }
+
+    [Fact]
     public void Upgrading_the_same_project_twice_gives_the_same_bytes()
     {
         Write("README.md", Read("README.md").Replace("# Generated project\n", "# Our shop\n", StringComparison.Ordinal));
