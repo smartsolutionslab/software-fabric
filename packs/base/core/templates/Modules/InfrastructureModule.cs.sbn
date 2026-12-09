@@ -7,7 +7,7 @@ namespace {{ namespace }}.Modules.{{ module.namespace }}.Infrastructure;
 /// <summary>
 /// The module's Infrastructure layer in the container: the conventions that read its assembly, then the module's own
 /// services, which <c>AddOwnServices</c> registers in {{ module.namespace }}InfrastructureModule.Services.cs, a file the
-/// project owns. Without that file the compiler drops the call (ADR-0022).
+/// project owns. Without that file the compiler drops the call (ADR-0023).
 /// </summary>
 public static partial class {{ module.namespace }}InfrastructureModule
 {

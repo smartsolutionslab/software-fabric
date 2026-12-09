@@ -10,7 +10,7 @@ namespace {{ namespace }}.Modules.{{ module.namespace }}.Api;
 
 public sealed class {{ module.namespace }}Module : IModule
 {
-    /// <summary>The module's layers in the container, each its conventions and then its own services (ADR-0022).</summary>
+    /// <summary>The module's layers in the container, each its conventions and then its own services (ADR-0023).</summary>
     public void AddServices(IServiceCollection services, IConfiguration configuration) =>
         services
             .Add{{ module.namespace }}Application()

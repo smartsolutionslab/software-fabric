@@ -1,4 +1,4 @@
-# ADR-0022: Modules register through a fluent `<Module><Layer>Module` with a hook the project owns
+# ADR-0023: Modules register through a fluent `<Module><Layer>Module` with a hook the project owns
 
 **Status:** Accepted (owner, 2026-12-09, on #922: the proposal accepted as written).
 **Date:** 2026-12-09
