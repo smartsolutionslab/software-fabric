@@ -48,7 +48,7 @@ slots:
   - { slot: modules.packages.domain, template: templates/domain-reference.sbn }
   # The dispatcher lives in BuildingBlocks (it needs EF Core and DI); reactions in Application reach it through that.
   - { slot: buildingblocks.packages, template: templates/buildingblocks-reference.sbn }
-  - { slot: modules.infrastructure, template: templates/module-infrastructure.sbn, order: 40 }
+  - { slot: modules.application, template: templates/module-application.sbn, order: 40 }
   - { slot: persistence.interceptors, template: templates/persistence-interceptor.sbn }
 agents:
   agents-md: docs/agents.md

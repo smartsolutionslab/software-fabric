@@ -5,12 +5,12 @@ namespace Microsoft.Extensions.DependencyInjection;
 public static class ModulePolicyRegistration
 {
     /// <summary>
-    /// Registers the policies of every <see cref="IModulePolicies"/> in the Api assembly of <typeparamref name="TModule"/>,
+    /// Registers the policies of every <see cref="IModulePolicies"/> in the Api assembly of <paramref name="module"/>,
     /// and refuses a name another module registered before, naming both modules.
     /// </summary>
-    public static IServiceCollection AddModulePolicies<TModule>(this IServiceCollection services)
-        where TModule : IModule
+    public static IServiceCollection AddModulePolicies(this IServiceCollection services, Type module)
     {
+        {{ not_null "module" }}
         {{ not_null "services" }}
 
         // One owner record per service collection, shared by every module the host adds. The core services only: the
@@ -22,7 +22,7 @@ public static class ModulePolicyRegistration
             services.AddSingleton(owners);
         }
 
-        var conflicts = owners.Register(typeof(TModule).Assembly, services);
+        var conflicts = owners.Register(ModuleAssemblies.Of(module, "Api"), services);
         if (conflicts.Count > 0)
         {
             throw new InvalidOperationException(string.Join(Environment.NewLine, conflicts));

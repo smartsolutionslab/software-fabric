@@ -1,0 +1,26 @@
+using {{ namespace }}.BuildingBlocks.Modules;
+
+namespace Microsoft.Extensions.DependencyInjection;
+
+public static class ModuleApiRegistration
+{
+    /// <summary>Registers every class in the module's Api project that implements a module API, scoped, for that API.</summary>
+    public static IServiceCollection AddModuleApis(this IServiceCollection services, Type module)
+    {
+        {{ not_null "services" }}
+        {{ not_null "module" }}
+
+        var implementations = ModuleAssemblies.Of(module, "Api").GetTypes()
+            .Where(type => type is { IsClass: true, IsAbstract: false })
+            .OrderBy(type => type.FullName, StringComparer.Ordinal);
+        foreach (var implementation in implementations)
+        {
+            foreach (var api in implementation.GetInterfaces().Where(ModuleApis.IsModuleApi))
+            {
+                services.AddScoped(api, implementation);
+            }
+        }
+
+        return services;
+    }
+}

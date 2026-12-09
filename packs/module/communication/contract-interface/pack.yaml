@@ -1,11 +1,12 @@
 option: module.communication.contract-interface
 files:
   - { template: templates/ModuleApis.cs.sbn, target: src/BuildingBlocks/Modules/ModuleApis.cs }
+  - { template: templates/ModuleApiRegistration.cs.sbn, target: src/BuildingBlocks/Modules/Wiring/ModuleApiRegistration.cs }
   - { template: templates/ModuleApisBelongToTheirModule.cs.sbn, target: tests/Architecture.Tests/Rules/ModuleApisBelongToTheirModule.cs }
   - { template: templates/IModuleApi.cs.sbn, target: "src/Contracts/{{ module.namespace }}/I{{ module.namespace }}Api.cs", per-module: true }
   - { template: templates/ModuleApi.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Api/{{ module.namespace }}Api.cs", per-module: true }
 slots:
-  - { slot: modules.infrastructure, template: templates/module-infrastructure.sbn }
+  - { slot: modules.api, template: templates/module-api.sbn }
   - { slot: tests.module-host-services, template: templates/module-host-services.sbn }
 agents:
   agents-md: docs/agents.md
