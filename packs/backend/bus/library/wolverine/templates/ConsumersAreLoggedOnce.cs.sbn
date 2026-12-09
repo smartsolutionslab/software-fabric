@@ -2,6 +2,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -16,11 +17,16 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// Every consumer run Wolverine makes writes one entry and one Activity, and a consumer that throws still throws to
 /// Wolverine, which retries it. The probe starts Wolverine in process with consumers of its own, found as the host finds
 /// them and logged by the host's own <c>LogConsumers()</c>, and reads what a logger provider and an Activity listener
-/// receive.
+/// receive. Since the probe calls <c>LogConsumers()</c> itself, the rule also parses <c>src/</c>: every file that starts
+/// Wolverine (<c>UseWolverine</c>, <c>AddWolverine</c>) must call it too.
 /// </summary>
 public sealed class ConsumersAreLoggedOnce : IArchitectureRule
 {
     private const int Retries = 1;
+
+    private const string Wiring = "LogConsumers";
+
+    private static readonly string[] Starts = ["UseWolverine", "AddWolverine"];
 
     public string Description => "Every consumer run writes one entry and one Activity, at Information, or at Error with the exception when it throws, and the exception still reaches Wolverine's retry.{{ if mediator }} A command sent through IDispatcher is logged once, not also as a consumer.{{ end }}";
 
@@ -28,7 +34,46 @@ public sealed class ConsumersAreLoggedOnce : IArchitectureRule
     {
         {{ not_null "model" }}
 
-        return ProbeAsync().GetAwaiter().GetResult();
+        return [.. Unwired(), .. ProbeAsync().GetAwaiter().GetResult()];
+    }
+
+    private static IEnumerable<string> Unwired()
+    {
+        var root = RepositoryRoot();
+        return Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
+            .Where(path => !path.Contains("/bin/", StringComparison.Ordinal) && !path.Contains("/obj/", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal)
+            .Where(path => Unwired(File.ReadAllText(Path.Combine(root, path))))
+            .Select(path => $"{path} starts Wolverine without {Wiring}(), so its consumer runs are not logged; call options.{Wiring}() after the handler discovery.");
+    }
+
+    private static bool Unwired(string source)
+    {
+        var called = Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(source).GetRoot()
+            .DescendantNodes()
+            .OfType<InvocationExpressionSyntax>()
+            .Select(invocation => invocation.Expression switch
+            {
+                MemberAccessExpressionSyntax access => access.Name.Identifier.ValueText,
+                SimpleNameSyntax simple => simple.Identifier.ValueText,
+                _ => null,
+            })
+            .ToHashSet(StringComparer.Ordinal);
+
+        return Starts.Any(called.Contains) && !called.Contains(Wiring);
+    }
+
+    /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
+    private static string RepositoryRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "build.proj")))
+        {
+            directory = directory.Parent;
+        }
+
+        return directory?.FullName ?? throw new InvalidOperationException("build.proj not found above the test output directory.");
     }
 
     private static async Task<List<string>> ProbeAsync()

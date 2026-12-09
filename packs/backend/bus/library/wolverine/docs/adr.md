@@ -18,6 +18,8 @@ A consumer that throws is retried with backoff before its message is given up, a
 
 {{ end }}Wolverine generates handler code at startup (`WolverineFx.RuntimeCompilation`). Production deployments should pre-generate it with `dotnet run --project src/Host -- codegen write` and static type loading; wiring that into the release build is open.
 
+Every consumer run is logged once, when it ends, by code Wolverine generates around the consumer: `options.LogConsumers()` adds a handler policy that wraps each chain with a `*Consumer` handler in a `ConsumerEntry`, which writes `UseCaseLog`'s entry (`UseCaseKind` Consumer, Information on success, Error with the exception attached on a failure) and one Activity on `{{ namespace }}.UseCases` (generator ADR-0025). The exception reaches Wolverine untouched, through an exception filter that never catches, so each retry is a run of its own. It is generated code rather than Wolverine middleware because Wolverine turns a middleware's exception method into a catch that would end the retries. Where Wolverine combines several consumers of one event into one handler, they share one entry, named after all of them.
+
 ## Consequences
 
 - No event is lost when the broker is down: it waits in the outbox.{{ if project["backend.bus.transport"] == "rabbitmq" || project["backend.bus.transport"] == "azure-service-bus" }} Events between modules of the host do not wait: they never reach the broker.
