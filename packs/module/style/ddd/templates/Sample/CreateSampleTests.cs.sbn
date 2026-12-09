@@ -10,7 +10,9 @@ public class CreateSampleTests
     {
         var store = new InMemorySampleStore();
 
-        var created = await new CreateSampleHandler(store, store).HandleAsync(new CreateSample(SampleName.From("Ada")), {{ test_cancellation_token }});
+        var created = await new CreateSampleHandler(store, store).HandleAsync(
+            new CreateSample(SampleName.From("Ada")),
+            {{ test_cancellation_token }});
 
         var sample = {{ `store.Stored` | should_have_single_item }};
         {{ `created.Value` | should_be `sample.Id.Value` }};

@@ -5,25 +5,28 @@ namespace Microsoft.Extensions.DependencyInjection;
 
 public static class MessagingRegistration
 {
-    public static IServiceCollection AddDispatcher(this IServiceCollection services) =>
-        services.AddScoped<IDispatcher, Dispatcher>();
-
-    /// <summary>Registers every command and query handler in the module's Application assembly.</summary>
-    public static IServiceCollection AddModuleHandlers<TModule>(this IServiceCollection services)
-        where TModule : IModule
+    extension(IServiceCollection services)
     {
-        Type[] handlerDefinitions = [typeof(ICommandHandler<,>), typeof(IQueryHandler<,>)];
-        var handlers = ModuleAssemblies.Of<TModule>("Application").GetTypes()
-            .Where(type => type is { IsClass: true, IsAbstract: false })
-            .SelectMany(type => type.GetInterfaces()
-                .Where(contract => contract.IsGenericType && handlerDefinitions.Contains(contract.GetGenericTypeDefinition()))
-                .Select(contract => (contract, type)));
+        public IServiceCollection AddDispatcher() =>
+            services.AddScoped<IDispatcher, Dispatcher>();
 
-        foreach (var (contract, implementation) in handlers)
+        /// <summary>Registers every command and query handler in the module's Application assembly.</summary>
+        public IServiceCollection AddModuleHandlers<TModule>()
+            where TModule : IModule
         {
-            services.AddScoped(contract, implementation);
-        }
+            Type[] handlerDefinitions = [typeof(ICommandHandler<,>), typeof(IQueryHandler<,>)];
+            var handlers = ModuleAssemblies.Of<TModule>("Application").GetTypes()
+                .Where(type => type is { IsClass: true, IsAbstract: false })
+                .SelectMany(type => type.GetInterfaces()
+                    .Where(contract => contract.IsGenericType && handlerDefinitions.Contains(contract.GetGenericTypeDefinition()))
+                    .Select(contract => (contract, type)));
 
-        return services;
+            foreach (var (contract, implementation) in handlers)
+            {
+                services.AddScoped(contract, implementation);
+            }
+
+            return services;
+        }
     }
 }

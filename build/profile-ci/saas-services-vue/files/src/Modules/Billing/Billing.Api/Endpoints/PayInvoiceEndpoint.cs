@@ -17,11 +17,13 @@ public sealed class PayInvoiceEndpoint : IEndpoint
     {
         Ensure.That(endpoints).IsNotNull();
 
-        endpoints.MapPost("/invoices/{id:guid}/pay", async (Guid id, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
-        {
-            await unitOfWork.PublishAsync(new InvoicePaidV1(id));
-            await unitOfWork.CommitAsync(cancellationToken);
-            return Results.Accepted();
-        }).ExcludeFromDescription();
+        endpoints.MapPost(
+            "/invoices/{id:guid}/pay",
+            async (Guid id, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
+            {
+                await unitOfWork.PublishAsync(new InvoicePaidV1(id));
+                await unitOfWork.CommitAsync(cancellationToken);
+                return Results.Accepted();
+            }).ExcludeFromDescription();
     }
 }

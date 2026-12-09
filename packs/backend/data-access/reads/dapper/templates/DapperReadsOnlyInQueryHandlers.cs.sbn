@@ -25,7 +25,9 @@ public sealed class DapperReadsOnlyInQueryHandlers : IArchitectureRule
                 continue;
             }
 
-            foreach (var handler in assembly.GetTypes().Where(IsCommandHandler).Where(TakesReadConnection).OrderBy(type => type.FullName, StringComparer.Ordinal))
+            foreach (var handler in assembly.GetTypes().Where(IsCommandHandler).Where(TakesReadConnection).OrderBy(
+                type => type.FullName,
+                StringComparer.Ordinal))
             {
                 yield return $"{handler.FullName} handles a command and takes IReadConnection; a command changes state through EF Core, only query handlers read with Dapper.";
             }

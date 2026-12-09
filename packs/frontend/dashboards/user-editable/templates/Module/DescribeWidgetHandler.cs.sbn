@@ -19,9 +19,13 @@ using {{ namespace }}.Modules.Dashboards.Application.DTOs;
 namespace {{ namespace }}.Modules.Dashboards.Application.Queries.DescribeWidget;
 
 /// <summary>A widget is described to the callers it is listed and run for, and to no one else: anything else is not found.</summary>
-public sealed class DescribeWidgetHandler(WidgetCatalog catalog, IWidgetAccess access) : IQueryHandler<DescribeWidget, Result<WidgetDescriptionDto, ApiError>>
+public sealed class DescribeWidgetHandler(
+    WidgetCatalog catalog,
+    IWidgetAccess access) : IQueryHandler<DescribeWidget, Result<WidgetDescriptionDto, ApiError>>
 {
-    public async Task<Result<WidgetDescriptionDto, ApiError>> HandleAsync(DescribeWidget query, CancellationToken cancellationToken)
+    public async Task<Result<WidgetDescriptionDto, ApiError>> HandleAsync(
+        DescribeWidget query,
+        CancellationToken cancellationToken)
     {
         {{ not_null "query" }}
 

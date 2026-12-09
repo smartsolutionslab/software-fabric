@@ -26,12 +26,16 @@ public class TalkToTheAssistantTests
     {
         var cancellationToken = {{ test_cancellation_token }};
         using var caller = AgentCaller.SignedIn("developer", AgentCaller.Sending<CountWords>());
-        var model = new ToolCallingChatClient("count_words", new Dictionary<string, object?> { ["text"] = "one two three" });
+        var model = new ToolCallingChatClient(
+            "count_words",
+            new Dictionary<string, object?> { ["text"] = "one two three" });
         await using var services = Services(model);
         await using var scope = services.CreateAsyncScope();
         var dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>();
 
-        var result = await dispatcher.QueryAsync(TalkToTheAssistant.Start([new ChatMessage(ChatRole.User, "How many words?")], null), cancellationToken);
+        var result = await dispatcher.QueryAsync(
+            TalkToTheAssistant.Start([new ChatMessage(ChatRole.User, "How many words?")], null),
+            cancellationToken);
 
         {{ `result.IsSuccess` | should_be_true }};
         List<ChatResponseUpdate> updates = [];
@@ -51,7 +55,9 @@ public class TalkToTheAssistantTests
         await using var services = Services(new FakeChatClient("unused"));
         await using var scope = services.CreateAsyncScope();
 
-        var result = await scope.ServiceProvider.GetRequiredService<IDispatcher>().QueryAsync(new CountWords(" "), {{ test_cancellation_token }});
+        var result = await scope.ServiceProvider.GetRequiredService<IDispatcher>().QueryAsync(
+            new CountWords(" "),
+            {{ test_cancellation_token }});
 
         {{ `result.IsSuccess` | should_be_false }};
         {{ `result.Error.Code` | should_be `"assistant.nothing-to-count"` }};

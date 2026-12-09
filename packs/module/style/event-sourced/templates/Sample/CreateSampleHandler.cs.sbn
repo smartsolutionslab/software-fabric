@@ -10,11 +10,16 @@ namespace {{ namespace }}.Modules.{{ module.namespace }}.Application.Commands.Cr
 public sealed class CreateSampleHandler(I{{ module.namespace }}AggregateStore samples)
 {{~ else ~}}
 /// <summary>Stores the new sample's events, then writes its row of the samples' table, which the queries read.</summary>
-public sealed class CreateSampleHandler(I{{ module.namespace }}AggregateStore samples, ISampleSummaries summaries, I{{ module.namespace }}UnitOfWork unitOfWork)
+public sealed class CreateSampleHandler(
+    I{{ module.namespace }}AggregateStore samples,
+    ISampleSummaries summaries,
+    I{{ module.namespace }}UnitOfWork unitOfWork)
 {{~ end ~}}
     : ICommandHandler<CreateSample, Result<Guid, ApiError>>
 {
-    public async Task<Result<Guid, ApiError>> HandleAsync(CreateSample command, CancellationToken cancellationToken)
+    public async Task<Result<Guid, ApiError>> HandleAsync(
+        CreateSample command,
+        CancellationToken cancellationToken)
     {
         {{ not_null "command" }}
 

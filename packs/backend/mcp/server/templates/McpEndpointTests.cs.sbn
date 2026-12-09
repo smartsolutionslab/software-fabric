@@ -67,12 +67,16 @@ public class McpEndpointTests({{ integration_fixture }})
         {{ `projects` | should_not_be_empty }};
 
         return [.. projects
-            .Where(resource => resource.GetProjectMetadata().ProjectPath.Contains(ServicesFolder, StringComparison.Ordinal))
+            .Where(resource => resource.GetProjectMetadata().ProjectPath.Contains(
+                ServicesFolder,
+                StringComparison.Ordinal))
             .Select(resource => resource.Name)
             .Order(StringComparer.Ordinal)];
     }
 
-    private string Expected(HttpStatusCode status) => string.Join(", ", Modules().Select(module => $"/{module}/mcp {status}"));
+    private string Expected(HttpStatusCode status) => string.Join(
+        ", ",
+        Modules().Select(module => $"/{module}/mcp {status}"));
 
     private async Task<string> InitializeEveryServiceAsync(HttpClient client)
     {
@@ -86,7 +90,9 @@ public class McpEndpointTests({{ integration_fixture }})
         return string.Join(", ", answers);
     }
 
-    private static async Task<HttpResponseMessage> InitializeAsync(HttpClient client, Uri endpoint)
+    private static async Task<HttpResponseMessage> InitializeAsync(
+        HttpClient client,
+        Uri endpoint)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
         {

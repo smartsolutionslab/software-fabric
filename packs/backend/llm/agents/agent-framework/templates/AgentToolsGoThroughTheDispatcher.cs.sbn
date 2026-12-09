@@ -75,7 +75,10 @@ public sealed class AgentToolsGoThroughTheDispatcher : IArchitectureRule
 
             if (code == OpCodes.Newobj || code == OpCodes.Call || code == OpCodes.Callvirt)
             {
-                var member = method.Module.ResolveMember(BitConverter.ToInt32(il, position), typeArguments, methodArguments);
+                var member = method.Module.ResolveMember(
+                    BitConverter.ToInt32(il, position),
+                    typeArguments,
+                    methodArguments);
                 if (member is ConstructorInfo constructor && typeof(AITool).IsAssignableFrom(constructor.DeclaringType))
                 {
                     yield return $"new {constructor.DeclaringType!.Name}(...)";
@@ -96,9 +99,14 @@ public sealed class AgentToolsGoThroughTheDispatcher : IArchitectureRule
     /// </summary>
     private static bool KnowsTools(Assembly assembly) =>
         assembly == Abstractions
-        || assembly.GetReferencedAssemblies().Any(reference => reference.Name == ModelClients || reference.Name!.StartsWith(ModelClients + ".", StringComparison.Ordinal));
+        || assembly.GetReferencedAssemblies().Any(reference => reference.Name == ModelClients || reference.Name!.StartsWith(
+            ModelClients + ".",
+            StringComparison.Ordinal));
 
-    private static int OperandSize(OpCode code, byte[] il, int position) => code.OperandType switch
+    private static int OperandSize(
+        OpCode code,
+        byte[] il,
+        int position) => code.OperandType switch
     {
         OperandType.InlineNone => 0,
         OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,

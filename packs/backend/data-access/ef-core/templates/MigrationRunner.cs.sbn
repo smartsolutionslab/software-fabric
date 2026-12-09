@@ -10,7 +10,9 @@ builder.AddServiceDefaults();
 
 var module = builder.Configuration["Migrations:Module"]
     ?? throw new InvalidOperationException("Migrations:Module is missing; the AppHost names the module whose database this run migrates.");
-var infrastructure = Assembly.LoadFrom(Path.Combine(AppContext.BaseDirectory, $"{{ namespace }}.Modules.{Namespace(module)}.Infrastructure.dll"));
+var infrastructure = Assembly.LoadFrom(Path.Combine(
+    AppContext.BaseDirectory,
+    $"{{ namespace }}.Modules.{Namespace(module)}.Infrastructure.dll"));
 var contexts = infrastructure.GetTypes()
     .Where(type => type is { IsClass: true, IsAbstract: false } && typeof(ModuleDbContext).IsAssignableFrom(type))
     .ToList();
@@ -47,4 +49,6 @@ foreach (var context in contexts)
 
 // The module's namespace, as fabric writes it from the module's name: order-handling is OrderHandling.
 static string Namespace(string module) =>
-    string.Concat(module.Split('-', StringSplitOptions.RemoveEmptyEntries).Select(part => char.ToUpperInvariant(part[0]) + part[1..]));{{ end }}
+    string.Concat(module.Split(
+        '-',
+        StringSplitOptions.RemoveEmptyEntries).Select(part => char.ToUpperInvariant(part[0]) + part[1..]));{{ end }}

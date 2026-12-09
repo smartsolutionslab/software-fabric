@@ -7,9 +7,19 @@ namespace {{ namespace }}.Modules.Dashboards.Application.DTOs;
 
 public static class DashboardWidgetMappings
 {
-    public static DashboardWidgetDto ToDto(this DashboardWidget widget)
+    extension(DashboardWidget widget)
     {
-        {{ not_null "widget" }}
-        return new DashboardWidgetDto(widget.Key{{ value }}, widget.Source{{ value }}, widget.Visual{{ value }}, widget.X{{ value }}, widget.Y{{ value }}, widget.Width{{ value }}, widget.Height{{ value }});
+        public DashboardWidgetDto ToDto()
+        {
+            {{ not_null "widget" }}
+            return new DashboardWidgetDto(
+                widget.Key{{ value }},
+                widget.Source{{ value }},
+                widget.Visual{{ value }},
+                widget.X{{ value }},
+                widget.Y{{ value }},
+                widget.Width{{ value }},
+                widget.Height{{ value }});
+        }
     }
 }

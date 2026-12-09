@@ -24,11 +24,18 @@ public sealed class McpClientTests
     {
         var cancellationToken = {{ test_cancellation_token }};
         await using var server = await EchoServer.StartHttpAsync(Token, "echo", cancellationToken);
-        await using var services = await HostServicesAsync(DeclareByUrl(withToken: true), UrlParameters(server), cancellationToken);
+        await using var services = await HostServicesAsync(
+            DeclareByUrl(withToken: true),
+            UrlParameters(server),
+            cancellationToken);
         var tools = services.GetRequiredService<IMcpTools>();
 
         var listed = await tools.ListAsync(cancellationToken);
-        var result = await tools.CallAsync("echo-server", "echo", new Dictionary<string, object?> { ["text"] = "hello" }, cancellationToken);
+        var result = await tools.CallAsync(
+            "echo-server",
+            "echo",
+            new Dictionary<string, object?> { ["text"] = "hello" },
+            cancellationToken);
 
         {{ `listed.Select(tool => $"{tool.Server}/{tool.Name}").Order(StringComparer.Ordinal)` | should_be `["echo-server/echo", "echo-server/sees"]` }};
         {{ `result.IsError` | should_be_false }};
@@ -40,7 +47,10 @@ public sealed class McpClientTests
     {
         var cancellationToken = {{ test_cancellation_token }};
         await using var server = await EchoServer.StartHttpAsync(Token, "echo", cancellationToken);
-        await using var services = await HostServicesAsync(DeclareByUrl(withToken: false), UrlParameters(server), cancellationToken);
+        await using var services = await HostServicesAsync(
+            DeclareByUrl(withToken: false),
+            UrlParameters(server),
+            cancellationToken);
         var tools = services.GetRequiredService<IMcpTools>();
 
         var refusal = await {{ should_throw_async `HttpRequestException` `() => tools.ListAsync(cancellationToken)` }};
@@ -59,14 +69,28 @@ public sealed class McpClientTests
                 "echo-process",
                 builder.AddParameter("echo-process-command"),
                 [serverAssembly],
-                new Dictionary<string, IResourceBuilder<ParameterResource>> { [EchoServer.TokenVariable] = builder.AddParameter("echo-process-token", secret: true) }),
+                new Dictionary<string, IResourceBuilder<ParameterResource>> { [EchoServer.TokenVariable] = builder.AddParameter(
+                    "echo-process-token",
+                    secret: true) }),
             new Dictionary<string, string> { ["echo-process-command"] = "dotnet", ["echo-process-token"] = Token },
             cancellationToken);
         var tools = services.GetRequiredService<IMcpTools>();
 
-        var echo = await tools.CallAsync("echo-process", "echo", new Dictionary<string, object?> { ["text"] = "hello" }, cancellationToken);
-        var seesToken = await tools.CallAsync("echo-process", "sees", new Dictionary<string, object?> { ["variable"] = EchoServer.TokenVariable }, cancellationToken);
-        var seesHostOnly = await tools.CallAsync("echo-process", "sees", new Dictionary<string, object?> { ["variable"] = HostOnlyVariable }, cancellationToken);
+        var echo = await tools.CallAsync(
+            "echo-process",
+            "echo",
+            new Dictionary<string, object?> { ["text"] = "hello" },
+            cancellationToken);
+        var seesToken = await tools.CallAsync(
+            "echo-process",
+            "sees",
+            new Dictionary<string, object?> { ["variable"] = EchoServer.TokenVariable },
+            cancellationToken);
+        var seesHostOnly = await tools.CallAsync(
+            "echo-process",
+            "sees",
+            new Dictionary<string, object?> { ["variable"] = HostOnlyVariable },
+            cancellationToken);
 
         {{ `echo.Text` | should_be `"echo: hello"` }};
         {{ `seesToken.Text` | should_be `"true"` }};
@@ -78,10 +102,15 @@ public sealed class McpClientTests
     {
         var cancellationToken = {{ test_cancellation_token }};
         await using var server = await EchoServer.StartHttpAsync(Token, "echo", cancellationToken);
-        await using var services = await HostServicesAsync(DeclareByUrl(withToken: true), UrlParameters(server), cancellationToken);
+        await using var services = await HostServicesAsync(
+            DeclareByUrl(withToken: true),
+            UrlParameters(server),
+            cancellationToken);
         using var chat = new ChatClientBuilder(new ToolCallingChatClient("echo-server__echo")).UseMcpTools(AllowEveryCall).Build(services);
 
-        var response = await chat.GetResponseAsync("Say hello through the echo tool.", cancellationToken: cancellationToken);
+        var response = await chat.GetResponseAsync(
+            "Say hello through the echo tool.",
+            cancellationToken: cancellationToken);
 
         {{ `response.Text` | should_start_with `"The tool said:"` }};
         {{ `response.Text` | should_contain `"echo: hello"` }};
@@ -95,14 +124,22 @@ public sealed class McpClientTests
         await using var second = await EchoServer.StartHttpAsync(Token, "second", cancellationToken);
         await using var services = await HostServicesAsync(
             (builder, host) => host
-                .WithMcpServerUrl("first", builder.AddParameter("first-url"), builder.AddParameter("first-token", secret: true))
-                .WithMcpServerUrl("second", builder.AddParameter("second-url"), builder.AddParameter("second-token", secret: true)),
+                .WithMcpServerUrl(
+                    "first",
+                    builder.AddParameter("first-url"),
+                    builder.AddParameter("first-token", secret: true))
+                .WithMcpServerUrl(
+                    "second",
+                    builder.AddParameter("second-url"),
+                    builder.AddParameter("second-token", secret: true)),
             new Dictionary<string, string> { ["first-url"] = Endpoint(first), ["first-token"] = Token, ["second-url"] = Endpoint(second), ["second-token"] = Token },
             cancellationToken);
         var model = new ToolCallingChatClient("second__echo");
         using var chat = new ChatClientBuilder(model).UseMcpTools(AllowEveryCall).Build(services);
 
-        var response = await chat.GetResponseAsync("Say hello through the second server's echo.", cancellationToken: cancellationToken);
+        var response = await chat.GetResponseAsync(
+            "Say hello through the second server's echo.",
+            cancellationToken: cancellationToken);
 
         {{ `model.Offered` | should_contain `"first__echo"` }};
         {{ `model.Offered` | should_contain `"second__echo"` }};
@@ -114,7 +151,10 @@ public sealed class McpClientTests
     {
         var cancellationToken = {{ test_cancellation_token }};
         await using var server = await EchoServer.StartHttpAsync(Token, "echo", cancellationToken);
-        await using var services = await HostServicesAsync(DeclareByUrl(withToken: true), UrlParameters(server), cancellationToken);
+        await using var services = await HostServicesAsync(
+            DeclareByUrl(withToken: true),
+            UrlParameters(server),
+            cancellationToken);
         List<McpToolCall> checkedCalls = [];
         using var chat = new ChatClientBuilder(new ToolCallingChatClient("echo-server__echo"))
             .UseMcpTools(call =>
@@ -124,7 +164,9 @@ public sealed class McpClientTests
             })
             .Build(services);
 
-        var response = await chat.GetResponseAsync("Say hello through the echo tool.", cancellationToken: cancellationToken);
+        var response = await chat.GetResponseAsync(
+            "Say hello through the echo tool.",
+            cancellationToken: cancellationToken);
 
         var refused = {{ `checkedCalls` | should_have_single_item }};
         {{ `refused.Server` | should_be `"echo-server"` }};
@@ -142,7 +184,9 @@ public sealed class McpClientTests
         await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.AppHost>(cancellationToken);
         var edge = builder.CreateResourceBuilder(builder.Resources.OfType<DotnetProjectResource>().Single(resource => resource.Name == "host"));
 
-        var refusal = {{ should_throw `ArgumentException` `() => edge.WithMcpServerUrl("echo-server", builder.AddParameter("echo-server-url"))` }};
+        var refusal = {{ should_throw `ArgumentException` `() => edge.WithMcpServerUrl(
+            "echo-server",
+            builder.AddParameter("echo-server-url"))` }};
 
         {{ `refusal.Message` | should_contain `"'host' is not a service host"` }};
     }

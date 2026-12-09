@@ -4,6 +4,9 @@ namespace Microsoft.Extensions.DependencyInjection;
 
 public static class TenancyRegistration
 {
-    public static IServiceCollection AddTenancy(this IServiceCollection services) =>
-        services.AddHttpContextAccessor().AddScoped<ITenantContext, HttpTenantContext>();
+    extension(IServiceCollection services)
+    {
+        public IServiceCollection AddTenancy() =>
+            services.AddHttpContextAccessor().AddScoped<ITenantContext, HttpTenantContext>();
+    }
 }

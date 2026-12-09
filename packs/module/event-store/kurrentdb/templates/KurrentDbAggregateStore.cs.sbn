@@ -4,26 +4,33 @@ using KurrentDB.Client;
 namespace {{ namespace }}.BuildingBlocks.EventStore;
 
 /// <summary>A module's aggregate store over KurrentDB: one stream per aggregate, in the module's category.</summary>
-public abstract class KurrentDbAggregateStore(KurrentDBClient client, ModuleEventStore events) : IAggregateStore
+public abstract class KurrentDbAggregateStore(
+    KurrentDBClient client,
+    ModuleEventStore events) : IAggregateStore
 {
 {{~ if project["backend.absence"] == "option" ~}}
-    public async Task<Option<TAggregate>> LoadAsync<TAggregate>(IAggregateId id, CancellationToken cancellationToken)
+    public async Task<Option<TAggregate>> LoadAsync<TAggregate>(
+        IAggregateId id,
+        CancellationToken cancellationToken)
 {{~ else ~}}
-    public async Task<TAggregate?> LoadAsync<TAggregate>(IAggregateId id, CancellationToken cancellationToken)
+    public async Task<TAggregate?> LoadAsync<TAggregate>(
+        IAggregateId id,
+        CancellationToken cancellationToken)
 {{~ end ~}}
         where TAggregate : class, IEventSourced
     {
         {{ not_null "id" }}
 
-        var stream = client.ReadStreamAsync(Direction.Forwards, events.StreamOf(id), StreamPosition.Start, cancellationToken: cancellationToken);
-        if (await stream.ReadState == ReadState.StreamNotFound)
-        {
+        var stream = client.ReadStreamAsync(
+            Direction.Forwards,
+            events.StreamOf(id),
+            StreamPosition.Start,
+            cancellationToken: cancellationToken);
 {{~ if project["backend.absence"] == "option" ~}}
-            return Option<TAggregate>.None;
+        if (await stream.ReadState == ReadState.StreamNotFound) return Option<TAggregate>.None;
 {{~ else ~}}
-            return null;
+        if (await stream.ReadState == ReadState.StreamNotFound) return null;
 {{~ end ~}}
-        }
 
         List<IDomainEvent> history = [];
         await foreach (var stored in stream)
@@ -41,14 +48,13 @@ public abstract class KurrentDbAggregateStore(KurrentDBClient client, ModuleEven
 {{~ end ~}}
     }
 
-    public async Task SaveAsync(IEventSourced aggregate, CancellationToken cancellationToken)
+    public async Task SaveAsync(
+        IEventSourced aggregate,
+        CancellationToken cancellationToken)
     {
         {{ not_null "aggregate" }}
 
-        if (aggregate.PendingEvents.Count == 0)
-        {
-            return;
-        }
+        if (aggregate.PendingEvents.Count == 0) return;
 
         // The revision the stream must still be at, its last event's number: KurrentDB rejects the append
         // (WrongExpectedVersionException) if another one appended in between.

@@ -14,5 +14,9 @@ public interface IMcpTools
     /// <param name="tool">The tool's name, as the server lists it.</param>
     /// <param name="arguments">The tool's arguments, serialised to JSON.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    Task<McpToolResult> CallAsync(string server, string tool, IReadOnlyDictionary<string, object?> arguments, CancellationToken cancellationToken);
+    Task<McpToolResult> CallAsync(
+        string server,
+        string tool,
+        IReadOnlyDictionary<string, object?> arguments,
+        CancellationToken cancellationToken);
 }

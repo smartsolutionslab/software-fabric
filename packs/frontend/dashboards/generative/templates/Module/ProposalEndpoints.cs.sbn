@@ -18,11 +18,20 @@ public sealed class ProposalEndpoints : IEndpoint
     {
         {{ not_null "endpoints" }}
 
-        endpoints.MapGet("/widget-proposals", async (string source, string visual, string? replaces, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+        endpoints.MapGet(
+            "/widget-proposals",
+            async (string source, string visual, string? replaces, IDispatcher dispatcher, CancellationToken cancellationToken) =>
 {{~ if option ~}}
-            (await dispatcher.QueryAsync(new ProposeWidget(source, visual, replaces is null ? Option<string>.None : Option<string>.Some(replaces)), cancellationToken)).ToHttpResult())
+                (await dispatcher.QueryAsync(
+                new ProposeWidget(
+                    source,
+                    visual,
+                    replaces is null ? Option<string>.None : Option<string>.Some(replaces)),
+                cancellationToken)).ToHttpResult())
 {{~ else ~}}
-            (await dispatcher.QueryAsync(new ProposeWidget(source, visual, replaces), cancellationToken)).ToHttpResult())
+            (await dispatcher.QueryAsync(
+                new ProposeWidget(source, visual, replaces),
+                cancellationToken)).ToHttpResult())
 {{~ end ~}}
             .Sends<ProposeWidget>()
             .ExcludeFromDescription();

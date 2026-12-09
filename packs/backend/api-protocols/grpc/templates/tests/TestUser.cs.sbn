@@ -7,7 +7,10 @@ using Microsoft.Extensions.Options;
 namespace {{ namespace }}.GrpcServices.Tests;
 
 /// <summary>Signs in the user a call names in <see cref="Header"/>, in place of the identity provider's token; a call without it is anonymous.</summary>
-public sealed class TestUser(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
+public sealed class TestUser(
+    IOptionsMonitor<AuthenticationSchemeOptions> options,
+    ILoggerFactory logger,
+    UrlEncoder encoder)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string SchemeName = "Test";

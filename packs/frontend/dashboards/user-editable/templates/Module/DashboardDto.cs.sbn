@@ -1,3 +1,6 @@
 namespace {{ namespace }}.Modules.Dashboards.Application.DTOs;
 
-public sealed record DashboardDto(Guid Id, string Name, IReadOnlyList<DashboardWidgetDto> Widgets);
+public sealed record DashboardDto(
+    Guid Id,
+    string Name,
+    IReadOnlyList<DashboardWidgetDto> Widgets);

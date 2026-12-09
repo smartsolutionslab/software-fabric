@@ -6,7 +6,14 @@
                 .WithEnvironment("POSTGRES_PASSWORD", "postgres")
                 .WithEnvironment("POSTGRES_DB", "database")
                 // The image's first start runs a server on its socket only; the server on TCP is the one that stays.
-                .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted("pg_isready", "--host", "127.0.0.1", "--dbname", "database", "--username", "postgres"))
+                .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted(
+                    "pg_isready",
+                    "--host",
+                    "127.0.0.1",
+                    "--dbname",
+                    "database",
+                    "--username",
+                    "postgres"))
                 .Build(),
             cancellationToken);
         settings["ConnectionStrings:database"] = $"Host={postgres.Hostname};Port={postgres.GetMappedPublicPort(5432)};Database=database;Username=postgres;Password=postgres";

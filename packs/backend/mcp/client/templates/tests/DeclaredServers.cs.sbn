@@ -37,7 +37,9 @@ internal static class DeclaredServers
         {
             var configuration = await ServiceHostConfigurationAsync(module, declare, parameters, cancellationToken);
             declared ??= configuration;
-            if (!configuration.OrderBy(entry => entry.Key, StringComparer.Ordinal).SequenceEqual(declared.OrderBy(entry => entry.Key, StringComparer.Ordinal)))
+            if (!configuration.OrderBy(
+                entry => entry.Key,
+                StringComparer.Ordinal).SequenceEqual(declared.OrderBy(entry => entry.Key, StringComparer.Ordinal)))
             {
                 throw new InvalidOperationException($"The service host {module} receives other MCP servers than {modules[0]}.");
             }
@@ -64,14 +66,20 @@ internal static class DeclaredServers
 
         // Only what the test's declarations add to the service host's environment.
         Dictionary<string, object> environment = [];
-        var context = new EnvironmentCallbackContext(builder.ExecutionContext, host.Resource, environment, cancellationToken);
+        var context = new EnvironmentCallbackContext(
+            builder.ExecutionContext,
+            host.Resource,
+            environment,
+            cancellationToken);
         foreach (var callback in host.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>().Where(callback => !application.Contains(callback)))
         {
             await callback.Callback(context);
         }
 
         Dictionary<string, string?> configuration = [];
-        foreach (var (variable, value) in environment.Where(entry => entry.Key.StartsWith("Mcp__", StringComparison.Ordinal)))
+        foreach (var (variable, value) in environment.Where(entry => entry.Key.StartsWith(
+            "Mcp__",
+            StringComparison.Ordinal)))
         {
             configuration[variable.Replace("__", ":", StringComparison.Ordinal)] = value switch
             {
@@ -109,14 +117,20 @@ internal static class DeclaredServers
 
         // Only what the test's declarations add to the host's environment.
         Dictionary<string, object> environment = [];
-        var context = new EnvironmentCallbackContext(builder.ExecutionContext, host.Resource, environment, cancellationToken);
+        var context = new EnvironmentCallbackContext(
+            builder.ExecutionContext,
+            host.Resource,
+            environment,
+            cancellationToken);
         foreach (var callback in host.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>().Where(callback => !application.Contains(callback)))
         {
             await callback.Callback(context);
         }
 
         Dictionary<string, string?> configuration = [];
-        foreach (var (variable, value) in environment.Where(entry => entry.Key.StartsWith("Mcp__", StringComparison.Ordinal)))
+        foreach (var (variable, value) in environment.Where(entry => entry.Key.StartsWith(
+            "Mcp__",
+            StringComparison.Ordinal)))
         {
             configuration[variable.Replace("__", ":", StringComparison.Ordinal)] = value switch
             {

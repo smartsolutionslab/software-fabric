@@ -30,12 +30,17 @@ internal sealed class DashboardsModuleUnderTest : IAsyncDisposable
 
     private readonly ServiceProvider services;
 
-    public DashboardsModuleUnderTest(string? subject = Owner, params string[] hiddenWidgets)
+    public DashboardsModuleUnderTest(
+        string? subject = Owner,
+        params string[] hiddenWidgets)
         : this(new InMemoryDashboardStore(), subject, hiddenWidgets)
     {
     }
 
-    private DashboardsModuleUnderTest(InMemoryDashboardStore store, string? subject, string[] hiddenWidgets)
+    private DashboardsModuleUnderTest(
+        InMemoryDashboardStore store,
+        string? subject,
+        string[] hiddenWidgets)
     {
         Store = store;
         var collection = new ServiceCollection().AddLogging();
@@ -77,13 +82,17 @@ internal sealed class DashboardsModuleUnderTest : IAsyncDisposable
     /// <summary>The same module and table for another caller, so one user's dashboards sit beside another's.</summary>
     public DashboardsModuleUnderTest SignedInAs(string subject) => new(Store, subject, []);
 
-    public async Task<TResult> SendAsync<TResult>(ICommand<TResult> command, CancellationToken cancellationToken)
+    public async Task<TResult> SendAsync<TResult>(
+        ICommand<TResult> command,
+        CancellationToken cancellationToken)
     {
         await using var scope = services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<IDispatcher>().SendAsync(command, cancellationToken);
     }
 
-    public async Task<TResult> QueryAsync<TResult>(IQuery<TResult> query, CancellationToken cancellationToken)
+    public async Task<TResult> QueryAsync<TResult>(
+        IQuery<TResult> query,
+        CancellationToken cancellationToken)
     {
         await using var scope = services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<IDispatcher>().QueryAsync(query, cancellationToken);

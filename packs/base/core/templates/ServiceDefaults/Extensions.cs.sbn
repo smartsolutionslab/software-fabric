@@ -21,84 +21,90 @@ public static class Extensions
     private const string ModelTelemetry = "Experimental.Microsoft.Extensions.AI";
 {{~ end ~}}
 
-    public static TBuilder AddServiceDefaults<TBuilder>(this TBuilder builder)
+    extension<TBuilder>(TBuilder builder)
         where TBuilder : IHostApplicationBuilder
     {
-        builder.ConfigureOpenTelemetry();
-        builder.AddDefaultHealthChecks();
-        builder.Services.TryAddSingleton(TimeProvider.System);
-        builder.Services.AddServiceDiscovery();
-        builder.Services.ConfigureHttpClientDefaults(http =>
+        public TBuilder AddServiceDefaults()
         {
-            http.AddStandardResilienceHandler(IdempotentRetry.RetryIdempotentMethodsOnly);
-            http.AddServiceDiscovery();
-        });
+            builder.ConfigureOpenTelemetry();
+            builder.AddDefaultHealthChecks();
+            builder.Services.TryAddSingleton(TimeProvider.System);
+            builder.Services.AddServiceDiscovery();
+            builder.Services.ConfigureHttpClientDefaults(http =>
+            {
+                http.AddStandardResilienceHandler(IdempotentRetry.RetryIdempotentMethodsOnly);
+                http.AddServiceDiscovery();
+            });
 
-        return builder;
-    }
+            return builder;
+        }
 
-    public static TBuilder ConfigureOpenTelemetry<TBuilder>(this TBuilder builder)
-        where TBuilder : IHostApplicationBuilder
-    {
-        builder.Logging.AddOpenTelemetry(logging =>
+        public TBuilder ConfigureOpenTelemetry()
         {
-            logging.IncludeFormattedMessage = true;
-            logging.IncludeScopes = true;
-        });
+            builder.Logging.AddOpenTelemetry(logging =>
+            {
+                logging.IncludeFormattedMessage = true;
+                logging.IncludeScopes = true;
+            });
 
-        builder.Services.AddOpenTelemetry()
-            .WithMetrics(metrics => metrics
-                .AddAspNetCoreInstrumentation()
-                .AddHttpClientInstrumentation()
+            builder.Services.AddOpenTelemetry()
+                .WithMetrics(metrics => metrics
+                    .AddAspNetCoreInstrumentation()
+                    .AddHttpClientInstrumentation()
 {{~ if project["backend.llm"] != "none" ~}}
-                .AddRuntimeInstrumentation()
-                .AddMeter(ModelTelemetry))
+                    .AddRuntimeInstrumentation()
+                    .AddMeter(ModelTelemetry))
 {{~ else ~}}
-                .AddRuntimeInstrumentation())
+                    .AddRuntimeInstrumentation())
 {{~ end ~}}
-            .WithTracing(tracing => tracing
-                .AddSource(builder.Environment.ApplicationName)
+                .WithTracing(tracing => tracing
+                    .AddSource(builder.Environment.ApplicationName)
 {{~ if project["backend.llm"] != "none" ~}}
-                .AddSource(ModelTelemetry)
+                    .AddSource(ModelTelemetry)
 {{~ end ~}}
 {{~ if slots["service-defaults.activity-sources"] != "" ~}}
-                .AddSource({{ slots["service-defaults.activity-sources"] }})
+                    .AddSource({{ slots["service-defaults.activity-sources"] }})
 {{~ end ~}}
-                .AddAspNetCoreInstrumentation(options =>
-                    options.Filter = context =>
-                        !context.Request.Path.StartsWithSegments(HealthEndpointPath)
-                        && !context.Request.Path.StartsWithSegments(AlivenessEndpointPath))
-                .AddHttpClientInstrumentation());
+                    .AddAspNetCoreInstrumentation(options =>
+                        options.Filter = context =>
+                            !context.Request.Path.StartsWithSegments(HealthEndpointPath)
+                            && !context.Request.Path.StartsWithSegments(AlivenessEndpointPath))
+                    .AddHttpClientInstrumentation());
 
-        if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]))
-        {
-            builder.Services.AddOpenTelemetry().UseOtlpExporter();
+            if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]))
+            {
+                builder.Services.AddOpenTelemetry().UseOtlpExporter();
+            }
+
+            return builder;
         }
 
-        return builder;
-    }
-
-    public static TBuilder AddDefaultHealthChecks<TBuilder>(this TBuilder builder)
-        where TBuilder : IHostApplicationBuilder
-    {
-        builder.Services.AddHealthChecks()
-            .AddCheck("self", () => HealthCheckResult.Healthy(), ["live"]);
-
-        return builder;
-    }
-
-    public static WebApplication MapDefaultEndpoints(this WebApplication app)
-    {
-        {{ not_null "app" }}
-
-        // Health endpoints outside Development need a deliberate decision: https://aka.ms/aspire/healthchecks
-        if (app.Environment.IsDevelopment())
+        public TBuilder AddDefaultHealthChecks()
         {
-            // Probed without a token, by Aspire and by orchestrators, so anonymous where they are mapped.
-            app.MapHealthChecks(HealthEndpointPath).AllowAnonymous();
-            app.MapHealthChecks(AlivenessEndpointPath, new HealthCheckOptions { Predicate = check => check.Tags.Contains("live") }).AllowAnonymous();
-        }
+            builder.Services.AddHealthChecks()
+                .AddCheck("self", () => HealthCheckResult.Healthy(), ["live"]);
 
-        return app;
+            return builder;
+        }
+    }
+
+    extension(WebApplication app)
+    {
+        public WebApplication MapDefaultEndpoints()
+        {
+            {{ not_null "app" }}
+
+            // Health endpoints outside Development need a deliberate decision: https://aka.ms/aspire/healthchecks
+            if (app.Environment.IsDevelopment())
+            {
+                // Probed without a token, by Aspire and by orchestrators, so anonymous where they are mapped.
+                app.MapHealthChecks(HealthEndpointPath).AllowAnonymous();
+                app.MapHealthChecks(
+                    AlivenessEndpointPath,
+                    new HealthCheckOptions { Predicate = check => check.Tags.Contains("live") }).AllowAnonymous();
+            }
+
+            return app;
+        }
     }
 }

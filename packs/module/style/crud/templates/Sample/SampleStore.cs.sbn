@@ -12,16 +12,25 @@ public sealed class SampleStore({{ module.namespace }}DbContext context) : ISamp
     public void Add(Sample sample) => context.Add(sample);
 
 {{~ if option ~}}
-    public async Task<Option<Sample>> FindAsync(Guid id, CancellationToken cancellationToken) =>
-        await context.Set<Sample>().AsNoTracking().SingleOrDefaultAsync(sample => sample.Id == id, cancellationToken) is { } sample
+    public async Task<Option<Sample>> FindAsync(
+        Guid id,
+        CancellationToken cancellationToken) =>
+        await context.Set<Sample>().AsNoTracking().SingleOrDefaultAsync(
+            sample => sample.Id == id,
+            cancellationToken) is { } sample
             ? Option<Sample>.Some(sample)
             : Option<Sample>.None;
 {{~ else ~}}
-    public Task<Sample?> FindAsync(Guid id, CancellationToken cancellationToken) =>
+    public Task<Sample?> FindAsync(
+        Guid id,
+        CancellationToken cancellationToken) =>
         context.Set<Sample>().AsNoTracking().SingleOrDefaultAsync(sample => sample.Id == id, cancellationToken);
 {{~ end ~}}
 
-    public async Task<PagedResult<Sample>> ListAsync(Page page, PageSize pageSize, CancellationToken cancellationToken)
+    public async Task<PagedResult<Sample>> ListAsync(
+        Page page,
+        PageSize pageSize,
+        CancellationToken cancellationToken)
     {
         {{ not_null "page" }}
         {{ not_null "pageSize" }}

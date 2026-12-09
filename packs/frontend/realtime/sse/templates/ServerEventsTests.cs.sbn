@@ -51,8 +51,14 @@ public class ServerEventsTests({{ integration_fixture }})
         var cancellationToken = {{ test_cancellation_token }};
         using var first = await {{ signed_in_host_client `"developer"` }};
         using var second = await {{ signed_in_host_client `"developer-b"` }};
-        await using var firstBrowser = await Browser.OpenAsync({{ host_client }}, first, cancellationToken);
-        await using var secondBrowser = await Browser.OpenAsync({{ host_client }}, second, cancellationToken);
+        await using var firstBrowser = await Browser.OpenAsync(
+            {{ host_client }},
+            first,
+            cancellationToken);
+        await using var secondBrowser = await Browser.OpenAsync(
+            {{ host_client }},
+            second,
+            cancellationToken);
 
         // Each browser first receives an event of its own tenant, so both are known to listen before either is checked.
         var secondText = await SendUntilReceivedAsync(second, secondBrowser, cancellationToken);
@@ -72,7 +78,10 @@ public class ServerEventsTests({{ integration_fixture }})
 {{~ else ~}}
         using var sender = {{ host_client }};
 {{~ end ~}}
-        await using var browser = await Browser.OpenAsync({{ host_client }}, sender, cancellationToken);
+        await using var browser = await Browser.OpenAsync(
+            {{ host_client }},
+            sender,
+            cancellationToken);
 
         List<string> received = [];
         foreach (var module in Modules())
@@ -94,7 +103,10 @@ public class ServerEventsTests({{ integration_fixture }})
 {{~ else ~}}
         using var sender = {{ host_client }};
 {{~ end ~}}
-        await using var browser = await Browser.OpenAsync({{ host_client }}, sender, cancellationToken);
+        await using var browser = await Browser.OpenAsync(
+            {{ host_client }},
+            sender,
+            cancellationToken);
 
         var text = await SendUntilReceivedAsync(sender, browser, cancellationToken);
 
@@ -108,7 +120,10 @@ public class ServerEventsTests({{ integration_fixture }})
     {
         using var anonymous = {{ host_client }};
 
-        var refusal = await {{ should_throw_async `HttpRequestException` (`Browser.OpenAsync(` + host_client + `, anonymous, ` + test_cancellation_token + `)`) }};
+        var refusal = await {{ should_throw_async `HttpRequestException` (`Browser.OpenAsync(
+            ` + host_client + `,
+            anonymous,
+            ` + test_cancellation_token + `)`) }};
 
         {{ `refusal.StatusCode` | should_be `HttpStatusCode.Unauthorized` }};
     }
@@ -118,7 +133,10 @@ public class ServerEventsTests({{ integration_fixture }})
     {
         var cancellationToken = {{ test_cancellation_token }};
         using var caller = await ShortLivedCallerAsync("developer", cancellationToken);
-        await using var browser = await Browser.OpenAsync({{ host_client }}, caller, cancellationToken);
+        await using var browser = await Browser.OpenAsync(
+            {{ host_client }},
+            caller,
+            cancellationToken);
 
         var closed = await browser.ClosesWithinAsync(TimeSpan.FromMinutes(1), cancellationToken);
 
@@ -137,7 +155,9 @@ public class ServerEventsTests({{ integration_fixture }})
         {{ `projects` | should_not_be_empty }};
 
         return [.. projects
-            .Where(resource => resource.GetProjectMetadata().ProjectPath.Contains(ServicesFolder, StringComparison.Ordinal))
+            .Where(resource => resource.GetProjectMetadata().ProjectPath.Contains(
+                ServicesFolder,
+                StringComparison.Ordinal))
             .Select(resource => resource.Name)
             .Order(StringComparer.Ordinal)];
     }
@@ -147,27 +167,40 @@ public class ServerEventsTests({{ integration_fixture }})
     /// crosses the broker and the edge, and a stream is listening only once the edge has started it, so an event sent at
     /// once may reach nobody.
     /// </summary>
-    private static async Task<string> SendUntilReceivedAsync(HttpClient sender, Browser browser, string module, CancellationToken cancellationToken)
+    private static async Task<string> SendUntilReceivedAsync(
+        HttpClient sender,
+        Browser browser,
+        string module,
+        CancellationToken cancellationToken)
     {
         var text = $"test event from {module} {Guid.CreateVersion7()}";
         using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         patience.CancelAfter(Patience);
         while (!browser.Received.Contains(text))
         {
-            using var sent = await sender.PostAsJsonAsync(new Uri($"/{module}/server-events/test", UriKind.Relative), new { text }, patience.Token);
+            using var sent = await sender.PostAsJsonAsync(
+                new Uri($"/{module}/server-events/test", UriKind.Relative),
+                new { text },
+                patience.Token);
 {{~ else ~}}
     /// <summary>
     /// Sends test events until the browser has received one, and returns its text: a stream is listening only once the
     /// host has started it, so an event sent at once may reach nobody.
     /// </summary>
-    private static async Task<string> SendUntilReceivedAsync(HttpClient sender, Browser browser, CancellationToken cancellationToken)
+    private static async Task<string> SendUntilReceivedAsync(
+        HttpClient sender,
+        Browser browser,
+        CancellationToken cancellationToken)
     {
         var text = $"test event {Guid.CreateVersion7()}";
         using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         patience.CancelAfter(Patience);
         while (!browser.Received.Contains(text))
         {
-            using var sent = await sender.PostAsJsonAsync(new Uri("/server-events/test", UriKind.Relative), new { text }, patience.Token);
+            using var sent = await sender.PostAsJsonAsync(
+                new Uri("/server-events/test", UriKind.Relative),
+                new { text },
+                patience.Token);
 {{~ end ~}}
             sent.EnsureSuccessStatusCode();
             await Task.Delay(TimeSpan.FromMilliseconds(200), patience.Token);
@@ -180,7 +213,9 @@ public class ServerEventsTests({{ integration_fixture }})
     /// <summary>
     {{ short_lived_test_user_token_summary }}
     /// </summary>
-    private async Task<HttpClient> ShortLivedCallerAsync(string user, CancellationToken cancellationToken)
+    private async Task<HttpClient> ShortLivedCallerAsync(
+        string user,
+        CancellationToken cancellationToken)
     {
         {{ short_lived_test_user_token running_application "user" "ShortLifespan" }}
 
@@ -204,7 +239,9 @@ public class ServerEventsTests({{ integration_fixture }})
         private readonly HttpResponseMessage stream;
         private Task reading = Task.CompletedTask;
 
-        private Browser(HttpClient client, HttpResponseMessage stream)
+        private Browser(
+            HttpClient client,
+            HttpResponseMessage stream)
         {
             this.client = client;
             this.stream = stream;
@@ -213,14 +250,20 @@ public class ServerEventsTests({{ integration_fixture }})
         public IReadOnlyCollection<string> Received => received;
 
         /// <summary>Opens the stream on a client of its own, which it disposes, with the caller's token.</summary>
-        public static async Task<Browser> OpenAsync(HttpClient client, HttpClient caller, CancellationToken cancellationToken)
+        public static async Task<Browser> OpenAsync(
+            HttpClient client,
+            HttpClient caller,
+            CancellationToken cancellationToken)
         {
             var token = caller.DefaultRequestHeaders.Authorization?.Parameter;
             var path = token is null ? "/server-events" : $"/server-events?access_token={Uri.EscapeDataString(token)}";
             HttpResponseMessage? stream = null;
             try
             {
-                stream = await client.GetAsync(new Uri(path, UriKind.Relative), HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                stream = await client.GetAsync(
+                    new Uri(path, UriKind.Relative),
+                    HttpCompletionOption.ResponseHeadersRead,
+                    cancellationToken);
                 stream.EnsureSuccessStatusCode();
                 var browser = new Browser(client, stream);
                 browser.reading = browser.ReadAsync();
@@ -235,7 +278,9 @@ public class ServerEventsTests({{ integration_fixture }})
         }
 
         /// <summary>Whether the host ends the stream within the time given.</summary>
-        public async Task<bool> ClosesWithinAsync(TimeSpan time, CancellationToken cancellationToken)
+        public async Task<bool> ClosesWithinAsync(
+            TimeSpan time,
+            CancellationToken cancellationToken)
         {
             try
             {
@@ -270,7 +315,9 @@ public class ServerEventsTests({{ integration_fixture }})
             await using var body = await stream.Content.ReadAsStreamAsync(stop.Token);
             await foreach (var item in SseParser.Create(body).EnumerateAsync(stop.Token))
             {
-                if (item.EventType == "TestEvent" && JsonSerializer.Deserialize<TestEventReceived>(item.Data, JsonSerializerOptions.Web) is { } testEvent)
+                if (item.EventType == "TestEvent" && JsonSerializer.Deserialize<TestEventReceived>(
+                    item.Data,
+                    JsonSerializerOptions.Web) is { } testEvent)
                 {
                     received.Enqueue(testEvent.Text);
                 }

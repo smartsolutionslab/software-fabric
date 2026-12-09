@@ -7,13 +7,16 @@ namespace Microsoft.Extensions.DependencyInjection;
 
 public static partial class DuplicateStreamResponses
 {
-    /// <summary>
-    /// A save that starts a stream another save has already started answers <c>409</c> problem details with the code
-    /// <see cref="DuplicateStreamExceptionHandler.Code"/>; every other event store failure stays a <c>500</c>.
-    /// </summary>
-    public static IServiceCollection AddDuplicateStreamResponses(this IServiceCollection services) =>
-        services.AddProblemDetails()
-            .AddExceptionHandler<DuplicateStreamExceptionHandler>();
+    extension(IServiceCollection services)
+    {
+        /// <summary>
+        /// A save that starts a stream another save has already started answers <c>409</c> problem details with the code
+        /// <see cref="DuplicateStreamExceptionHandler.Code"/>; every other event store failure stays a <c>500</c>.
+        /// </summary>
+        public IServiceCollection AddDuplicateStreamResponses() =>
+            services.AddProblemDetails()
+                .AddExceptionHandler<DuplicateStreamExceptionHandler>();
+    }
 
     /// <summary>
     /// The backstop for two creates of one aggregate id, the event store's counterpart of a unique index. Both can find
@@ -21,7 +24,9 @@ public static partial class DuplicateStreamResponses
     /// (<see cref="WrongExpectedVersionException"/> with <see cref="StreamState.NoStream"/>), and this answers <c>409</c>
     /// instead of <c>500</c>.
     /// </summary>
-    private sealed partial class DuplicateStreamExceptionHandler(IProblemDetailsService problemDetails, ILogger<DuplicateStreamExceptionHandler> logger) : IExceptionHandler
+    private sealed partial class DuplicateStreamExceptionHandler(
+        IProblemDetailsService problemDetails,
+        ILogger<DuplicateStreamExceptionHandler> logger) : IExceptionHandler
     {
         /// <summary>The <c>code</c> of every problem a duplicate stream answers, the one a unique index's refusal answers too.</summary>
         public const string Code = "already-exists";
@@ -30,7 +35,10 @@ public static partial class DuplicateStreamResponses
         /// Only a stream that had to be new: an append that loses to another on a stream that exists (the same exception,
         /// expecting a revision) is a lost update, not a duplicate, and stays a <c>500</c>.
         /// </summary>
-        public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
+        public async ValueTask<bool> TryHandleAsync(
+            HttpContext httpContext,
+            Exception exception,
+            CancellationToken cancellationToken)
         {
             {{ not_null "httpContext" }}
 

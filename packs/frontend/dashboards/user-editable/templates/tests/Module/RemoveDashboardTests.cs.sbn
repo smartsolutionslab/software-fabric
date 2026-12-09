@@ -17,7 +17,9 @@ public class RemoveDashboardTests
         await using var module = new DashboardsModuleUnderTest();
         var id = await SavedDashboards.SaveAsync(module, "Sales", 1, {{ test_cancellation_token }});
 
-        var result = await module.SendAsync(new RemoveDashboard({{ if ddd }}DashboardId.From(id){{ else }}id{{ end }}), {{ test_cancellation_token }});
+        var result = await module.SendAsync(
+            new RemoveDashboard({{ if ddd }}DashboardId.From(id){{ else }}id{{ end }}),
+            {{ test_cancellation_token }});
 
         {{ `result.IsSuccess` | should_be_true }};
         {{ `module.Store.Stored` | should_be_empty }};
@@ -28,7 +30,9 @@ public class RemoveDashboardTests
     {
         await using var module = new DashboardsModuleUnderTest();
 
-        var result = await module.SendAsync(new RemoveDashboard({{ if ddd }}DashboardId.New(){{ else }}Guid.CreateVersion7(){{ end }}), {{ test_cancellation_token }});
+        var result = await module.SendAsync(
+            new RemoveDashboard({{ if ddd }}DashboardId.New(){{ else }}Guid.CreateVersion7(){{ end }}),
+            {{ test_cancellation_token }});
 
         {{ `result.Error.Code` | should_be `"dashboards.dashboard-not-found"` }};
     }
@@ -40,7 +44,9 @@ public class RemoveDashboardTests
         await using var other = module.SignedInAs(DashboardsModuleUnderTest.OtherOwner);
         var id = await SavedDashboards.SaveAsync(other, "Sales", 1, {{ test_cancellation_token }});
 
-        var result = await module.SendAsync(new RemoveDashboard({{ if ddd }}DashboardId.From(id){{ else }}id{{ end }}), {{ test_cancellation_token }});
+        var result = await module.SendAsync(
+            new RemoveDashboard({{ if ddd }}DashboardId.From(id){{ else }}id{{ end }}),
+            {{ test_cancellation_token }});
 
         {{ `result.Error.Code` | should_be `"dashboards.dashboard-not-found"` }};
         {{ (aggregates ? `module.Store.Stored.Single().Owner.Value` : `module.Store.Stored.Single().Owner`) | should_be `DashboardsModuleUnderTest.OtherOwner` }};
@@ -51,7 +57,9 @@ public class RemoveDashboardTests
     {
         await using var module = new DashboardsModuleUnderTest(null);
 
-        var result = await module.SendAsync(new RemoveDashboard({{ if ddd }}DashboardId.New(){{ else }}Guid.CreateVersion7(){{ end }}), {{ test_cancellation_token }});
+        var result = await module.SendAsync(
+            new RemoveDashboard({{ if ddd }}DashboardId.New(){{ else }}Guid.CreateVersion7(){{ end }}),
+            {{ test_cancellation_token }});
 
         {{ `result.Error.Code` | should_be `"dashboards.not-signed-in"` }};
         {{ `module.Store.Saves` | should_be `0` }};

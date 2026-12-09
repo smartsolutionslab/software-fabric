@@ -32,19 +32,29 @@ public class ResultTests
     {{ test_attribute }}
     public void Match_takes_the_branch_of_the_outcome()
     {
-        {{ `Result<int, ApiError>.Success(42).Match(value => value.ToString(CultureInfo.InvariantCulture), error => error.Code)` | should_be `"42"` }};
-        {{ `Result<int, ApiError>.Failure(NotFound).Match(value => value.ToString(CultureInfo.InvariantCulture), error => error.Code)` | should_be `"billing.invoice-not-found"` }};
+        {{ `Result<int, ApiError>.Success(42).Match(
+            value => value.ToString(CultureInfo.InvariantCulture),
+            error => error.Code)` | should_be `"42"` }};
+        {{ `Result<int, ApiError>.Failure(NotFound).Match(
+            value => value.ToString(CultureInfo.InvariantCulture),
+            error => error.Code)` | should_be `"billing.invoice-not-found"` }};
     }
 
     {{ test_attribute }}
     public void Match_needs_both_branches() =>
-        {{ should_throw `ArgumentException` `() => Result<int, ApiError>.Success(42).Match(null!, error => error.Code)` }};
+        {{ should_throw `ArgumentException` `() => Result<int, ApiError>.Success(42).Match(
+            null!,
+            error => error.Code)` }};
 
     {{ test_attribute }}
     public void Map_error_translates_a_failure_and_keeps_a_success()
     {
-        {{ `Result<int, DomainError>.Success(42).MapError(error => ApiError.From(error, HttpStatusCode.Conflict)).Value` | should_be `42` }};
-        {{ `Result<int, DomainError>.Failure(new InvoiceOverdue()).MapError(error => ApiError.From(error, HttpStatusCode.Conflict)).Error.Code` | should_be `"billing.invoice-overdue"` }};
+        {{ `Result<int, DomainError>.Success(42).MapError(error => ApiError.From(
+            error,
+            HttpStatusCode.Conflict)).Value` | should_be `42` }};
+        {{ `Result<int, DomainError>.Failure(new InvoiceOverdue()).MapError(error => ApiError.From(
+            error,
+            HttpStatusCode.Conflict)).Error.Code` | should_be `"billing.invoice-overdue"` }};
     }
 
     {{ test_attribute }}
@@ -88,7 +98,10 @@ public class ResultTests
             FailureOutcome<ApiError> failure => failure.Error.Code,
         };
 
-    private sealed record InvoiceNotFound() : ApiError("billing.invoice-not-found", "No such invoice.", HttpStatusCode.NotFound);
+    private sealed record InvoiceNotFound() : ApiError(
+        "billing.invoice-not-found",
+        "No such invoice.",
+        HttpStatusCode.NotFound);
 
     private sealed record InvoiceOverdue() : DomainError("billing.invoice-overdue", "The invoice is overdue.");
 }

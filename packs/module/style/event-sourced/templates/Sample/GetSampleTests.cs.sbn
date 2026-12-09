@@ -13,9 +13,13 @@ public class GetSampleTests
     public async Task A_created_sample_is_read_back_by_its_id()
     {
         var samples = new InMemorySamples();
-        var created = await {{ handler }}.HandleAsync(new CreateSample(SampleName.From("Ada")), {{ test_cancellation_token }});
+        var created = await {{ handler }}.HandleAsync(
+            new CreateSample(SampleName.From("Ada")),
+            {{ test_cancellation_token }});
 
-        var sample = await new GetSampleHandler(samples).HandleAsync(new GetSample(created.Value), {{ test_cancellation_token }});
+        var sample = await new GetSampleHandler(samples).HandleAsync(
+            new GetSample(created.Value),
+            {{ test_cancellation_token }});
 
         {{ `sample.Value.Id` | should_be `created.Value` }};
         {{ `sample.Value.Name` | should_be `"Ada"` }};
@@ -26,8 +30,12 @@ public class GetSampleTests
     {
         var handler = new GetSampleHandler(new InMemorySamples());
 
-        var unknown = await handler.HandleAsync(new GetSample(Guid.CreateVersion7()), {{ test_cancellation_token }});
-        var empty = await handler.HandleAsync(new GetSample(Guid.Empty), {{ test_cancellation_token }});
+        var unknown = await handler.HandleAsync(
+            new GetSample(Guid.CreateVersion7()),
+            {{ test_cancellation_token }});
+        var empty = await handler.HandleAsync(
+            new GetSample(Guid.Empty),
+            {{ test_cancellation_token }});
 
         {{ `unknown.Error.Code` | should_be ('"' + module.name + '.sample-not-found"') }};
         {{ `unknown.Error.Status` | should_be `HttpStatusCode.NotFound` }};

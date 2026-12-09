@@ -1,0 +1,111 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// A declaration with two or more parameters puts each on a line of its own, the first on the line after the opening
+/// parenthesis: a method, constructor, operator, local function, delegate, indexer, a class's primary constructor and a
+/// positional record alike, whatever the length of the line. One parameter stays on the declaration's line; a lambda's
+/// parameters are not a declaration's and stay as written. Sources under <c>src/</c> and <c>tests/</c> are parsed;
+/// EF Core migrations are generated and exempt.
+/// </summary>
+public sealed class DeclaredParametersAreOnePerLine : IArchitectureRule
+{
+    private static readonly string[] SourceFolders = ["src", "tests"];
+
+    private static readonly CSharpParseOptions ParseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
+
+    public string Description => "A declaration with two or more parameters puts each parameter on a line of its own.";
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        var root = RepositoryRoot();
+        return SourceFiles(root).SelectMany(path => Violations(
+            path,
+            File.ReadAllText(Path.Combine(root, path)))).ToList();
+    }
+
+    /// <summary>The violations in one source file; <paramref name="path"/> is relative to the repository root.</summary>
+    public static IEnumerable<string> Violations(
+        string path,
+        string source)
+    {
+        var syntax = CSharpSyntaxTree.ParseText(source, ParseOptions).GetRoot();
+        foreach (var list in syntax.DescendantNodes().OfType<BaseParameterListSyntax>())
+        {
+            if (list.Parameters.Count >= 2 && IsDeclaration(list.Parent) && !IsOnePerLine(list))
+            {
+                var line = LineOf(list.SyntaxTree, list.SpanStart) + 1;
+                yield return $"{path}:{line}: {NameOf(list.Parent)} declares {list.Parameters.Count} parameters without each on a line of its own. Break after the opening parenthesis and after every comma.";
+            }
+        }
+    }
+
+    private static bool IsDeclaration(SyntaxNode? parent) =>
+        parent is BaseMethodDeclarationSyntax
+            or TypeDeclarationSyntax
+            or DelegateDeclarationSyntax
+            or LocalFunctionStatementSyntax
+            or IndexerDeclarationSyntax;
+
+    private static bool IsOnePerLine(BaseParameterListSyntax list)
+    {
+        var open = list is ParameterListSyntax parameters ? parameters.OpenParenToken : ((BracketedParameterListSyntax)list).OpenBracketToken;
+        var previousEnd = LineOf(list.SyntaxTree, open.SpanStart);
+        foreach (var parameter in list.Parameters)
+        {
+            if (LineOf(list.SyntaxTree, parameter.SpanStart) <= previousEnd) return false;
+
+            previousEnd = LineOf(list.SyntaxTree, parameter.Span.End);
+        }
+
+        return true;
+    }
+
+    private static int LineOf(
+        SyntaxTree tree,
+        int position) =>
+        tree.GetLineSpan(new TextSpan(position, 0)).StartLinePosition.Line;
+
+    private static string NameOf(SyntaxNode? declaration) =>
+        declaration switch
+        {
+            MethodDeclarationSyntax method => method.Identifier.ValueText,
+            ConstructorDeclarationSyntax constructor => constructor.Identifier.ValueText,
+            TypeDeclarationSyntax type => type.Identifier.ValueText,
+            DelegateDeclarationSyntax @delegate => @delegate.Identifier.ValueText,
+            LocalFunctionStatementSyntax function => function.Identifier.ValueText,
+            IndexerDeclarationSyntax => "this[]",
+            OperatorDeclarationSyntax @operator => $"operator {@operator.OperatorToken.ValueText}",
+            _ => declaration?.Kind().ToString() ?? "A declaration",
+        };
+
+    private static IEnumerable<string> SourceFiles(string root) =>
+        SourceFolders
+            .SelectMany(folder => Directory.EnumerateFiles(
+                Path.Combine(root, folder),
+                "*.cs",
+                SearchOption.AllDirectories))
+            .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
+            .Where(path => !path.Contains("/bin/", StringComparison.Ordinal)
+                && !path.Contains("/obj/", StringComparison.Ordinal)
+                && !path.Contains("/Migrations/", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal);
+
+    /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
+    private static string RepositoryRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "build.proj")))
+        {
+            directory = directory.Parent;
+        }
+
+        return directory?.FullName ?? throw new InvalidOperationException("build.proj not found above the test output directory.");
+    }
+}

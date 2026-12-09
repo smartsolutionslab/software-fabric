@@ -50,7 +50,10 @@ public sealed class EveryAgentToolRequestIsValid : IArchitectureRule
             position += twoBytes ? 2 : 1;
 
             if ((code == OpCodes.Call || code == OpCodes.Callvirt)
-                && method.Module.ResolveMember(BitConverter.ToInt32(il, position), typeArguments, methodArguments) is MethodInfo { IsGenericMethod: true } called
+                && method.Module.ResolveMember(
+                    BitConverter.ToInt32(il, position),
+                    typeArguments,
+                    methodArguments) is MethodInfo { IsGenericMethod: true } called
                 && called.DeclaringType == typeof(DispatcherTool)
                 && called.Name == nameof(DispatcherTool.For))
             {
@@ -61,7 +64,10 @@ public sealed class EveryAgentToolRequestIsValid : IArchitectureRule
         }
     }
 
-    private static int OperandSize(OpCode code, byte[] il, int position) => code.OperandType switch
+    private static int OperandSize(
+        OpCode code,
+        byte[] il,
+        int position) => code.OperandType switch
     {
         OperandType.InlineNone => 0,
         OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,

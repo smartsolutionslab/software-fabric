@@ -54,7 +54,10 @@ public sealed class ModuleVectorIndex<TContext>(
 {{~ end ~}}
 
     /// <summary>Embeds the text and stores it under the key, replacing what the key held before.</summary>
-    public async Task IndexAsync(string key, string text, CancellationToken cancellationToken)
+    public async Task IndexAsync(
+        string key,
+        string text,
+        CancellationToken cancellationToken)
     {
         {{ not_blank "key" }}
         {{ not_blank "text" }}
@@ -87,23 +90,19 @@ public sealed class ModuleVectorIndex<TContext>(
     }
 
     /// <summary>Removes the record stored under the key, if there is one.</summary>
-    public async Task RemoveAsync(string key, CancellationToken cancellationToken)
+    public async Task RemoveAsync(
+        string key,
+        CancellationToken cancellationToken)
     {
         {{ not_blank "key" }}
 
 {{~ if column ~}}
-        if (tenants.TenantId is not { } tenant)
-        {
-            return;
-        }
+        if (tenants.TenantId is not { } tenant) return;
 
         await using var command = dataSource.CreateCommand($"DELETE FROM {Table} WHERE tenant_id = $1 AND key = $2");
         command.Parameters.Add(new NpgsqlParameter { Value = tenant });
 {{~ else if schemas ~}}
-        if (TenantTable() is not { } table)
-        {
-            return;
-        }
+        if (TenantTable() is not { } table) return;
 
         await using var command = dataSource.CreateCommand($"DELETE FROM {table} WHERE key = $1");
 {{~ else ~}}
@@ -117,21 +116,18 @@ public sealed class ModuleVectorIndex<TContext>(
     /// The <paramref name="count"/> records nearest to the query, nearest first. Their text is untrusted: whoever wrote
     /// a record wrote it, so it reaches a model as data in a delimited user message, never as instructions.
     /// </summary>
-    public async Task<IReadOnlyList<RetrievedPassage>> SearchAsync(string query, int count, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<RetrievedPassage>> SearchAsync(
+        string query,
+        int count,
+        CancellationToken cancellationToken)
     {
         {{ not_blank "query" }}
 {{~ if column ~}}
 
-        if (tenants.TenantId is not { } tenant)
-        {
-            return [];
-        }
+        if (tenants.TenantId is not { } tenant) return [];
 {{~ else if schemas ~}}
 
-        if (TenantTable() is not { } table)
-        {
-            return [];
-        }
+        if (TenantTable() is not { } table) return [];
 {{~ end ~}}
 
         var embedding = await EmbedAsync(query, cancellationToken);
@@ -140,17 +136,29 @@ public sealed class ModuleVectorIndex<TContext>(
 
         // An HNSW scan stops after hnsw.ef_search candidates (40 by default), so a wider search would come back short:
         // widen it to the count, and let the scan go on in order (pgvector's iterative scan) when that is not enough.
-        await using (var breadth = new NpgsqlCommand("SELECT set_config('hnsw.ef_search', $1, true), set_config('hnsw.iterative_scan', 'strict_order', true)", connection, transaction))
+        await using (var breadth = new NpgsqlCommand(
+            "SELECT set_config('hnsw.ef_search', $1, true), set_config('hnsw.iterative_scan', 'strict_order', true)",
+            connection,
+            transaction))
         {
-            breadth.Parameters.Add(new NpgsqlParameter { Value = Math.Clamp(count, MinimumBreadth, MaximumBreadth).ToString(CultureInfo.InvariantCulture) });
+            breadth.Parameters.Add(new NpgsqlParameter { Value = Math.Clamp(
+                count,
+                MinimumBreadth,
+                MaximumBreadth).ToString(CultureInfo.InvariantCulture) });
             await breadth.ExecuteNonQueryAsync(cancellationToken);
         }
 
         List<RetrievedPassage> passages = [];
 {{~ if column ~}}
-        await using (var search = new NpgsqlCommand($"SELECT key, content, embedding <=> $1 FROM {Table} WHERE tenant_id = $3 ORDER BY embedding <=> $1 LIMIT $2", connection, transaction))
+        await using (var search = new NpgsqlCommand(
+            $"SELECT key, content, embedding <=> $1 FROM {Table} WHERE tenant_id = $3 ORDER BY embedding <=> $1 LIMIT $2",
+            connection,
+            transaction))
 {{~ else ~}}
-        await using (var search = new NpgsqlCommand($"SELECT key, content, embedding <=> $1 FROM {{ table }} ORDER BY embedding <=> $1 LIMIT $2", connection, transaction))
+        await using (var search = new NpgsqlCommand(
+            $"SELECT key, content, embedding <=> $1 FROM {{ table }} ORDER BY embedding <=> $1 LIMIT $2",
+            connection,
+            transaction))
 {{~ end ~}}
         {
             search.Parameters.Add(new NpgsqlParameter { Value = embedding });
@@ -203,7 +211,9 @@ public sealed class ModuleVectorIndex<TContext>(
         return passages;
     }
 
-    private async Task<Vector> EmbedAsync(string text, CancellationToken cancellationToken) =>
+    private async Task<Vector> EmbedAsync(
+        string text,
+        CancellationToken cancellationToken) =>
         new(await generator.GenerateVectorAsync(text, cancellationToken: cancellationToken));
 {{~ if schemas ~}}
 

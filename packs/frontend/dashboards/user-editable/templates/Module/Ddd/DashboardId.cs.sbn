@@ -25,10 +25,7 @@ public sealed record DashboardId{{ if strict }} : IValueObject<Guid>{{ end }}
 {{~ if project["backend.guards"] == "ensure-that" ~}}
         Ensure.That(value).IsNotEmpty();
 {{~ else ~}}
-        if (value == Guid.Empty)
-        {
-            throw new ArgumentException("A dashboard's id is never an empty Guid.", nameof(value));
-        }
+        if (value == Guid.Empty) throw new ArgumentException("A dashboard's id is never an empty Guid.", nameof(value));
 {{~ end ~}}
         return new DashboardId(value);
     }

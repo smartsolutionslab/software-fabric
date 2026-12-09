@@ -18,7 +18,9 @@ public sealed class TenantSchemaNameTests
         var cancellationToken = {{ test_cancellation_token }};
         await using var services = Services("a-b", "b");
 
-        var refusal = await {{ should_throw_async "InvalidOperationException" "() => services.MigrateTenantSchemasAsync([typeof(LedgerDbContext), typeof(LedgerArchiveDbContext)], cancellationToken)" }};
+        var refusal = await {{ should_throw_async "InvalidOperationException" "() => services.MigrateTenantSchemasAsync(
+            [typeof(LedgerDbContext), typeof(LedgerArchiveDbContext)],
+            cancellationToken)" }};
 
         {{ `refusal.Message` | should_contain `"tenancy_tests_ledger_a_b"` }};
     }
@@ -30,7 +32,9 @@ public sealed class TenantSchemaNameTests
         var cancellationToken = {{ test_cancellation_token }};
         await using var services = Services("a");
 
-        var refusal = await {{ should_throw_async "InvalidOperationException" "() => services.MigrateTenantSchemasAsync([typeof(LedgerDbContext), typeof(LedgerArchiveDbContext)], cancellationToken)" }};
+        var refusal = await {{ should_throw_async "InvalidOperationException" "() => services.MigrateTenantSchemasAsync(
+            [typeof(LedgerDbContext), typeof(LedgerArchiveDbContext)],
+            cancellationToken)" }};
 
         {{ `refusal.Message` | should_contain `"tenancy_tests_ledger_a"` }};
     }
@@ -51,7 +55,9 @@ public sealed class TenantSchemaNameTests
     {
         var tenant = new string('a', 55) + "-b";
 
-        {{ should_throw "InvalidOperationException" "() => TenantSchemas.For(LedgerDbContext.Schema, tenant)" }};
+        {{ should_throw "InvalidOperationException" "() => TenantSchemas.For(
+            LedgerDbContext.Schema,
+            tenant)" }};
     }
 
     private static ServiceProvider Services(params string[] tenants)

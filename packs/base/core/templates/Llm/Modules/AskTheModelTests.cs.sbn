@@ -11,7 +11,9 @@ public class AskTheModelTests
         using var model = new FakeChatClient("Paid on 3 March.");
         var handler = new AskTheModelHandler(model);
 
-        var result = await handler.HandleAsync(new AskTheModel("When was invoice 7 paid?"), {{ test_cancellation_token }});
+        var result = await handler.HandleAsync(
+            new AskTheModel("When was invoice 7 paid?"),
+            {{ test_cancellation_token }});
 
         {{ `result.IsSuccess` | should_be_true }};
         {{ `result.Value` | should_be `"Paid on 3 March."` }};

@@ -9,14 +9,19 @@ namespace {{ namespace }}.Tests.Fakes;
 /// it; given the tool's result, it answers <c>The tool said: &lt;result&gt;</c>. It keeps the tools each request offered.
 /// No test calls a real model.
 /// </summary>
-public sealed class ToolCallingChatClient(string toolName, IReadOnlyDictionary<string, object?> arguments) : IChatClient
+public sealed class ToolCallingChatClient(
+    string toolName,
+    IReadOnlyDictionary<string, object?> arguments) : IChatClient
 {
     private readonly List<IReadOnlyList<string>> offered = [];
 
     /// <summary>The names of the tools each request offered, in the order the requests came.</summary>
     public IReadOnlyList<IReadOnlyList<string>> Offered => offered;
 
-    public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+    public Task<ChatResponse> GetResponseAsync(
+        IEnumerable<ChatMessage> messages,
+        ChatOptions? options = null,
+        CancellationToken cancellationToken = default)
     {
         {{ not_null "messages" }}
 
@@ -24,15 +29,9 @@ public sealed class ToolCallingChatClient(string toolName, IReadOnlyDictionary<s
         offered.Add(tools);
 
         var result = messages.SelectMany(message => message.Contents).OfType<FunctionResultContent>().LastOrDefault();
-        if (result is not null)
-        {
-            return Answer($"The tool said: {Text(result.Result)}");
-        }
+        if (result is not null) return Answer($"The tool said: {Text(result.Result)}");
 
-        if (!tools.Contains(toolName))
-        {
-            return Answer($"No tool {toolName} was offered.");
-        }
+        if (!tools.Contains(toolName)) return Answer($"No tool {toolName} was offered.");
 
         var call = new FunctionCallContent("call-1", toolName, new Dictionary<string, object?>(arguments));
         return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, [call])));
@@ -50,7 +49,9 @@ public sealed class ToolCallingChatClient(string toolName, IReadOnlyDictionary<s
         }
     }
 
-    public object? GetService(Type serviceType, object? serviceKey = null)
+    public object? GetService(
+        Type serviceType,
+        object? serviceKey = null)
     {
         {{ not_null "serviceType" }}
 

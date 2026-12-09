@@ -37,7 +37,9 @@ public sealed class TheDashboardAgentSavesNothing : IArchitectureRule
     }
 
     /// <summary>The type a lambda or state machine the compiler generated belongs to.</summary>
-    private static Type Owner(Type type) => type.DeclaringType is { } declaring && type.Name.Contains('<', StringComparison.Ordinal) ? Owner(declaring) : type;
+    private static Type Owner(Type type) => type.DeclaringType is { } declaring && type.Name.Contains(
+        '<',
+        StringComparison.Ordinal) ? Owner(declaring) : type;
 
     private static bool IsCommand(Type request) =>
         request.GetInterfaces().Any(contract => contract.IsGenericType && contract.GetGenericTypeDefinition() == typeof(ICommand<>));
@@ -57,7 +59,10 @@ public sealed class TheDashboardAgentSavesNothing : IArchitectureRule
             position += twoBytes ? 2 : 1;
 
             if ((code == OpCodes.Call || code == OpCodes.Callvirt)
-                && method.Module.ResolveMember(BitConverter.ToInt32(il, position), typeArguments, methodArguments) is MethodInfo { IsGenericMethod: true } called
+                && method.Module.ResolveMember(
+                    BitConverter.ToInt32(il, position),
+                    typeArguments,
+                    methodArguments) is MethodInfo { IsGenericMethod: true } called
                 && called.DeclaringType == typeof(DispatcherTool)
                 && called.Name == nameof(DispatcherTool.For))
             {
@@ -68,7 +73,10 @@ public sealed class TheDashboardAgentSavesNothing : IArchitectureRule
         }
     }
 
-    private static int OperandSize(OpCode code, byte[] il, int position) => code.OperandType switch
+    private static int OperandSize(
+        OpCode code,
+        byte[] il,
+        int position) => code.OperandType switch
     {
         OperandType.InlineNone => 0,
         OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,

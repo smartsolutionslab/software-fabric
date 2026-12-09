@@ -7,7 +7,9 @@ public readonly struct EnsuredString
     private readonly string value;
     private readonly string parameter;
 
-    internal EnsuredString(string value, string parameter)
+    internal EnsuredString(
+        string value,
+        string parameter)
     {
         this.value = value;
         this.parameter = parameter;
@@ -15,10 +17,7 @@ public readonly struct EnsuredString
 
     public EnsuredString IsNotNull()
     {
-        if (value is null)
-        {
-            throw new GuardException($"{parameter} must not be null.", parameter);
-        }
+        if (value is null) throw new GuardException($"{parameter} must not be null.", parameter);
         return this;
     }
 
@@ -51,7 +50,9 @@ public readonly struct EnsuredString
         return this;
     }
 
-    public EnsuredString StartsWith(string prefix, StringComparison comparison)
+    public EnsuredString StartsWith(
+        string prefix,
+        StringComparison comparison)
     {
         if (!value.StartsWith(prefix, comparison))
         {
@@ -61,21 +62,19 @@ public readonly struct EnsuredString
         return this;
     }
 
-    public EnsuredString Matches(Regex pattern, string message)
+    public EnsuredString Matches(
+        Regex pattern,
+        string message)
     {
-        if (!pattern.IsMatch(value))
-        {
-            throw new GuardException($"{parameter}: {message}", parameter);
-        }
+        if (!pattern.IsMatch(value)) throw new GuardException($"{parameter}: {message}", parameter);
         return this;
     }
 
-    public EnsuredString Satisfies(Func<string, bool> predicate, string message)
+    public EnsuredString Satisfies(
+        Func<string, bool> predicate,
+        string message)
     {
-        if (!predicate(value))
-        {
-            throw new GuardException($"{parameter}: {message}", parameter);
-        }
+        if (!predicate(value)) throw new GuardException($"{parameter}: {message}", parameter);
         return this;
     }
 }

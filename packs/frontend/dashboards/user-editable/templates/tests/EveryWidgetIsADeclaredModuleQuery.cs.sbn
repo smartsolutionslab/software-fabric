@@ -30,10 +30,7 @@ public sealed class EveryWidgetIsADeclaredModuleQuery : IArchitectureRule
         {
             problems.AddRange(WidgetCatalog.Misplaced(assembly));
             var name = assembly.GetName().Name!;
-            if (!name.EndsWith(ApplicationSuffix, StringComparison.Ordinal))
-            {
-                continue;
-            }
+            if (!name.EndsWith(ApplicationSuffix, StringComparison.Ordinal)) continue;
 
             var module = name[ModulePrefix.Length..^ApplicationSuffix.Length];
 {{~ if policies ~}}

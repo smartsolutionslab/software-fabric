@@ -11,10 +11,16 @@ public sealed class ValueObjectJsonConverter<TValueObject, TValue> : JsonConvert
 {
     private static readonly Func<TValue, TValueObject> From = FromValue();
 
-    public override TValueObject Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+    public override TValueObject Read(
+        ref Utf8JsonReader reader,
+        Type typeToConvert,
+        JsonSerializerOptions options) =>
         From(JsonSerializer.Deserialize<TValue>(ref reader, options)!);
 
-    public override void Write(Utf8JsonWriter writer, TValueObject value, JsonSerializerOptions options)
+    public override void Write(
+        Utf8JsonWriter writer,
+        TValueObject value,
+        JsonSerializerOptions options)
     {
         {{ not_null "value" }}
 
@@ -22,10 +28,16 @@ public sealed class ValueObjectJsonConverter<TValueObject, TValue> : JsonConvert
     }
 
     /// <summary>A dictionary keyed by a value object: the key is written as its backing value's property name.</summary>
-    public override TValueObject ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+    public override TValueObject ReadAsPropertyName(
+        ref Utf8JsonReader reader,
+        Type typeToConvert,
+        JsonSerializerOptions options) =>
         From(Backing(options).ReadAsPropertyName(ref reader, typeof(TValue), options));
 
-    public override void WriteAsPropertyName(Utf8JsonWriter writer, TValueObject value, JsonSerializerOptions options)
+    public override void WriteAsPropertyName(
+        Utf8JsonWriter writer,
+        TValueObject value,
+        JsonSerializerOptions options)
     {
         {{ not_null "value" }}
 

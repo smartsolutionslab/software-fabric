@@ -13,7 +13,9 @@ public sealed class HandlersReturnResults : IArchitectureRule
         var handlers = model.ModuleAssemblies
             .Where(assembly => assembly.GetName().Name!.EndsWith(".Application", StringComparison.Ordinal))
             .SelectMany(assembly => assembly.GetTypes())
-            .Where(type => type is { IsClass: true, IsAbstract: false } && type.Name.EndsWith("Handler", StringComparison.Ordinal));
+            .Where(type => type is { IsClass: true, IsAbstract: false } && type.Name.EndsWith(
+                "Handler",
+                StringComparison.Ordinal));
 
         foreach (var handler in handlers)
         {

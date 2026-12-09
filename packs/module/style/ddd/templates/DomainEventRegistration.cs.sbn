@@ -6,16 +6,19 @@ namespace Microsoft.Extensions.DependencyInjection;
 
 public static class DomainEventRegistration
 {
-    /// <summary>Registers every domain-event reaction the dispatcher delivers to in the module's Application assembly.</summary>
-    public static IServiceCollection AddModuleDomainEventReactions<TModule>(this IServiceCollection services)
-        where TModule : IModule
+    extension(IServiceCollection services)
     {
-        foreach (var registration in DomainEventReactions.In(ModuleAssemblies.Of<TModule>("Application")))
+        /// <summary>Registers every domain-event reaction the dispatcher delivers to in the module's Application assembly.</summary>
+        public IServiceCollection AddModuleDomainEventReactions<TModule>()
+            where TModule : IModule
         {
-            services.TryAddScoped(registration.Reaction);
-            services.AddSingleton(registration);
-        }
+            foreach (var registration in DomainEventReactions.In(ModuleAssemblies.Of<TModule>("Application")))
+            {
+                services.TryAddScoped(registration.Reaction);
+                services.AddSingleton(registration);
+            }
 
-        return services;
+            return services;
+        }
     }
 }

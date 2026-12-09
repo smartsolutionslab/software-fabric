@@ -19,7 +19,9 @@ public sealed class Sample : EventSourcedAggregate<SampleId>
     public SampleName Name { get; private set; } = null!;
 
     /// <summary>A new sample: what happened is raised as <see cref="SampleCreated"/> and applied by <see cref="Apply"/>.</summary>
-    public static Sample Create(SampleId id, SampleName name)
+    public static Sample Create(
+        SampleId id,
+        SampleName name)
     {
         {{ not_null "id" }}
         {{ not_null "name" }}

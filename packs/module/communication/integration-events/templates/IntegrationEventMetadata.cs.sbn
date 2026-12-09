@@ -20,7 +20,9 @@ public static class IntegrationEventMetadata
     /// The event with new metadata: a Guid v7 identifier and the current time{{ if project["backend.tenancy"] != "none" }}, and the current tenant{{ end }}. Called once per
     /// publish, before the event is saved, so every delivery of it carries the same metadata.
     /// </summary>
-    public static IntegrationEvent Fill(IntegrationEvent integrationEvent, IServiceProvider services)
+    public static IntegrationEvent Fill(
+        IntegrationEvent integrationEvent,
+        IServiceProvider services)
     {
         {{ not_null "integrationEvent" }}
         {{ not_null "services" }}
@@ -36,12 +38,18 @@ public static class IntegrationEventMetadata
             throw new InvalidOperationException($"{integrationEvent.GetType().Name} is published without a tenant; begin a TenantScope for work outside a request, or publish from an endpoint mapped with WritesSharedRecords().");
         }
 
-        return integrationEvent with { Metadata = new EventMetadata(Guid.CreateVersion7(), time.GetUtcNow(), tenantId) };
+        return integrationEvent with { Metadata = new EventMetadata(
+            Guid.CreateVersion7(),
+            time.GetUtcNow(),
+            tenantId) };
 {{~ else if project["backend.tenancy"] != "none" ~}}
         // Like a row, an event belongs to a tenant: one published without a tenant is refused, as saving one would be.
         var tenantId = services.GetService<ITenantContext>()?.TenantId
             ?? throw new InvalidOperationException($"{integrationEvent.GetType().Name} is published without a tenant; begin a TenantScope for work outside a request.");
-        return integrationEvent with { Metadata = new EventMetadata(Guid.CreateVersion7(), time.GetUtcNow(), tenantId) };
+        return integrationEvent with { Metadata = new EventMetadata(
+            Guid.CreateVersion7(),
+            time.GetUtcNow(),
+            tenantId) };
 {{~ else ~}}
         return integrationEvent with { Metadata = new EventMetadata(Guid.CreateVersion7(), time.GetUtcNow()) };
 {{~ end ~}}

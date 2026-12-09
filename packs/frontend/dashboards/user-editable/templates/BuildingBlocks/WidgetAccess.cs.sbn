@@ -10,24 +10,22 @@ namespace {{ namespace }}.BuildingBlocks.Dashboards;
 /// A widget's policy, checked for the user of the current request as an endpoint naming it would. A widget's query runs
 /// through the dispatcher, not through the endpoint that may guard the same query, so the widget carries the policy.
 /// </summary>
-public sealed class WidgetAccess(IHttpContextAccessor accessor, IAuthorizationService authorization) : IWidgetAccess
+public sealed class WidgetAccess(
+    IHttpContextAccessor accessor,
+    IAuthorizationService authorization) : IWidgetAccess
 {
-    public async Task<bool> AllowsAsync(WidgetDefinition widget, CancellationToken cancellationToken)
+    public async Task<bool> AllowsAsync(
+        WidgetDefinition widget,
+        CancellationToken cancellationToken)
     {
         {{ not_null "widget" }}
 
 {{~ if option ~}}
-        if (!widget.Policy.HasValue)
-        {
-            return true;
-        }
+        if (!widget.Policy.HasValue) return true;
 
         var policy = widget.Policy.Value;
 {{~ else ~}}
-        if (widget.Policy is not { } policy)
-        {
-            return true;
-        }
+        if (widget.Policy is not { } policy) return true;
 {{~ end ~}}
 
         var user = accessor.HttpContext?.User;
@@ -40,7 +38,9 @@ namespace {{ namespace }}.BuildingBlocks.Dashboards;
 /// <summary>Without authorization choices every signed-in user may see and run every widget, as every endpoint.</summary>
 public sealed class WidgetAccess : IWidgetAccess
 {
-    public Task<bool> AllowsAsync(WidgetDefinition widget, CancellationToken cancellationToken)
+    public Task<bool> AllowsAsync(
+        WidgetDefinition widget,
+        CancellationToken cancellationToken)
     {
         {{ not_null "widget" }}
         return Task.FromResult(true);

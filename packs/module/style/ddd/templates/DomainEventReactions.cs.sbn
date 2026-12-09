@@ -71,7 +71,9 @@ public static class DomainEventReactions
 
         return application.GetTypes()
             .Where(type => IsReaction(type) && Problem(type) is null)
-            .SelectMany(reaction => Contracts(reaction).Select(contract => new DomainEventReactionRegistration(contract.GetGenericArguments()[0], reaction)));
+            .SelectMany(reaction => Contracts(reaction).Select(contract => new DomainEventReactionRegistration(
+                contract.GetGenericArguments()[0],
+                reaction)));
     }
 
     private static IEnumerable<Type> Contracts(Type type) =>

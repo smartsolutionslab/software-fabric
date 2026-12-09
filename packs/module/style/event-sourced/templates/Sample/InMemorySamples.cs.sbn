@@ -54,23 +54,26 @@ internal sealed class InMemorySamples : I{{ module.namespace }}AggregateStore, I
     public List<SampleSummary> Summaries { get; } = [];
 
 {{~ if option ~}}
-    public Task<Option<TAggregate>> LoadAsync<TAggregate>(IAggregateId id, CancellationToken cancellationToken)
+    public Task<Option<TAggregate>> LoadAsync<TAggregate>(
+        IAggregateId id,
+        CancellationToken cancellationToken)
 {{~ else ~}}
-    public Task<TAggregate?> LoadAsync<TAggregate>(IAggregateId id, CancellationToken cancellationToken)
+    public Task<TAggregate?> LoadAsync<TAggregate>(
+        IAggregateId id,
+        CancellationToken cancellationToken)
 {{~ end ~}}
         where TAggregate : class, IEventSourced
     {
-        if (!streams.TryGetValue(id.Value, out var history))
-        {
-            return {{ none "TAggregate" }};
-        }
+        if (!streams.TryGetValue(id.Value, out var history)) return {{ none "TAggregate" }};
 
         var aggregate = (TAggregate)Activator.CreateInstance(typeof(TAggregate), nonPublic: true)!;
         aggregate.Replay(history);
         return {{ some "TAggregate" "aggregate" }};
     }
 
-    public Task SaveAsync(IEventSourced aggregate, CancellationToken cancellationToken)
+    public Task SaveAsync(
+        IEventSourced aggregate,
+        CancellationToken cancellationToken)
     {
         var history = streams.GetValueOrDefault(aggregate.Id.Value) ?? [];
         if (history.Count != aggregate.Version)
@@ -88,9 +91,13 @@ internal sealed class InMemorySamples : I{{ module.namespace }}AggregateStore, I
 {{~ if physical ~}}
 
 {{~ if option ~}}
-    public Task<Option<TReadModel>> FindAsync<TReadModel>(Guid id, CancellationToken cancellationToken)
+    public Task<Option<TReadModel>> FindAsync<TReadModel>(
+        Guid id,
+        CancellationToken cancellationToken)
 {{~ else ~}}
-    public Task<TReadModel?> FindAsync<TReadModel>(Guid id, CancellationToken cancellationToken)
+    public Task<TReadModel?> FindAsync<TReadModel>(
+        Guid id,
+        CancellationToken cancellationToken)
 {{~ end ~}}
         where TReadModel : class =>
         Summaries.SingleOrDefault(summary => summary.Id == id) is TReadModel found ? {{ some "TReadModel" "found" }} : {{ none "TReadModel" }};
@@ -99,7 +106,11 @@ internal sealed class InMemorySamples : I{{ module.namespace }}AggregateStore, I
         where TReadModel : class =>
         Task.FromResult<IReadOnlyList<TReadModel>>([.. Summaries.OfType<TReadModel>()]);
 
-    public Task<PagedResult<TReadModel>> ListAsync<TReadModel, TKey>(Page page, PageSize pageSize, Expression<Func<TReadModel, TKey>> orderBy, CancellationToken cancellationToken)
+    public Task<PagedResult<TReadModel>> ListAsync<TReadModel, TKey>(
+        Page page,
+        PageSize pageSize,
+        Expression<Func<TReadModel, TKey>> orderBy,
+        CancellationToken cancellationToken)
         where TReadModel : class
     {
         List<TReadModel> items = [.. Summaries.OfType<TReadModel>().AsQueryable().OrderBy(orderBy).Skip(page.Skip(pageSize)).Take(pageSize.Value)];
@@ -107,20 +118,29 @@ internal sealed class InMemorySamples : I{{ module.namespace }}AggregateStore, I
     }
 {{~ else ~}}
 
-    public Task RecordAsync(Sample sample, CancellationToken cancellationToken)
+    public Task RecordAsync(
+        Sample sample,
+        CancellationToken cancellationToken)
     {
         recorded[sample.Id.Value] = new SampleSummary { Id = sample.Id.Value, Name = sample.Name.Value };
         return Task.CompletedTask;
     }
 
 {{~ if option ~}}
-    public Task<Option<SampleSummary>> FindAsync(Guid id, CancellationToken cancellationToken) =>
+    public Task<Option<SampleSummary>> FindAsync(
+        Guid id,
+        CancellationToken cancellationToken) =>
 {{~ else ~}}
-    public Task<SampleSummary?> FindAsync(Guid id, CancellationToken cancellationToken) =>
+    public Task<SampleSummary?> FindAsync(
+        Guid id,
+        CancellationToken cancellationToken) =>
 {{~ end ~}}
         Summaries.SingleOrDefault(summary => summary.Id == id) is { } found ? {{ some "SampleSummary" "found" }} : {{ none "SampleSummary" }};
 
-    public Task<PagedResult<SampleSummary>> ListAsync(Page page, PageSize pageSize, CancellationToken cancellationToken)
+    public Task<PagedResult<SampleSummary>> ListAsync(
+        Page page,
+        PageSize pageSize,
+        CancellationToken cancellationToken)
     {
         List<SampleSummary> items = [.. Summaries
             .OrderBy(summary => summary.Name, StringComparer.Ordinal)

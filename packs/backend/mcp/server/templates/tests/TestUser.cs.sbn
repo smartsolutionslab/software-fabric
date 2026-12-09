@@ -10,7 +10,10 @@ namespace {{ namespace }}.Mcp.Server.Tests;
 /// Signs in the user a request names in <see cref="Header"/>, in place of the identity provider's token; a request
 /// without it is anonymous. Each <see cref="PermissionHeader"/> adds a <see cref="PermissionClaim"/> claim.
 /// </summary>
-public sealed class TestUser(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
+public sealed class TestUser(
+    IOptionsMonitor<AuthenticationSchemeOptions> options,
+    ILoggerFactory logger,
+    UrlEncoder encoder)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string SchemeName = "Test";
@@ -29,7 +32,9 @@ public sealed class TestUser(IOptionsMonitor<AuthenticationSchemeOptions> option
         }
 
         List<Claim> claims = [new(ClaimTypes.Name, user)];
-        claims.AddRange(Request.Headers[PermissionHeader].OfType<string>().Select(permission => new Claim(PermissionClaim, permission)));
+        claims.AddRange(Request.Headers[PermissionHeader].OfType<string>().Select(permission => new Claim(
+            PermissionClaim,
+            permission)));
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, SchemeName));
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, SchemeName)));
     }

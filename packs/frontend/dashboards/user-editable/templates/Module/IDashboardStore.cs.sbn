@@ -8,16 +8,28 @@ namespace {{ namespace }}.Modules.Dashboards.Application;
 public interface IDashboardStore
 {
     /// <summary>The owner's dashboard, tracked so that <see cref="SaveAsync"/> saves what a command changes.</summary>
-    Task<{{ if option }}Option<Dashboard>{{ else }}Dashboard?{{ end }}> FindAsync(Guid id, string owner, CancellationToken cancellationToken);
+    Task<{{ if option }}Option<Dashboard>{{ else }}Dashboard?{{ end }}> FindAsync(
+        Guid id,
+        string owner,
+        CancellationToken cancellationToken);
 
     /// <summary>The owner's dashboard as it is stored, for a query: nothing that changes it is saved.</summary>
-    Task<{{ if option }}Option<Dashboard>{{ else }}Dashboard?{{ end }}> ReadAsync(Guid id, string owner, CancellationToken cancellationToken);
+    Task<{{ if option }}Option<Dashboard>{{ else }}Dashboard?{{ end }}> ReadAsync(
+        Guid id,
+        string owner,
+        CancellationToken cancellationToken);
 
     /// <summary>One page of the owner's dashboards, by name, for a query.</summary>
-    Task<PagedResult<Dashboard>> ListAsync(string owner, Page page, PageSize pageSize, CancellationToken cancellationToken);
+    Task<PagedResult<Dashboard>> ListAsync(
+        string owner,
+        Page page,
+        PageSize pageSize,
+        CancellationToken cancellationToken);
 
     /// <summary>Every one of the owner's dashboards, by name, for a query that sums up all of them.</summary>
-    Task<IReadOnlyList<Dashboard>> AllAsync(string owner, CancellationToken cancellationToken);
+    Task<IReadOnlyList<Dashboard>> AllAsync(
+        string owner,
+        CancellationToken cancellationToken);
 
     void Add(Dashboard dashboard);
 
@@ -38,16 +50,28 @@ namespace {{ namespace }}.Modules.Dashboards.Application;
 public interface IDashboardStore
 {
     /// <summary>The owner's dashboard, tracked so that committing the unit of work saves what a command changes.</summary>
-    Task<{{ if option }}Option<Dashboard>{{ else }}Dashboard?{{ end }}> FindAsync(DashboardId id, DashboardOwner owner, CancellationToken cancellationToken);
+    Task<{{ if option }}Option<Dashboard>{{ else }}Dashboard?{{ end }}> FindAsync(
+        DashboardId id,
+        DashboardOwner owner,
+        CancellationToken cancellationToken);
 
     /// <summary>The owner's dashboard as it is stored, for a query: nothing that changes it is saved.</summary>
-    Task<{{ if option }}Option<Dashboard>{{ else }}Dashboard?{{ end }}> ReadAsync(DashboardId id, DashboardOwner owner, CancellationToken cancellationToken);
+    Task<{{ if option }}Option<Dashboard>{{ else }}Dashboard?{{ end }}> ReadAsync(
+        DashboardId id,
+        DashboardOwner owner,
+        CancellationToken cancellationToken);
 
     /// <summary>One page of the owner's dashboards, by name, for a query.</summary>
-    Task<PagedResult<Dashboard>> ListAsync(DashboardOwner owner, Page page, PageSize pageSize, CancellationToken cancellationToken);
+    Task<PagedResult<Dashboard>> ListAsync(
+        DashboardOwner owner,
+        Page page,
+        PageSize pageSize,
+        CancellationToken cancellationToken);
 
     /// <summary>Every one of the owner's dashboards, by name, for a query that sums up all of them.</summary>
-    Task<IReadOnlyList<Dashboard>> AllAsync(DashboardOwner owner, CancellationToken cancellationToken);
+    Task<IReadOnlyList<Dashboard>> AllAsync(
+        DashboardOwner owner,
+        CancellationToken cancellationToken);
 
     void Add(Dashboard dashboard);
 
@@ -66,15 +90,23 @@ namespace {{ namespace }}.Modules.Dashboards.Application;
 public interface IDashboardStore
 {
     /// <summary>One page of the owner's dashboards, by name, for a query.</summary>
-    Task<PagedResult<DashboardRow>> ListAsync(DashboardOwner owner, Page page, PageSize pageSize, CancellationToken cancellationToken);
+    Task<PagedResult<DashboardRow>> ListAsync(
+        DashboardOwner owner,
+        Page page,
+        PageSize pageSize,
+        CancellationToken cancellationToken);
 
     /// <summary>Every one of the owner's dashboards, by name, for a query that sums up all of them.</summary>
-    Task<IReadOnlyList<DashboardRow>> AllAsync(DashboardOwner owner, CancellationToken cancellationToken);
+    Task<IReadOnlyList<DashboardRow>> AllAsync(
+        DashboardOwner owner,
+        CancellationToken cancellationToken);
 
     /// <summary>
     /// Writes the dashboard's row as its stored events leave it, or deletes the row of a removed one. Call it right after
     /// saving the dashboard's events; committing the module's unit of work saves the row.
     /// </summary>
-    Task RecordAsync(Dashboard dashboard, CancellationToken cancellationToken);
+    Task RecordAsync(
+        Dashboard dashboard,
+        CancellationToken cancellationToken);
 }
 {{ end ~}}

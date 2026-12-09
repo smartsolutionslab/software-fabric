@@ -84,7 +84,10 @@ public static class VectorTables
     /// already is left as it is, so running it again changes nothing. One transaction, holding an advisory lock, so two
     /// runs at once do not both try to create the same thing (PostgreSQL's IF NOT EXISTS does not wait for the other).
     /// </summary>
-    public static async Task CreateAsync(string connectionString, IEnumerable<string> schemas, CancellationToken cancellationToken = default)
+    public static async Task CreateAsync(
+        string connectionString,
+        IEnumerable<string> schemas,
+        CancellationToken cancellationToken = default)
     {
         {{ not_blank "connectionString" }}
         {{ not_null "schemas" }}
@@ -99,15 +102,30 @@ public static class VectorTables
             var table = Table(schema);
             await ExecuteAsync(connection, $"CREATE SCHEMA IF NOT EXISTS {Quote(schema)}", cancellationToken);
 {{~ if project["backend.tenancy"] == "column" ~}}
-            await ExecuteAsync(connection, $"CREATE TABLE IF NOT EXISTS {table} (tenant_id text not null, key text not null, content text not null, embedding vector({Dimensions}) not null, primary key (tenant_id, key))", cancellationToken);
+            await ExecuteAsync(
+                connection,
+                $"CREATE TABLE IF NOT EXISTS {table} (tenant_id text not null, key text not null, content text not null, embedding vector({Dimensions}) not null, primary key (tenant_id, key))",
+                cancellationToken);
 {{~ else ~}}
-            await ExecuteAsync(connection, $"CREATE TABLE IF NOT EXISTS {table} (key text primary key, content text not null, embedding vector({Dimensions}) not null)", cancellationToken);
+            await ExecuteAsync(
+                connection,
+                $"CREATE TABLE IF NOT EXISTS {table} (key text primary key, content text not null, embedding vector({Dimensions}) not null)",
+                cancellationToken);
 {{~ end ~}}
-            await ExecuteAsync(connection, $"CREATE INDEX IF NOT EXISTS embeddings_embedding_hnsw ON {table} USING hnsw (embedding vector_cosine_ops)", cancellationToken);
+            await ExecuteAsync(
+                connection,
+                $"CREATE INDEX IF NOT EXISTS embeddings_embedding_hnsw ON {table} USING hnsw (embedding vector_cosine_ops)",
+                cancellationToken);
 {{~ if shared ~}}
             var shared = SharedTable(schema);
-            await ExecuteAsync(connection, $"CREATE TABLE IF NOT EXISTS {shared} (key text primary key, content text not null, embedding vector({Dimensions}) not null)", cancellationToken);
-            await ExecuteAsync(connection, $"CREATE INDEX IF NOT EXISTS shared_embeddings_embedding_hnsw ON {shared} USING hnsw (embedding vector_cosine_ops)", cancellationToken);
+            await ExecuteAsync(
+                connection,
+                $"CREATE TABLE IF NOT EXISTS {shared} (key text primary key, content text not null, embedding vector({Dimensions}) not null)",
+                cancellationToken);
+            await ExecuteAsync(
+                connection,
+                $"CREATE INDEX IF NOT EXISTS shared_embeddings_embedding_hnsw ON {shared} USING hnsw (embedding vector_cosine_ops)",
+                cancellationToken);
 {{~ end ~}}
         }
 
@@ -116,7 +134,10 @@ public static class VectorTables
 
     private static string Quote(string identifier) => $"\"{identifier.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
 
-    private static async Task ExecuteAsync(NpgsqlConnection connection, string sql, CancellationToken cancellationToken)
+    private static async Task ExecuteAsync(
+        NpgsqlConnection connection,
+        string sql,
+        CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(sql, connection);
         await command.ExecuteNonQueryAsync(cancellationToken);

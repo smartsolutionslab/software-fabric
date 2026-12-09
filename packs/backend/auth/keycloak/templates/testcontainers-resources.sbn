@@ -7,4 +7,6 @@
                 .Build(),
             cancellationToken);
         Resources.Add("keycloak", "http", new Uri(keycloak.GetBaseAddress()));
-        settings["Authentication:Authority"] = new Uri(Resources.GetEndpoint("keycloak", "http"), "/realms/{{ name }}").ToString();
+        settings["Authentication:Authority"] = new Uri(
+            Resources.GetEndpoint("keycloak", "http"),
+            "/realms/{{ name }}").ToString();

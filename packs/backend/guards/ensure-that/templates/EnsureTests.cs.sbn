@@ -8,48 +8,76 @@ public partial class EnsureTests
 
     {{ test_attribute }}
     public void A_string_that_meets_every_guard_passes_them_all() =>
-        {{ should_not_throw `() => Ensure.That("INV-0001", "number")
+        {{ should_not_throw `() => Ensure.That(
+            "INV-0001",
+            "number")
     .IsNotNull()
     .IsNotNullOrWhiteSpace()
     .HasMinLength(3)
     .HasMaxLength(20)
-    .StartsWith("INV-", StringComparison.Ordinal)
-    .Matches(InvoiceNumber(), "must be INV- and digits")
-    .Satisfies(text => text.Length == 8, "must be eight characters")` }};
+    .StartsWith(
+        "INV-",
+        StringComparison.Ordinal)
+    .Matches(
+        InvoiceNumber(),
+        "must be INV- and digits")
+    .Satisfies(
+        text => text.Length == 8,
+        "must be eight characters")` }};
 
     {{ test_attribute }}
     public void A_null_string_fails_its_null_guard() =>
-        {{ should_throw `GuardException` `() => Ensure.That((string)null!, "number").IsNotNull()` }}
+        {{ should_throw `GuardException` `() => Ensure.That(
+            (string)null!,
+            "number").IsNotNull()` }}
             {{ `.Message` | should_start_with `"number must not be null."` }};
 
     {{ test_attribute }}
     public void A_blank_string_fails_its_blank_guard() =>
-        {{ should_throw `GuardException` `() => Ensure.That(" ", "number").IsNotNullOrWhiteSpace()` }}
+        {{ should_throw `GuardException` `() => Ensure.That(
+            " ",
+            "number").IsNotNullOrWhiteSpace()` }}
             {{ `.Message` | should_start_with `"number must not be null or whitespace."` }};
 
     {{ test_attribute }}
     public void A_short_string_fails_its_minimum_length() =>
-        {{ should_throw `GuardException` `() => Ensure.That("IN", "number").HasMinLength(3)` }}
+        {{ should_throw `GuardException` `() => Ensure.That(
+            "IN",
+            "number").HasMinLength(3)` }}
             {{ `.Message` | should_start_with `"number must be at least 3 character(s)."` }};
 
     {{ test_attribute }}
     public void A_long_string_fails_its_maximum_length() =>
-        {{ should_throw `GuardException` `() => Ensure.That("INV-0001", "number").HasMaxLength(4)` }}
+        {{ should_throw `GuardException` `() => Ensure.That(
+            "INV-0001",
+            "number").HasMaxLength(4)` }}
             {{ `.Message` | should_start_with `"number must be no more than 4 character(s)."` }};
 
     {{ test_attribute }}
     public void A_string_without_the_prefix_fails_it() =>
-        {{ should_throw `GuardException` `() => Ensure.That("ORD-1", "number").StartsWith("INV-", StringComparison.Ordinal)` }}
+        {{ should_throw `GuardException` `() => Ensure.That(
+            "ORD-1",
+            "number").StartsWith(
+            "INV-",
+            StringComparison.Ordinal)` }}
             {{ `.Message` | should_start_with `"number must start with 'INV-'."` }};
 
     {{ test_attribute }}
     public void A_string_that_does_not_match_fails_with_the_message_given() =>
-        {{ should_throw `GuardException` `() => Ensure.That("INV-X", "number").Matches(InvoiceNumber(), "must be INV- and digits")` }}
+        {{ should_throw `GuardException` `() => Ensure.That(
+            "INV-X",
+            "number").Matches(
+            InvoiceNumber(),
+            "must be INV- and digits")` }}
             {{ `.Message` | should_start_with `"number: must be INV- and digits"` }};
 
     {{ test_attribute }}
     public void A_string_that_does_not_satisfy_the_predicate_fails_with_the_message_given() =>
-        {{ should_throw `GuardException` `() => Ensure.That("INV-1", "number").Satisfies(text => text.Length == 8, "must be eight characters")` }}
+        {{ should_throw `GuardException` `() => Ensure.That(
+            "INV-1",
+            "number").Satisfies(
+            text => text.Length == 8,
+            "must be eight characters")` }}
             {{ `.Message` | should_start_with `"number: must be eight characters"` }};
 
     {{ test_attribute }}
@@ -77,7 +105,11 @@ public partial class EnsureTests
         var quantity = 5;
         var amount = 9.5m;
 
-        {{ should_not_throw `() => Ensure.That(quantity).AtLeast(1).InRange(1, 10).Satisfies(value => value % 5 == 0, "must be a multiple of five")` }};
+        {{ should_not_throw `() => Ensure.That(quantity).AtLeast(1).InRange(
+            1,
+            10).Satisfies(
+            value => value % 5 == 0,
+            "must be a multiple of five")` }};
         {{ should_not_throw `() => Ensure.That(amount).AtLeast(0m).InRange(0m, 10m)` }};
     }
 
@@ -88,11 +120,17 @@ public partial class EnsureTests
 
         {{ should_throw `GuardException` `() => Ensure.That(quantity).AtLeast(1)` }}
             {{ `.Message` | should_start_with `"quantity must be >= 1; got 0."` }};
-        {{ should_throw `GuardException` `() => Ensure.That(quantity).InRange(1, 10)` }}
+        {{ should_throw `GuardException` `() => Ensure.That(quantity).InRange(
+            1,
+            10)` }}
             {{ `.Message` | should_start_with `"quantity must be in [1, 10]; got 0."` }};
-        {{ should_throw `GuardException` `() => Ensure.That(quantity + 11).InRange(1, 10)` }}
+        {{ should_throw `GuardException` `() => Ensure.That(quantity + 11).InRange(
+            1,
+            10)` }}
             {{ `.Message` | should_start_with `"quantity + 11 must be in [1, 10]; got 11."` }};
-        {{ should_throw `GuardException` `() => Ensure.That(quantity).Satisfies(value => value > 0, "must be positive")` }}
+        {{ should_throw `GuardException` `() => Ensure.That(quantity).Satisfies(
+            value => value > 0,
+            "must be positive")` }}
             {{ `.Message` | should_start_with `"quantity: must be positive"` }};
     }
 

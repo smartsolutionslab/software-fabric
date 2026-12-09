@@ -13,16 +13,15 @@ namespace {{ namespace }}.Modules.{{ module.namespace }}.Application.Queries.Get
 public sealed class GetSampleHandler({{ if physical }}I{{ module.namespace }}ReadModels samples{{ else }}ISampleSummaries samples{{ end }})
     : IQueryHandler<GetSample, Result<{{ module.namespace }}SampleDto, ApiError>>
 {
-    public async Task<Result<{{ module.namespace }}SampleDto, ApiError>> HandleAsync(GetSample query, CancellationToken cancellationToken)
+    public async Task<Result<{{ module.namespace }}SampleDto, ApiError>> HandleAsync(
+        GetSample query,
+        CancellationToken cancellationToken)
     {
         {{ not_null "query" }}
 
 {{~ if option ~}}
         var sample = await {{ find }};
-        if (!sample.HasValue)
-        {
-            return {{ if typed }}Failure(SampleFailures.NotFound(query.Id)){{ else }}Result<{{ module.namespace }}SampleDto, ApiError>.Failure(SampleFailures.NotFound(query.Id)){{ end }};
-        }
+        if (!sample.HasValue) return {{ if typed }}Failure(SampleFailures.NotFound(query.Id)){{ else }}Result<{{ module.namespace }}SampleDto, ApiError>.Failure(SampleFailures.NotFound(query.Id)){{ end }};
 
         return {{ if typed }}Success(sample.Value.ToDto()){{ else }}Result<{{ module.namespace }}SampleDto, ApiError>.Success(sample.Value.ToDto()){{ end }};
 {{~ else ~}}

@@ -18,7 +18,10 @@ public class ServicesExchangeAnEventTests(AspireFixture aspire)
         using var client = await aspire.CreateHostClientAsync("developer");
         var invoice = Guid.CreateVersion7();
 
-        using var paid = await client.PostAsync(new Uri($"/billing/invoices/{invoice}/pay", UriKind.Relative), null, cancellationToken);
+        using var paid = await client.PostAsync(
+            new Uri($"/billing/invoices/{invoice}/pay", UriKind.Relative),
+            null,
+            cancellationToken);
 
         paid.StatusCode.ShouldBe(HttpStatusCode.Accepted);
         var recorded = $"Invoice {invoice} paid";
@@ -26,7 +29,9 @@ public class ServicesExchangeAnEventTests(AspireFixture aspire)
         for (var waited = TimeSpan.Zero; !received && waited < Patience; waited += TimeSpan.FromSeconds(1))
         {
             await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
-            var samples = await client.GetStringAsync(new Uri("/shipping/samples?pageSize=100", UriKind.Relative), cancellationToken);
+            var samples = await client.GetStringAsync(
+                new Uri("/shipping/samples?pageSize=100", UriKind.Relative),
+                cancellationToken);
             received = samples.Contains(recorded, StringComparison.Ordinal);
         }
 

@@ -8,7 +8,9 @@ namespace {{ namespace }}.BuildingBlocks.Messaging;
 /// A module's unit of work over its DbContext and its outbox table: the changes and the queued events are saved in one
 /// transaction, and the host's dispatcher delivers the events in-process once it is committed.
 /// </summary>
-public abstract class ModuleUnitOfWork<TContext>(TContext context, IServiceProvider services) : IUnitOfWork
+public abstract class ModuleUnitOfWork<TContext>(
+    TContext context,
+    IServiceProvider services) : IUnitOfWork
     where TContext : DbContext
 {
     private readonly List<IIntegrationEvent> queued = [];

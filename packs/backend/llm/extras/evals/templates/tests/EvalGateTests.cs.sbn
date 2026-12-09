@@ -38,9 +38,13 @@ public sealed class EvalGateTests : IDisposable
 
         var violations = scores.BelowThreshold(Threshold);
 
-        {{ `violations` | should_contain `violation => violation.StartsWith($"{UseCases.All[0].Name}: {RelevanceEvaluator.RelevanceMetricName} has a mean of 2 over ", StringComparison.Ordinal)
+        {{ `violations` | should_contain `violation => violation.StartsWith(
+            $"{UseCases.All[0].Name}: {RelevanceEvaluator.RelevanceMetricName} has a mean of 2 over ",
+            StringComparison.Ordinal)
     && violation.Contains("below the threshold of 4", StringComparison.Ordinal)` }};
-        {{ `violations` | should_not_contain `violation => violation.Contains(AnsweredEvaluator.AnsweredMetricName, StringComparison.Ordinal)` }};
+        {{ `violations` | should_not_contain `violation => violation.Contains(
+            AnsweredEvaluator.AnsweredMetricName,
+            StringComparison.Ordinal)` }};
     }
 
     {{ test_attribute }}
@@ -52,9 +56,18 @@ public sealed class EvalGateTests : IDisposable
         {
             var examples = useCase.Examples.Count;
             var grounded = useCase.Examples.Count(example => example.GroundingContext is not null);
-            {{ `Count(scores, useCase.Name, RelevanceEvaluator.RelevanceMetricName)` | should_be `examples` `useCase.Name` }};
-            {{ `Count(scores, useCase.Name, GroundednessEvaluator.GroundednessMetricName)` | should_be `grounded` `useCase.Name` }};
-            {{ `Count(scores, useCase.Name, AnsweredEvaluator.AnsweredMetricName)` | should_be `examples` `useCase.Name` }};
+            {{ `Count(
+                scores,
+                useCase.Name,
+                RelevanceEvaluator.RelevanceMetricName)` | should_be `examples` `useCase.Name` }};
+            {{ `Count(
+                scores,
+                useCase.Name,
+                GroundednessEvaluator.GroundednessMetricName)` | should_be `grounded` `useCase.Name` }};
+            {{ `Count(
+                scores,
+                useCase.Name,
+                AnsweredEvaluator.AnsweredMetricName)` | should_be `examples` `useCase.Name` }};
         }
     }
 
@@ -108,22 +121,46 @@ public sealed class EvalGateTests : IDisposable
         using var model = new FakeChatClient(Answer);
         using var judge = new FakeJudge(5);
 
-        var scores = await EvalRun.RunAsync([fixture], model, judge, results.FullName, "gate", {{ test_cancellation_token }});
+        var scores = await EvalRun.RunAsync(
+            [fixture],
+            model,
+            judge,
+            results.FullName,
+            "gate",
+            {{ test_cancellation_token }});
 
         {{ `received` | should_be `examples` }};
-        {{ `model.Requests` | should_contain `request => request.Any(message => message.Text.Contains(Records, StringComparison.Ordinal))` }};
+        {{ `model.Requests` | should_contain `request => request.Any(message => message.Text.Contains(
+            Records,
+            StringComparison.Ordinal))` }};
         {{ `scores.BelowThreshold(Threshold)` | should_be_empty }};
     }
 
     {{ test_attribute }}
     public async Task A_use_case_without_examples_fails_before_anything_is_evaluated_naming_it()
     {
-        var answered = new EvalUseCase("answered", (model, example, cancellationToken) => model.GetResponseAsync(EvalPrompt.Messages(example), cancellationToken: cancellationToken), [new("What does an invoice record?")]);
-        var empty = new EvalUseCase("without-examples", (model, example, cancellationToken) => model.GetResponseAsync(EvalPrompt.Messages(example), cancellationToken: cancellationToken), []);
+        var answered = new EvalUseCase(
+            "answered",
+            (model, example, cancellationToken) => model.GetResponseAsync(
+                EvalPrompt.Messages(example),
+                cancellationToken: cancellationToken),
+            [new("What does an invoice record?")]);
+        var empty = new EvalUseCase(
+            "without-examples",
+            (model, example, cancellationToken) => model.GetResponseAsync(
+                EvalPrompt.Messages(example),
+                cancellationToken: cancellationToken),
+            []);
         using var model = new FakeChatClient(Answer);
         using var judge = new FakeJudge(5);
 
-        var exception = await {{ should_throw_async `InvalidOperationException` (`() => EvalRun.RunAsync([answered, empty], model, judge, results.FullName, "gate", ` + test_cancellation_token + `)`) }};
+        var exception = await {{ should_throw_async `InvalidOperationException` (`() => EvalRun.RunAsync(
+            [answered, empty],
+            model,
+            judge,
+            results.FullName,
+            "gate",
+            ` + test_cancellation_token + `)`) }};
 
         {{ `exception.Message` | should_contain `"'without-examples'"` }};
         {{ `model.Requests` | should_be_empty }};
@@ -136,7 +173,13 @@ public sealed class EvalGateTests : IDisposable
         using var model = new FakeChatClient(Answer);
         using var judge = new FakeJudge(5);
 
-        var exception = await {{ should_throw_async `InvalidOperationException` (`() => EvalRun.RunAsync([], model, judge, results.FullName, "gate", ` + test_cancellation_token + `)`) }};
+        var exception = await {{ should_throw_async `InvalidOperationException` (`() => EvalRun.RunAsync(
+            [],
+            model,
+            judge,
+            results.FullName,
+            "gate",
+            ` + test_cancellation_token + `)`) }};
 
         {{ `exception.Message` | should_contain `"no use cases"` }};
     }
@@ -147,7 +190,13 @@ public sealed class EvalGateTests : IDisposable
         using var model = new FakeChatClient(Answer);
         using var judge = new FakeJudge(5);
 
-        await EvalRun.RunAsync([Fixture()], model, judge, results.FullName, "gate", {{ test_cancellation_token }});
+        await EvalRun.RunAsync(
+            [Fixture()],
+            model,
+            judge,
+            results.FullName,
+            "gate",
+            {{ test_cancellation_token }});
 
         {{ `judge.Options` | should_not_be_empty }};
         {{ `judge.Options` | should_all_be `options => options == null || (options.Temperature == null && options.TopP == null)` }};
@@ -164,9 +213,19 @@ public sealed class EvalGateTests : IDisposable
         using var model = new FakeChatClient(Answer);
         using var judge = new FakeJudge(judgement);
 
-        var scores = await EvalRun.RunAsync([Fixture()], model, judge, results.FullName, "gate", {{ test_cancellation_token }});
+        var scores = await EvalRun.RunAsync(
+            [Fixture()],
+            model,
+            judge,
+            results.FullName,
+            "gate",
+            {{ test_cancellation_token }});
 
-        {{ `scores.BelowThreshold(1)` | should_contain `violation => violation.StartsWith($"fixture: {RelevanceEvaluator.RelevanceMetricName} has ", StringComparison.Ordinal) && violation.Contains("example 1", StringComparison.Ordinal)` }};
+        {{ `scores.BelowThreshold(1)` | should_contain `violation => violation.StartsWith(
+            $"fixture: {RelevanceEvaluator.RelevanceMetricName} has ",
+            StringComparison.Ordinal) && violation.Contains(
+                "example 1",
+                StringComparison.Ordinal)` }};
     }
 
     {{ test_cases_attribute }}
@@ -175,9 +234,15 @@ public sealed class EvalGateTests : IDisposable
     {{ test_case_attribute `double.NegativeInfinity, "-Infinity"` }}
     {{ test_case_attribute `0.5, "0.5"` }}
     {{ test_case_attribute `5.5, "5.5"` }}
-    public void A_score_that_is_not_finite_or_outside_1_to_5_fails_before_the_mean_naming_the_example_and_the_metric(double invalid, string shown)
+    public void A_score_that_is_not_finite_or_outside_1_to_5_fails_before_the_mean_naming_the_example_and_the_metric(
+        double invalid,
+        string shown)
     {
-        var scores = new EvalScores([new("sample", "1", "Relevance", 5), new("sample", "2", "Relevance", invalid), new("sample", "3", "Relevance", 5)]);
+        var scores = new EvalScores([new("sample", "1", "Relevance", 5), new(
+            "sample",
+            "2",
+            "Relevance",
+            invalid), new("sample", "3", "Relevance", 5)]);
 
         {{ `scores.BelowThreshold(1)` | should_be `[$"sample: Relevance has an invalid score of {shown} for example 2; a score runs from 1 to 5."]` }};
     }
@@ -219,7 +284,9 @@ public sealed class EvalGateTests : IDisposable
     {{ test_cases_attribute }}
     {{ test_case_attribute `"1", 1` }}
     {{ test_case_attribute `"5", 5` }}
-    public void A_threshold_at_either_end_of_the_range_is_accepted(string value, double threshold)
+    public void A_threshold_at_either_end_of_the_range_is_accepted(
+        string value,
+        double threshold)
     {
         var fabricYaml = Write($"fabric: 1\nname: sample\nproject: {{}}\nsettings:\n  backend.llm.extras.evals.threshold: {value}\nmodule-defaults: {{}}\nmodules: {{}}\n");
 
@@ -229,16 +296,30 @@ public sealed class EvalGateTests : IDisposable
     public void Dispose() => results.Delete(recursive: true);
 
     private static EvalUseCase Fixture() =>
-        new("fixture", (model, example, cancellationToken) => model.GetResponseAsync(EvalPrompt.Messages(example), cancellationToken: cancellationToken), [new("What does an invoice record?")]);
+        new(
+            "fixture",
+            (model, example, cancellationToken) => model.GetResponseAsync(
+                EvalPrompt.Messages(example),
+                cancellationToken: cancellationToken),
+            [new("What does an invoice record?")]);
 
-    private static int Count(EvalScores scores, string useCase, string metric) =>
+    private static int Count(
+        EvalScores scores,
+        string useCase,
+        string metric) =>
         scores.All.Count(score => score.UseCase == useCase && score.Metric == metric);
 
     private async Task<EvalScores> RunAsync(int judgeScore)
     {
         using var model = new FakeChatClient(Answer);
         using var judge = new FakeJudge(judgeScore);
-        return await EvalRun.RunAsync(UseCases.All, model, judge, results.FullName, "gate", {{ test_cancellation_token }});
+        return await EvalRun.RunAsync(
+            UseCases.All,
+            model,
+            judge,
+            results.FullName,
+            "gate",
+            {{ test_cancellation_token }});
     }
 
     private string Write(string content)

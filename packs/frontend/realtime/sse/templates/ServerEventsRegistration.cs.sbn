@@ -11,26 +11,32 @@ namespace Microsoft.Extensions.DependencyInjection;
 public static class ServerEventsRegistration
 {
 {{~ if project["backend.auth"] == "none" ~}}
-    /// <summary>
-    /// The browsers' open streams on the edge, at /server-events. The services' browser events reach them over the
-    /// broker, through <c>BrowserEventConsumer</c>; the edge itself sends nothing else.
-    /// </summary>
-    public static IServiceCollection AddServerEvents(this IServiceCollection services)
+    extension(IServiceCollection services)
     {
-        services.AddSingleton<BrowserEventStreams>();
-        return services;
+        /// <summary>
+        /// The browsers' open streams on the edge, at /server-events. The services' browser events reach them over the
+        /// broker, through <c>BrowserEventConsumer</c>; the edge itself sends nothing else.
+        /// </summary>
+        public IServiceCollection AddServerEvents()
+        {
+            services.AddSingleton<BrowserEventStreams>();
+            return services;
+        }
     }
 {{~ else ~}}
-    /// <summary>
-    /// The browsers' open streams on the edge, at /server-events. The services' browser events reach them over the
-    /// broker, through <c>BrowserEventConsumer</c>; the edge itself sends nothing else. A browser's EventSource cannot
-    /// send a header, so the client puts the access token in the access_token query parameter; the bearer handler reads
-    /// it for the stream's path only.
-    /// </summary>
-    public static IServiceCollection AddServerEvents(this IServiceCollection services)
+    extension(IServiceCollection services)
     {
-        services.AddSingleton<BrowserEventStreams>();
-        return {{ accept_query_token "services" `"/server-events"` | string.replace "\n" "\n        " }};
+        /// <summary>
+        /// The browsers' open streams on the edge, at /server-events. The services' browser events reach them over the
+        /// broker, through <c>BrowserEventConsumer</c>; the edge itself sends nothing else. A browser's EventSource cannot
+        /// send a header, so the client puts the access token in the access_token query parameter; the bearer handler reads
+        /// it for the stream's path only.
+        /// </summary>
+        public IServiceCollection AddServerEvents()
+        {
+            services.AddSingleton<BrowserEventStreams>();
+            return {{ accept_query_token "services" `"/server-events"` | string.replace "\n" "\n        " }};
+        }
     }
 {{~ end ~}}
 }
@@ -48,23 +54,29 @@ namespace Microsoft.Extensions.DependencyInjection;
 public static class ServerEventsRegistration
 {
 {{~ if project["backend.auth"] == "none" ~}}
-    /// <summary>The browsers' open streams and <see cref="IBrowserEvents"/>, which sends to them.</summary>
-    public static IServiceCollection AddServerEvents(this IServiceCollection services)
+    extension(IServiceCollection services)
     {
-        services.AddSingleton<BrowserEventStreams>();
-        return services.AddScoped<IBrowserEvents, StreamBrowserEvents>();
+        /// <summary>The browsers' open streams and <see cref="IBrowserEvents"/>, which sends to them.</summary>
+        public IServiceCollection AddServerEvents()
+        {
+            services.AddSingleton<BrowserEventStreams>();
+            return services.AddScoped<IBrowserEvents, StreamBrowserEvents>();
+        }
     }
 {{~ else ~}}
-    /// <summary>
-    /// The browsers' open streams and <see cref="IBrowserEvents"/>, which sends to them. A browser's EventSource cannot
-    /// send a header, so the client puts the access token in the access_token query parameter; the bearer handler reads
-    /// it for the stream's path only.
-    /// </summary>
-    public static IServiceCollection AddServerEvents(this IServiceCollection services)
+    extension(IServiceCollection services)
     {
-        services.AddSingleton<BrowserEventStreams>();
-        services.AddScoped<IBrowserEvents, StreamBrowserEvents>();
-        return {{ accept_query_token "services" `"/server-events"` | string.replace "\n" "\n        " }};
+        /// <summary>
+        /// The browsers' open streams and <see cref="IBrowserEvents"/>, which sends to them. A browser's EventSource cannot
+        /// send a header, so the client puts the access token in the access_token query parameter; the bearer handler reads
+        /// it for the stream's path only.
+        /// </summary>
+        public IServiceCollection AddServerEvents()
+        {
+            services.AddSingleton<BrowserEventStreams>();
+            services.AddScoped<IBrowserEvents, StreamBrowserEvents>();
+            return {{ accept_query_token "services" `"/server-events"` | string.replace "\n" "\n        " }};
+        }
     }
 {{~ end ~}}
 }

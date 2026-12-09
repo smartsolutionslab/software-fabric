@@ -15,5 +15,7 @@ public interface IAgentMcpTools
     /// reaches the server, and the model is told so. There is no default; allowing every call is a decision.
     /// </param>
     /// <param name="cancellationToken">Cancels connecting to the servers and listing their tools.</param>
-    Task<IReadOnlyList<AITool>> ToolsAsync(Func<McpToolCall, bool> allow, CancellationToken cancellationToken);
+    Task<IReadOnlyList<AITool>> ToolsAsync(
+        Func<McpToolCall, bool> allow,
+        CancellationToken cancellationToken);
 }

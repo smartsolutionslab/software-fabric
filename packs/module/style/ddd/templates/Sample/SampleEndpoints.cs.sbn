@@ -26,20 +26,30 @@ public sealed class SampleEndpoints : IEndpoint
     {
         {{ not_null "endpoints" }}
 
-        endpoints.MapPost("/samples", async (Create{{ module.namespace }}SampleRequest request, IDispatcher dispatcher, CancellationToken cancellationToken) =>
-        {
-            // A name the caller got wrong is refused before it becomes a value object, whose factory would throw on it.
-            if (!SampleName.TryFrom(request.Name, out var name))
+        endpoints.MapPost(
+            "/samples",
+            async (Create{{ module.namespace }}SampleRequest request, IDispatcher dispatcher, CancellationToken cancellationToken) =>
             {
-                return Result<Guid, ApiError>.Failure(SampleFailures.InvalidName()).ToCreatedHttpResult(Location);
-            }
+                // A name the caller got wrong is refused before it becomes a value object, whose factory would throw on it.
+                if (!SampleName.TryFrom(request.Name, out var name))
+                {
+                    return Result<Guid, ApiError>.Failure(SampleFailures.InvalidName()).ToCreatedHttpResult(Location);
+                }
 
-            return (await dispatcher.SendAsync(new CreateSample(name), cancellationToken)).ToCreatedHttpResult(Location);
-        }){{ if authorization }}.RequireAuthorization({{ module.namespace }}PolicyNames.Manage){{ end }};
-        endpoints.MapGet("/samples", async (Page? page, PageSize? pageSize, IDispatcher dispatcher, CancellationToken cancellationToken) =>
-            (await dispatcher.QueryAsync(new ListSamples(page ?? Page.First, pageSize ?? PageSize.Default), cancellationToken)).ToHttpResult());
-        endpoints.MapGet("/samples/{id:guid}", async (Guid id, IDispatcher dispatcher, CancellationToken cancellationToken) =>
-            (await dispatcher.QueryAsync(new GetSample(id), cancellationToken)).ToHttpResult());
+                return (await dispatcher.SendAsync(
+                new CreateSample(name),
+                cancellationToken)).ToCreatedHttpResult(Location);
+            }){{ if authorization }}.RequireAuthorization({{ module.namespace }}PolicyNames.Manage){{ end }};
+        endpoints.MapGet(
+            "/samples",
+            async (Page? page, PageSize? pageSize, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+                (await dispatcher.QueryAsync(
+                new ListSamples(page ?? Page.First, pageSize ?? PageSize.Default),
+                cancellationToken)).ToHttpResult());
+        endpoints.MapGet(
+            "/samples/{id:guid}",
+            async (Guid id, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+                (await dispatcher.QueryAsync(new GetSample(id), cancellationToken)).ToHttpResult());
     }
 
     private static string Location(Guid id) => $"/{{ module.name }}/samples/{id}";

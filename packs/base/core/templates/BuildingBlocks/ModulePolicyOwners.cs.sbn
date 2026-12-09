@@ -24,7 +24,9 @@ public sealed class ModulePolicyOwners
     /// Registers the policies of every <see cref="IModulePolicies"/> in a module's Api assembly into the services, and
     /// returns one message for each name another module registered before.
     /// </summary>
-    public IReadOnlyList<string> Register(Assembly api, IServiceCollection services)
+    public IReadOnlyList<string> Register(
+        Assembly api,
+        IServiceCollection services)
     {
         {{ not_null "api" }}
         {{ not_null "services" }}
@@ -42,16 +44,16 @@ public sealed class ModulePolicyOwners
         List<string> conflicts = [];
         foreach (var name in policies.Names)
         {
-            if (owners.TryAdd(name, (module, name)))
-            {
-                continue;
-            }
+            if (owners.TryAdd(name, (module, name))) continue;
 
             var (owner, spelling) = owners[name];
             if (owner != module)
             {
                 var (first, second) = string.CompareOrdinal(owner, module) < 0 ? (owner, module) : (module, owner);
-                var also = string.Equals(spelling, name, StringComparison.Ordinal) ? string.Empty : $" (the module {module} as {name}; policy names ignore case)";
+                var also = string.Equals(
+                    spelling,
+                    name,
+                    StringComparison.Ordinal) ? string.Empty : $" (the module {module} as {name}; policy names ignore case)";
                 conflicts.Add($"The modules {first} and {second} both register the policy {spelling}{also}: the host has one policy table, so one registration would silently replace the other. A module registers only its own <module>.<permission> policies.");
             }
         }
@@ -63,7 +65,9 @@ public sealed class ModulePolicyOwners
     private static string Module(Assembly api)
     {
         var name = api.GetName().Name!;
-        return name.StartsWith(ModulePrefix, StringComparison.Ordinal) && name.EndsWith(ApiSuffix, StringComparison.Ordinal)
+        return name.StartsWith(
+            ModulePrefix,
+            StringComparison.Ordinal) && name.EndsWith(ApiSuffix, StringComparison.Ordinal)
             ? name[ModulePrefix.Length..^ApiSuffix.Length]
             : name;
     }
@@ -75,13 +79,17 @@ public sealed class ModulePolicyOwners
 
         public IReadOnlyList<string> Names => names;
 
-        public override AuthorizationBuilder AddPolicy(string name, AuthorizationPolicy policy)
+        public override AuthorizationBuilder AddPolicy(
+            string name,
+            AuthorizationPolicy policy)
         {
             Remember(name);
             return base.AddPolicy(name, policy);
         }
 
-        public override AuthorizationBuilder AddPolicy(string name, Action<AuthorizationPolicyBuilder> configurePolicy)
+        public override AuthorizationBuilder AddPolicy(
+            string name,
+            Action<AuthorizationPolicyBuilder> configurePolicy)
         {
             Remember(name);
             return base.AddPolicy(name, configurePolicy);

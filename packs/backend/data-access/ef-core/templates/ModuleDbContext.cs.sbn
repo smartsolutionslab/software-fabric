@@ -11,7 +11,10 @@ using Microsoft.Extensions.DependencyInjection;
 namespace {{ namespace }}.BuildingBlocks.Persistence;
 
 /// <summary>The base of every module's DbContext: the module's own schema and its entity configurations.</summary>
-public abstract class ModuleDbContext(DbContextOptions options, IServiceProvider services, string schema) : DbContext(options)
+public abstract class ModuleDbContext(
+    DbContextOptions options,
+    IServiceProvider services,
+    string schema) : DbContext(options)
 {
 {{~ if moves ~}}
     private string? currentSchema;
@@ -40,7 +43,9 @@ public abstract class ModuleDbContext(DbContextOptions options, IServiceProvider
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
-    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    public override Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default)
     {
         BeforeSaving();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
@@ -116,7 +121,9 @@ public abstract class ModuleDbContext(DbContextOptions options, IServiceProvider
     /// <summary>Whether SQL, or a name, qualifies an object with the module's schema: such SQL would reach the module's own objects.</summary>
     internal bool NamesModuleSchema(string sql) => SchemaReferences.Qualify(sql, ModuleSchema);
 
-    private static string Choose(string schema, IServiceProvider services) => {{ slots["persistence.schema"] }};
+    private static string Choose(
+        string schema,
+        IServiceProvider services) => {{ slots["persistence.schema"] }};
 {{~ end ~}}
 {{~ if slots["persistence.save-changes"] != "" ~}}
 

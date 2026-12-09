@@ -17,7 +17,9 @@ public class HostTests(ContainerFixture containers)
     {
         using var client = containers.CreateHostClient();
 
-        using var response = await client.GetAsync(new Uri("/health", UriKind.Relative), {{ test_cancellation_token }});
+        using var response = await client.GetAsync(
+            new Uri("/health", UriKind.Relative),
+            {{ test_cancellation_token }});
 
         {{ status "response" "OK" }}
     }
@@ -28,7 +30,9 @@ public class HostTests(ContainerFixture containers)
     {
         using var client = containers.CreateHostClient();
 
-        using var response = await client.GetAsync(new Uri("/openapi/v1.json", UriKind.Relative), {{ test_cancellation_token }});
+        using var response = await client.GetAsync(
+            new Uri("/openapi/v1.json", UriKind.Relative),
+            {{ test_cancellation_token }});
 
         {{ status "response" "OK" }}
     }
@@ -40,7 +44,9 @@ public class HostTests(ContainerFixture containers)
     {
         using var client = containers.CreateHostClient();
 
-        using var response = await client.GetAsync(new Uri("/me", UriKind.Relative), {{ test_cancellation_token }});
+        using var response = await client.GetAsync(
+            new Uri("/me", UriKind.Relative),
+            {{ test_cancellation_token }});
 
         {{ status "response" "Unauthorized" }}
     }
@@ -50,7 +56,9 @@ public class HostTests(ContainerFixture containers)
     {
         using var client = await containers.CreateHostClientAsync("developer");
 
-        var me = await client.GetFromJsonAsync<Me>(new Uri("/me", UriKind.Relative), {{ test_cancellation_token }});
+        var me = await client.GetFromJsonAsync<Me>(
+            new Uri("/me", UriKind.Relative),
+            {{ test_cancellation_token }});
 
         {{ equal "me?.Name" "\"developer\"" }}
     }
@@ -63,8 +71,12 @@ public class HostTests(ContainerFixture containers)
         using var first = await containers.CreateHostClientAsync("developer");
         using var second = await containers.CreateHostClientAsync("developer-b");
 
-        var firstTenant = await first.GetFromJsonAsync<Tenant>(new Uri("/me/tenant", UriKind.Relative), {{ test_cancellation_token }});
-        var secondTenant = await second.GetFromJsonAsync<Tenant>(new Uri("/me/tenant", UriKind.Relative), {{ test_cancellation_token }});
+        var firstTenant = await first.GetFromJsonAsync<Tenant>(
+            new Uri("/me/tenant", UriKind.Relative),
+            {{ test_cancellation_token }});
+        var secondTenant = await second.GetFromJsonAsync<Tenant>(
+            new Uri("/me/tenant", UriKind.Relative),
+            {{ test_cancellation_token }});
 
         {{ equal "firstTenant?.TenantId" "\"tenant-a\"" }}
         {{ equal "secondTenant?.TenantId" "\"tenant-b\"" }}

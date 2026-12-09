@@ -11,7 +11,9 @@ public readonly struct EnsuredValue<T>
     private readonly T value;
     private readonly string parameter;
 
-    internal EnsuredValue(T value, string parameter)
+    internal EnsuredValue(
+        T value,
+        string parameter)
     {
         this.value = value;
         this.parameter = parameter;
@@ -26,7 +28,9 @@ public readonly struct EnsuredValue<T>
         return this;
     }
 
-    public EnsuredValue<T> InRange(T minimum, T maximum)
+    public EnsuredValue<T> InRange(
+        T minimum,
+        T maximum)
     {
         if (value.CompareTo(minimum) < 0 || value.CompareTo(maximum) > 0)
         {
@@ -36,13 +40,12 @@ public readonly struct EnsuredValue<T>
         return this;
     }
 
-    public EnsuredValue<T> Satisfies(Func<T, bool> predicate, string message)
+    public EnsuredValue<T> Satisfies(
+        Func<T, bool> predicate,
+        string message)
     {
         Ensure.That(predicate).IsNotNull();
-        if (!predicate(value))
-        {
-            throw new GuardException($"{parameter}: {message}", parameter);
-        }
+        if (!predicate(value)) throw new GuardException($"{parameter}: {message}", parameter);
         return this;
     }
 }

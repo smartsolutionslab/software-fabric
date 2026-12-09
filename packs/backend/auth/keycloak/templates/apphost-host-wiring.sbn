@@ -1,4 +1,6 @@
 
     .WithReference(keycloak.GetEndpoint("http"))
     .WaitFor(keycloak)
-    .WithEnvironment("Authentication__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/{{ name }}"))
+    .WithEnvironment(
+        "Authentication__Authority",
+        ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/{{ name }}"))

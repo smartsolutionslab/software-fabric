@@ -14,7 +14,9 @@ namespace {{ namespace }}.BuildingBlocks.Persistence;
 /// seed data cannot be moved, so such a migration fails in every schema, the module's own included, before any
 /// migration runs. Raw SQL (<c>migrationBuilder.Sql</c>) is passed on as written.
 /// </summary>
-public sealed class SchemaMigrationsAssembly(ICurrentDbContext currentContext, IMigrationsIdGenerator idGenerator) : IMigrationsAssembly
+public sealed class SchemaMigrationsAssembly(
+    ICurrentDbContext currentContext,
+    IMigrationsIdGenerator idGenerator) : IMigrationsAssembly
 {
     private const BindingFlags Properties = BindingFlags.Public | BindingFlags.Instance;
 
@@ -55,10 +57,15 @@ public sealed class SchemaMigrationsAssembly(ICurrentDbContext currentContext, I
 
         return idGenerator.IsValidId(nameOrId)
             ? Migrations.Keys.FirstOrDefault(id => string.Equals(id, nameOrId, StringComparison.OrdinalIgnoreCase))
-            : Migrations.Keys.FirstOrDefault(id => string.Equals(idGenerator.GetName(id), nameOrId, StringComparison.OrdinalIgnoreCase));
+            : Migrations.Keys.FirstOrDefault(id => string.Equals(
+                idGenerator.GetName(id),
+                nameOrId,
+                StringComparison.OrdinalIgnoreCase));
     }
 
-    public Migration CreateMigration(TypeInfo migrationClass, string activeProvider)
+    public Migration CreateMigration(
+        TypeInfo migrationClass,
+        string activeProvider)
     {
         {{ not_null "migrationClass" }}
 
@@ -106,7 +113,9 @@ public sealed class SchemaMigrationsAssembly(ICurrentDbContext currentContext, I
     /// Moves an operation, and the operations it holds (a new table's columns and keys), to the current schema, and
     /// collects every other place that names the module's schema.
     /// </summary>
-    private void Move(MigrationOperation operation, List<string> unmovable)
+    private void Move(
+        MigrationOperation operation,
+        List<string> unmovable)
     {
         if (operation is SequenceOperation or RenameSequenceOperation or DropSequenceOperation or RestartSequenceOperation
             or InsertDataOperation or UpdateDataOperation or DeleteDataOperation)
@@ -136,7 +145,9 @@ public sealed class SchemaMigrationsAssembly(ICurrentDbContext currentContext, I
         foreach (var property in operation.GetType().GetProperties(Properties).Where(property => property.GetIndexParameters().Length == 0))
         {
             var value = property.GetValue(operation);
-            if (property.CanWrite && property.Name.EndsWith("Schema", StringComparison.Ordinal) && value is string schema && schema == context.ModuleSchema)
+            if (property.CanWrite && property.Name.EndsWith(
+                "Schema",
+                StringComparison.Ordinal) && value is string schema && schema == context.ModuleSchema)
             {
                 property.SetValue(operation, context.CurrentSchema);
             }

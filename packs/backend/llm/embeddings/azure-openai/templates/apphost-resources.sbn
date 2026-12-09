@@ -7,4 +7,7 @@ var azureOpenAIApiKey = builder.AddParameter("azure-openai-api-key", secret: tru
 {{ end ~}}
 // The embedding deployment must name one in that resource: text-embedding-3-small (1536 dimensions) by default. A model
 // of another size needs vector tables of that size.
-var azureOpenAIEmbeddingDeployment = builder.AddParameter("azure-openai-embedding-deployment", "text-embedding-3-small", publishValueAsDefault: true);
+var azureOpenAIEmbeddingDeployment = builder.AddParameter(
+    "azure-openai-embedding-deployment",
+    "text-embedding-3-small",
+    publishValueAsDefault: true);

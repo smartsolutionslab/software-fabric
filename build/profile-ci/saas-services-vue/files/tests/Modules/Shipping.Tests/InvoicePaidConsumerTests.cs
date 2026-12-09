@@ -12,9 +12,13 @@ public class InvoicePaidConsumerTests
     {
         var invoice = Guid.CreateVersion7();
         var dispatcher = Substitute.For<IDispatcher>();
-        dispatcher.SendAsync(Arg.Any<CreateSample>(), Arg.Any<CancellationToken>()).Returns(Result<Guid, ApiError>.Success(Guid.CreateVersion7()));
+        dispatcher.SendAsync(
+            Arg.Any<CreateSample>(),
+            Arg.Any<CancellationToken>()).Returns(Result<Guid, ApiError>.Success(Guid.CreateVersion7()));
 
-        await new InvoicePaidConsumer(dispatcher).HandleAsync(new InvoicePaidV1(invoice), TestContext.Current.CancellationToken);
+        await new InvoicePaidConsumer(dispatcher).HandleAsync(
+            new InvoicePaidV1(invoice),
+            TestContext.Current.CancellationToken);
 
         await dispatcher.Received(1).SendAsync(
             Arg.Is<CreateSample>(command => command.Name.Value == $"Invoice {invoice} paid"),

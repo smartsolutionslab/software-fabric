@@ -104,20 +104,22 @@ public sealed class IntegrationEventConsumers
     }
 
     /// <summary>Hands the event to every consumer of its type, each in its own scope.</summary>
-    public async Task DeliverAsync(IIntegrationEvent integrationEvent, IServiceScopeFactory scopes, CancellationToken cancellationToken)
+    public async Task DeliverAsync(
+        IIntegrationEvent integrationEvent,
+        IServiceScopeFactory scopes,
+        CancellationToken cancellationToken)
     {
         {{ not_null "integrationEvent" }}
         {{ not_null "scopes" }}
 
-        if (!handlers.TryGetValue(integrationEvent.GetType(), out var methods))
-        {
-            return;
-        }
+        if (!handlers.TryGetValue(integrationEvent.GetType(), out var methods)) return;
 
         foreach (var method in methods)
         {
             await using var scope = scopes.CreateAsyncScope();
-            var consumer = method.IsStatic ? null : ActivatorUtilities.CreateInstance(scope.ServiceProvider, method.DeclaringType!);
+            var consumer = method.IsStatic ? null : ActivatorUtilities.CreateInstance(
+                scope.ServiceProvider,
+                method.DeclaringType!);
             try
             {
                 // Inside the try: a parameter that cannot be resolved must not skip the consumer's disposal.

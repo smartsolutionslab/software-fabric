@@ -5,7 +5,9 @@ namespace {{ namespace }}.Mcp.Server.Tests;
 
 public sealed class LookupHandler : IQueryHandler<Lookup, Result<Option<Found>, ApiError>>
 {
-    public Task<Result<Option<Found>, ApiError>> HandleAsync(Lookup query, CancellationToken cancellationToken)
+    public Task<Result<Option<Found>, ApiError>> HandleAsync(
+        Lookup query,
+        CancellationToken cancellationToken)
     {
         {{ not_null "query" }}
 

@@ -11,16 +11,26 @@ namespace {{ namespace }}.Modules.{{ module.namespace }}.Application.Queries.Lis
 public sealed class ListSamplesHandler({{ if physical }}I{{ module.namespace }}ReadModels samples{{ else }}ISampleSummaries samples{{ end }})
     : IQueryHandler<ListSamples, Result<PagedResult<{{ module.namespace }}SampleDto>, ApiError>>
 {
-    public async Task<Result<PagedResult<{{ module.namespace }}SampleDto>, ApiError>> HandleAsync(ListSamples query, CancellationToken cancellationToken)
+    public async Task<Result<PagedResult<{{ module.namespace }}SampleDto>, ApiError>> HandleAsync(
+        ListSamples query,
+        CancellationToken cancellationToken)
     {
         {{ not_null "query" }}
 
 {{~ if physical ~}}
-        var page = await samples.ListAsync<SampleSummary, string>(query.Page, query.PageSize, sample => sample.Name, cancellationToken);
+        var page = await samples.ListAsync<SampleSummary, string>(
+            query.Page,
+            query.PageSize,
+            sample => sample.Name,
+            cancellationToken);
 {{~ else ~}}
         var page = await samples.ListAsync(query.Page, query.PageSize, cancellationToken);
 {{~ end ~}}
-        var dtos = new PagedResult<{{ module.namespace }}SampleDto>([.. page.Items.Select(sample => sample.ToDto())], page.TotalCount, page.Page, page.PageSize);
+        var dtos = new PagedResult<{{ module.namespace }}SampleDto>(
+            [.. page.Items.Select(sample => sample.ToDto())],
+            page.TotalCount,
+            page.Page,
+            page.PageSize);
         return {{ if typed }}Success(dtos){{ else }}Result<PagedResult<{{ module.namespace }}SampleDto>, ApiError>.Success(dtos){{ end }};
     }
 }
