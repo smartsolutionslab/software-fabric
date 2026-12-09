@@ -49,6 +49,22 @@ public sealed partial class WorkflowTests
     /// <summary>The generator's own check also wants the version in a comment, which line 21 lacks.</summary>
     private static readonly int[] SpellingsUnpinnedOrUncommentedLines = [.. SpellingsUnpinnedLines, 21];
 
+    /// <summary>The workflows that write nothing: their token reads the repository's contents and nothing else.</summary>
+    private static readonly string[] ReadOnlyWorkflows = ["agent-executor.yml", "ci.yml", "commit-messages.yml", "evals.yml", "red-first.yml"];
+
+    /// <summary>A workflow whose only permissions are a job's: every other job, and a job added later, gets the default.</summary>
+    private const string JobPermissionsOnly = """
+        name: job-permissions-only
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            permissions:
+              contents: read
+            steps:
+              - run: echo build
+        """;
+
     /// <summary>The profiles the real packs generate alone, which profile CI builds (ADR-0003).</summary>
     public static TheoryData<string> Profiles => new(
         Repository.Catalog.Profiles.Keys.Where(profile => Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, []).Errors.Count == 0));
@@ -97,6 +113,57 @@ public sealed partial class WorkflowTests
         {
             output.ShouldNotContain($".github/workflows/spellings.yaml:{line}: ", Case.Sensitive, output);
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(Profiles))]
+    public void Every_generated_workflow_declares_its_token_s_permissions_at_the_top(string profile)
+    {
+        using var project = new GeneratedProject(profile);
+
+        Workflows(project.ProjectDirectory)
+            .Where(path => TopLevel(path, "permissions") is null)
+            .Select(path => Path.GetFileName(path))
+            .ShouldBeEmpty();
+    }
+
+    [Theory]
+    [MemberData(nameof(Profiles))]
+    public void A_generated_workflow_that_writes_nothing_lets_every_job_read_the_contents_and_nothing_more(string profile)
+    {
+        using var project = new GeneratedProject(profile);
+
+        foreach (var path in Workflows(project.ProjectDirectory).Where(path => ReadOnlyWorkflows.Contains(Path.GetFileName(path))))
+        {
+            var name = Path.GetFileName(path);
+            var permissions = TopLevel(path, "permissions").ShouldBeOfType<YamlMappingNode>(name);
+            permissions.Children.Select(entry => $"{entry.Key}: {entry.Value}").ShouldBe(["contents: read"], name);
+
+            var jobs = (YamlMappingNode)TopLevel(path, "jobs")!;
+            jobs.Children.Where(job => Value(job.Value, "permissions") is not null).Select(job => job.Key.ToString()).ShouldBeEmpty(name);
+        }
+    }
+
+    /// <summary>
+    /// The gate in a generated project: an architecture rule that fails a workflow without a top-level
+    /// <c>permissions</c>. Its probe gives one job permissions and the workflow none, which leaves every other job with
+    /// the repository's default token.
+    /// </summary>
+    [Fact]
+    public void A_generated_project_s_architecture_rules_fail_a_workflow_without_top_level_permissions()
+    {
+        using var project = new GeneratedProject("lean-crud");
+        project.Build();
+
+        var (freshExitCode, freshOutput) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
+        freshExitCode.ShouldBe(0, freshOutput);
+
+        project.Write(".github/workflows/job-permissions-only.yml", JobPermissionsOnly);
+        var (exitCode, output) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
+
+        exitCode.ShouldNotBe(0, output);
+        output.ShouldContain(".github/workflows/job-permissions-only.yml: declares no top-level permissions", Case.Sensitive, output);
+        output.ShouldNotContain(".github/workflows/ci.yml: declares no top-level permissions", Case.Sensitive, output);
     }
 
     [Fact]
@@ -171,6 +238,14 @@ public sealed partial class WorkflowTests
         from entry in step is YamlMappingNode mapping ? mapping.Children : Enumerable.Empty<KeyValuePair<YamlNode, YamlNode>>()
         where entry.Key is YamlScalarNode { Value: "uses" }
         select ((long)entry.Key.Start.Line, (long)entry.Value.Start.Line, entry.Value is YamlScalarNode { Value: { } value } ? value : entry.Value.ToString());
+
+    /// <summary>A workflow's top-level entry, or null when it has none.</summary>
+    private static YamlNode? TopLevel(string path, string key)
+    {
+        var stream = new YamlStream();
+        stream.Load(new StringReader(File.ReadAllText(path)));
+        return Value(stream.Documents[0].RootNode, key);
+    }
 
     private static YamlNode? Value(YamlNode? node, string key) =>
         node is YamlMappingNode mapping && mapping.Children.TryGetValue(new YamlScalarNode(key), out var value) ? value : null;
