@@ -191,7 +191,7 @@ public sealed class ContractInterfaceTests
     {
         var files = Files(Profile, ContractInterface);
 
-        files["src/BuildingBlocks/Modules/ModuleInfrastructure.cs"].ShouldContain("services.AddModuleApis<TModule>();");
+        ModuleRegistrationTests.WithBilling(Profile, ContractInterface)["src/Modules/Billing/Billing.Api/BillingApiModule.cs"].ShouldContain(".AddModuleApis(Layer)");
         files.Keys.ShouldContain("src/BuildingBlocks/Modules/ModuleApis.cs");
         files.Keys.ShouldContain("tests/Architecture.Tests/Rules/ModuleApisBelongToTheirModule.cs");
     }
@@ -203,7 +203,7 @@ public sealed class ContractInterfaceTests
         {
             var files = Files(profile);
             files.Keys.ShouldNotContain("src/BuildingBlocks/Modules/ModuleApis.cs", customMessage: profile);
-            files["src/BuildingBlocks/Modules/ModuleInfrastructure.cs"].ShouldNotContain("AddModuleApis", customMessage: profile);
+            ModuleRegistrationTests.WithBilling(profile)["src/Modules/Billing/Billing.Api/BillingApiModule.cs"].ShouldNotContain("AddModuleApis", customMessage: profile);
         }
     }
 
