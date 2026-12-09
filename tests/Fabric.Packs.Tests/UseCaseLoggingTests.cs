@@ -362,6 +362,12 @@ public sealed class UseCaseLoggingTests
                     entry.Exception.ShouldBeSameAs(failure);
                     activity.Status.ShouldBe(ActivityStatusCode.Error);
                 }
+                else
+                {
+                    // An exception the host answers with a status is the caller's failure; its message can quote the
+                    // caller's input, a duplicate key say, so the entry carries its type and never the exception.
+                    entry.Exception.ShouldBeNull();
+                }
             }
 
             [Fact]
@@ -382,6 +388,7 @@ public sealed class UseCaseLoggingTests
                 var byTheCaller = recorder.UseCaseEntries(Hold).ShouldHaveSingleItem();
                 byTheCaller.Level.ShouldBe(LogLevel.Information);
                 byTheCaller.Field("Outcome").ShouldBe("Threw");
+                byTheCaller.Exception.ShouldBeNull();
                 var notByTheCaller = recorder.UseCaseEntries(Break).ShouldHaveSingleItem();
                 notByTheCaller.Level.ShouldBe(LogLevel.Error);
                 notByTheCaller.Field("Outcome").ShouldBe("Threw");
@@ -499,6 +506,36 @@ public sealed class UseCaseLoggingTests
         }
         """;
 
+    private const string InvoiceSettled = """
+        namespace Shop.Contracts.Billing;
+
+        public sealed record InvoiceSettledV1(string Number) : IntegrationEvent;
+        """;
+
+    /// <summary>A consumer whose work, and whose failure, come after its first await.</summary>
+    private const string InvoiceSettledConsumer = """
+        using Shop.Contracts.Billing;
+
+        namespace Shop.Modules.Billing.Application.Consumers;
+
+        public sealed class InvoiceSettledConsumer(PaymentAttempts attempts)
+        {
+            public const int DelayMilliseconds = 100;
+
+            public async Task HandleAsync(InvoiceSettledV1 message, CancellationToken cancellationToken)
+            {
+                Ensure.That(message).IsNotNull();
+
+                await Task.Delay(DelayMilliseconds, cancellationToken);
+                attempts.Record(message.Number);
+                if (message.Number == "unpayable")
+                {
+                    throw new InvalidOperationException("The payment provider is down.");
+                }
+            }
+        }
+        """;
+
     private const string ConsumerServices = """
         using Microsoft.Extensions.DependencyInjection;
         using Microsoft.Extensions.Hosting;
@@ -548,6 +585,7 @@ public sealed class UseCaseLoggingTests
 
     private const string ConsumerEntryTests = """
         using System.Diagnostics;
+        using System.Globalization;
         using Microsoft.Extensions.DependencyInjection;
         using Microsoft.Extensions.Logging;
         using Shop.BuildingBlocks.Messaging;
@@ -566,6 +604,7 @@ public sealed class UseCaseLoggingTests
         {
             private const string Consumer = "Shop.Modules.Billing.Application.Consumers.InvoicePaidConsumer.HandleAsync(InvoicePaidV1)";
             private const string Rename = "Shop.Modules.Billing.Application.Commands.RenameInvoice.RenameInvoice";
+            private const string Settled = "Shop.Modules.Billing.Application.Consumers.InvoiceSettledConsumer.HandleAsync(InvoiceSettledV1)";
 
             [Fact]
             public async Task A_consumer_writes_one_entry_at_information_and_one_activity()
@@ -611,6 +650,55 @@ public sealed class UseCaseLoggingTests
                 {
                     entry.Level.ShouldBe(LogLevel.Error);
                     entry.Field("UseCaseKind").ShouldBe("Consumer");
+                    entry.Field("Outcome").ShouldBe("Threw");
+                    entry.Field("ErrorCode").ShouldBe(typeof(InvalidOperationException).FullName);
+                    entry.Exception.ShouldBeOfType<InvalidOperationException>();
+                }
+
+                var consumerActivities = activities.OfKind("Consumer");
+                consumerActivities.Count.ShouldBe(runs);
+                consumerActivities.ShouldAllBe(activity => activity.Status == ActivityStatusCode.Error);
+            }
+
+            [Fact]
+            public async Task A_consumer_that_awaits_writes_its_entry_and_ends_its_activity_after_its_work_has_completed()
+            {
+                using var activities = new ActivityRecorder();
+                using var recorder = new LogRecorder();
+                await using var services = ConsumerServices.Build(recorder);
+                await using var scope = services.CreateAsyncScope();
+
+                await scope.ServiceProvider.GetRequiredService<IMessageBus>()
+                    .InvokeAsync(new InvoiceSettledV1("2026-001"), TestContext.Current.CancellationToken);
+
+                services.GetRequiredService<PaymentAttempts>().Of("2026-001").ShouldBe(1);
+                var entry = recorder.UseCaseEntries(Settled).ShouldHaveSingleItem();
+                entry.Level.ShouldBe(LogLevel.Information);
+                entry.Field("Outcome").ShouldBe("Succeeded");
+                double.Parse(entry.Field("ElapsedMilliseconds").ShouldNotBeNull(), CultureInfo.InvariantCulture)
+                    .ShouldBeGreaterThanOrEqualTo(InvoiceSettledConsumer.DelayMilliseconds);
+                activities.OfKind("Consumer").ShouldHaveSingleItem().Duration
+                    .ShouldBeGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(InvoiceSettledConsumer.DelayMilliseconds));
+            }
+
+            [Fact]
+            public async Task A_consumer_that_throws_after_awaiting_writes_one_entry_at_error_per_run_and_wolverine_still_retries_it()
+            {
+                using var activities = new ActivityRecorder();
+                using var recorder = new LogRecorder();
+                await using var services = ConsumerServices.Build(recorder);
+                await using var scope = services.CreateAsyncScope();
+
+                await Should.ThrowAsync<InvalidOperationException>(() => scope.ServiceProvider.GetRequiredService<IMessageBus>()
+                    .InvokeAsync(new InvoiceSettledV1("unpayable"), TestContext.Current.CancellationToken));
+
+                var runs = services.GetRequiredService<PaymentAttempts>().Of("unpayable");
+                runs.ShouldBe(ConsumerServices.Retries + 1);
+                var entries = recorder.UseCaseEntries(Settled);
+                entries.Count.ShouldBe(runs);
+                foreach (var entry in entries)
+                {
+                    entry.Level.ShouldBe(LogLevel.Error);
                     entry.Field("Outcome").ShouldBe("Threw");
                     entry.Field("ErrorCode").ShouldBe(typeof(InvalidOperationException).FullName);
                     entry.Exception.ShouldBeOfType<InvalidOperationException>();
@@ -920,6 +1008,8 @@ public sealed class UseCaseLoggingTests
         project.WriteTypes("src/Modules/Billing/Billing.Application/Commands/RenameInvoice", RenameInvoice);
         project.Write("src/Modules/Billing/Billing.Application/Consumers/PaymentAttempts.cs", PaymentAttempts);
         project.Write("src/Modules/Billing/Billing.Application/Consumers/InvoicePaidConsumer.cs", ThrowingInvoicePaidConsumer);
+        project.Write("src/Contracts/Billing/InvoiceSettledV1.cs", InvoiceSettled);
+        project.Write("src/Modules/Billing/Billing.Application/Consumers/InvoiceSettledConsumer.cs", InvoiceSettledConsumer);
         WriteRecorders(project);
         project.Write($"{RecordersDirectory}/ConsumerServices.cs", ConsumerServices);
         project.Write($"{RecordersDirectory}/ConsumerEntryTests.cs", ConsumerEntryTests);
