@@ -38,7 +38,8 @@ public static class VectorIndexRegistration
         {{ not_null "configuration" }}
 
         return services
-            .AddKeyedSingleton(VectorTables.DataSourceKey, (_, _) => DatabaseDataSource.For(ConnectionString(configuration)))
+            // The provider disposes a data source it makes; this one is the process's, so it gets only the way to it.
+            .AddKeyedSingleton<Func<NpgsqlDataSource>>(VectorTables.DataSourceKey, (_, _) => () => DatabaseDataSource.For(ConnectionString(configuration)))
 {{~ if shared ~}}
             .AddScoped(typeof(ModuleVectorIndex<>))
             .AddScoped(typeof(SharedVectorIndex<>));

@@ -42,7 +42,7 @@ public static class VectorTables
     /// <summary>The size of every stored vector: the embeddings model's, {{ model }}. A model of another size needs tables of that size, made by a migration step of the project's own, and every record embedded again.</summary>
     public const int Dimensions = {{ dimensions }};
 
-    /// <summary>The key of the data source the indexes use: the host's one data source, which knows the <c>vector</c> type.</summary>
+    /// <summary>The key of the way to the data source the indexes use: the host's one data source, which knows the <c>vector</c> type and outlives every service provider.</summary>
     public const string DataSourceKey = "vectors";
 
     /// <summary>A data source of its own for the connection string that reads and writes <c>vector</c> values, for a caller that owns and disposes it.</summary>
