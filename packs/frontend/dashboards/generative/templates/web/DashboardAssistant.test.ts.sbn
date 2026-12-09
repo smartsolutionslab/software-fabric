@@ -1,6 +1,7 @@
 {{~ cell = project["frontend.data-grid"] == "ag-grid" ? "gridcell" : "cell" ~}}
 {{~ axe = array.contains(project["frontend.test.extras"], "accessibility") ~}}
-import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
+import { VueQueryPlugin } from '@tanstack/vue-query';
+import { createQueryClient } from '@/providers/query';
 import userEvent from '@testing-library/user-event';
 import { render, screen, waitFor, within } from '@testing-library/vue';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -150,8 +151,8 @@ afterEach(() => {
 });
 
 function renderEditor() {
-  // A failed read fails at once: the query client's retries would only slow the test down.
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // The app's query client, asking again without waiting: a failed read fails at once.
+  const queryClient = createQueryClient({ retryDelay: 0 });
   return render(DashboardEditor, { global: { plugins: [[VueQueryPlugin, { queryClient }]] } });
 }
 
