@@ -276,22 +276,26 @@ public sealed partial class UnionResultStyleTests
         File.Exists(Path.Combine(project.ProjectDirectory, "src", "Kernel", "Outcome.cs")).ShouldBeFalse();
     }
 
-    [Theory]
-    [InlineData("saas-ai-react", new[] { "backend.mcp=server", "backend.api-protocols=rest,grpc" }, new[] { "agent-framework", "ag-ui", "user-editable", "generative", "mcp server", "grpc" })]
-    public void A_pack_that_does_not_branch_on_the_union_yet_fails_the_build_naming_the_choice(string profile, string[] overrides, string[] packs)
+    [Fact]
+    public void A_choice_whose_pack_does_not_branch_on_the_union_yet_is_refused_by_name()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, [Union, .. overrides]);
-        generated.Errors.ShouldBeEmpty();
+        var generated = Generator.New(
+            Repository.Catalog,
+            Repository.Packs.Packs,
+            "shop",
+            "saas-ai-react",
+            [Union, "backend.mcp=server", "backend.api-protocols=rest,grpc"]);
 
-        var errors = generated.Files
-            .SelectMany(file => file.Content.ReplaceLineEndings("\n").Split('\n'))
-            .Where(line => line.StartsWith("#error", StringComparison.Ordinal) && line.Contains("backend.result-style union", StringComparison.Ordinal))
-            .ToList();
-
-        foreach (var pack in packs)
-        {
-            errors.ShouldContain(line => line.Contains($"The {pack} pack", StringComparison.Ordinal), $"no #error names the {pack} pack:\n{string.Join('\n', errors)}");
-        }
+        generated.Errors.ShouldBe(
+            [
+                "backend.result-style=union conflicts with backend.llm.agents == agent-framework.",
+                "backend.result-style=union conflicts with backend.mcp has server.",
+                "backend.result-style=union conflicts with backend.api-protocols has grpc.",
+                "backend.result-style=union conflicts with frontend.dashboards has user-editable.",
+                "backend.result-style=union conflicts with frontend.dashboards has generative.",
+                "backend.result-style=union conflicts with frontend.agent-ui == ag-ui.",
+            ],
+            ignoreOrder: true);
     }
 
     /// <summary>The distinct compiler and analyzer error codes in a build's output.</summary>
