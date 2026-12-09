@@ -1,0 +1,1 @@
+            ("A duplicate stream, answered with 409", new KurrentDB.Client.WrongExpectedVersionException("probe", KurrentDB.Client.StreamState.NoStream, KurrentDB.Client.StreamState.StreamExists), LogLevel.Information),

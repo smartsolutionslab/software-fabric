@@ -1,0 +1,4 @@
+{{~ if project["backend.guards"] == "ensure-that" ~}}
+            ("A GuardException, answered with 400", new {{ namespace }}.Kernel.GuardException("The probe's guard failed."), LogLevel.Information),
+{{~ end ~}}
+            ("A BadHttpRequestException with 429, answered with its status", new Microsoft.AspNetCore.Http.BadHttpRequestException("The probe's request was refused.", 429), LogLevel.Warning),

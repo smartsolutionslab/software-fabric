@@ -9,11 +9,13 @@ namespace {{ namespace }}.BuildingBlocks.Messaging;
 /// <summary>
 /// The one entry and the one Activity every use case writes when it ends: a command or a query the dispatcher sends, an
 /// integration event a consumer handles. The entry names the use case's kind and type, its outcome, the code and status
-/// of a failure and how long it took, never a request's or an event's members, so it cannot carry personal data. Its
+/// of a failure and how long it took, never a request's or an event's members. Its
 /// level: a command and a consumer that succeed at Information, a query that succeeds at Debug; a failed result, and an
 /// exception the host answers with a status, at that status's level (Warning for 401, 403 and 429, Information for any
 /// other below 500, Error from 500); an exception the caller's own cancellation caused at Information; every other
-/// exception at Error, with the exception attached. The Activity's status is Error exactly when the entry's level is.
+/// exception at Error, with the exception attached. A mapped or cancelled exception is not attached, since its message
+/// can quote the request; its type is the entry's error code. The Activity's status is Error exactly when the entry's
+/// level is.
 /// </summary>
 public static partial class UseCaseLog
 {
@@ -123,7 +125,7 @@ public static partial class UseCaseLog
 
     /// <summary>
     /// Writes the entry of a use case that threw: at Information when the caller cancelled it, at the level of the
-    /// status the host answers the exception with, or at Error.
+    /// status the host answers the exception with, or at Error with the exception attached.
     /// </summary>
     public static void Threw(
         ILogger logger,
@@ -137,11 +139,15 @@ public static partial class UseCaseLog
         {{ not_null "exception" }}
 
         var code = exception.GetType().FullName;
-        var level = exception is OperationCanceledException && cancellationToken.IsCancellationRequested
-            ? LogLevel.Information
-            : LevelOf(StatusOf(exception) ?? 500);
+        var cancelled = exception is OperationCanceledException && cancellationToken.IsCancellationRequested;
+        var status = cancelled ? null : StatusOf(exception);
+        var level = cancelled ? LogLevel.Information : LevelOf(status ?? 500);
+
+        // A mapped exception's message can quote the request ("The duplicate key value is (...)", a guard's value),
+        // so only an exception nothing answers, which the host logs with its message anyway, is attached.
+        var attached = cancelled || status is not null ? null : exception;
         End(activity, ThrewOutcome, code, level);
-        LogThrew(logger, level, exception, kind, useCase, ThrewOutcome, code, elapsed.TotalMilliseconds);
+        LogThrew(logger, level, attached, kind, useCase, ThrewOutcome, code, elapsed.TotalMilliseconds);
     }
 
     private static void Failed(ILogger logger, Activity? activity, UseCaseKind kind, string useCase, string? code, int? status, TimeSpan elapsed)
@@ -185,7 +191,7 @@ public static partial class UseCaseLog
     private static partial void LogFailed(ILogger logger, LogLevel level, UseCaseKind useCaseKind, string useCase, string outcome, string? errorCode, int? status, double elapsedMilliseconds);
 
     [LoggerMessage(Message = "{UseCaseKind} {UseCase} {Outcome} {ErrorCode} in {ElapsedMilliseconds} ms")]
-    private static partial void LogThrew(ILogger logger, LogLevel level, Exception exception, UseCaseKind useCaseKind, string useCase, string outcome, string? errorCode, double elapsedMilliseconds);
+    private static partial void LogThrew(ILogger logger, LogLevel level, Exception? exception, UseCaseKind useCaseKind, string useCase, string outcome, string? errorCode, double elapsedMilliseconds);
 {{~ if object.has_key(project, "backend.result-style") ~}}
 
     /// <summary>

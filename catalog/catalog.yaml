@@ -112,6 +112,7 @@ dimensions:
     default: hand-rolled
     role-slots:
       use-cases.exception-statuses: { description: "Arms of the switch expression of UseCaseLog.StatusOf(Exception exception) in src/BuildingBlocks/Messaging/UseCaseLog.cs, each indented eight spaces and ending in a comma: an exception one of the host's exception handlers answers with a status, mapped to that status as an int (GuardException => 400,), so a use case that throws it logs at that status's level. A type outside the file's usings is written with its namespace." }
+      use-cases.exception-status-probes: { description: "Elements of the collection expression of (string Case, Exception Exception, LogLevel Level) cases in tests/Architecture.Tests/Rules/UseCasesAreLoggedOnce.cs, each indented twelve spaces and ending in a comma: for each arm a pack adds to use-cases.exception-statuses, an exception that arm maps, built without a database, and the level its status logs at (Warning for 401, 403 and 429, Information for any other below 500, Error from 500). The rule throws it from a command sent through IDispatcher and fails unless the entry has that level, the exception's full type name as its error code and no exception attached. Types are written with their namespace." }
     options:
       hand-rolled: { tier: supported }
       wolverine:

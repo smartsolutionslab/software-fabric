@@ -24,7 +24,7 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// </summary>
 public sealed class UseCasesAreLoggedOnce : IArchitectureRule
 {
-    public string Description => "Every command and query sent through IDispatcher writes one entry and one Activity: a command at Information, a successful query at Debug,{{ if result }} a failed Result at Warning for 401, 403 and 429, Information for other 4xx, Error for 5xx,{{ end }} an exception at Error and rethrown, one the caller cancelled at Information.";
+    public string Description => "Every command and query sent through IDispatcher writes one entry and one Activity: a command at Information, a successful query at Debug,{{ if result }} a failed Result at Warning for 401, 403 and 429, Information for other 4xx, Error for 5xx,{{ end }} an exception at Error and rethrown, one the caller cancelled at Information, and one the host answers with a status at that status's level, without the exception attached.";
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
@@ -93,9 +93,52 @@ public sealed class UseCasesAreLoggedOnce : IArchitectureRule
                 violations.Add($"{name} did not reach the caller as itself with its entry's exception attached.");
             }
 
+            if (outcome == "Threw" && level != LogLevel.Error && entry.Exception is not null)
+            {
+                violations.Add($"{name} attached its exception to an entry at {entry.Level}; only an exception at Error is attached, since another's message can quote the request.");
+            }
+
             if (activities.Of(request).Count != 1)
             {
                 violations.Add($"{name} started {activities.Of(request).Count} Activities on {UseCaseLog.SourceName}; expected one.");
+            }
+        }
+
+        (string Case, Exception Exception, LogLevel Level)[] mapped =
+        [
+{{ slots["use-cases.exception-status-probes"] }}
+        ];
+
+        foreach (var (name, exception, level) in mapped)
+        {
+            recorder.Clear();
+            activities.Clear();
+            var thrown = false;
+            try
+            {
+                await dispatcher.SendAsync(new ProbeCommand(ProbeCommand.Throws, exception), CancellationToken.None);
+            }
+            catch (Exception caught) when (ReferenceEquals(caught, exception))
+            {
+                thrown = true;
+            }
+
+            var entries = recorder.Entries.Where(entry => entry.Field("UseCase") == typeof(ProbeCommand).FullName).ToList();
+            if (!thrown || entries.Count != 1)
+            {
+                violations.Add($"{name}: the command {(thrown ? "reached" : "did not reach")} the caller as itself and wrote {entries.Count} use-case entries; expected the exception and one entry.");
+                continue;
+            }
+
+            var entry = entries[0];
+            if (entry.Level != level || entry.Field("Outcome") != "Threw" || entry.Field("ErrorCode") != exception.GetType().FullName)
+            {
+                violations.Add($"{name}: the entry is at {entry.Level} with the outcome {entry.Field("Outcome")} and the error code {entry.Field("ErrorCode")}; expected {level}, Threw and {exception.GetType().FullName}. The host answers it with a status, so UseCaseLog.StatusOf must map it (use-cases.exception-statuses).");
+            }
+
+            if (entry.Exception is not null)
+            {
+                violations.Add($"{name}: the entry has the exception attached; a mapped exception is not attached, since its message can quote the request.");
             }
         }
 
@@ -118,8 +161,8 @@ public sealed class UseCasesAreLoggedOnce : IArchitectureRule
         : ApiError("probe.refused", "The probe was refused.", (HttpStatusCode)StatusCode);
 
 {{~ end }}
-    /// <summary>A command whose handler succeeds (0){{ if result }}, fails with the given status{{ end }} or throws (<see cref="Throws"/>).</summary>
-    public sealed record ProbeCommand(int Status) : ICommand<ProbeAnswer>
+    /// <summary>A command whose handler succeeds (0){{ if result }}, fails with the given status{{ end }} or throws (<see cref="Throws"/>): its <see cref="Exception"/> if it has one.</summary>
+    public sealed record ProbeCommand(int Status, Exception? Exception = null) : ICommand<ProbeAnswer>
     {
         public const int Throws = -1;
 
@@ -137,7 +180,7 @@ public sealed class UseCasesAreLoggedOnce : IArchitectureRule
             cancellationToken.ThrowIfCancellationRequested();
             return command.Status switch
             {
-                ProbeCommand.Throws => throw new InvalidOperationException(ProbeCommand.Failure),
+                ProbeCommand.Throws => throw command.Exception ?? new InvalidOperationException(ProbeCommand.Failure),
 {{~ if result }}
                 0 => Task.FromResult(ProbeAnswer.Success("done")),
                 _ => Task.FromResult(ProbeAnswer.Failure(new ProbeRefused(command.Status))),

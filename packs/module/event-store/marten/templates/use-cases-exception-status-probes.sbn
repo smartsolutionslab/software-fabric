@@ -1,0 +1,1 @@
+            ("A duplicate stream, answered with 409", new Marten.Exceptions.ExistingStreamIdCollisionException(Guid.CreateVersion7(), typeof(object)), LogLevel.Information),
