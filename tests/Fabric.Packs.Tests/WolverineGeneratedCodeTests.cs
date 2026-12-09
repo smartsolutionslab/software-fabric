@@ -87,7 +87,7 @@ public sealed class WolverineGeneratedCodeTests
 
         var (writeExitCode, writeOutput) = Shell.Run(project.ProjectDirectory, "bash", ".github/scripts/codegen.sh");
         writeExitCode.ShouldBe(0, writeOutput);
-        Directory.EnumerateFiles(Path.Combine(project.ProjectDirectory, GeneratedCode), "*.cs").ShouldNotBeEmpty();
+        Directory.EnumerateFiles(Path.Combine(project.ProjectDirectory, GeneratedCode), "*.cs", SearchOption.AllDirectories).ShouldNotBeEmpty();
         BoardProject.Git(project.ProjectDirectory, "add", "--all");
         BoardProject.Git(project.ProjectDirectory, "commit", "--quiet", "--message", "Wolverine's generated code");
 

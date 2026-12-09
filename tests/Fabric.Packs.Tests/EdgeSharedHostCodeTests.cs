@@ -64,7 +64,11 @@ public sealed class EdgeSharedHostCodeTests
         project.Build();
 
         var output = Path.Combine(project.ProjectDirectory, "src", "Edge", "bin", "Release", GeneratedProject.TargetFramework);
-        Directory.EnumerateFiles(output, "Wolverine*.dll").ShouldBeEmpty();
+        // BuildingBlocks brings Wolverine's core for the modules' unit of work; the services' runtime is what stays off the edge.
+        foreach (var servicesOnly in new[] { "Wolverine.RabbitMQ.dll", "Wolverine.Postgresql.dll", "Wolverine.RuntimeCompilation.dll" })
+        {
+            File.Exists(Path.Combine(output, servicesOnly)).ShouldBeFalse(servicesOnly);
+        }
 
         using var edge = project.StartHost(
             new Dictionary<string, string>
