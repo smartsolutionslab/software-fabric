@@ -344,7 +344,9 @@ public sealed class PackLoaderTests : IDisposable
     {
         packs.Add("backend.database.postgres", RuleManifest.Replace("enforced-from: 0.13.0", $"enforced-from: \"{release}\"", StringComparison.Ordinal), RuleFiles);
 
-        SingleError().ShouldStartWith("backend/database/postgres/pack.yaml: /gates/0/enforced-from:");
+        var error = SingleError();
+        error.ShouldStartWith("backend/database/postgres/pack.yaml: /gates/0/enforced-from:");
+        error.ShouldContain("regular expression");
     }
 
     [Fact]
