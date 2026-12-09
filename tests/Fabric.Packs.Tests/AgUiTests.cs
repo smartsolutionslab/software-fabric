@@ -127,6 +127,14 @@ public sealed class AgUiTests
 
         """;
 
+    /// <summary>A second agent client, its import named with a string literal (#904).</summary>
+    private const string AgentClientThroughAStringLiteralName = """
+        import { 'HttpAgent' as Agent } from '@ag-ui/client';
+
+        export const client = new Agent({ url: '/api/agents/assistant' });
+
+        """;
+
     /// <summary>
     /// Data that says authorization without calling the host, keyed, assigned and in a map, and a fetch that belongs
     /// to another object.
@@ -505,6 +513,30 @@ public sealed class AgUiTests
         exitCode.ShouldNotBe(0, output);
         LintFindings(output).ShouldBe("vue/no-restricted-syntax", output);
         output.ShouldContain(" 8:");
+    }
+
+    /// <summary>
+    /// #904: TypeScript also names an import with a string literal, whose <c>imported</c> node has a value and no name;
+    /// a second agent client imported that way fails lint as one imported by its name does, React or Vue.
+    /// </summary>
+    [Theory]
+    [InlineData(Profile)]
+    [InlineData("saas-standard-vue")]
+    public void An_agent_client_imported_through_a_string_literal_name_fails_the_web_apps_lint(string profile)
+    {
+        using var project = profile == Profile
+            ? NewProject(Anthropic, AgentFramework, AgUi)
+            : new GeneratedProject(profile, Anthropic, AgentFramework, AgUi);
+        var web = Path.Combine(project.ProjectDirectory, "web");
+        var (installExitCode, installOutput) = Shell.Run(web, "pnpm", "install");
+        installExitCode.ShouldBe(0, installOutput);
+
+        project.Write("web/app/src/pages/client.ts", AgentClientThroughAStringLiteralName);
+        var (exitCode, output) = Shell.Run(web, "pnpm", "lint");
+
+        exitCode.ShouldNotBe(0, output);
+        LintFindings(output).ShouldBe("no-restricted-syntax", output);
+        output.ShouldContain("Talk to an agent through connectAgent");
     }
 
     /// <summary>The realtime stream's own EventSource, the third call to the host by hand, keeps passing.</summary>
