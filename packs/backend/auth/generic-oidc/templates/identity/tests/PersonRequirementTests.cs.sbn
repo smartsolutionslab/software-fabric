@@ -27,7 +27,7 @@ public class PersonRequirementTests
         using var response = await client.GetAsync(new Uri("/orders/mine", UriKind.Relative), cancellationToken);
 
         {{ `response.StatusCode` | should_be `HttpStatusCode.OK` }};
-        {{ `await response.Content.ReadFromJsonAsync<Guid>(cancellationToken)` | should_be `person` }};
+        {{ `(await response.Content.ReadFromJsonAsync<Guid>(cancellationToken))` | should_be `person` }};
     }
 
     {{ test_attribute }}
