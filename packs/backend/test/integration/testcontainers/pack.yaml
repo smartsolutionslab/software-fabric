@@ -4,6 +4,9 @@ files:
   - { template: templates/ContainerFixture.cs.sbn, target: tests/Integration.Tests/ContainerFixture.cs }
   - { template: templates/ContainerResources.cs.sbn, target: tests/Integration.Tests/ContainerResources.cs }
   - { template: templates/HostTests.cs.sbn, target: tests/Integration.Tests/HostTests.cs }
+  # The loopback HTTP server's own tests (#928).
+  - { template: templates/fakes/Fakes.Tests.csproj.sbn, target: tests/Fakes.Tests/Fakes.Tests.csproj }
+  - { template: templates/fakes/LoopbackHttpServerTests.cs.sbn, target: tests/Fakes.Tests/LoopbackHttpServerTests.cs }
 declares-slots:
   - { slot: integration-tests.database, description: "Statements in a container fixture's setup, each line indented eight spaces, that start the application's database and migrate it as the AppHost does: await StartAsync(container, cancellationToken) starts a container (DotNet.Testcontainers.Builders and .Containers are imported, and the core Testcontainers package is all a database's test project references), settings[\"ConnectionStrings:<name>\"] = ... gives the host its connection string, and await RunProjectAsync(\"src/<Project>\", cancellationToken) runs a project of the solution to its end with the settings so far as its environment. Rendered into the application's fixture and into the database fixture alone (rag's)." }
   - { slot: integration-tests.resources, description: "Statements in the application's fixture setup, after the database's, each line indented eight spaces, that start another of the AppHost's resources with Testcontainers (await StartAsync(container, cancellationToken); a module's types written with their namespace), record what tests reach on it (Resources.Add(\"<resource>\", \"<endpoint>\", address), the AppHost's names), and give the host the settings the AppHost gives it (settings[\"Section:Key\"] = \"...\"; never a real secret). RepositoryDirectory() is the solution's directory." }

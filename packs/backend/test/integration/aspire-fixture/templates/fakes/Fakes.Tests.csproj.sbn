@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The shared test doubles under tests/Fakes that need no other project: the loopback HTTP server. -->
+  <PropertyGroup>
+    <RootNamespace>{{ namespace }}.Fakes.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="../Fakes/LoopbackHttpServer.cs" Link="Fakes/LoopbackHttpServer.cs" />
+  </ItemGroup>
+
+</Project>

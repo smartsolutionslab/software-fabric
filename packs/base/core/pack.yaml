@@ -56,6 +56,10 @@ files:
   - { template: templates/Kernel/Sorting.cs.sbn, target: src/Kernel/Sorting.cs }
   - { template: templates/tests/Paging.Tests.csproj.sbn, target: tests/Kernel/Paging.Tests/Paging.Tests.csproj }
   - { template: templates/tests/PagingTests.cs.sbn, target: tests/Kernel/Paging.Tests/PagingTests.cs }
+  # Validated settings' own tests (#928).
+  - { template: templates/tests/Settings/Settings.Tests.csproj.sbn, target: tests/Settings.Tests/Settings.Tests.csproj }
+  - { template: templates/tests/Settings/ExportLimits.cs.sbn, target: tests/Settings.Tests/ExportLimits.cs }
+  - { template: templates/tests/Settings/ValidatedSettingsTests.cs.sbn, target: tests/Settings.Tests/ValidatedSettingsTests.cs }
   - { template: templates/Modules/Directory.Build.props.sbn, target: src/Modules/Directory.Build.props }
   - { template: templates/tests/Directory.Build.props.sbn, target: tests/Directory.Build.props }
   - { template: templates/tests/Architecture.Tests.csproj.sbn, target: tests/Architecture.Tests/Architecture.Tests.csproj }

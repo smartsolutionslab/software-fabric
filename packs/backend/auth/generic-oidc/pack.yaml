@@ -7,7 +7,14 @@ files:
   # With backend.authorization roles: the token's roles claim becomes ClaimTypes.Role (ADR-0009: the provider decides what the token carries).
   - { template: templates/OidcRoleClaims.cs.sbn, target: src/Host/OidcRoleClaims.cs, when: 'object.has_key(project, "backend.authorization") && array.contains(project["backend.authorization"], "roles")' }
   - { template: templates/RoleClaims.cs.sbn, target: src/Host/Wiring/RoleClaims.cs, when: 'object.has_key(project, "backend.authorization") && array.contains(project["backend.authorization"], "roles")' }
+  # The caller's identity building block's own tests (#928): the subject a token names, and the person a module's group requires.
+  - { template: templates/identity/tests/Identity.Tests.csproj.sbn, target: tests/Identity.Tests/Identity.Tests.csproj }
+  - { template: templates/identity/tests/SubjectIdTests.cs.sbn, target: tests/Identity.Tests/SubjectIdTests.cs }
+  - { template: templates/identity/tests/PersonRequirementTests.cs.sbn, target: tests/Identity.Tests/PersonRequirementTests.cs }
+  - { template: templates/identity/tests/HeaderAuthentication.cs.sbn, target: tests/Identity.Tests/HeaderAuthentication.cs }
+  - { template: templates/identity/tests/Caller.cs.sbn, target: tests/Identity.Tests/Caller.cs }
 slots:
+  - { slot: solution.projects, template: templates/solution-project.sbn }
   - { slot: templates.functions, template: templates/functions.sbn }
   - { slot: dotnet.package-versions, template: templates/package-versions.sbn }
   - { slot: apphost.resources, template: templates/apphost-resources.sbn, order: 20 }

@@ -1,0 +1,36 @@
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace {{ namespace }}.Identity.Tests;
+
+/// <summary>
+/// Signs a request in with the claims its <c>X-Test-Claims</c> header lists (<c>type=value;type=value</c>, or nothing for
+/// a signed-in caller without claims); a request without the header is not signed in.
+/// </summary>
+public sealed class HeaderAuthentication(
+    IOptionsMonitor<AuthenticationSchemeOptions> options,
+    ILoggerFactory logger,
+    UrlEncoder encoder) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+{
+    public const string Name = "test";
+
+    public const string Header = "X-Test-Claims";
+
+    protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        if (!Request.Headers.TryGetValue(Header, out var header))
+        {
+            return Task.FromResult(AuthenticateResult.NoResult());
+        }
+
+        var claims = header.ToString()
+            .Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Select(pair => pair.Split('=', 2))
+            .Select(pair => new Claim(pair[0], pair[1]));
+        var user = new ClaimsPrincipal(new ClaimsIdentity(claims, Name));
+        return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(user, Name)));
+    }
+}
