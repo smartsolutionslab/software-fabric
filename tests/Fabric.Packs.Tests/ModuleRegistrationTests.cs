@@ -61,15 +61,15 @@ public sealed class ModuleRegistrationTests
     [Theory]
     [InlineData("saas-standard-react", Application, ".AddModuleHandlers(Layer)")]
     [InlineData("saas-standard-react", Application, ".AddModuleDomainEventReactions(Layer)")]
-    [InlineData("saas-standard-react", Infrastructure, ".AddModuleDbContext(Layer, configuration)")]
+    [InlineData("saas-standard-react", Infrastructure, ".AddModuleDbContextOf(Layer, configuration)")]
     [InlineData("saas-standard-react", Infrastructure, ".AddModuleAdapters(Layer)")]
     [InlineData("saas-standard-react", Infrastructure, ".AddModuleUnitOfWork(Layer)")]
-    [InlineData("saas-standard-react", Api, ".AddModulePolicies(Layer)")]
+    [InlineData("saas-standard-react", Api, ".AddModulePolicies(Layer)", "backend.authorization=roles")]
     [InlineData("industrial-event-driven-mfe", Infrastructure, ".AddModuleEventStore(Layer, configuration)")]
     [InlineData("saas-ai-react", Application, ".AddModuleAgentConversations(Layer)")]
-    public void Each_convention_is_a_link_of_the_layer_whose_assembly_it_reads(string profile, string layer, string link)
+    public void Each_convention_is_a_link_of_the_layer_whose_assembly_it_reads(string profile, string layer, string link, params string[] overrides)
     {
-        WithBilling(profile)[layer].ShouldContain(link);
+        WithBilling(profile, overrides)[layer].ShouldContain(link);
     }
 
     [Theory]
