@@ -3,7 +3,7 @@ using Fabric.Core.Generation;
 namespace Fabric.Packs.Tests;
 
 /// <summary>
-/// ADR-0021 (#922): per module and layer the base writes a <c>static partial class &lt;Module&gt;&lt;Layer&gt;Module</c>
+/// ADR-0022 (#922): per module and layer the base writes a <c>static partial class &lt;Module&gt;&lt;Layer&gt;Module</c>
 /// whose extension block chains the conventions that read the layer's assembly and then calls a partial hook, which a
 /// project implements in a file it owns, <c>&lt;Module&gt;&lt;Layer&gt;Module.Services.cs</c>; <c>&lt;Module&gt;Module</c>
 /// chains the layers. The same shape for every module style.

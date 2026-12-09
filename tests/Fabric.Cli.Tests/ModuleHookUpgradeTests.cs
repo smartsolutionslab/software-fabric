@@ -1,7 +1,7 @@
 namespace Fabric.Cli.Tests;
 
 /// <summary>
-/// ADR-0021 (#922), ADR-0016 D6: a project that implements a module layer's hook in the file it owns upgrades without a
+/// ADR-0022 (#922), ADR-0016 D6: a project that implements a module layer's hook in the file it owns upgrades without a
 /// conflict when the layer's convention chain changes. The old generator is this build with the real packs minus the
 /// hand-rolled mediator's link of the Application chain, so the upgrade adds <c>.AddModuleHandlers(Layer)</c> to the
 /// generated <c>BillingApplicationModule.cs</c> beside the project's <c>BillingApplicationModule.Services.cs</c>.

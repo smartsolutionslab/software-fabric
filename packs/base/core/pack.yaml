@@ -78,7 +78,7 @@ files:
   - { template: templates/Modules/Infrastructure.csproj.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Infrastructure/{{ module.namespace }}.Infrastructure.csproj", per-module: true }
   - { template: templates/Modules/Api.csproj.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Api/{{ module.namespace }}.Api.csproj", per-module: true }
   - { template: templates/Modules/Module.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Api/{{ module.namespace }}Module.cs", per-module: true }
-  # ADR-0021: a fluent module per layer, whose hook the project implements in <Module><Layer>Module.Services.cs.
+  # ADR-0022: a fluent module per layer, whose hook the project implements in <Module><Layer>Module.Services.cs.
   - { template: templates/Modules/ApplicationModule.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Application/{{ module.namespace }}ApplicationModule.cs", per-module: true }
   - { template: templates/Modules/InfrastructureModule.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Infrastructure/{{ module.namespace }}InfrastructureModule.cs", per-module: true }
   - { template: templates/Modules/ApiModule.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Api/{{ module.namespace }}ApiModule.cs", per-module: true }
@@ -128,9 +128,9 @@ declares-slots:
   - { slot: apphost.edge-wiring, description: "With backend.topology services: chained calls on the edge (src/Edge), each starting on a new line, for what the edge itself needs (the identity provider for /me; with a realtime option, the broker its browser events arrive on); rendered nowhere in a modular monolith.", separator: "" }
   - { slot: service-defaults.activity-sources, description: "C# string expressions naming more ActivitySources the tracer listens to, besides the application's own: a library's spans that only exist with a listener.", separator: ", " }
   - { slot: buildingblocks.packages, description: "<PackageReference> lines for BuildingBlocks." }
-  - { slot: modules.application, description: "Links of every module's Application chain (<Module>ApplicationModule, ADR-0021), each on its own line and indented 16 spaces, as .AddModuleX(Layer): Layer is the layer class's type, a convention reads the module's assemblies from it." }
-  - { slot: modules.infrastructure, description: "Links of every module's Infrastructure chain (<Module>InfrastructureModule, ADR-0021), as for modules.application; configuration (IConfiguration) is in scope." }
-  - { slot: modules.api, description: "Links of every module's Api chain (<Module>ApiModule, ADR-0021), as for modules.application." }
+  - { slot: modules.application, description: "Links of every module's Application chain (<Module>ApplicationModule, ADR-0022), each on its own line and indented 16 spaces, as .AddModuleX(Layer): Layer is the layer class's type, a convention reads the module's assemblies from it." }
+  - { slot: modules.infrastructure, description: "Links of every module's Infrastructure chain (<Module>InfrastructureModule, ADR-0022), as for modules.application; configuration (IConfiguration) is in scope." }
+  - { slot: modules.api, description: "Links of every module's Api chain (<Module>ApiModule, ADR-0022), as for modules.application." }
   - { slot: modules.endpoints, description: "Statements on one module's route group (RouteGroupBuilder group), generic over TModule." }
   - { slot: modules.packages.domain, description: "<PackageReference> lines for every module's Domain project." }
   - { slot: modules.packages.application, description: "<PackageReference> lines for every module's Application project." }

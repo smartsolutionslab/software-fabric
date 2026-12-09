@@ -12,7 +12,7 @@ namespace {{ namespace }}.Modules.{{ module.namespace }}.Api;
 /// <summary>
 /// The module's Api layer in the container: the conventions that read its assembly, then the module's own
 /// services, which <c>AddOwnServices</c> registers in {{ module.namespace }}ApiModule.Services.cs, a file the
-/// project owns. Without that file the compiler drops the call (ADR-0021).
+/// project owns. Without that file the compiler drops the call (ADR-0022).
 /// </summary>
 public static partial class {{ module.namespace }}ApiModule
 {

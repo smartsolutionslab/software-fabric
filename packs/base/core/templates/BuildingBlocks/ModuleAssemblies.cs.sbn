@@ -15,7 +15,7 @@ public static class ModuleAssemblies
         return Of(module.GetType(), layer);
     }
 
-    /// <summary>The assembly of one layer of the module a type of any of its layers belongs to (ADR-0021).</summary>
+    /// <summary>The assembly of one layer of the module a type of any of its layers belongs to (ADR-0022).</summary>
     public static Assembly Of(Type module, string layer)
     {
         {{ not_null "module" }}
