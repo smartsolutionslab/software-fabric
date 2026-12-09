@@ -42,6 +42,39 @@ public class CatalogLinterTests
     }
 
     [Fact]
+    public void A_module_option_changeable_from_another_of_its_options_is_consistent_even_when_another_dimension_names_it()
+    {
+        Lint("""
+              x.y: { scope: module, default: o, options: { o: { tier: supported }, p: { tier: supported, changeable-from: [o] } } }
+              x.z: { scope: module, active-when: "x.y == p", default: q, options: { q: { tier: supported } } }
+            """).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Changeable_from_on_a_project_scoped_dimension_is_reported()
+    {
+        Lint("""
+              x.y: { scope: project, default: o, options: { o: { tier: supported }, p: { tier: supported, changeable-from: [o] } } }
+            """).ShouldBe(["x.y=p: changeable-from is on a project-scoped dimension; a project's dimension is changeable with changeable: true (ADR-0016 C2, C4)."]);
+    }
+
+    [Fact]
+    public void Changeable_from_naming_an_option_the_dimension_does_not_have_is_reported()
+    {
+        Lint("""
+              x.y: { scope: module, default: o, options: { o: { tier: supported }, p: { tier: supported, changeable-from: [q] } } }
+            """).ShouldBe(["x.y=p: changeable-from names 'q', which is not an option of x.y (ADR-0016 C4)."]);
+    }
+
+    [Fact]
+    public void Changeable_from_naming_its_own_option_is_reported()
+    {
+        Lint("""
+              x.y: { scope: module, default: o, options: { o: { tier: supported }, p: { tier: supported, changeable-from: [p] } } }
+            """).ShouldBe(["x.y=p: changeable-from names p itself; a module changes from one option to another (ADR-0016 C4)."]);
+    }
+
+    [Fact]
     public void A_setting_default_outside_its_range_is_reported()
     {
         Lint("""
