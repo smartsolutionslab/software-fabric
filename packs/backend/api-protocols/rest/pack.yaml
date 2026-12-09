@@ -1,11 +1,15 @@
 option: backend.api-protocols.rest
 files:
-  - { template: templates/OpenApiPaging.cs.sbn, target: src/Host/Wiring/OpenApiPaging.cs }
-  - { template: templates/OpenApiVersion.cs.sbn, target: src/Host/Wiring/OpenApiVersion.cs }
+  - { template: templates/OpenApiPaging.cs.sbn, target: src/Host/Wiring/OpenApiPaging.cs, when: 'project["backend.topology"] != "services"' }
+  - { template: templates/OpenApiPaging.cs.sbn, target: src/Host/Shared/Wiring/OpenApiPaging.cs, when: 'project["backend.topology"] == "services"' }
+  - { template: templates/OpenApiVersion.cs.sbn, target: src/Host/Wiring/OpenApiVersion.cs, when: 'project["backend.topology"] != "services"' }
+  - { template: templates/OpenApiVersion.cs.sbn, target: src/Host/Shared/Wiring/OpenApiVersion.cs, when: 'project["backend.topology"] == "services"' }
   - { template: templates/ListEndpointsArePagedTests.cs.sbn, target: tests/Integration.Tests/ListEndpointsArePagedTests.cs }
 slots:
   - { slot: dotnet.package-versions, template: templates/package-version.sbn }
   - { slot: host.packages, template: templates/host-package.sbn }
+  # The edge renders none of host.packages (#925); its share of src/Host needs this package too.
+  - { slot: edge.packages, template: templates/host-package.sbn, optional: true }
   - { slot: host.services, template: templates/host-services.sbn }
   - { slot: host.middleware, template: templates/host-middleware.sbn }
   # With services, the edge describes what it maps itself and adds every service's paths to it (ADR-0017).

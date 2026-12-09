@@ -6,6 +6,8 @@ files:
   - { template: templates/ModuleUnitOfWork.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Infrastructure/{{ module.namespace }}UnitOfWork.cs", per-module: true }
   - { template: templates/ConsumersHandleIntegrationEvents.cs.sbn, target: tests/Architecture.Tests/Rules/ConsumersHandleIntegrationEvents.cs }
   # With services, the edge is on the broker, without a database, only when a realtime option sends it browser events (ADR-0017).
+  # The committed handler code outside development (#925): written, and checked in CI, by this script.
+  - { template: templates/codegen.sh.sbn, target: .github/scripts/codegen.sh }
   - { template: templates/EdgeMessaging.cs.sbn, target: src/Edge/Wiring/EdgeMessaging.cs, when: 'project["backend.topology"] == "services" && (project["frontend.realtime"] == "signalr" || project["frontend.realtime"] == "sse")' }
 declares-slots:
   - { slot: messaging.wolverine-options, description: "Statements on WolverineOptions options in src/Host/Wiring/Messaging.cs, after the consumers' discovery, each indented twelve spaces; IReadOnlyList<IModule> modules is in scope. Rendered only with a contribution." }
@@ -14,12 +16,19 @@ slots:
   - { slot: buildingblocks.packages, template: templates/buildingblocks-packages.sbn }
   - { slot: host.packages, template: templates/host-packages.sbn }
   - { slot: host.services, template: templates/host-services.sbn, order: 20 }
+  # Wolverine's command line (codegen write), which runs the host when given no command.
+  - { slot: host.run, template: templates/host-run.sbn }
+  - { slot: ci.backend-steps, template: templates/ci-step.sbn, order: 7 }
+  - { slot: readme.first-steps, template: templates/first-steps.sbn }
   - { slot: modules.infrastructure, template: templates/module-infrastructure.sbn, order: 20 }
   # edge.* is declared only by the services topology; the contribution renders only with a realtime option.
   - { slot: edge.services, template: templates/edge-services.sbn, order: 20, optional: true }
+  - { slot: edge.packages, template: templates/edge-packages.sbn, optional: true }
+  - { slot: edge.run, template: templates/edge-run.sbn, optional: true }
 agents:
   agents-md: docs/agents.md
 adr: docs/adr.md
 gates:
   - { kind: architecture-test, describes: "Every consumer handles integration events and nothing else.", file: templates/ConsumersHandleIntegrationEvents.cs.sbn }
+  - { kind: ci-step, describes: "Wolverine's handler code, which the hosts run outside development (TypeLoadMode.Static), is committed and current: .github/scripts/codegen.sh --verify-no-changes writes it again for every host that runs Wolverine and fails when that changes anything." }
   - { kind: ci-step, describes: "An integration event published by one module reaches a consumer in another; checked by the integration tests of the aspire-fixture pack against the running stack." }

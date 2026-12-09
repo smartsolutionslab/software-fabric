@@ -20,8 +20,8 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 {{~ if services ~}}
 /// With services (ADR-0017, amended) every service host is such a host, at <c>POST /&lt;module&gt;/agents/{name}</c>,
 /// and the edge, which forwards <c>POST /agents/{name}</c> to the owning service, runs no agent: it references no Agent
-/// Framework package and, started without its hosted services, registers no agent to speak AG-UI for. It compiles
-/// src/Host as every service host does, so the AG-UI SDK is among its references; what it registers is what counts.
+/// Framework package and no AG-UI SDK, and, started without its hosted services, registers no agent to speak AG-UI for.
+/// It compiles only src/Host/Shared, where no pack puts the AG-UI server.
 {{~ end ~}}
 /// </summary>
 public sealed class AgentUiGoesThroughAQuery : IArchitectureRule
@@ -76,6 +76,11 @@ public sealed class AgentUiGoesThroughAQuery : IArchitectureRule
             yield return $"The edge (src/Edge) references {reference}, but it runs no agent: it forwards {Endpoint} to the service that owns the agent.";
         }
 
+        foreach (var reference in References(edge).Where(reference => Is(reference, Sdk)))
+        {
+            yield return $"The edge (src/Edge) references {reference}, but it never speaks AG-UI: it forwards {Endpoint} to the service that owns the agent, which speaks it itself.";
+        }
+
         if (RegistersAgents(edge))
         {
             yield return "The edge (src/Edge) registers the modules' agents (AgentConversations), but it never speaks AG-UI: it forwards POST /agents/{name} to the service that owns the agent, which speaks it at POST /<module>/agents/{name}.";
@@ -110,7 +115,11 @@ public sealed class AgentUiGoesThroughAQuery : IArchitectureRule
     private static bool RegistersAgents(Assembly edge)
     {
         var entryPoint = edge.GetType("Program", throwOnError: true)!;
-        var conversations = edge.GetType(Conversations, throwOnError: true)!;
+        if (edge.GetType(Conversations, throwOnError: false) is not { } conversations)
+        {
+            return false;
+        }
+
         using var host = (IBuiltHost)Activator.CreateInstance(typeof(BuiltEdge<>).MakeGenericType(entryPoint))!;
         return host.Services.GetService(conversations) is not null;
     }

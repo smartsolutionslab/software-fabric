@@ -105,6 +105,14 @@ if runs build; then
   step "backend build"
   dotnet build build.proj -c Release
   echo "::endgroup::"
+
+  # Wolverine's handler code, which a project commits once its first build is done (its README's first steps).
+  if [[ -f .github/scripts/codegen.sh ]]; then
+    step "first step: Wolverine's generated code"
+    bash .github/scripts/codegen.sh
+    dotnet build build.proj -c Release
+    echo "::endgroup::"
+  fi
   passed+=(built)
 fi
 

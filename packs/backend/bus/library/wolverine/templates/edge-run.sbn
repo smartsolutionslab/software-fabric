@@ -1,0 +1,10 @@
+{{~ if project["frontend.realtime"] == "signalr" || project["frontend.realtime"] == "sse" ~}}
+// Wolverine's command line writes the handler code the edge runs outside development (.github/scripts/codegen.sh).
+if (args is ["codegen", ..])
+{
+    return await JasperFx.CommandLineHostingExtensions.RunJasperFxCommands(app, args);
+}
+
+app.Run();
+return 0;
+{{~ end ~}}

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using OpenAI;
 
 namespace Microsoft.Extensions.DependencyInjection;
@@ -7,20 +8,27 @@ namespace Microsoft.Extensions.DependencyInjection;
 public static class OpenAIChatClient
 {
     /// <summary>
+    /// The host's one OpenAI client, which the embedding generator takes too when the embeddings are OpenAI's: one
+    /// pipeline of connections to OpenAI, not one each.
+    /// </summary>
+    public const string ClientKey = "openai";
+
+    /// <summary>
     /// Registers OpenAI's chat model, through the official <c>OpenAI</c> package and Microsoft's adapter
     /// (<c>Microsoft.Extensions.AI.OpenAI</c>), as the project's <see cref="IChatClient"/>. The key and the model come from
     /// the AppHost's parameters <c>openai-api-key</c> and <c>openai-model</c> (<c>OpenAI:ApiKey</c>, <c>OpenAI:Model</c>).
     /// They are read when the client is first needed, and a missing one fails there, naming its parameter; registering
-    /// sends nothing.
+    /// sends nothing. The <see cref="OpenAIClient"/> under <see cref="ClientKey"/> is registered once, whichever
+    /// registration comes first.
     /// </summary>
     public static ChatClientBuilder AddOpenAIChatClient(this IServiceCollection services, IConfiguration configuration)
     {
         {{ not_null "configuration" }}
 
-        return services.AddModelChatClient(_ =>
-            new OpenAIClient(Required(configuration, "OpenAI:ApiKey", "openai-api-key"))
-                .GetChatClient(Required(configuration, "OpenAI:Model", "openai-model"))
-                .AsIChatClient());
+        services.TryAddKeyedSingleton(ClientKey, (_, _) => new OpenAIClient(Required(configuration, "OpenAI:ApiKey", "openai-api-key")));
+        return services.AddModelChatClient(provider => provider.GetRequiredKeyedService<OpenAIClient>(ClientKey)
+            .GetChatClient(Required(configuration, "OpenAI:Model", "openai-model"))
+            .AsIChatClient());
     }
 
     private static string Required(IConfiguration configuration, string key, string parameter) =>
