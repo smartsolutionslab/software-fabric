@@ -22,7 +22,7 @@ public sealed class SchemaPerTenantTests
         var files = Files(Profile, SchemaPerTenant);
 
         files["src/BuildingBlocks/Persistence/ModuleDbContext.cs"].ShouldContain("public string CurrentSchema => currentSchema ??= Choose(ModuleSchema, Services);");
-        files["src/BuildingBlocks/Persistence/ModuleDbContext.cs"].ShouldContain("private static string Choose(string schema, IServiceProvider services) => Shop.BuildingBlocks.Tenancy.TenantSchemas.Of(schema, services);");
+        files["src/BuildingBlocks/Persistence/ModuleDbContext.cs"].ShouldContain("private static string Choose(\n        string schema,\n        IServiceProvider services) => Shop.BuildingBlocks.Tenancy.TenantSchemas.Of(schema, services);");
         files["src/BuildingBlocks/Persistence/ModuleDbContext.cs"].ShouldNotContain("TenantColumn");
         files["src/MigrationRunner/Program.cs"].ShouldContain("await host.Services.MigrateTenantSchemasAsync(contexts);");
         var appHost = files["src/AppHost/AppHost.cs"];
@@ -45,7 +45,7 @@ public sealed class SchemaPerTenantTests
             schema[path].ShouldBe(column[path], path);
         }
 
-        schema["src/Host/Program.cs"].ShouldContain("app.MapGet(\"/me/tenant\"");
+        schema["src/Host/Program.cs"].ShouldContain("app.MapGet(\n    \"/me/tenant\"");
     }
 
     [Fact]
@@ -118,13 +118,15 @@ public sealed class SchemaPerTenantTests
             public sealed class PayInvoice : IEndpoint
             {
                 public void Map(IEndpointRouteBuilder endpoints) =>
-                    endpoints.MapPost("/tenants/{tenant}/invoices/{id}/pay", async (string tenant, Guid id, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
-                    {
-                        using var scope = TenantScope.Begin(tenant);
-                        await unitOfWork.PublishAsync(new InvoicePaidV1(id));
-                        await unitOfWork.CommitAsync(cancellationToken);
-                        return Results.Accepted();
-                    }).AllowAnonymous();
+                    endpoints.MapPost(
+                        "/tenants/{tenant}/invoices/{id}/pay",
+                        async (string tenant, Guid id, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
+                        {
+                            using var scope = TenantScope.Begin(tenant);
+                            await unitOfWork.PublishAsync(new InvoicePaidV1(id));
+                            await unitOfWork.CommitAsync(cancellationToken);
+                            return Results.Accepted();
+                        }).AllowAnonymous();
             }
             """);
         project.Write("src/Modules/Shipping/Shipping.Application/InvoicePaidConsumer.cs", """
@@ -139,7 +141,9 @@ public sealed class SchemaPerTenantTests
                 /// <summary>Every delivery: the invoice, the tenant its metadata carries, and the tenant the consumer works in.</summary>
                 public static ConcurrentQueue<string> Deliveries { get; } = [];
 
-                public static void Handle(InvoicePaidV1 message, ITenantContext tenant) =>
+                public static void Handle(
+                    InvoicePaidV1 message,
+                    ITenantContext tenant) =>
                     Deliveries.Enqueue($"{message.InvoiceId:D} {message.Metadata.TenantId} {tenant.TenantId}");
             }
             """);
@@ -423,7 +427,9 @@ public sealed class SchemaPerTenantTests
 
             namespace Shop.Modules.Billing.Infrastructure.Persistence;
 
-            public sealed class BillingDbContext(DbContextOptions<BillingDbContext> options, IServiceProvider services)
+            public sealed class BillingDbContext(
+                DbContextOptions<BillingDbContext> options,
+                IServiceProvider services)
                 : ModuleDbContext(options, services, Schema)
             {
                 /// <summary>The module's tables and its migrations history live in this schema.</summary>
@@ -625,7 +631,9 @@ public sealed class SchemaPerTenantTests
 
             namespace Shop.Modules.Billing.Domain;
 
-            public sealed class Note(Guid id, string text) : Entity<Guid>(id)
+            public sealed class Note(
+                Guid id,
+                string text) : Entity<Guid>(id)
             {
                 public string Text { get; private set; } = text;
 
@@ -637,7 +645,9 @@ public sealed class SchemaPerTenantTests
 
             namespace Shop.Modules.Billing.Domain;
 
-            public sealed class Tag(Guid id, string name) : Entity<Guid>(id)
+            public sealed class Tag(
+                Guid id,
+                string name) : Entity<Guid>(id)
             {
                 public string Name { get; private set; } = name;
 

@@ -82,7 +82,7 @@ public sealed class ServiceDatabasesTests
 
         files["src/MigrationRunner/Program.cs"].ShouldContain("await host.Services.ApplyEventStoreSchemasAsync(infrastructure);");
         var registration = files["src/BuildingBlocks/EventStore/Wiring/EventStoreRegistration.cs"];
-        registration.ShouldContain("ApplyEventStoreSchemasAsync(this IServiceProvider services, Assembly infrastructure)");
+        registration.ShouldContain("ApplyEventStoreSchemasAsync(Assembly infrastructure)");
         registration.ShouldNotContain("Modules.*.Infrastructure.dll");
     }
 

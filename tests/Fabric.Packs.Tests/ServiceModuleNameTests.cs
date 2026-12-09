@@ -24,7 +24,9 @@ public sealed class ServiceModuleNameTests
             {
                 var names = ServiceHostEntryPoints.All.ToDictionary(
                     entryPoint => entryPoint.Assembly.GetName().Name!,
-                    entryPoint => (string)entryPoint.Assembly.GetType("Microsoft.AspNetCore.Builder.ServiceModule", throwOnError: true)!.GetProperty("Name")!.GetValue(null)!,
+                    entryPoint => (string)entryPoint.Assembly.GetType(
+                        "Microsoft.AspNetCore.Builder.ServiceModule",
+                        throwOnError: true)!.GetProperty("Name")!.GetValue(null)!,
                     StringComparer.Ordinal);
 
                 names.ShouldBe(new Dictionary<string, string>(StringComparer.Ordinal)

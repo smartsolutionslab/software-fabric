@@ -32,7 +32,7 @@ public sealed class ServerEventsTests
 
         files["src/Host/Program.cs"].ShouldContain("builder.Services.AddServerEvents();");
         files["src/Host/Program.cs"].ShouldContain("app.MapServerEvents();");
-        files["src/Host/Wiring/ServerEventsEndpoints.cs"].ShouldContain("MapHub<EventsHub>(\"/hubs/events\", options => options.CloseOnAuthenticationExpiration = true)");
+        files["src/Host/Wiring/ServerEventsEndpoints.cs"].ShouldContain("MapHub<EventsHub>(\n                \"/hubs/events\",\n                options => options.CloseOnAuthenticationExpiration = true)");
         files["src/Host/Wiring/ServerEventsEndpoints.cs"].ShouldContain(".RequireAuthorization()");
         files["web/app/package.json"].ShouldContain("\"@microsoft/signalr\": \"10.0.11\"");
         files["web/app/src/realtime/connection.ts"].ShouldContain("accessTokenFactory");
@@ -66,7 +66,7 @@ public sealed class ServerEventsTests
         var schema = Files(Profile, SignalR, "backend.tenancy=schema-per-tenant");
 
         schema["src/Host/Realtime/EventsHub.cs"].ShouldNotContain("#error");
-        schema["src/Host/Realtime/EventsHub.cs"].ShouldContain("Groups.AddToGroupAsync(Context.ConnectionId, HubBrowserEvents.TenantGroup(tenantId), Context.ConnectionAborted)");
+        schema["src/Host/Realtime/EventsHub.cs"].ShouldContain("Groups.AddToGroupAsync(\n                Context.ConnectionId,\n                HubBrowserEvents.TenantGroup(tenantId),\n                Context.ConnectionAborted)");
         foreach (var path in (string[])["src/Host/Realtime/EventsHub.cs", "src/Host/Realtime/HubBrowserEvents.cs", "src/BuildingBlocks/Realtime/IBrowserEvents.cs", "src/Host/Wiring/ServerEventsEndpoints.cs", "src/Host/Wiring/ServerEventsRegistration.cs", "tests/Integration.Tests/ServerEventsTests.cs"])
         {
             schema[path].ShouldBe(column[path], path);

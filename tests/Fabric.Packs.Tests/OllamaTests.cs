@@ -78,7 +78,9 @@ public sealed class OllamaTests
             {
                 using var client = aspire.CreateHostClient();
 
-                var probe = await client.GetStringAsync(new Uri("/billing/model-probe", UriKind.Relative), TestContext.Current.CancellationToken);
+                var probe = await client.GetStringAsync(
+                    new Uri("/billing/model-probe", UriKind.Relative),
+                    TestContext.Current.CancellationToken);
 
                 probe.ShouldBe("\"ollama llama3.2:1b http://localhost:9/\"");
             }

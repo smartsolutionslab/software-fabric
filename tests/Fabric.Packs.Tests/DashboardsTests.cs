@@ -29,8 +29,12 @@ public sealed class DashboardsTests
 
         public sealed class RevenueHandler : IQueryHandler<Revenue, Result<ChartSeries, ApiError>>
         {
-            public Task<Result<ChartSeries, ApiError>> HandleAsync(Revenue query, CancellationToken cancellationToken) =>
-                Task.FromResult<Result<ChartSeries, ApiError>>(Success(new ChartSeries(["January"], [new ChartValues("Revenue", [42m])])));
+            public Task<Result<ChartSeries, ApiError>> HandleAsync(
+                Revenue query,
+                CancellationToken cancellationToken) =>
+                Task.FromResult<Result<ChartSeries, ApiError>>(Success(new ChartSeries(
+                    ["January"],
+                    [new ChartValues("Revenue", [42m])])));
         }
 
         public sealed class BillingWidgets : IModuleWidgets
@@ -63,8 +67,12 @@ public sealed class DashboardsTests
 
         public sealed class RevenueHandler : IQueryHandler<Revenue, Result<ChartSeries, ApiError>>
         {
-            public Task<Result<ChartSeries, ApiError>> HandleAsync(Revenue query, CancellationToken cancellationToken) =>
-                Task.FromResult<Result<ChartSeries, ApiError>>(Success(new ChartSeries(["January"], [new ChartValues("Revenue", [42m])])));
+            public Task<Result<ChartSeries, ApiError>> HandleAsync(
+                Revenue query,
+                CancellationToken cancellationToken) =>
+                Task.FromResult<Result<ChartSeries, ApiError>>(Success(new ChartSeries(
+                    ["January"],
+                    [new ChartValues("Revenue", [42m])])));
         }
 
         public sealed class BillingWidgets : IModuleWidgets
@@ -94,13 +102,21 @@ public sealed class DashboardsTests
 
         public sealed class RevenueHandler : IQueryHandler<Revenue, Result<ChartSeries, ApiError>>
         {
-            public Task<Result<ChartSeries, ApiError>> HandleAsync(Revenue query, CancellationToken cancellationToken) =>
-                Task.FromResult(Result<ChartSeries, ApiError>.Success(new ChartSeries(["January"], [new ChartValues("Revenue", [42m])])));
+            public Task<Result<ChartSeries, ApiError>> HandleAsync(
+                Revenue query,
+                CancellationToken cancellationToken) =>
+                Task.FromResult(Result<ChartSeries, ApiError>.Success(new ChartSeries(
+                    ["January"],
+                    [new ChartValues("Revenue", [42m])])));
         }
 
         public sealed class BillingWidgets : IModuleWidgets
         {
-            public void Declare(WidgetCatalogBuilder widgets) => widgets.Chart("revenue", "Revenue", () => new Revenue(), BillingPolicyNames.Manage);
+            public void Declare(WidgetCatalogBuilder widgets) => widgets.Chart(
+                "revenue",
+                "Revenue",
+                () => new Revenue(),
+                BillingPolicyNames.Manage);
         }
         """;
 
@@ -114,13 +130,21 @@ public sealed class DashboardsTests
 
         public sealed class RevenueHandler : IQueryHandler<Revenue, Result<ChartSeries, ApiError>>
         {
-            public Task<Result<ChartSeries, ApiError>> HandleAsync(Revenue query, CancellationToken cancellationToken) =>
-                Task.FromResult(Result<ChartSeries, ApiError>.Success(new ChartSeries(["January"], [new ChartValues("Revenue", [42m])])));
+            public Task<Result<ChartSeries, ApiError>> HandleAsync(
+                Revenue query,
+                CancellationToken cancellationToken) =>
+                Task.FromResult(Result<ChartSeries, ApiError>.Success(new ChartSeries(
+                    ["January"],
+                    [new ChartValues("Revenue", [42m])])));
         }
 
         public sealed class BillingWidgets : IModuleWidgets
         {
-            public void Declare(WidgetCatalogBuilder widgets) => widgets.Chart("revenue", "Revenue", () => new Revenue(), "dashboards.manage");
+            public void Declare(WidgetCatalogBuilder widgets) => widgets.Chart(
+                "revenue",
+                "Revenue",
+                () => new Revenue(),
+                "dashboards.manage");
         }
         """;
 
@@ -141,18 +165,30 @@ public sealed class DashboardsTests
                 using var manager = await aspire.CreateHostClientAsync("developer");
                 using var visitor = await aspire.CreateHostClientAsync("visitor");
 
-                var managersCatalog = await manager.GetFromJsonAsync<JsonObject>("/dashboards/widgets?page=1&pageSize=100", cancellationToken);
-                var visitorsCatalog = await visitor.GetFromJsonAsync<JsonObject>("/dashboards/widgets?page=1&pageSize=100", cancellationToken);
+                var managersCatalog = await manager.GetFromJsonAsync<JsonObject>(
+                    "/dashboards/widgets?page=1&pageSize=100",
+                    cancellationToken);
+                var visitorsCatalog = await visitor.GetFromJsonAsync<JsonObject>(
+                    "/dashboards/widgets?page=1&pageSize=100",
+                    cancellationToken);
                 Ids(managersCatalog!).ShouldContain("billing.revenue");
                 Ids(visitorsCatalog!).ShouldNotContain("billing.revenue");
 
-                var run = await manager.GetFromJsonAsync<JsonObject>("/dashboards/widgets/billing.revenue?page=1&pageSize=20", cancellationToken);
+                var run = await manager.GetFromJsonAsync<JsonObject>(
+                    "/dashboards/widgets/billing.revenue?page=1&pageSize=20",
+                    cancellationToken);
                 run!["chart"]!["series"]![0]!["values"]![0]!.GetValue<decimal>().ShouldBe(42m);
-                (await visitor.GetAsync(new Uri("/dashboards/widgets/billing.revenue?page=1&pageSize=20", UriKind.Relative), cancellationToken)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+                (await visitor.GetAsync(
+                    new Uri("/dashboards/widgets/billing.revenue?page=1&pageSize=20", UriKind.Relative),
+                    cancellationToken)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
 
-                var declaration = await manager.GetFromJsonAsync<JsonObject>("/dashboards/widget-declarations/billing.revenue", cancellationToken);
+                var declaration = await manager.GetFromJsonAsync<JsonObject>(
+                    "/dashboards/widget-declarations/billing.revenue",
+                    cancellationToken);
                 declaration!["title"]!.GetValue<string>().ShouldBe("Revenue");
-                (await visitor.GetAsync(new Uri("/dashboards/widget-declarations/billing.revenue", UriKind.Relative), cancellationToken)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+                (await visitor.GetAsync(
+                    new Uri("/dashboards/widget-declarations/billing.revenue", UriKind.Relative),
+                    cancellationToken)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
             }
 
             private static List<string> Ids(JsonObject catalog) =>
@@ -298,7 +334,7 @@ public sealed class DashboardsTests
         files[Domain + "DashboardWidget.cs"].ShouldContain("public sealed record DashboardWidget(\n    WidgetKey Key,");
         files[Domain + "DashboardWidget.cs"].ShouldNotContain("IValueObject");
         files[Domain + "DashboardId.cs"].ShouldContain("public sealed record DashboardId : IValueObject<Guid>, IAggregateId");
-        files[Domain + "Events/DashboardCreated.cs"].ShouldContain("public sealed record DashboardCreated(DashboardId Id, DashboardOwner Owner, DashboardName Name, IReadOnlyList<DashboardWidget> Widgets) : IDomainEvent;");
+        files[Domain + "Events/DashboardCreated.cs"].ShouldContain("public sealed record DashboardCreated(\n    DashboardId Id,\n    DashboardOwner Owner,\n    DashboardName Name,\n    IReadOnlyList<DashboardWidget> Widgets) : IDomainEvent;");
     }
 
     /// <summary>

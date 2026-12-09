@@ -70,8 +70,12 @@ public sealed class GenerativeDashboardsTests
 
         public static class SavingAgent
         {
-            public static AIAgent Create(IChatClient model, IDispatcher dispatcher) =>
-                model.AsAIAgent(instructions: "Save the dashboard.", tools: [DispatcherTool.For<SaveDashboard>(dispatcher, "Saves a dashboard.")]);
+            public static AIAgent Create(
+                IChatClient model,
+                IDispatcher dispatcher) =>
+                model.AsAIAgent(
+                    instructions: "Save the dashboard.",
+                    tools: [DispatcherTool.For<SaveDashboard>(dispatcher, "Saves a dashboard.")]);
         }
         """;
 
@@ -95,8 +99,8 @@ public sealed class GenerativeDashboardsTests
         var files = Files(Profile, Anthropic, AgentFramework, AgUi, Generative);
 
         var agent = files[$"{Application}/Agents/DashboardAgent.cs"];
-        agent.ShouldContain("DispatcherTool.For<ListWidgets>(dispatcher,");
-        agent.ShouldContain("DispatcherTool.For<ProposeWidget>(dispatcher,");
+        agent.ShouldContain("DispatcherTool.For<ListWidgets>(\n                    dispatcher,");
+        agent.ShouldContain("DispatcherTool.For<ProposeWidget>(\n                    dispatcher,");
         files[$"{Application}/Queries/TalkToTheDashboards/TalkToTheDashboards.cs"].ShouldContain("IAgentConversation<TalkToTheDashboards>");
         files[$"{Application}/Queries/TalkToTheDashboards/TalkToTheDashboards.cs"].ShouldContain("public static string AgentName => \"dashboards\";");
         files[$"{Application}/Queries/ProposeWidget/ProposeWidget.cs"].ShouldContain("IQuery<Result<WidgetProposalDto, ApiError>>");

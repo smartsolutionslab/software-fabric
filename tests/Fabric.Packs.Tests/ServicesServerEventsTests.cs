@@ -76,7 +76,7 @@ public sealed partial class ServicesServerEventsTests
 
         var sender = files["src/Host/Realtime/BusBrowserEvents.cs"];
         sender.ShouldContain("public sealed class BusBrowserEvents(IMessageBus bus) : IBrowserEvents");
-        sender.ShouldContain("new BrowserEventV1(typeof(TEvent).Name, JsonSerializer.SerializeToElement(browserEvent, JsonSerializerOptions.Web))");
+        sender.ShouldContain("new BrowserEventV1(\n            typeof(TEvent).Name,\n            JsonSerializer.SerializeToElement(browserEvent, JsonSerializerOptions.Web))");
         sender.ShouldContain("bus.PublishAsync(");
         files["src/Host/Wiring/BrowserEventsRegistration.cs"].ShouldContain("services.AddScoped<IBrowserEvents, BusBrowserEvents>()");
 

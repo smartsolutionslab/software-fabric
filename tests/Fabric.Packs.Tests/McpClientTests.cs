@@ -21,7 +21,9 @@ public sealed class McpClientTests
         public static class HandWiredDocs
         {
             public static Task<McpClient> ConnectAsync(CancellationToken cancellationToken) =>
-                McpClient.CreateAsync(new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri("http://127.0.0.1:1/mcp") }), cancellationToken: cancellationToken);
+                McpClient.CreateAsync(
+                    new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri("http://127.0.0.1:1/mcp") }),
+                    cancellationToken: cancellationToken);
         }
         """;
 

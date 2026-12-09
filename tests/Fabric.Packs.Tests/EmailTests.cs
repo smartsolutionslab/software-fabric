@@ -54,7 +54,9 @@ public sealed class EmailTests
 
         public sealed class InvoiceMailer(IEmailSender sender)
         {
-            public Task SendAsync(string to, CancellationToken cancellationToken) =>
+            public Task SendAsync(
+                string to,
+                CancellationToken cancellationToken) =>
                 sender.SendAsync(new EmailMessage(to, "Your invoice", "It is attached."), cancellationToken);
         }
         """;
@@ -106,8 +108,8 @@ public sealed class EmailTests
         files["Directory.Packages.props"].ShouldContain("<PackageVersion Include=\"MailKit\" Version=\"5.0.0\" />");
         files["src/BuildingBlocks/BuildingBlocks.csproj"].ShouldContain("<PackageReference Include=\"MailKit\" />");
         files["src/Host/Program.cs"].ShouldContain("builder.Services.AddEmail(builder.Configuration);");
-        files["src/BuildingBlocks/Email/Wiring/EmailRegistration.cs"].ShouldContain("public static IServiceCollection AddEmail(this IServiceCollection services, IConfiguration configuration)");
-        files["src/BuildingBlocks/Email/IEmailSender.cs"].ShouldContain("Task SendAsync(EmailMessage message, CancellationToken cancellationToken);");
+        files["src/BuildingBlocks/Email/Wiring/EmailRegistration.cs"].ShouldContain("public IServiceCollection AddEmail(IConfiguration configuration)");
+        files["src/BuildingBlocks/Email/IEmailSender.cs"].ShouldContain("Task SendAsync(\n        EmailMessage message,\n        CancellationToken cancellationToken);");
         files["docs/adr/fabric/backend-email-smtp.md"].ShouldContain("MailKit");
         files["AGENTS.md"].ShouldContain("## E-mail: SMTP");
     }

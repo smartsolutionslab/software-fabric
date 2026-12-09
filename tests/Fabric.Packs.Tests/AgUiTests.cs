@@ -52,12 +52,19 @@ public sealed class AgUiTests
             private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
             public void Map(IEndpointRouteBuilder endpoints) =>
-                endpoints.MapPost("/agent", async (RunAgentInput input, IChatClient model, HttpResponse response, CancellationToken cancellationToken) =>
-                {
-                    var context = input.ToChatRequestContext(Json);
-                    var updates = model.AsAIAgent(instructions: "Answer.").RunStreamingAsync(context.Messages, cancellationToken: cancellationToken).AsChatResponseUpdatesAsync();
-                    await new SseEventStreamFormatter().WriteAsync(updates.AsAGUIEventStreamAsync(context, cancellationToken), response.Body, cancellationToken);
-                });
+                endpoints.MapPost(
+                    "/agent",
+                    async (RunAgentInput input, IChatClient model, HttpResponse response, CancellationToken cancellationToken) =>
+                    {
+                        var context = input.ToChatRequestContext(Json);
+                        var updates = model.AsAIAgent(instructions: "Answer.").RunStreamingAsync(
+                        context.Messages,
+                        cancellationToken: cancellationToken).AsChatResponseUpdatesAsync();
+                        await new SseEventStreamFormatter().WriteAsync(
+                        updates.AsAGUIEventStreamAsync(context, cancellationToken),
+                        response.Body,
+                        cancellationToken);
+                    });
         }
         """;
 
@@ -196,7 +203,9 @@ public sealed class AgUiTests
         {
             private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
             {
-                TypeInfoResolver = JsonTypeInfoResolver.Combine(AGUIJsonUtilities.DefaultTypeInfoResolver, AIJsonUtilities.DefaultOptions.TypeInfoResolver),
+                TypeInfoResolver = JsonTypeInfoResolver.Combine(
+                    AGUIJsonUtilities.DefaultTypeInfoResolver,
+                    AIJsonUtilities.DefaultOptions.TypeInfoResolver),
             };
 
             [Fact]
@@ -211,7 +220,9 @@ public sealed class AgUiTests
 
                 var context = new RunAgentInput { ThreadId = "thread-1", RunId = "run-1" }.ToChatRequestContext(Json);
                 List<BaseEvent> events = [];
-                await foreach (var agUiEvent in FailingMidStream().AsAGUIEventStreamAsync(context, TestContext.Current.CancellationToken))
+                await foreach (var agUiEvent in FailingMidStream().AsAGUIEventStreamAsync(
+                    context,
+                    TestContext.Current.CancellationToken))
                 {
                     events.Add(agUiEvent);
                 }
@@ -325,7 +336,7 @@ public sealed class AgUiTests
     {
         var files = Files(Profile, Anthropic, AgentFramework, AgUi);
 
-        files["src/AppHost/AppHost.cs"].ShouldContain("builder.AddParameter(\"model-stand-in\",");
+        files["src/AppHost/AppHost.cs"].ShouldContain("builder.AddParameter(\n    \"model-stand-in\",");
         files["src/AppHost/AppHost.cs"].ShouldContain(".WithEnvironment(\"Agents__ModelStandIn\", modelStandIn)");
         files["tests/Integration.Tests/AspireFixture.cs"].ShouldContain("builder.Configuration[\"Parameters:model-stand-in\"] = \"true\";");
         files["src/Host/Wiring/AgentUiRegistration.cs"].ShouldContain("environment.IsDevelopment()");
