@@ -18,6 +18,12 @@ namespace Microsoft.Extensions.DependencyInjection;
 
 public static class EventStoreRegistration
 {
+{{~ if project["backend.bus.transport"] != "none" ~}}
+    // The schema the host's messaging keeps Wolverine's envelopes in (src/Host/Wiring/Messaging.cs). A store left to
+    // choose would keep them in the module's schema, where no table holds them.
+    private const string MessageSchema = "wolverine";
+
+{{~ end ~}}
     /// <summary>
     /// Gives the module its own Marten store when its Infrastructure project has adapters over one: classes whose
     /// constructor takes the module's I&lt;Module&gt;EventStore or an <see cref="IDocumentStore"/> (among other services).
@@ -84,7 +90,8 @@ public static class EventStoreRegistration
 
     private static void IntegrateWithWolverine<TStore>(IServiceCollection services)
         where TStore : class, IDocumentStore =>
-        new MartenServiceCollectionExtensions.MartenStoreExpression<TStore>(services).IntegrateWithWolverine();
+        new MartenServiceCollectionExtensions.MartenStoreExpression<TStore>(services)
+            .IntegrateWithWolverine(integration => integration.SchemaName = MessageSchema);
 {{~ end ~}}
 
 {{~ if project["backend.topology"] == "services" ~}}
