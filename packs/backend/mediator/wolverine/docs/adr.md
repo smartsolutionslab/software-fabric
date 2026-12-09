@@ -18,8 +18,10 @@ A handler also takes its module's own services: its unit of work, its aggregate 
 
 Tests that send requests through `IDispatcher` start Wolverine in process, with no broker and no message store: the agents', the assistant's and the dashboards' tests in a service container of their own, and the gRPC and MCP server tests in the host, where every other hosted service stays removed. Each finds its handlers with the host's discovery, `DiscoverRequestHandlers()`.
 
+`Dispatcher` logs every request once, when its handler ends, through `UseCaseLog` in `src/BuildingBlocks/Messaging` (generator ADR-0025): one structured entry with the request's kind, type name, outcome, error code, status and elapsed time, never its members, and one Activity on `{{ namespace }}.UseCases`. A success logs at Information for a command and Debug for a query; a failed result or an exception the host answers with a status logs at Warning for 401, 403 and 429, Information below 500 and Error from 500; the caller's own cancellation at Information; any other exception at Error, attached and rethrown unchanged. Which exceptions the host answers with a status comes from the packs that map them, through the role slot `use-cases.exception-statuses`.
+
 ## Consequences
 
-- Pipeline behaviours (logging, validation, transactions) can be Wolverine middleware and policies instead of hand-written decorators.
+- Pipeline behaviours (validation, transactions) can be Wolverine middleware and policies instead of hand-written decorators.
 - Wolverine generates the code that calls a handler at startup, as it does for consumers (see the messaging library's ADR for pre-generating it in production).
 - Code that runs a handler without the host, in a test, sends it through `IDispatcher` only with Wolverine started; without it, it calls the handler itself. Wolverine compiles a handler's code at runtime, so every test project references `WolverineFx.RuntimeCompilation`.
