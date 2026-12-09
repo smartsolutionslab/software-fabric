@@ -30,7 +30,9 @@ public static class OutboxTables
         {
             {{ not_null "services" }}
 
-            var contexts = Directory.EnumerateFiles(AppContext.BaseDirectory, "{{ namespace }}.Modules.*.Infrastructure.dll")
+            var contexts = Directory.EnumerateFiles(
+                AppContext.BaseDirectory,
+                "{{ namespace }}.Modules.*.Infrastructure.dll")
                 .Order(StringComparer.Ordinal)
                 .Select(Assembly.LoadFrom)
                 .SelectMany(assembly => assembly.GetTypes())

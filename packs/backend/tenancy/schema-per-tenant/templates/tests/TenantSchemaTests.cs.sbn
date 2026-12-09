@@ -144,7 +144,9 @@ public sealed class TenantSchemaTests({{ database_fixture }}) : {{ test_lifetime
 
     /// <summary>Every module's DbContext, from the Infrastructure assemblies the MigrationRunner migrates.</summary>
     private static IEnumerable<Type> ModuleContexts() =>
-        Directory.EnumerateFiles(AppContext.BaseDirectory, "{{ namespace }}.Modules.*.Infrastructure.dll")
+        Directory.EnumerateFiles(
+            AppContext.BaseDirectory,
+            "{{ namespace }}.Modules.*.Infrastructure.dll")
             .Order(StringComparer.Ordinal)
             .Select(Assembly.LoadFrom)
             .SelectMany(assembly => assembly.GetTypes())

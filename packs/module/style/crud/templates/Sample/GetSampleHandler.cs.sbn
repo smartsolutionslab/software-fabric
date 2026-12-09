@@ -16,6 +16,8 @@ public sealed class GetSampleHandler(ISampleStore samples)
 
 {{~ if typed ~}}
         if (query.Id == Guid.Empty) return Failure(SampleFailures.NotFound(query.Id));
+{{~ else if (string.size module.namespace) <= 6 ~}}
+        if (query.Id == Guid.Empty) return Result<{{ module.namespace }}SampleDto, ApiError>.Failure(SampleFailures.NotFound(query.Id));
 {{~ else ~}}
         if (query.Id == Guid.Empty)
         {
@@ -25,7 +27,16 @@ public sealed class GetSampleHandler(ISampleStore samples)
 
 {{~ if option ~}}
         var sample = await samples.FindAsync(query.Id, cancellationToken);
-        if (!sample.HasValue) return {{ if typed }}Failure(SampleFailures.NotFound(query.Id)){{ else }}Result<{{ module.namespace }}SampleDto, ApiError>.Failure(SampleFailures.NotFound(query.Id)){{ end }};
+{{~ if typed ~}}
+        if (!sample.HasValue) return Failure(SampleFailures.NotFound(query.Id));
+{{~ else if (string.size module.namespace) <= 12 ~}}
+        if (!sample.HasValue) return Result<{{ module.namespace }}SampleDto, ApiError>.Failure(SampleFailures.NotFound(query.Id));
+{{~ else ~}}
+        if (!sample.HasValue)
+        {
+            return Result<{{ module.namespace }}SampleDto, ApiError>.Failure(SampleFailures.NotFound(query.Id));
+        }
+{{~ end ~}}
 
         return {{ if typed }}Success(sample.Value.ToDto()){{ else }}Result<{{ module.namespace }}SampleDto, ApiError>.Success(sample.Value.ToDto()){{ end }};
 {{~ else ~}}

@@ -123,7 +123,8 @@ public abstract class ModuleDbContext(
 
     private static string Choose(
         string schema,
-        IServiceProvider services) => {{ slots["persistence.schema"] }};
+        IServiceProvider services) =>
+        {{ slots["persistence.schema"] }};
 {{~ end ~}}
 {{~ if slots["persistence.save-changes"] != "" ~}}
 

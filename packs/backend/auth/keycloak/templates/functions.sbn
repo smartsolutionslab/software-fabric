@@ -302,7 +302,9 @@ keycloak.WithEnvironment("EDGE_CLIENT_SECRET", edgeClientSecret);`
 end
 func edge_client_wiring
   ret `
-    .WithEnvironment("EdgeClient__TokenEndpoint", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/` + name + `/protocol/openid-connect/token"))
+    .WithEnvironment(
+        "EdgeClient__TokenEndpoint",
+        ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/` + name + `/protocol/openid-connect/token"))
     .WithEnvironment("EdgeClient__ClientId", "` + name + `-edge")
     .WithEnvironment("EdgeClient__ClientSecret", edgeClientSecret)`
 end

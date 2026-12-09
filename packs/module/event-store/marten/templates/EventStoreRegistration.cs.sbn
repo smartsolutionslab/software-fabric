@@ -86,7 +86,9 @@ public static class EventStoreRegistration
             {{ not_null "services" }}
 
             var connectionString = ModuleEventStore.ConnectionString(services.GetRequiredService<IConfiguration>());
-            var modules = Directory.EnumerateFiles(AppContext.BaseDirectory, "{{ namespace }}.Modules.*.Infrastructure.dll")
+            var modules = Directory.EnumerateFiles(
+                AppContext.BaseDirectory,
+                "{{ namespace }}.Modules.*.Infrastructure.dll")
                 .Order(StringComparer.Ordinal)
                 .Select(path => ModuleEventStore.Of(System.Reflection.Assembly.LoadFrom(path)))
                 .OfType<ModuleEventStore>();

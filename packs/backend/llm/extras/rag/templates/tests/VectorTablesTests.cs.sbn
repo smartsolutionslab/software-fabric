@@ -31,7 +31,9 @@ public sealed class VectorTablesTests({{ database_fixture }})
 {{~ end ~}}
     {
 {{~ if services ~}}
-        var modules = Directory.EnumerateFiles(AppContext.BaseDirectory, "{{ namespace }}.Modules.*.Infrastructure.dll")
+        var modules = Directory.EnumerateFiles(
+            AppContext.BaseDirectory,
+            "{{ namespace }}.Modules.*.Infrastructure.dll")
             .Select(Path.GetFileName)
             .Order(StringComparer.Ordinal)
             .ToList();
@@ -55,7 +57,9 @@ public sealed class VectorTablesTests({{ database_fixture }})
         {{ `missing` | should_be_empty }};
     }
 {{~ else ~}}
-        var schemas = Directory.EnumerateFiles(AppContext.BaseDirectory, "{{ namespace }}.Modules.*.Infrastructure.dll")
+        var schemas = Directory.EnumerateFiles(
+            AppContext.BaseDirectory,
+            "{{ namespace }}.Modules.*.Infrastructure.dll")
             .Order(StringComparer.Ordinal)
             .Select(Assembly.LoadFrom)
             .SelectMany(assembly => assembly.GetTypes())

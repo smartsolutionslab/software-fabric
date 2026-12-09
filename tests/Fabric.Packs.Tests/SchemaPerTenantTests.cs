@@ -22,7 +22,7 @@ public sealed class SchemaPerTenantTests
         var files = Files(Profile, SchemaPerTenant);
 
         files["src/BuildingBlocks/Persistence/ModuleDbContext.cs"].ShouldContain("public string CurrentSchema => currentSchema ??= Choose(ModuleSchema, Services);");
-        files["src/BuildingBlocks/Persistence/ModuleDbContext.cs"].ShouldContain("private static string Choose(\n        string schema,\n        IServiceProvider services) => Shop.BuildingBlocks.Tenancy.TenantSchemas.Of(schema, services);");
+        files["src/BuildingBlocks/Persistence/ModuleDbContext.cs"].ShouldContain("private static string Choose(\n        string schema,\n        IServiceProvider services) =>\n        Shop.BuildingBlocks.Tenancy.TenantSchemas.Of(schema, services);");
         files["src/BuildingBlocks/Persistence/ModuleDbContext.cs"].ShouldNotContain("TenantColumn");
         files["src/MigrationRunner/Program.cs"].ShouldContain("await host.Services.MigrateTenantSchemasAsync(contexts);");
         var appHost = files["src/AppHost/AppHost.cs"];
