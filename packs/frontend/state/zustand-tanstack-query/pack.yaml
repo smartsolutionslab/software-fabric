@@ -1,6 +1,7 @@
 option: frontend.state.zustand-tanstack-query
 files:
   - { template: templates/query-provider.tsx.sbn, target: web/app/src/providers/query.tsx }
+  - { template: templates/query-provider.test.tsx.sbn, target: web/app/src/providers/query.test.tsx }
 slots:
   - { slot: web.dependencies, template: templates/dependencies.sbn }
   - { slot: web.imports, template: templates/import.sbn, order: 5 }
@@ -11,3 +12,4 @@ agents:
 adr: docs/adr.md
 gates:
   - { kind: lint-rule, describes: "Importing another store library (Redux, MobX, Jotai, Recoil, Valtio) or another server-data cache (SWR, Apollo) fails lint.", file: templates/restricted.sbn }
+  - { kind: unit-test, describes: "The query client (src/providers/query.tsx) asks a 4xx answer of the host other than 408 and 429 once, and asks again, three times at most, after a 408, a 429, a 500 or a request that never reached the host (src/providers/query.test.tsx).", file: templates/query-provider.test.tsx.sbn }

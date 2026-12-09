@@ -1,8 +1,26 @@
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import type { App, Component } from 'vue';
+import { ApiError } from '@/api/baseApi';
+
+/** A 4xx answer other than a timeout (408) or a rate limit (429) is the same however often it is asked. */
+const isRefusal = (error: unknown) =>
+  error instanceof ApiError && error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status);
+
+/** The app's query client; tests build theirs here too, with no wait between attempts. */
+export function createQueryClient({ retryDelay }: { retryDelay?: number } = {}) {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        // TanStack Query's own default is three retries of any failure.
+        retry: (failureCount, error) => failureCount < 3 && !isRefusal(error),
+        ...(retryDelay === undefined ? {} : { retryDelay }),
+      },
+    },
+  });
+}
 
 /** The one cache of server data; the generated hooks (src/api/generated.ts) read and invalidate it. */
-const queryClient = new QueryClient();
+const queryClient = createQueryClient();
 
 export const withQueryClient = (app: App, root: Component) => {
   app.use(VueQueryPlugin, { queryClient });
