@@ -5,7 +5,8 @@ namespace Microsoft.AspNetCore.Http;
 
 public static class ResultHttpExtensions
 {
-    /// <remarks>The typed unions tell the OpenAPI document what a success returns, so clients are generated with its type.</remarks>
+    /// <remarks>The typed unions tell the OpenAPI document what a success returns, so clients are generated with its type.
+    /// The error is matched first: a value type such as <c>object</c> would match an error too.</remarks>
     extension<TValue>(Result<TValue> result)
         where TValue : notnull
     {
@@ -13,8 +14,8 @@ public static class ResultHttpExtensions
         public Results<Ok<TValue>, ProblemHttpResult> ToHttpResult() =>
             result switch
             {
-                TValue value => TypedResults.Ok(value),
                 ApiError error => error.ToProblem(),
+                TValue value => TypedResults.Ok(value),
             };
 
         /// <summary>201 with the value and its location, or the error's problem answer: for a create.</summary>
@@ -24,8 +25,8 @@ public static class ResultHttpExtensions
 
             return result switch
             {
-                TValue value => TypedResults.Created(location(value), value),
                 ApiError error => error.ToProblem(),
+                TValue value => TypedResults.Created(location(value), value),
             };
         }
     }
