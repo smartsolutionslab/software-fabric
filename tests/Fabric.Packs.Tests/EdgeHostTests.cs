@@ -65,7 +65,7 @@ public sealed class EdgeHostTests
         var files = WithModules("billing", "shipping");
 
         var edge = files["src/Edge/Program.cs"];
-        edge.ShouldContain("""app.MapGet("/me", """, customMessage: "the base's edge.endpoints contribution");
+        edge.ShouldContain("app.MapGet(\n    \"/me\",", customMessage: "the base's edge.endpoints contribution");
         edge.ShouldContain("AddKeycloakAuthentication", customMessage: "keycloak's edge.services contribution");
         edge.ShouldContain("app.UseAuthentication();", customMessage: "keycloak's edge.middleware contribution");
         edge.ShouldContain("AddOpenApi", customMessage: "rest's edge.services contribution");
