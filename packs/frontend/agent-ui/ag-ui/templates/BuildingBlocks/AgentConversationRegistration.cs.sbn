@@ -22,8 +22,7 @@ public static class AgentConversationRegistration
             .OrderBy(type => type.FullName, StringComparer.Ordinal);
         foreach (var conversation in conversations)
         {
-            var describe = typeof(AgentConversationRegistration).GetMethod(nameof(Describe), BindingFlags.NonPublic | BindingFlags.Static)!.MakeGenericMethod(conversation);
-            services.AddSingleton((AgentConversation)describe.Invoke(null, null)!);
+            services.AddSingleton(Describe(conversation));
         }
 
         return services;
@@ -33,14 +32,21 @@ public static class AgentConversationRegistration
     private static bool NamesItself(Type contract, Type type) =>
         contract.IsGenericType && contract.GetGenericTypeDefinition() == typeof(IAgentConversation<>) && contract.GetGenericArguments()[0] == type;
 
-    private static AgentConversation Describe<TConversation>()
-        where TConversation : IAgentConversation<TConversation> =>
-        new(TConversation.AgentName, typeof(TConversation), Start<TConversation>);
+    // Through the query's own implementations, not a generic method calling the static abstract members: code coverage,
+    // which instruments the host when the integration tests run it in-process (testcontainers), rewrites such a call
+    // into IL the runtime rejects (InvalidProgramException), and the host did not start.
+    private static AgentConversation Describe(Type conversation)
+    {
+        var agentName = (string)Implementation(conversation, "get_" + nameof(IAgentConversation<>.AgentName)).Invoke(null, null)!;
+        var start = Implementation(conversation, nameof(IAgentConversation<>.Start))
+            .CreateDelegate<Func<IReadOnlyList<ChatMessage>, JsonElement?, IAgentConversation>>();
+        return new AgentConversation(agentName, conversation, start);
+    }
 
-    // A method, not a lambda: code coverage, which instruments the host when the integration tests run it in-process
-    // (testcontainers), rewrites a lambda calling a static abstract member into IL the runtime rejects
-    // (InvalidProgramException), and POST /agents/{name} answered 500.
-    private static IAgentConversation Start<TConversation>(IReadOnlyList<ChatMessage> messages, JsonElement? state)
-        where TConversation : IAgentConversation<TConversation> =>
-        TConversation.Start(messages, state);
+    /// <summary>The query's method that implements a static abstract member of its <see cref="IAgentConversation{TSelf}"/>.</summary>
+    private static MethodInfo Implementation(Type conversation, string member)
+    {
+        var map = conversation.GetInterfaceMap(typeof(IAgentConversation<>).MakeGenericType(conversation));
+        return map.TargetMethods[Array.FindIndex(map.InterfaceMethods, method => method.Name == member)];
+    }
 }
