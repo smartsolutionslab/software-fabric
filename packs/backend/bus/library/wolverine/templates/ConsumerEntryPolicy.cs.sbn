@@ -1,0 +1,79 @@
+using JasperFx;
+using JasperFx.CodeGeneration;
+using JasperFx.CodeGeneration.Frames;
+using JasperFx.CodeGeneration.Model;
+using JasperFx.Core.Reflection;
+using Wolverine.Configuration;
+using Wolverine.Runtime;
+using Wolverine.Runtime.Handlers;
+
+namespace {{ namespace }}.BuildingBlocks.Messaging;
+
+/// <summary>
+/// Wraps the handler code Wolverine generates for every message a consumer (<c>*Consumer</c>, the discovery rule of the
+/// host's messaging) handles in a <see cref="ConsumerEntry"/>, so each consumer run writes the use case's entry. Command
+/// and query handlers are left alone: the dispatcher writes their entry, so a request is logged once. A middleware
+/// cannot do this: Wolverine generates its exception handler as a catch that handles the exception, which would stop
+/// the retries, and around the code that starts the run, so the handler could not reach the run's state.
+/// </summary>
+public sealed class ConsumerEntryPolicy : IHandlerPolicy
+{
+    public void Apply(IReadOnlyList<HandlerChain> chains, GenerationRules rules, IServiceContainer container)
+    {
+        {{ not_null "chains" }}
+
+        foreach (var chain in chains)
+        {
+            var consumers = chain.Handlers.Where(handler => handler.HandlerType.Name.EndsWith("Consumer", StringComparison.Ordinal)).ToList();
+            if (consumers.Count == 0)
+            {
+                continue;
+            }
+
+            // An event's consumers share one run only where Wolverine combines them into one handler.
+            var useCase = string.Join(" + ", consumers.Select(handler => $"{handler.HandlerType.FullName}.{handler.Method.Name}({chain.MessageType.Name})"));
+            var name = string.Join(" + ", consumers.Select(handler => handler.HandlerType.Name));
+            chain.Middleware.Insert(0, new EntryFrame(useCase, name));
+        }
+    }
+
+    /// <summary>
+    /// Starts the run, then runs the rest of the handler in a try whose exception filter tells the run it threw and
+    /// never catches, and whose finally ends the run.
+    /// </summary>
+    private sealed class EntryFrame(string useCase, string name) : SyncFrame
+    {
+        private Variable? context;
+        private Variable? cancellation;
+
+        public override IEnumerable<Variable> FindVariables(IMethodVariables chain)
+        {
+            {{ not_null "chain" }}
+
+            var messageContext = chain.FindVariable(typeof(MessageContext));
+            var cancellationToken = chain.FindVariable(typeof(CancellationToken));
+            context = messageContext;
+            cancellation = cancellationToken;
+            return [messageContext, cancellationToken];
+        }
+
+        public override void GenerateCode(GeneratedMethod method, ISourceWriter writer)
+        {
+            {{ not_null "writer" }}
+
+            writer.Write($"var consumerEntry = {typeof(ConsumerEntry).FullNameInCode()}.{nameof(ConsumerEntry.Start)}({context!.Usage}.{nameof(MessageContext.Runtime)}, {Literal(useCase)}, {Literal(name)}, {cancellation!.Usage});");
+            writer.Write("BLOCK:try");
+            Next?.GenerateCode(method, writer);
+            writer.FinishBlock();
+            writer.Write($"BLOCK:catch (System.Exception consumerException) when (consumerEntry.{nameof(ConsumerEntry.Threw)}(consumerException))");
+            writer.Write("throw;");
+            writer.FinishBlock();
+            writer.Write("BLOCK:finally");
+            writer.Write("consumerEntry.Dispose();");
+            writer.FinishBlock();
+        }
+
+        private static string Literal(string text) =>
+            $"\"{text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal)}\"";
+    }
+}

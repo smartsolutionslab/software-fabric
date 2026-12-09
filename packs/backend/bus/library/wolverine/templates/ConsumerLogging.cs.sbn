@@ -1,0 +1,20 @@
+using {{ namespace }}.BuildingBlocks.Messaging;
+using Wolverine;
+
+namespace Microsoft.Extensions.DependencyInjection;
+
+public static class ConsumerLogging
+{
+    /// <summary>
+    /// Every run of a consumer (<c>*Consumer</c>) writes the use case's entry and Activity (<see cref="UseCaseLog"/>),
+    /// once per run, retries included; a consumer that throws still throws to Wolverine. Command and query handlers keep
+    /// the dispatcher's entry alone.
+    /// </summary>
+    public static WolverineOptions LogConsumers(this WolverineOptions options)
+    {
+        {{ not_null "options" }}
+
+        options.Policies.Add<ConsumerEntryPolicy>();
+        return options;
+    }
+}

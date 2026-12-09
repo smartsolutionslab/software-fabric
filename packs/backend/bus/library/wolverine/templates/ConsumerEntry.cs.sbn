@@ -1,0 +1,69 @@
+using System.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Wolverine.Runtime;
+
+namespace {{ namespace }}.BuildingBlocks.Messaging;
+
+/// <summary>
+/// One run of a consumer (<c>*Consumer</c>) Wolverine makes: the handler code <see cref="ConsumerEntryPolicy"/> wraps
+/// around every consumer starts one before the consumer runs and disposes it after, so every run writes one entry and
+/// one Activity (<see cref="UseCaseLog"/>), retries included. A run that throws is told so through an exception filter,
+/// which never catches: the exception reaches Wolverine as itself, and Wolverine still retries or dead-letters the
+/// message.
+/// </summary>
+public sealed class ConsumerEntry : IDisposable
+{
+    private readonly ILogger logger;
+    private readonly TimeProvider time;
+    private readonly string useCase;
+    private readonly Activity? activity;
+    private readonly long start;
+    private readonly CancellationToken cancellationToken;
+    private bool ended;
+
+    private ConsumerEntry(IWolverineRuntime runtime, string useCase, string name, CancellationToken cancellationToken)
+    {
+        logger = runtime.LoggerFactory.CreateLogger<ConsumerEntry>();
+        time = runtime.Services.GetService<TimeProvider>() ?? TimeProvider.System;
+        this.useCase = useCase;
+        this.cancellationToken = cancellationToken;
+        activity = UseCaseLog.Start(UseCaseKind.Consumer, useCase, name);
+        start = time.GetTimestamp();
+    }
+
+    /// <summary>Starts a run of the consumers <paramref name="useCase"/> names, before they run.</summary>
+    public static ConsumerEntry Start(IWolverineRuntime runtime, string useCase, string name, CancellationToken cancellationToken)
+    {
+        {{ not_null "runtime" }}
+
+        return new ConsumerEntry(runtime, useCase, name, cancellationToken);
+    }
+
+    /// <summary>
+    /// Writes the entry of a run that threw. Called from an exception filter, before anything unwinds; it returns false,
+    /// so the filter never catches the exception.
+    /// </summary>
+    public bool Threw(Exception exception)
+    {
+        if (!ended)
+        {
+            ended = true;
+            UseCaseLog.Threw(logger, activity, UseCaseKind.Consumer, useCase, exception, time.GetElapsedTime(start), cancellationToken);
+        }
+
+        return false;
+    }
+
+    /// <summary>Writes the entry of a run that did not throw, and ends the run's Activity.</summary>
+    public void Dispose()
+    {
+        if (!ended)
+        {
+            ended = true;
+            UseCaseLog.Succeeded(logger, activity, UseCaseKind.Consumer, useCase, time.GetElapsedTime(start));
+        }
+
+        activity?.Dispose();
+    }
+}
