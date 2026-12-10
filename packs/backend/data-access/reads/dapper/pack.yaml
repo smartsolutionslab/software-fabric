@@ -11,7 +11,7 @@ files:
   - { template: templates/tests/SampleNotesHandler.cs.sbn, target: tests/Reads.Tests/SampleNotesHandler.cs }
   - { template: templates/tests/ReadConnectionTests.cs.sbn, target: tests/Reads.Tests/ReadConnectionTests.cs }
 declares-slots:
-  - { slot: read-connection.data-source, description: "One C# expression creating the System.Data.Common.DbDataSource of the database's driver, given string connectionString (Aspire's 'database'); IReadConnection opens query handlers' connections from it.", cardinality: exactly-one }
+  - { slot: read-connection.data-source, description: "One C# expression giving the System.Data.Common.DbDataSource of the database's driver, given string connectionString (Aspire's 'database'); IReadConnection opens query handlers' connections from it and never disposes it, since the host may share it.", cardinality: exactly-one }
 slots:
   - { slot: dotnet.package-versions, template: templates/package-version.sbn }
   - { slot: modules.packages.application, template: templates/application-package.sbn }

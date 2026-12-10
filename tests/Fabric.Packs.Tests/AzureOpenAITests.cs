@@ -150,6 +150,23 @@ public sealed class AzureOpenAITests
         architectureOutput.ShouldContain("failed: 0");
     }
 
+    /// <summary>
+    /// With retrieval the embeddings come from the same resource (#925): the chat client and the embedding generator share
+    /// one OpenAI client, which the embeddings' architecture rule checks, rather than each holding a pipeline of its own.
+    /// </summary>
+    [Fact]
+    public void With_embeddings_from_the_same_resource_chat_and_embeddings_share_one_client_and_the_architecture_tests_pass()
+    {
+        using var project = NewProject(AzureOpenAI, "backend.llm.extras=rag");
+        project.Build();
+
+        var (exitCode, output) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
+        exitCode.ShouldBe(0, output);
+        output.ShouldContain("failed: 0");
+        File.ReadAllText(Path.Combine(project.ProjectDirectory, "tests/Architecture.Tests/Rules/AzureOpenAIGeneratesTheProjectsEmbeddings.cs"))
+            .ShouldContain("ReferenceEquals(chat.Pipeline, embeddings.Pipeline)");
+    }
+
     [Fact]
     public async Task The_host_starts_with_the_azure_openai_client_registered_and_resolves_it_without_calling_the_model()
     {

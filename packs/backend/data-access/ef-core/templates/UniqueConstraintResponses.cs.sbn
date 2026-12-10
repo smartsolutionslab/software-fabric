@@ -1,5 +1,5 @@
 {{~ if project["backend.database"] == "postgres" || project["backend.database"] == "sqlserver" ~}}
-using Microsoft.AspNetCore.Diagnostics;
+using {{ namespace }}.BuildingBlocks.Http;
 using Microsoft.AspNetCore.Http;
 {{~ if project["backend.database"] == "sqlserver" ~}}
 using Microsoft.Data.SqlClient;
@@ -27,38 +27,23 @@ public static partial class UniqueConstraintResponses
     /// answers with an error that names the rule. Between the check and the insert another writer can take the key;
     /// the unique index then refuses the second insert, and this answers <c>409</c> instead of <c>500</c>.
     /// </summary>
-    private sealed partial class UniqueConstraintExceptionHandler(IProblemDetailsService problemDetails, ILogger<UniqueConstraintExceptionHandler> logger) : IExceptionHandler
+    private sealed partial class UniqueConstraintExceptionHandler(IProblemDetailsService problemDetails, ILogger<UniqueConstraintExceptionHandler> logger)
+        : ProblemExceptionHandler(problemDetails)
     {
         /// <summary>The <c>code</c> of every problem a unique-index violation answers.</summary>
         public const string Code = "already-exists";
 
-        public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
+        protected override bool Recognises(Exception exception) => IsUniqueViolation(exception);
+
+        /// <summary>Nothing from the exception reaches the caller: its message names the index and quotes the colliding values.</summary>
+        protected override Problem Describe(Exception exception)
         {
-            {{ not_null "httpContext" }}
-
-            if (!IsUniqueViolation(exception))
-            {
-                return false;
-            }
-
             LogRefused(logger);
-
-            httpContext.Response.StatusCode = StatusCodes.Status409Conflict;
-
-            // Nothing from the exception reaches the caller: its message names the index and quotes the colliding values.
-            await problemDetails.TryWriteAsync(new ProblemDetailsContext
-            {
-                HttpContext = httpContext,
-                ProblemDetails =
-                {
-                    Status = StatusCodes.Status409Conflict,
-                    Title = "Something with that name or key already exists.",
-                    Detail = "Choose a different one; retrying this request unchanged is refused again.",
-                    Extensions = { ["code"] = Code },
-                },
-            });
-
-            return true;
+            return new Problem(
+                StatusCodes.Status409Conflict,
+                Code,
+                "Something with that name or key already exists.",
+                "Choose a different one; retrying this request unchanged is refused again.");
         }
 
         /// <summary>
