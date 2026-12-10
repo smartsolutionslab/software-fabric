@@ -62,7 +62,7 @@ public sealed class MatrixGenerationTests
     }
 
     [Fact]
-    public void The_workflow_generates_the_matrix_in_one_job_on_every_pull_request()
+    public void The_workflow_generates_the_matrix_in_one_job_on_every_pull_request_that_is_not_a_draft()
     {
         var stream = new YamlStream();
         stream.Load(new StringReader(File.ReadAllText(Path.Combine(Repository.Root, ".github", "workflows", "ci.yml"))));
@@ -72,6 +72,8 @@ public sealed class MatrixGenerationTests
         var job = (YamlMappingNode)jobs["matrix-generation"];
         job.Children.ShouldNotContainKey(new YamlScalarNode("strategy"), "the matrix is generated in one job, not one per combination.");
         job.Children.ShouldNotContainKey(new YamlScalarNode("needs"), "nothing gates it; a red result shows at once.");
+        job.Children.ShouldContainKey(new YamlScalarNode("if"), "a draft runs the fast stage only (#987).");
+        ((YamlScalarNode)job["if"]).Value!.ShouldContain("!github.event.pull_request.draft");
         var runs = ((YamlSequenceNode)job["steps"]).Children.Cast<YamlMappingNode>()
             .Where(step => step.Children.ContainsKey(new YamlScalarNode("run")))
             .Select(step => ((YamlScalarNode)step["run"]).Value!)

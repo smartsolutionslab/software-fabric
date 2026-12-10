@@ -172,6 +172,31 @@ public sealed class ProfileCiTests
     }
 
     [Fact]
+    public void The_workflow_runs_the_profile_jobs_four_at_a_time_after_the_fast_stage_and_only_when_the_plan_says_they_are_owed()
+    {
+        var jobs = (YamlMappingNode)Workflow()["jobs"];
+        var profile = (YamlMappingNode)jobs["profile"];
+        var strategy = (YamlMappingNode)profile["strategy"];
+
+        Needs(profile).ShouldBe(["fast", "plan", "profiles"], ignoreOrder: true);
+        profile.Children.ShouldContainKey(new YamlScalarNode("if"), "a draft, and a diff that already passed, run no profile job (#987).");
+        ((YamlScalarNode)profile["if"]).Value!.ShouldContain("needs.plan.outputs.heavy == 'run'");
+        strategy.Children.ShouldContainKey(new YamlScalarNode("max-parallel"), "a run leaves runners to other runs and other repositories (#987).");
+        ((YamlScalarNode)strategy["max-parallel"]).Value.ShouldBe("4");
+        ((YamlScalarNode)profile["name"]).Value.ShouldBe("profile-${{ matrix.profile }}");
+    }
+
+    [Fact]
+    public void The_workflow_s_fast_stage_checks_the_profiles_file_and_the_build_job_no_longer_does()
+    {
+        var jobs = (YamlMappingNode)Workflow()["jobs"];
+        jobs.Children.ShouldContainKey(new YamlScalarNode("fast"));
+
+        Runs((YamlMappingNode)jobs["fast"]).ShouldContain("build/profiles.sh");
+        Runs((YamlMappingNode)jobs["build"]).ShouldNotContain(run => run.Contains("build/profiles.sh", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void The_services_profile_is_saas_standard_vue_with_services_and_no_tenancy()
     {
         var services = ChoiceResolver.Resolve(Repository.Catalog, ServicesProfile, []).Choices.ShouldNotBeNull();
@@ -434,6 +459,18 @@ public sealed class ProfileCiTests
         stream.Load(new StringReader(File.ReadAllText(Path.Combine(Repository.Root, ".github", "workflows", "ci.yml"))));
         return (YamlMappingNode)stream.Documents[0].RootNode;
     }
+
+    /// <summary>The jobs a job needs, whether the workflow names one or lists several.</summary>
+    private static string[] Needs(YamlMappingNode job) =>
+        job.Children.TryGetValue(new YamlScalarNode("needs"), out var needs)
+            ? needs is YamlSequenceNode list ? [.. list.Children.Select(node => ((YamlScalarNode)node).Value!)] : [((YamlScalarNode)needs).Value!]
+            : [];
+
+    /// <summary>What a job's steps run, one entry per step with a script.</summary>
+    private static string[] Runs(YamlMappingNode job) =>
+        [.. ((YamlSequenceNode)job["steps"]).Children.Cast<YamlMappingNode>()
+            .Where(step => step.Children.ContainsKey(new YamlScalarNode("run")))
+            .Select(step => ((YamlScalarNode)step["run"]).Value!.Trim())];
 
     /// <summary>A <c>name=[...]</c> line the script writes for <c>$GITHUB_OUTPUT</c>: <c>profiles</c> or <c>affected</c>.</summary>
     private static string[] Listed(string output, string name = "profiles")

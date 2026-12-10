@@ -6,7 +6,9 @@ namespace Fabric.Packs.Tests;
 /// The test shards are balanced by the times the tests took (#711), not by hand: the build job records each class's
 /// time (build/tests-all-ran.sh --times) into a short history of recent runs (build/test-history.sh), cached for the
 /// next run, and that run's split job assigns the classes to the shards by the median of their recorded times
-/// (build/test-split.sh). build/test-shards.txt is the split while no history is cached.
+/// (build/test-split.sh). build/test-shards.txt is the split while no history is cached. Since #987 the plan job does
+/// the splitting (build/ci-plan.sh): of every class on a full run, and of only the classes a pull request's change can
+/// alter otherwise (--only); and only a full run's times join the history.
 /// </summary>
 public sealed class TestSplitTests : IDisposable
 {
@@ -245,23 +247,24 @@ public sealed class TestSplitTests : IDisposable
     [Fact]
     public void Classes_that_run_alone_are_spread_and_the_slowest_shard_is_made_as_light_as_moves_and_swaps_make_it()
     {
-        // Greedily, slowest first: A, B, C each take the lightest shard, D joins B (800 s). Swapping B and C then
-        // brings the slowest shard to 700 s. The rest shard holds Fabric.Cli.Tests' class from the start.
+        // Greedily, slowest first, each class takes the lighter shard: the 600 s, 300 s and 200 s classes share the
+        // first (1100 s), the 500 s and 400 s ones the second. Swapping the 600 s and the 500 s class then brings both
+        // to 1000 s. Fabric.Cli.Tests' class runs in the fast stage (#987): it is in no shard and lengthens none.
         var history = Write(
             "history.tsv",
             $"Fabric.Cli.Tests\tFabric.Cli.Tests.CliTests\tparallel\t100.0\t0.00\t1",
             $"{Packs}\t{Packs}.AgGridTests\tserial\t600.0\t0.00\t1",
             $"{Packs}\t{Packs}.AgUiTests\tserial\t500.0\t0.00\t1",
             $"{Packs}\t{Packs}.AgUiVueTests\tserial\t400.0\t0.00\t1",
-            $"{Packs}\t{Packs}.AnthropicTests\tserial\t300.0\t0.00\t1");
+            $"{Packs}\t{Packs}.AnthropicTests\tserial\t300.0\t0.00\t1",
+            $"{Packs}\t{Packs}.AzureOpenAITests\tserial\t200.0\t0.00\t1");
 
-        var (exitCode, output, estimates) = Split(history, Write("shards.txt", "x", "y"));
+        var (exitCode, output, estimates) = Split(history, Write("shards.txt", "x"));
 
         exitCode.ShouldBe(0, estimates);
-        Shards(output).ShouldBe([$"{Packs}.AgGridTests", $"{Packs}.AgUiVueTests {Packs}.AnthropicTests"]);
-        estimates.ShouldContain("shard  1: est  10.0 min  (parallel   0.0, serial  10.0, classes 1)\n", Case.Sensitive, estimates);
-        estimates.ShouldContain("shard  2: est  11.7 min  (parallel   0.0, serial  11.7, classes 2)\n", Case.Sensitive, estimates);
-        estimates.ShouldContain("shard  3: est  10.0 min  (parallel   1.7, serial   8.3, classes 2, the rest)\n", Case.Sensitive, estimates);
+        Shards(output).ShouldBe([$"{Packs}.AgUiTests {Packs}.AnthropicTests {Packs}.AzureOpenAITests"]);
+        estimates.ShouldContain("shard  1: est  16.7 min  (parallel   0.0, serial  16.7, classes 3)\n", Case.Sensitive, estimates);
+        estimates.ShouldContain("shard  2: est  16.7 min  (parallel   0.0, serial  16.7, classes 2, the rest)\n", Case.Sensitive, estimates);
     }
 
     [Fact]
@@ -287,21 +290,23 @@ public sealed class TestSplitTests : IDisposable
     public void Parallel_slowdown_is_learned_from_a_class_s_times_at_different_loads_and_slows_every_class_beside_another()
     {
         // AgGridTests took 400 s alone and 1000 s beside 2.5 other tests on average: each one beside it slowed it by
-        // 0.6 of its time alone. Three classes in one shard then take 1200 s, not the 600 s of the longest of them.
+        // 0.6 of its time alone. Three classes in one shard then take 1200 s, not the 600 s of the longest of them: still
+        // less than beside the class that runs alone for 900 s. Fabric.Cli.Tests' class is in no shard (#987).
         var history = Write(
             "history.tsv",
             $"Fabric.Cli.Tests\tFabric.Cli.Tests.CliTests\tserial\t900.0\t0.00\t1",
             $"{Packs}\t{Packs}.AgGridTests\tparallel\t1000.0 400.0\t2.50 0.00\t1 1",
             $"{Packs}\t{Packs}.AgUiTests\tparallel\t600.0\t0.00\t1",
-            $"{Packs}\t{Packs}.AgUiVueTests\tparallel\t600.0\t0.00\t1");
+            $"{Packs}\t{Packs}.AgUiVueTests\tparallel\t600.0\t0.00\t1",
+            $"{Packs}\t{Packs}.AnthropicTests\tserial\t900.0\t0.00\t1");
 
         var (exitCode, output, estimates) = Split(history, Write("shards.txt", "x"));
 
         exitCode.ShouldBe(0, estimates);
-        Shards(output).ShouldBe([$"{Packs}.AgUiTests {Packs}.AgUiVueTests {Packs}.AgGridTests"]);
+        Shards(output).ShouldBe([$"{Packs}.AnthropicTests"]);
         estimates.ShouldContain("each other test running beside a class slows it by 0.60 of its time alone", Case.Sensitive, estimates);
-        estimates.ShouldContain("shard  1: est  20.0 min  (parallel  20.0, serial   0.0, classes 3)\n", Case.Sensitive, estimates);
-        estimates.ShouldContain("shard  2: est  15.0 min  (parallel   0.0, serial  15.0, classes 1, the rest)\n", Case.Sensitive, estimates);
+        estimates.ShouldContain("shard  1: est  15.0 min  (parallel   0.0, serial  15.0, classes 1)\n", Case.Sensitive, estimates);
+        estimates.ShouldContain("shard  2: est  20.0 min  (parallel  20.0, serial   0.0, classes 3, the rest)\n", Case.Sensitive, estimates);
     }
 
     [Fact]
@@ -394,9 +399,11 @@ public sealed class TestSplitTests : IDisposable
         var (exitCode, output, estimates) = Split(history, Write("shards.txt", "x"));
 
         exitCode.ShouldBe(0, estimates);
-        Shards(output).ShouldBe([$"{Packs}.AgGridTests {Packs}.AgUiTests"]);
+        Shards(output).ShouldBe([$"{Packs}.AgGridTests"]);
         output.ShouldNotContain("NoSuchClassTests");
         output.ShouldNotContain("Fabric.Cli.Tests");
+        estimates.ShouldContain("shard  1: est   1.0 min  (parallel   0.0, serial   1.0, classes 1)\n", Case.Sensitive, estimates);
+        estimates.ShouldContain("shard  2: est   0.8 min  (parallel   0.0, serial   0.8, classes 1, the rest)\n", Case.Sensitive, "the rest shard runs AgUiTests, and no class of another project.");
     }
 
     [Fact]
@@ -424,28 +431,253 @@ public sealed class TestSplitTests : IDisposable
     }
 
     [Fact]
-    public void The_workflow_splits_once_for_every_shard_and_the_build_job_records_the_times_for_the_next_run()
+    public void A_class_of_another_test_project_is_in_no_shard_and_lengthens_none()
+    {
+        // The other test projects run in the fast stage (#987). Their times still inform the learned model.
+        string[] packs =
+        [
+            $"{Packs}\t{Packs}.AgGridTests\tserial\t600.0\t0.00\t1",
+            $"{Packs}\t{Packs}.AgUiTests\tserial\t500.0\t0.00\t1",
+            $"{Packs}\t{Packs}.AgUiVueTests\tparallel\t400.0\t0.00\t1",
+        ];
+        var shards = Write("shards.txt", "x");
+
+        var (exitCode, output, estimates) = Split(Write("history.tsv", packs), shards);
+        var (exitCodeWith, outputWith, estimatesWith) = Split(
+            Write("history.tsv", [$"Fabric.Core.Tests\tFabric.Core.Tests.Rendering.ConditionalFileTests\tserial\t900.0\t0.00\t1", .. packs, $"Fabric.Cli.Tests\tFabric.Cli.Tests.VersionOptionTests\tparallel\t800.0\t0.00\t1"]),
+            shards);
+
+        exitCode.ShouldBe(0, estimates);
+        exitCodeWith.ShouldBe(0, estimatesWith);
+        outputWith.ShouldNotContain("Fabric.Core.Tests");
+        outputWith.ShouldNotContain("Fabric.Cli.Tests");
+        Shards(outputWith).ShouldBe(Shards(output));
+        Rest(estimates).ShouldNotBeNull(estimates);
+        Rest(estimatesWith).ShouldBe(Rest(estimates), "the rest shard runs no class of another test project.");
+    }
+
+    [Fact]
+    public void Only_the_listed_classes_are_placed_in_the_fewest_shards_that_keep_the_slowest_within_eleven_minutes()
+    {
+        // Three classes that run alone for 300 s each. Two fit one shard (600 s); three do not (900 s), and two shards do.
+        string[] classes = [$"{Packs}.AgGridTests", $"{Packs}.AgUiTests", $"{Packs}.AgUiVueTests"];
+        var history = Write("history.tsv", [.. classes.Select(name => $"{Packs}\t{name}\tserial\t300.0\t0.00\t1")]);
+        var fallback = Write("shards.txt", "x", "y", "z");
+
+        var (exitCodeOfTwo, two, estimatesOfTwo) = Split(history, fallback, "--only", Write("two.txt", classes[..2]));
+        var (exitCodeOfThree, three, estimatesOfThree) = Split(history, fallback, "--only", Write("three.txt", classes));
+
+        exitCodeOfTwo.ShouldBe(0, estimatesOfTwo);
+        Shards(two).Length.ShouldBe(1, two);
+        Shards(two)[0].Split(' ').ShouldBe(classes[..2], ignoreOrder: true);
+        exitCodeOfThree.ShouldBe(0, estimatesOfThree);
+        Shards(three).Length.ShouldBe(2, three);
+        Shards(three).SelectMany(line => line.Split(' ')).ShouldBe(classes, ignoreOrder: true);
+        estimatesOfThree.ShouldNotContain("the rest", Case.Sensitive, "a selective run has no shard for the rest.");
+    }
+
+    [Fact]
+    public void Listed_classes_never_take_more_shards_than_a_full_run_has()
+    {
+        // 900 s each: no count keeps the slowest shard within eleven minutes, so they take the full run's two shards.
+        string[] classes = [$"{Packs}.AgGridTests", $"{Packs}.AgUiTests", $"{Packs}.AgUiVueTests"];
+        var history = Write("history.tsv", [.. classes.Select(name => $"{Packs}\t{name}\tserial\t900.0\t0.00\t1")]);
+
+        var (exitCode, output, estimates) = Split(history, Write("shards.txt", "x"), "--only", Write("only.txt", classes));
+
+        exitCode.ShouldBe(0, estimates);
+        Shards(output).Length.ShouldBe(2, output);
+        Shards(output).SelectMany(line => line.Split(' ')).ShouldBe(classes, ignoreOrder: true);
+    }
+
+    [Fact]
+    public void A_listed_class_without_times_is_named_and_weighs_the_median_of_the_classes_with_times()
+    {
+        // KestrelEndpointsTests has no time yet: beside two classes of 300 s it counts 300 s, so the three take two shards.
+        string[] classes = [$"{Packs}.AgGridTests", $"{Packs}.AgUiTests", $"{Packs}.KestrelEndpointsTests"];
+        var history = Write(
+            "history.tsv",
+            $"{Packs}\t{Packs}.AgGridTests\tserial\t300.0\t0.00\t1",
+            $"{Packs}\t{Packs}.AgUiTests\tserial\t300.0\t0.00\t1",
+            $"{Packs}\t{Packs}.AnthropicTests\tserial\t300.0\t0.00\t1");
+
+        var (exitCode, output, estimates) = Split(history, Write("shards.txt", "x", "y", "z"), "--only", Write("only.txt", classes));
+
+        exitCode.ShouldBe(0, estimates);
+        Shards(output).SelectMany(line => line.Split(' ')).ShouldBe(classes, ignoreOrder: true);
+        Shards(output).Length.ShouldBe(2, output);
+        output.ShouldNotContain("AnthropicTests", Case.Sensitive, "a class that is not listed is not placed.");
+    }
+
+    [Fact]
+    public void A_listed_class_with_method_times_is_never_run_in_parts()
+    {
+        var methods = ClassMethods("ModuleScreenAccessibilityTests");
+        var history = Write(
+            "history.tsv",
+            $"{Packs}\t{Packs}.ModuleScreenAccessibilityTests\tparallel\t1800.0\t0.00\t1",
+            $"{Packs}\t{methods[0]}\tparallel\t600.0\t0.00\t1",
+            $"{Packs}\t{methods[1]}\tparallel\t600.0\t0.00\t1",
+            $"{Packs}\t{methods[2]}\tparallel\t600.0\t0.00\t1");
+
+        var (exitCode, output, estimates) = Split(history, Write("shards.txt", "x", "y"), "--only", Write("only.txt", $"{Packs}.ModuleScreenAccessibilityTests"));
+
+        exitCode.ShouldBe(0, estimates);
+        Shards(output).ShouldBe([$"{Packs}.ModuleScreenAccessibilityTests"], "no shard line is empty, and no shard runs the rest of a class.");
+        estimates.ShouldNotContain("No test times are cached", Case.Sensitive, "the history is read, not the list in its place.");
+        output.ShouldNotContain('#' + methods[0].Split('#')[1]);
+    }
+
+    [Fact]
+    public void An_empty_list_of_classes_prints_no_shard()
+    {
+        var history = Write("history.tsv", $"{Packs}\t{Packs}.AgGridTests\tserial\t300.0\t0.00\t1");
+
+        var (exitCode, output, estimates) = Split(history, Write("shards.txt", "x", "y"), "--only", Write("only.txt"));
+
+        exitCode.ShouldBe(0, estimates);
+        Shards(output).ShouldBeEmpty(output);
+        estimates.ShouldNotContain("No test times are cached", Case.Sensitive, "the history is read, not the list in its place.");
+    }
+
+    [Fact]
+    public void Listed_classes_are_not_placed_without_a_history()
+    {
+        var (exitCode, output, estimates) = Split(Path.Combine(work, "missing.tsv"), Write("shards.txt", "x", "y"), "--only", Write("only.txt", $"{Packs}.AgGridTests"));
+
+        exitCode.ShouldBe(2, output + estimates);
+        Shards(output).ShouldBeEmpty(output);
+    }
+
+    [Fact]
+    public void The_workflow_runs_for_a_pull_request_that_is_opened_pushed_to_reopened_or_marked_ready()
+    {
+        var pullRequest = ((YamlMappingNode)Workflow()["on"])["pull_request"] as YamlMappingNode;
+
+        pullRequest.ShouldNotBeNull("marking a draft ready for review must start the run that owes the shards (#987).");
+        ((YamlSequenceNode)pullRequest["types"]).Children.Select(type => ((YamlScalarNode)type).Value)
+            .ShouldBe(["opened", "synchronize", "reopened", "ready_for_review"]);
+    }
+
+    [Fact]
+    public void The_workflow_plans_once_for_every_shard_from_the_changed_paths_the_diff_s_fingerprint_and_the_caches()
     {
         var jobs = (YamlMappingNode)Workflow()["jobs"];
-        var split = Steps(jobs, "split");
+        jobs.Children.ShouldNotContainKey(new YamlScalarNode("split"), "the plan job splits.");
+        jobs.Children.ShouldContainKey(new YamlScalarNode("plan"));
+        var plan = Steps(jobs, "plan");
         var tests = (YamlMappingNode)jobs["tests"];
-        var build = Steps(jobs, "build");
+        var text = string.Join('\n', plan.Select(Text));
 
-        split.ShouldContain(step => Scalar(step, "uses") != null && Scalar(step, "uses")!.StartsWith("actions/cache/restore@", StringComparison.Ordinal));
-        split.ShouldContain(step => Scalar(step, "run") != null && Scalar(step, "run")!.Contains("build/test-split.sh", StringComparison.Ordinal));
-        ((YamlScalarNode)tests["needs"]).Value.ShouldBe("split");
+        Needs(jobs, "plan").ShouldBe(["profiles"]);
+        Scalar((YamlMappingNode)jobs["plan"], "if").ShouldNotBeNull().ShouldContain("!cancelled()", Case.Sensitive, "a failed profiles job does not skip the plan.");
+        var checkout = plan.First(step => Scalar(step, "uses")?.StartsWith("actions/checkout@", StringComparison.Ordinal) == true);
+        Scalar((YamlMappingNode)checkout["with"], "fetch-depth").ShouldBe("2", "the changed paths and the fingerprint are the merge commit's against its first parent.");
+        string[] restored = [.. plan.Where(step => Scalar(step, "uses")?.StartsWith("actions/cache/restore@", StringComparison.Ordinal) == true)
+            .Select(step => Scalar((YamlMappingNode)step["with"], "restore-keys")!)];
+        restored.Length.ShouldBe(3);
+        restored.ShouldContain("test-times-v2-");
+        restored.ShouldContain("test-packs-v1-");
+        restored.ShouldContain(key => key.StartsWith("ci-passed-v1-", StringComparison.Ordinal) && key.Length > "ci-passed-v1-".Length && key.EndsWith('-'), "a result is kept by the diff's fingerprint.");
+        text.ShouldContain("git diff --name-only HEAD^1 HEAD");
+        text.ShouldContain("git diff --no-color --no-ext-diff HEAD^1 HEAD | sha256sum");
+        text.ShouldContain("build/test-inputs.sh HEAD^1");
+        text.ShouldContain("build/ci-plan.sh");
+        text.ShouldContain("--changed");
+        text.ShouldContain("--inputs");
+        text.ShouldContain("--fingerprint");
+        text.ShouldContain("--passed");
+        text.ShouldContain("--affected '${{ needs.profiles.outputs.affected || 'unknown' }}'");
+        text.ShouldContain("--draft");
+        text.ShouldContain("github.event.pull_request.draft");
+        text.ShouldContain("build/test-shards.txt");
+        var outputs = (YamlMappingNode)((YamlMappingNode)jobs["plan"])["outputs"];
+        foreach (var output in (string[])["selection", "reason", "shards", "matrix", "digest", "heavy"])
+        {
+            outputs.Children.ShouldContainKey(new YamlScalarNode(output));
+        }
+
+        var condition = Scalar(tests, "if").ShouldNotBeNull("the shards run only when the plan says they are owed.");
+        condition.ShouldContain("needs.plan.outputs.heavy == 'run'");
+        condition.ShouldContain("needs.plan.outputs.matrix != '[]'");
         Steps(jobs, "tests").ShouldContain(step => Scalar(step, "run") != null && Scalar(step, "run")!.Contains("build/test-shard.sh \"${{ matrix.shard }}\" \"$RUNNER_TEMP/test-results\" \"$RUNNER_TEMP/test-shards.txt\"", StringComparison.Ordinal));
-        var check = build.FindIndex(step => Scalar(step, "run") is { } run && run.Contains("build/tests-all-ran.sh --times", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_build_job_gives_the_verdict_first_and_only_a_full_run_records_times_and_packs_for_the_next_run()
+    {
+        var jobs = (YamlMappingNode)Workflow()["jobs"];
+        var build = Steps(jobs, "build");
+        var text = string.Join('\n', build.Select(Text));
+
+        Scalar((YamlMappingNode)jobs["build"], "if").ShouldNotBeNull().ShouldContain("!cancelled()", Case.Sensitive, "a skipped required check would count as passing.");
+        var verdict = build.FindIndex(step => Scalar(step, "run") is { } run && run.Contains("build/ci-verdict.sh", StringComparison.Ordinal));
+        verdict.ShouldBeGreaterThan(-1);
+        build.Take(verdict).ShouldAllBe(step => Scalar(step, "uses") != null && Scalar(step, "uses")!.StartsWith("actions/checkout@", StringComparison.Ordinal), "only the checkout the script comes from goes before the verdict.");
+        build.Take(verdict).ShouldAllBe(step => Scalar(step, "if") == null, "the verdict is given on every run.");
+        Scalar(build[verdict], "if").ShouldBeNull("the verdict is given on every run.");
+        foreach (var result in (string[])["needs.plan.result", "needs.fast.result", "needs.tests.result", "needs.plan.outputs.heavy", "needs.plan.outputs.matrix", "needs.plan.outputs.reason"])
+        {
+            Text(build[verdict]).ShouldContain(result);
+        }
+
+        var check = build.FindIndex(step => Scalar(step, "run") is { } run && run.Contains("build/tests-all-ran.sh", StringComparison.Ordinal));
         var record = build.FindIndex(step => Scalar(step, "run") is { } run && run.Contains("build/test-history.sh", StringComparison.Ordinal));
-        var save = build.FindIndex(step => Scalar(step, "uses") is { } uses && uses.StartsWith("actions/cache/save@", StringComparison.Ordinal));
-        string[] keys = [.. split.Concat(build).Where(step => Scalar(step, "uses") is { } uses && uses.StartsWith("actions/cache/", StringComparison.Ordinal))
-            .SelectMany(step => ((YamlMappingNode)step["with"]).Children.Where(entry => ((YamlScalarNode)entry.Key).Value is "key" or "restore-keys"))
-            .Select(entry => ((YamlScalarNode)entry.Value).Value!)];
-        keys.Length.ShouldBe(5);
-        keys.ShouldAllBe(key => key.StartsWith("test-times-v2-", StringComparison.Ordinal), "a history without loads and parts is not read");
-        check.ShouldBeGreaterThan(-1);
+        var save = build.FindIndex(step => Scalar(step, "uses") is { } uses && uses.StartsWith("actions/cache/save@", StringComparison.Ordinal) && Key(step).StartsWith("test-times-v2-", StringComparison.Ordinal));
+        var packs = build.FindIndex(step => Scalar(step, "run") is { } run && run.Contains("build/test-packs.sh \"$(build/test-inputs.sh HEAD)\"", StringComparison.Ordinal));
+        var savePacks = build.FindIndex(step => Scalar(step, "uses") is { } uses && uses.StartsWith("actions/cache/save@", StringComparison.Ordinal) && Key(step).StartsWith("test-packs-v1-", StringComparison.Ordinal));
+        check.ShouldBeGreaterThan(verdict);
         record.ShouldBeGreaterThan(check);
         save.ShouldBeGreaterThan(record);
+        packs.ShouldBeGreaterThan(check);
+        savePacks.ShouldBeGreaterThan(packs);
+        foreach (var step in build.Skip(verdict + 1))
+        {
+            Scalar(step, "if").ShouldNotBeNull($"a step after the verdict runs only when the reports are to be checked: {step}").ShouldContain("check == 'true'");
+        }
+
+        text.ShouldContain("--times");
+        text.ShouldContain("--selected Fabric.Packs.Tests");
+        foreach (var index in (int[])[record, save, packs, savePacks])
+        {
+            Scalar(build[index], "if")!.ShouldContain("needs.plan.outputs.selection == 'everything'", Case.Sensitive, "only a full run adds to the times and the pack record.");
+        }
+
+        Scalar(build[savePacks], "if")!.ShouldContain("github.event_name == 'push'", Case.Sensitive, "only main writes the pack record.");
+        Scalar(build[save], "if")!.ShouldNotContain("github.event_name == 'push'");
+    }
+
+    [Fact]
+    public void The_record_job_keeps_a_passed_run_by_its_diff_s_fingerprint_and_every_cache_key_is_of_a_known_kind()
+    {
+        var jobs = (YamlMappingNode)Workflow()["jobs"];
+        jobs.Children.ShouldContainKey(new YamlScalarNode("record"));
+        var record = Steps(jobs, "record");
+        var condition = Scalar((YamlMappingNode)jobs["record"], "if").ShouldNotBeNull();
+
+        Needs(jobs, "record").ShouldBe(["plan", "build", "profile"], ignoreOrder: true);
+        condition.ShouldContain("needs.plan.outputs.digest != ''");
+        condition.ShouldNotContain("always()", Case.Sensitive, "a record means the owed tests ran and passed.");
+        condition.ShouldNotContain("cancelled()", Case.Sensitive, "a record means the owed tests ran and passed.");
+        var text = string.Join('\n', record.Select(Text));
+        text.ShouldContain("needs.plan.outputs.digest");
+        text.ShouldContain("/actions/runs/");
+        var saved = record.Single(step => Scalar(step, "uses")?.StartsWith("actions/cache/save@", StringComparison.Ordinal) == true);
+        Key(saved).ShouldStartWith("ci-passed-v1-");
+        Key(saved).ShouldEndWith("-${{ github.run_id }}-${{ github.run_attempt }}");
+
+        string[] keys = [.. Steps(jobs, "plan").Concat(Steps(jobs, "build")).Concat(record).Where(step => Scalar(step, "uses") is { } uses && uses.StartsWith("actions/cache/", StringComparison.Ordinal))
+            .SelectMany(step => ((YamlMappingNode)step["with"]).Children.Where(entry => ((YamlScalarNode)entry.Key).Value is "key" or "restore-keys"))
+            .Select(entry => ((YamlScalarNode)entry.Value).Value!)];
+        string[] prefixes = ["test-times-v2-", "test-packs-v1-", "ci-passed-v1-"];
+        keys.ShouldAllBe(key => prefixes.Any(prefix => key.StartsWith(prefix, StringComparison.Ordinal)), "a history without loads and parts is not read, nor a record of another format.");
+        foreach (var prefix in prefixes)
+        {
+            keys.Count(key => key.StartsWith(prefix, StringComparison.Ordinal)).ShouldBeGreaterThanOrEqualTo(2, $"{prefix} is restored by the plan job and saved after a run.");
+        }
+
+        keys.ShouldContain("test-times-v2-${{ github.run_id }}-${{ github.run_attempt }}");
+        keys.ShouldContain("test-packs-v1-${{ github.run_id }}-${{ github.run_attempt }}");
     }
 
     private static string[] Methods()
@@ -488,16 +720,35 @@ public sealed class TestSplitTests : IDisposable
         return (YamlMappingNode)stream.Documents[0].RootNode;
     }
 
+    /// <summary>The estimate of the shard that runs the rest, as the split prints it to stderr.</summary>
+    private static string? Rest(string estimates) =>
+        estimates.Split('\n').SingleOrDefault(line => line.EndsWith(", the rest)", StringComparison.Ordinal));
+
     private static List<YamlMappingNode> Steps(YamlMappingNode jobs, string job) =>
         [.. ((YamlSequenceNode)((YamlMappingNode)jobs[job])["steps"]).Children.Cast<YamlMappingNode>()];
 
     private static string? Scalar(YamlMappingNode node, string key) =>
         node.Children.TryGetValue(new YamlScalarNode(key), out var value) ? ((YamlScalarNode)value).Value : null;
 
-    private (int ExitCode, string Output, string Estimates) Split(string history, string shards)
+    /// <summary>The jobs a job needs, whether the workflow names one or lists several.</summary>
+    private static string[] Needs(YamlMappingNode jobs, string job) =>
+        ((YamlMappingNode)jobs[job]).Children.TryGetValue(new YamlScalarNode("needs"), out var needs)
+            ? needs is YamlSequenceNode list ? [.. list.Children.Select(node => ((YamlScalarNode)node).Value!)] : [((YamlScalarNode)needs).Value!]
+            : [];
+
+    /// <summary>What a step runs and is given: its script, its condition and the values of its environment.</summary>
+    private static string Text(YamlMappingNode step) =>
+        string.Join('\n', new[] { Scalar(step, "run"), Scalar(step, "if") }
+            .Concat(step.Children.TryGetValue(new YamlScalarNode("env"), out var env) ? ((YamlMappingNode)env).Children.Values.Select(value => ((YamlScalarNode)value).Value) : []));
+
+    /// <summary>The key a cache step saves or restores under.</summary>
+    private static string Key(YamlMappingNode step) => Scalar((YamlMappingNode)step["with"], "key") ?? string.Empty;
+
+    /// <summary>Runs the split with the options before the history and the fallback; what it prints to stderr comes back as the estimates.</summary>
+    private (int ExitCode, string Output, string Estimates) Split(string history, string shards, params string[] options)
     {
         var estimates = Path.Combine(work, "estimates.txt");
-        var (exitCode, output) = Shell.Run(Repository.Root, "bash", "-c", "build/test-split.sh \"$0\" \"$1\" 2> \"$2\"", history, shards, estimates);
+        var (exitCode, output) = Shell.Run(Repository.Root, "bash", ["-c", "build/test-split.sh \"$@\" 2> \"$0\"", estimates, .. options, history, shards]);
         return (exitCode, output, File.Exists(estimates) ? File.ReadAllText(estimates) : string.Empty);
     }
 
