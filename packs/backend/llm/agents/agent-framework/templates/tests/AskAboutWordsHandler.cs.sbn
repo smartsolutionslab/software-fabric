@@ -1,3 +1,4 @@
+{{~ api_error = object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union" ? "" : ", ApiError" ~}}
 {{~ typed = object.has_key(project, "backend.result-style") && project["backend.result-style"] == "typed-outcomes" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
 using Microsoft.Extensions.AI;
@@ -8,14 +9,16 @@ namespace {{ namespace }}.Agents.Tests;
 /// Runs the agent on the question. The answer is the model's output: untrusted input, returned as text and never
 /// executed or put into SQL or markup.
 /// </summary>
-public sealed class AskAboutWordsHandler(IChatClient model, IDispatcher dispatcher) : IQueryHandler<AskAboutWords, Result<string, ApiError>>
+public sealed class AskAboutWordsHandler(IChatClient model, IDispatcher dispatcher) : IQueryHandler<AskAboutWords, Result<string{{ api_error }}>>
 {
-    public async Task<Result<string, ApiError>> HandleAsync(AskAboutWords query, CancellationToken cancellationToken)
+    public async Task<Result<string{{ api_error }}>> HandleAsync(AskAboutWords query, CancellationToken cancellationToken)
     {
         {{ not_null "query" }}
 
         var response = await WordsAgent.Create(model, dispatcher).RunAsync(query.Question, cancellationToken: cancellationToken);
-{{~ if typed ~}}
+{{~ if api_error == "" ~}}
+        return response.Text;
+{{~ else if typed ~}}
         return Success(response.Text);
 {{~ else ~}}
         return Result<string, ApiError>.Success(response.Text);

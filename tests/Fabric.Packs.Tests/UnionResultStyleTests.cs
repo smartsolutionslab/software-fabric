@@ -331,7 +331,6 @@ public sealed partial class UnionResultStyleTests
 
         generated.Errors.ShouldBe(
             [
-                "backend.result-style=union conflicts with backend.llm.agents == agent-framework.",
                 "backend.result-style=union conflicts with backend.mcp has server.",
                 "backend.result-style=union conflicts with backend.api-protocols has grpc.",
                 "backend.result-style=union conflicts with frontend.dashboards has user-editable.",

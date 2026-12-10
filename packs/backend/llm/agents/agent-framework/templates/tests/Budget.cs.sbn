@@ -1,5 +1,6 @@
+{{~ api_error = object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union" ? "" : ", ApiError" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
 
 namespace {{ namespace }}.Agents.Tests;
 
-public sealed record Budget(AmountCollection Amounts) : IQuery<Result<int, ApiError>>;
+public sealed record Budget(AmountCollection Amounts) : IQuery<Result<int{{ api_error }}>>;
