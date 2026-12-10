@@ -248,14 +248,11 @@ public sealed class SaveDashboardHandler(
         else
         {
 {{~ if union ~}}
-            switch (Dashboard.Create(command.Id, owner, command.Name, widgets))
+            return Dashboard.Create(command.Id, owner, command.Name, widgets) switch
             {
-                case DomainError error:
-                    return DashboardsFailures.From(error);
-                case Dashboard created:
-                    dashboards.Add(created);
-                    break;
-            }
+                DomainError error => DashboardsFailures.From(error),
+                Dashboard created => await AddedAsync(created, cancellationToken),
+            };
 {{~ else ~}}
             var created = Dashboard.Create(command.Id, owner, command.Name, widgets);
             if (!created.IsSuccess)
@@ -273,6 +270,19 @@ public sealed class SaveDashboardHandler(
         return {{ ok "Guid" "command.Id.Value" }};
     }
 
+{{~ if union ~}}
+    /// <summary>
+    /// Adds a new dashboard and commits it. Another user's dashboard with this id was not found above; inserting it then fails
+    /// on the primary key and answers 409 already-exists, so no one replaces another user's dashboard.
+    /// </summary>
+    private async Task<Guid> AddedAsync(Dashboard dashboard, CancellationToken cancellationToken)
+    {
+        dashboards.Add(dashboard);
+        await unitOfWork.CommitAsync(cancellationToken);
+        return dashboard.Id.Value;
+    }
+
+{{~ end ~}}
     /// <summary>The first widget that is not one the modules declare for the caller, or shows what it cannot, or null.</summary>
     private async Task<ApiError?> ProblemAsync(IReadOnlyList<DashboardWidget> widgets, CancellationToken cancellationToken)
     {
@@ -318,9 +328,6 @@ end ~}}
   end
   ret "Result<" + type + ", ApiError>.Failure(" + error + ")"
 end ~}}
-{{~ if union ~}}
-using System.Diagnostics;
-{{~ end ~}}
 using {{ namespace }}.BuildingBlocks.Dashboards;
 using {{ namespace }}.BuildingBlocks.Identity;
 using {{ namespace }}.BuildingBlocks.Messaging;
@@ -402,17 +409,11 @@ public sealed class SaveDashboardHandler(
         else
         {
 {{~ if union ~}}
-            switch (Dashboard.Create(command.Id, owner, command.Name, widgets))
+            return Dashboard.Create(command.Id, owner, command.Name, widgets) switch
             {
-                case DomainError error:
-                    return DashboardsFailures.From(error);
-                case Dashboard created:
-                    dashboard = created;
-                    break;
-                default:
-                    // A union holds one of its cases, but a switch statement is not counted as exhaustive.
-                    throw new UnreachableException();
-            }
+                DomainError error => DashboardsFailures.From(error),
+                Dashboard created => await SavedAsync(created, cancellationToken),
+            };
 {{~ else ~}}
             var created = Dashboard.Create(command.Id, owner, command.Name, widgets);
             if (!created.IsSuccess)
@@ -424,13 +425,28 @@ public sealed class SaveDashboardHandler(
 {{~ end ~}}
         }
 
+{{~ if union ~}}
+        return await SavedAsync(dashboard, cancellationToken);
+{{~ else ~}}
         // The events are the dashboard; its row follows them, in a transaction of its own.
         await aggregates.SaveAsync(dashboard, cancellationToken);
         await dashboards.RecordAsync(dashboard, cancellationToken);
         await unitOfWork.CommitAsync(cancellationToken);
         return {{ ok "Guid" "command.Id.Value" }};
+{{~ end ~}}
     }
 
+{{~ if union ~}}
+    /// <summary>The events are the dashboard; its row follows them, in a transaction of its own.</summary>
+    private async Task<Guid> SavedAsync(Dashboard dashboard, CancellationToken cancellationToken)
+    {
+        await aggregates.SaveAsync(dashboard, cancellationToken);
+        await dashboards.RecordAsync(dashboard, cancellationToken);
+        await unitOfWork.CommitAsync(cancellationToken);
+        return dashboard.Id.Value;
+    }
+
+{{~ end ~}}
     /// <summary>The first widget that is not one the modules declare for the caller, or shows what it cannot, or null.</summary>
     private async Task<ApiError?> ProblemAsync(IReadOnlyList<DashboardWidget> widgets, CancellationToken cancellationToken)
     {
