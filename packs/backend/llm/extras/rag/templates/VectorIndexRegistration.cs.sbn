@@ -81,9 +81,9 @@ public static class VectorIndexRegistration
             var tenants = TenantSchemas.Listed(configuration);
             return VectorTables.CreateAsync(
                 ConnectionString(configuration),
-                contexts.Select(VectorTables.SchemaOf).SelectMany(schema => tenants.Select(tenant => TenantSchemas.For(
-                    schema,
-                    tenant))),
+                contexts
+                    .Select(VectorTables.SchemaOf)
+                    .SelectMany(schema => tenants.Select(tenant => TenantSchemas.For(schema, tenant))),
                 cancellationToken);
 {{~ else ~}}
 
