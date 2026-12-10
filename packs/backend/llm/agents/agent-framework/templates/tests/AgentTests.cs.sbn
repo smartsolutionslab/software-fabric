@@ -1,4 +1,7 @@
 {{~ option = project["backend.absence"] == "option" ~}}
+{{~ union = object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union" ~}}
+{{~ api_error = union ? "" : ", ApiError" ~}}
+{{~ said = union ? (`answer.Value` | should_be_of_type `string`) : `answer.Value` ~}}
 {{~ wolverine = project["backend.mediator"] == "wolverine" ~}}
 {{~ if option ~}}
 using System.Text.Json;
@@ -32,8 +35,10 @@ public sealed class AgentTests
 
         var answer = await dispatcher.QueryAsync(new AskAboutWords("How many words are in 'one two three'?"), {{ test_cancellation_token }});
 
+{{~ if !union ~}}
         {{ `answer.IsSuccess` | should_be_true }};
-        {{ `answer.Value` | should_be `"The tool said: 3"` }};
+{{~ end ~}}
+        {{ said | should_be `"The tool said: 3"` }};
         {{ `dispatcher.Requests` | should_be `[new AskAboutWords("How many words are in 'one two three'?"), new CountWords("one two three")]` }};
         {{ `model.Offered[0]` | should_contain `"count_words"` }};
     }
@@ -60,7 +65,7 @@ public sealed class AgentTests
 
         var answer = await dispatcher.QueryAsync(new AskAboutWords("How many words are in ' '?"), {{ test_cancellation_token }});
 
-        {{ `answer.Value` | should_start_with `"The tool said: Failed: samples.nothing-to-count"` }};
+        {{ said | should_start_with `"The tool said: Failed: samples.nothing-to-count"` }};
     }
 
     {{ test_attribute }}
@@ -72,7 +77,7 @@ public sealed class AgentTests
 
         var answer = await dispatcher.QueryAsync(new AskAboutWords("How many words?"), {{ test_cancellation_token }});
 
-        {{ `answer.Value` | should_start_with `"The tool said: The arguments are not a CountWords"` }};
+        {{ said | should_start_with `"The tool said: The arguments are not a CountWords"` }};
         {{ `dispatcher.Requests` | should_not_contain `request => request is CountWords` }};
     }
 
@@ -101,7 +106,7 @@ public sealed class AgentTests
 
         var answer = await dispatcher.QueryAsync(new AskAboutWords("Which words come third and fourth in 'a b c d e'?"), {{ test_cancellation_token }});
 
-        {{ `answer.Value` | should_be `"The tool said: {\"items\":[\"c\",\"d\"],\"totalCount\":5,\"page\":2,\"pageSize\":2}"` }};
+        {{ said | should_be `"The tool said: {\"items\":[\"c\",\"d\"],\"totalCount\":5,\"page\":2,\"pageSize\":2}"` }};
         var request = {{ `dispatcher.Requests.OfType<ListWords>()` | should_have_single_item }};
         {{ `request.Page.Value` | should_be `2` }};
         {{ `request.PageSize.Value` | should_be `2` }};
@@ -145,8 +150,8 @@ public sealed class AgentTests
 
         var answer = await dispatcher.QueryAsync(new AskAboutWords("Which words are in 'a b c'?"), {{ test_cancellation_token }});
 
-        {{ `answer.Value` | should_start_with `"The tool said: The arguments are not a ListWords"` }};
-        {{ `answer.Value` | should_contain `$"from 1 to {Page.Maximum}"` }};
+        {{ said | should_start_with `"The tool said: The arguments are not a ListWords"` }};
+        {{ said | should_contain `$"from 1 to {Page.Maximum}"` }};
         {{ `dispatcher.Requests` | should_not_contain `request => request is ListWords` }};
     }
 
@@ -165,8 +170,10 @@ public sealed class AgentTests
 
         var answer = await dispatcher.QueryAsync(new AskAboutWords("Which words are in 'a b c'?"), {{ test_cancellation_token }});
 
+{{~ if !union ~}}
         {{ `answer.IsSuccess` | should_be_true }};
-        {{ `answer.Value` | should_start_with `"The tool said: The arguments are not a ListWords"` }};
+{{~ end ~}}
+        {{ said | should_start_with `"The tool said: The arguments are not a ListWords"` }};
         {{ `dispatcher.Requests` | should_not_contain `request => request is ListWords` }};
     }
 
@@ -209,7 +216,7 @@ public sealed class AgentTests
 
         var answer = await dispatcher.QueryAsync(new AskAboutWords("Which word is the longest in ' '?"), {{ test_cancellation_token }});
 
-        {{ `answer.Value` | should_be `"The tool said: null"` }};
+        {{ said | should_be `"The tool said: null"` }};
         {{ `dispatcher.Requests` | should_contain `new LongestWord(" ", Option<int>.None)` }};
     }
 
@@ -225,7 +232,7 @@ public sealed class AgentTests
         var answer = await dispatcher.QueryAsync(new AskAboutWords("Which word of 'a bb cccc' is the longest?"), {{ test_cancellation_token }});
 
         {{ `ValueOrNull(schema).GetProperty("type").GetString()` | should_be `"integer"` }};
-        {{ `answer.Value` | should_be `"The tool said: cccc"` }};
+        {{ said | should_be `"The tool said: cccc"` }};
         {{ `dispatcher.Requests` | should_contain `new LongestWord("a bb cccc", Option<int>.Some(2))` }};
     }
 
@@ -238,8 +245,8 @@ public sealed class AgentTests
 
         var answer = await dispatcher.QueryAsync(new AskAboutWords("Which word of 'a bb cccc' is the longest?"), {{ test_cancellation_token }});
 
-        {{ `answer.Value` | should_start_with `"The tool said: The arguments are not a LongestWord"` }};
-        {{ `answer.Value` | should_contain `"atLeast"` }};
+        {{ said | should_start_with `"The tool said: The arguments are not a LongestWord"` }};
+        {{ said | should_contain `"atLeast"` }};
         {{ `dispatcher.Requests` | should_not_contain `request => request is LongestWord` }};
     }
 
@@ -331,9 +338,11 @@ public sealed class AgentTests
         using var caller = AgentCaller.SignedIn("visitor", AgentCaller.Sending<CountWords>(AgentCaller.ManagePolicy));
         var (answer, dispatcher) = await AskAsync();
 
+{{~ if !union ~}}
         {{ `answer.IsSuccess` | should_be_true }};
-        {{ `answer.Value` | should_start_with `"The tool said: Refused: "` }};
-        {{ `answer.Value` | should_contain `AgentCaller.ManagePolicy` }};
+{{~ end ~}}
+        {{ said | should_start_with `"The tool said: Refused: "` }};
+        {{ said | should_contain `AgentCaller.ManagePolicy` }};
         {{ `dispatcher.Requests` | should_not_contain `request => request is CountWords` }};
     }
 
@@ -343,7 +352,7 @@ public sealed class AgentTests
         using var caller = AgentCaller.SignedIn("manager", AgentCaller.Sending<CountWords>(AgentCaller.ManagePolicy));
         var (answer, dispatcher) = await AskAsync();
 
-        {{ `answer.Value` | should_be `"The tool said: 3"` }};
+        {{ said | should_be `"The tool said: 3"` }};
         {{ `dispatcher.Requests` | should_contain `new CountWords("one two three")` }};
     }
 
@@ -353,7 +362,7 @@ public sealed class AgentTests
         using var caller = AgentCaller.SignedIn("visitor", AgentCaller.Sending<CountWords>(), AgentCaller.Sending<CountWords>(AgentCaller.ManagePolicy));
         var (answer, dispatcher) = await AskAsync();
 
-        {{ `answer.Value` | should_start_with `"The tool said: Refused: "` }};
+        {{ said | should_start_with `"The tool said: Refused: "` }};
         {{ `dispatcher.Requests` | should_not_contain `request => request is CountWords` }};
     }
 
@@ -363,7 +372,7 @@ public sealed class AgentTests
         using var caller = AgentCaller.SignedIn("visitor", AgentCaller.Sending<CountWords>());
         var (answer, _) = await AskAsync();
 
-        {{ `answer.Value` | should_be `"The tool said: 3"` }};
+        {{ said | should_be `"The tool said: 3"` }};
     }
 
     {{ test_attribute }}
@@ -372,7 +381,7 @@ public sealed class AgentTests
         using var caller = AgentCaller.Anonymous(AgentCaller.Sending<CountWords>());
         var (answer, dispatcher) = await AskAsync();
 
-        {{ `answer.Value` | should_start_with `"The tool said: Refused: "` }};
+        {{ said | should_start_with `"The tool said: Refused: "` }};
         {{ `dispatcher.Requests` | should_not_contain `request => request is CountWords` }};
     }
 
@@ -382,8 +391,8 @@ public sealed class AgentTests
         using var caller = AgentCaller.SignedIn("manager", AgentCaller.Sending<ListWords>());
         var (answer, dispatcher) = await AskAsync();
 
-        {{ `answer.Value` | should_start_with `"The tool said: Refused: "` }};
-        {{ `answer.Value` | should_contain `"no endpoint sends CountWords"` }};
+        {{ said | should_start_with `"The tool said: Refused: "` }};
+        {{ said | should_contain `"no endpoint sends CountWords"` }};
         {{ `dispatcher.Requests` | should_not_contain `request => request is CountWords` }};
     }
 {{~ if project["backend.auth"] == "none" ~}}
@@ -393,7 +402,7 @@ public sealed class AgentTests
     {
         var (answer, _) = await AskAsync();
 
-        {{ `answer.Value` | should_be `"The tool said: 3"` }};
+        {{ said | should_be `"The tool said: 3"` }};
     }
 {{~ else ~}}
 
@@ -402,8 +411,8 @@ public sealed class AgentTests
     {
         var (answer, dispatcher) = await AskAsync();
 
-        {{ `answer.Value` | should_start_with `"The tool said: Refused: "` }};
-        {{ `answer.Value` | should_contain `"signed-in caller"` }};
+        {{ said | should_start_with `"The tool said: Refused: "` }};
+        {{ said | should_contain `"signed-in caller"` }};
         {{ `dispatcher.Requests` | should_not_contain `request => request is CountWords` }};
     }
 {{~ end ~}}
@@ -419,7 +428,7 @@ public sealed class AgentTests
     }
 
     /// <summary>The sample agent asked to count the words of 'one two three', and the dispatcher that saw what it sent.</summary>
-    private static async Task<(Result<string, ApiError> Answer, RecordingDispatcher Dispatcher)> AskAsync()
+    private static async Task<(Result<string{{ api_error }}> Answer, RecordingDispatcher Dispatcher)> AskAsync()
     {
         using var model = new ToolCallingChatClient("count_words", new Dictionary<string, object?> { ["text"] = "one two three" });
         await using var services = Services(model);
@@ -527,12 +536,12 @@ public sealed class AgentTests
             .AddScoped<Dispatcher>()
             .AddScoped<RecordingDispatcher>(provider => new RecordingDispatcher(provider.GetRequiredService<Dispatcher>()))
             .AddScoped<IDispatcher>(provider => provider.GetRequiredService<RecordingDispatcher>())
-            .AddScoped<IQueryHandler<AskAboutWords, Result<string, ApiError>>, AskAboutWordsHandler>()
-            .AddScoped<IQueryHandler<CountWords, Result<int, ApiError>>, CountWordsHandler>()
-            .AddScoped<IQueryHandler<ListWords, Result<PagedResult<string>, ApiError>>, ListWordsHandler>()
-            .AddScoped<IQueryHandler<BrowseWords, Result<PagedResult<string>, ApiError>>, BrowseWordsHandler>()
+            .AddScoped<IQueryHandler<AskAboutWords, Result<string{{ api_error }}>>, AskAboutWordsHandler>()
+            .AddScoped<IQueryHandler<CountWords, Result<int{{ api_error }}>>, CountWordsHandler>()
+            .AddScoped<IQueryHandler<ListWords, Result<PagedResult<string>{{ api_error }}>>, ListWordsHandler>()
+            .AddScoped<IQueryHandler<BrowseWords, Result<PagedResult<string>{{ api_error }}>>, BrowseWordsHandler>()
 {{~ if option ~}}
-            .AddScoped<IQueryHandler<LongestWord, Result<Option<string>, ApiError>>, LongestWordHandler>()
+            .AddScoped<IQueryHandler<LongestWord, Result<Option<string>{{ api_error }}>>, LongestWordHandler>()
 {{~ end ~}}
             .BuildServiceProvider();
 {{~ end ~}}
