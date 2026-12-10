@@ -43,6 +43,19 @@ public sealed class EdgeSharedHostCodeTests
         program.ShouldContain("app.UseExceptionHandler();");
     }
 
+    [Theory]
+    [InlineData("keycloak", "KeycloakRoleClaims.cs")]
+    [InlineData("generic-oidc", "OidcRoleClaims.cs")]
+    [InlineData("entra-id", "EntraRoleClaims.cs")]
+    public void With_services_the_role_rule_exempts_the_role_mapping_where_it_now_lies_and_nothing_else_there(string auth, string mapping)
+    {
+        var files = Generate("saas-ai-react", [.. Services, "backend.bus.transport=rabbitmq", $"backend.auth={auth}", "backend.authorization=roles"]);
+
+        files.Keys.ShouldContain($"src/Host/Shared/{mapping}");
+        var rule = files["tests/Architecture.Tests/Rules/OnlyModulePoliciesCheckRoles.cs"];
+        rule.ShouldContain($"private const string RoleMapping = \"src/Host/Shared/{mapping}\";");
+    }
+
     [Fact]
     public void A_monolith_keeps_its_host_code_where_it_was()
     {
