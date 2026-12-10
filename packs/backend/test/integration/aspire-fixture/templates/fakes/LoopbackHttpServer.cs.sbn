@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
@@ -62,13 +63,20 @@ public sealed class LoopbackHttpServer : IAsyncDisposable
     }
 
     /// <summary>
-    /// Whether the exception is the request's own cancellation, or a read or write on a connection the client closed:
-    /// no failure of the handler's. Anything else it throws after the client left is still one.
+    /// Whether the exception is the request's own cancellation, or Kestrel's for a connection the client closed: no
+    /// failure of the handler's. Anything else it throws after the client left, an IOException of its own or a
+    /// cancellation by another token included, is still one.
     /// </summary>
     private static bool IsTheClientLeaving(
         Exception exception,
         HttpContext context) =>
-        context.RequestAborted.IsCancellationRequested && exception is OperationCanceledException or IOException;
+        context.RequestAborted.IsCancellationRequested
+        && exception switch
+        {
+            ConnectionAbortedException or ConnectionResetException or BadHttpRequestException => true,
+            OperationCanceledException cancelled => cancelled.CancellationToken == context.RequestAborted,
+            _ => false,
+        };
 
     /// <summary>The handler's exceptions so far, which disposing the server then no longer reports.</summary>
     public IReadOnlyList<Exception> TakeFailures()
