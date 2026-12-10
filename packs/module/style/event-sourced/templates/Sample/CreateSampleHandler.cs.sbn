@@ -1,3 +1,5 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
 {{~ physical = module.values["module.cqrs"] == "physical" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
@@ -12,9 +14,9 @@ public sealed class CreateSampleHandler(I{{ module.namespace }}AggregateStore sa
 /// <summary>Stores the new sample's events, then writes its row of the samples' table, which the queries read.</summary>
 public sealed class CreateSampleHandler(I{{ module.namespace }}AggregateStore samples, ISampleSummaries summaries, I{{ module.namespace }}UnitOfWork unitOfWork)
 {{~ end ~}}
-    : ICommandHandler<CreateSample, Result<Guid, ApiError>>
+    : ICommandHandler<CreateSample, Result<Guid{{ api_error }}>>
 {
-    public async Task<Result<Guid, ApiError>> HandleAsync(CreateSample command, CancellationToken cancellationToken)
+    public async Task<Result<Guid{{ api_error }}>> HandleAsync(CreateSample command, CancellationToken cancellationToken)
     {
         {{ not_null "command" }}
 
@@ -24,6 +26,6 @@ public sealed class CreateSampleHandler(I{{ module.namespace }}AggregateStore sa
         await summaries.RecordAsync(sample, cancellationToken);
         await unitOfWork.CommitAsync(cancellationToken);
 {{~ end ~}}
-        return {{ if typed }}Success(sample.Id.Value){{ else }}Result<Guid, ApiError>.Success(sample.Id.Value){{ end }};
+        return {{ if union }}sample.Id.Value{{ else if typed }}Success(sample.Id.Value){{ else }}Result<Guid, ApiError>.Success(sample.Id.Value){{ end }};
     }
 }
