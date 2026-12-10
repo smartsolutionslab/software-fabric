@@ -154,7 +154,6 @@ dimensions:
           - "backend.api-protocols has grpc"
           - "frontend.dashboards has user-editable"
           - "frontend.dashboards has generative"
-          - "frontend.agent-ui == ag-ui"
 
   backend.guards:
     scope: project
