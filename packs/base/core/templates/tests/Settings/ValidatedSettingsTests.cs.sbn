@@ -1,0 +1,86 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+
+namespace {{ namespace }}.Settings.Tests;
+
+/// <summary>
+/// Limits and durations from configuration: bound to a settings class, checked against its data annotations when the host
+/// starts, so a host with a missing or wrong value does not start, naming it, rather than failing at its first use.
+/// </summary>
+public class ValidatedSettingsTests
+{
+    {{ test_attribute }}
+    public async Task A_host_with_values_in_range_starts_and_reads_them()
+    {
+        using var host = Host(new() { ["Exports:MaxRows"] = "500", ["Exports:Timeout"] = "00:00:30" });
+
+        await host.StartAsync({{ test_cancellation_token }});
+
+        var limits = host.Services.GetRequiredService<IOptions<ExportLimits>>().Value;
+        {{ `limits.MaxRows` | should_be `500` }};
+        {{ `limits.Timeout` | should_be `TimeSpan.FromSeconds(30)` }};
+        await host.StopAsync({{ test_cancellation_token }});
+    }
+
+    {{ test_attribute }}
+    public async Task A_host_without_the_section_does_not_start_and_names_what_is_missing()
+    {
+        using var host = Host([]);
+
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `refused.Message` | should_contain `"MaxRows"` }};
+        {{ `refused.Message` | should_contain `"Timeout"` }};
+    }
+
+    {{ test_attribute }}
+    public async Task A_duration_out_of_range_stops_the_host_naming_it()
+    {
+        using var host = Host(new() { ["Exports:MaxRows"] = "500", ["Exports:Timeout"] = "01:00:00" });
+
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `refused.Message` | should_contain `"Timeout"` }};
+        {{ `refused.Message` | should_not_contain `"MaxRows"` }};
+    }
+
+    {{ test_attribute }}
+    public async Task A_host_without_the_section_does_not_start_even_when_the_annotations_would_accept_the_defaults()
+    {
+        using var host = ImportsHost([]);
+
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `refused.Message` | should_contain `"Imports:MaxRows"` }};
+        {{ `refused.Message` | should_contain `"Imports:Timeout"` }};
+    }
+
+    {{ test_attribute }}
+    public async Task A_host_missing_one_value_does_not_start_and_names_only_that_value()
+    {
+        using var host = ImportsHost(new() { ["Imports:MaxRows"] = "100" });
+
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `refused.Message` | should_contain `"Imports:Timeout"` }};
+        {{ `refused.Message` | should_not_contain `"Imports:MaxRows"` }};
+    }
+
+    private static IHost ImportsHost(Dictionary<string, string?> settings)
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(settings);
+        builder.Services.AddValidatedSettings<ImportLimits>(builder.Configuration, "Imports");
+        return builder.Build();
+    }
+
+    private static IHost Host(Dictionary<string, string?> settings)
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(settings);
+        builder.Services.AddValidatedSettings<ExportLimits>(builder.Configuration, "Exports");
+        return builder.Build();
+    }
+}

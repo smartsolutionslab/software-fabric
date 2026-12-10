@@ -20,7 +20,7 @@ public static class Authentication
                 options.Audience = "{{ name }}-api";
                 options.RequireHttpsMetadata = !environment.IsDevelopment();
             });
-        services.AddAuthorization();
+        services.AddAuthorization().AddPersonRequirement();
 
         return services;
     }

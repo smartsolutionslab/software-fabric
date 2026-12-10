@@ -7,7 +7,20 @@ files:
   # With backend.authorization roles: the token's roles claim becomes ClaimTypes.Role (ADR-0009: the provider decides what the token carries).
   - { template: templates/OidcRoleClaims.cs.sbn, target: src/Host/OidcRoleClaims.cs, when: 'object.has_key(project, "backend.authorization") && array.contains(project["backend.authorization"], "roles")' }
   - { template: templates/RoleClaims.cs.sbn, target: src/Host/Wiring/RoleClaims.cs, when: 'object.has_key(project, "backend.authorization") && array.contains(project["backend.authorization"], "roles")' }
+  # The caller's identity (#928): the person a token names, and the requirement every module's group makes that it names one.
+  - { template: templates/identity/SubjectClaims.cs.sbn, target: src/BuildingBlocks/Identity/SubjectClaims.cs }
+  - { template: templates/identity/TokenNamesAPerson.cs.sbn, target: src/BuildingBlocks/Identity/TokenNamesAPerson.cs }
+  - { template: templates/identity/IdentityIncompleteResponses.cs.sbn, target: src/BuildingBlocks/Identity/IdentityIncompleteResponses.cs }
+  - { template: templates/identity/Wiring/PersonRequirementRegistration.cs.sbn, target: src/BuildingBlocks/Identity/Wiring/PersonRequirementRegistration.cs }
+  - { template: templates/identity/Wiring/PersonEndpoints.cs.sbn, target: src/BuildingBlocks/Identity/Wiring/PersonEndpoints.cs }
+  # The caller's identity building block's own tests (#928): the subject a token names, and the person a module's group requires.
+  - { template: templates/identity/tests/Identity.Tests.csproj.sbn, target: tests/Identity.Tests/Identity.Tests.csproj }
+  - { template: templates/identity/tests/SubjectIdTests.cs.sbn, target: tests/Identity.Tests/SubjectIdTests.cs }
+  - { template: templates/identity/tests/PersonRequirementTests.cs.sbn, target: tests/Identity.Tests/PersonRequirementTests.cs }
+  - { template: templates/identity/tests/HeaderAuthentication.cs.sbn, target: tests/Identity.Tests/HeaderAuthentication.cs }
+  - { template: templates/identity/tests/Caller.cs.sbn, target: tests/Identity.Tests/Caller.cs }
 slots:
+  - { slot: solution.projects, template: templates/solution-project.sbn }
   - { slot: templates.functions, template: templates/functions.sbn }
   - { slot: dotnet.package-versions, template: templates/package-versions.sbn }
   - { slot: apphost.resources, template: templates/apphost-resources.sbn, order: 20 }
@@ -32,3 +45,4 @@ adr: docs/adr.md
 gates:
   - { kind: architecture-test, describes: "No source under src/ but the AppHost names Keycloak or a claim or path only Keycloak issues or serves (realm_access, resource_access, /realms/): the application reads standard OpenID Connect only.", file: templates/ProviderNeutralHost.cs.sbn }
   - { kind: ci-step, describes: "A module endpoint answers 401 without a token, and a test user signs in at the local provider and is known to the host; checked by the integration tests of the aspire-fixture pack against the running stack." }
+  - { kind: unit-test, describes: "On a loopback host with a module's group: a token whose subject (sub) is no Guid, or the empty one, is refused with 403 problem details and the code <module>.identity-incomplete before the endpoint binds a caller from the token; a token naming a person reaches it; a caller without a token is still challenged (401).", file: templates/identity/tests/PersonRequirementTests.cs.sbn }

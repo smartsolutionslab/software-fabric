@@ -1,0 +1,44 @@
+using System.Reflection;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
+
+namespace Microsoft.Extensions.DependencyInjection;
+
+public static class SettingsRegistration
+{
+    /// <summary>
+    /// Binds <typeparamref name="TSettings"/> to the configuration section and checks it against its data annotations
+    /// (<c>[Range]</c>, <c>[Required]</c>, ...) when the host starts: a host whose section is missing or holds a value out of
+    /// range does not start, and says which. Every property the section binds must be in it: a nullable property or an
+    /// initial value would otherwise stand in for a setting nobody made. Take the settings as <c>IOptions&lt;TSettings&gt;</c>.
+    /// </summary>
+    public static OptionsBuilder<TSettings> AddValidatedSettings<TSettings>(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        string section)
+        where TSettings : class
+    {
+        {{ not_null "services" }}
+        {{ not_null "configuration" }}
+        {{ not_blank "section" }}
+
+        var bound = configuration.GetSection(section);
+        var settings = services.AddOptions<TSettings>()
+            .Bind(bound)
+            .ValidateDataAnnotations();
+        foreach (var key in BoundKeys(typeof(TSettings)))
+        {
+            settings.Validate(_ => IsSet(bound.GetSection(key)), $"The setting {section}:{key} is missing.");
+        }
+
+        return settings.ValidateOnStart();
+    }
+
+    private static IEnumerable<string> BoundKeys(Type settings) =>
+        settings.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(property => property.SetMethod is { IsPublic: true } && property.GetIndexParameters().Length == 0)
+            .Select(property => property.GetCustomAttribute<ConfigurationKeyNameAttribute>()?.Name ?? property.Name);
+
+    private static bool IsSet(IConfigurationSection value) =>
+        !string.IsNullOrWhiteSpace(value.Value) || value.GetChildren().Any();
+}

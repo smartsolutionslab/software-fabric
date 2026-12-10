@@ -1,0 +1,159 @@
+using System.Net;
+using {{ namespace }}.Tests.Fakes;
+using Microsoft.AspNetCore.Http;
+
+namespace {{ namespace }}.Fakes.Tests;
+
+/// <summary>
+/// The loopback HTTP server a test stands in for a service with: it binds a port of its own on 127.0.0.1, with no window
+/// in which another process takes it, answers through the test's handler, and reports the handler's exceptions instead
+/// of hiding them behind a 500 nobody reads.
+/// </summary>
+public class LoopbackHttpServerTests
+{
+    {{ test_attribute }}
+    public async Task The_server_answers_through_its_handler_on_a_loopback_address()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var server = await LoopbackHttpServer.StartAsync(context => context.Response.WriteAsync($"{context.Request.Method} {context.Request.Path}", cancellationToken), cancellationToken);
+        using var client = new HttpClient();
+
+        var answer = await client.GetStringAsync(new Uri(server.Address, "/ping"), cancellationToken);
+
+        {{ `answer` | should_be `"GET /ping"` }};
+        {{ `server.Address.Host` | should_be `"127.0.0.1"` }};
+        {{ `server.Address.Port` | should_be_greater_than `0` }};
+    }
+
+    {{ test_attribute }}
+    public async Task Servers_started_at_the_same_time_each_bind_a_port_of_their_own()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        var servers = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => LoopbackHttpServer.StartAsync(context => context.Response.WriteAsync("up", cancellationToken), cancellationToken)));
+        try
+        {
+            {{ `servers.Select(server => server.Address.Port).Distinct().Count()` | should_be `20` }};
+            using var client = new HttpClient();
+            foreach (var server in servers)
+            {
+                {{ `(await client.GetStringAsync(server.Address, cancellationToken))` | should_be `"up"` }};
+            }
+        }
+        finally
+        {
+            foreach (var server in servers)
+            {
+                await server.DisposeAsync();
+            }
+        }
+    }
+
+    {{ test_attribute }}
+    public async Task A_handler_that_throws_answers_500_and_disposing_the_server_reports_the_exception()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        var server = await LoopbackHttpServer.StartAsync(_ => throw new InvalidOperationException("the stand-in broke"), cancellationToken);
+        using var client = new HttpClient();
+
+        using var response = await client.GetAsync(server.Address, cancellationToken);
+        {{ `response.StatusCode` | should_be `HttpStatusCode.InternalServerError` }};
+
+        var reported = await {{ should_throw_async "AggregateException" ("() => server.DisposeAsync().AsTask()") }};
+        {{ `reported.InnerExceptions` | should_have_single_item }};
+        {{ `reported.InnerExceptions[0].Message` | should_be `"the stand-in broke"` }};
+    }
+
+    {{ test_attribute }}
+    public async Task A_handler_that_throws_after_its_client_gave_up_is_still_reported()
+    {
+        var reported = await FailuresAfterTheClientLeft(new InvalidOperationException("the stand-in broke after its client left"));
+
+        {{ `reported` | should_have_single_item }};
+        {{ `reported[0].Message` | should_be `"the stand-in broke after its client left"` }};
+    }
+
+    {{ test_attribute }}
+    public async Task An_io_failure_of_the_handlers_own_after_its_client_gave_up_is_still_reported()
+    {
+        var reported = await FailuresAfterTheClientLeft(new FileNotFoundException("the stand-in's fixture is missing"));
+
+        {{ `reported` | should_have_single_item }};
+        {{ `reported[0].Message` | should_be `"the stand-in's fixture is missing"` }};
+    }
+
+    {{ test_attribute }}
+    public async Task A_cancellation_of_the_handlers_own_after_its_client_gave_up_is_still_reported()
+    {
+        var reported = await FailuresAfterTheClientLeft(new OperationCanceledException("the stand-in timed out on its own"));
+
+        {{ `reported` | should_have_single_item }};
+        {{ `reported[0].Message` | should_be `"the stand-in timed out on its own"` }};
+    }
+
+    {{ test_attribute }}
+    public async Task A_handler_cancelled_because_its_client_gave_up_is_not_reported()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        var waiting = new TaskCompletionSource();
+        var server = await LoopbackHttpServer.StartAsync(
+            async context =>
+            {
+                waiting.TrySetResult();
+                await Task.Delay(Timeout.InfiniteTimeSpan, context.RequestAborted);
+            },
+            cancellationToken);
+        using var client = new HttpClient();
+        using var giveUp = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var call = client.GetAsync(server.Address, giveUp.Token);
+        await waiting.Task.WaitAsync(cancellationToken);
+        await giveUp.CancelAsync();
+        await {{ should_throw_async "TaskCanceledException" "() => call" }};
+
+        // Disposing waits for the handler and throws whatever it kept.
+        await server.DisposeAsync();
+    }
+
+    /// <summary>
+    /// Starts a server whose handler waits until its client gives up, then throws <paramref name="failure"/>; returns
+    /// what disposing the server reports.
+    /// </summary>
+    private static async Task<IReadOnlyList<Exception>> FailuresAfterTheClientLeft(Exception failure)
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        var waiting = new TaskCompletionSource();
+        var server = await LoopbackHttpServer.StartAsync(
+            async context =>
+            {
+                var abandoned = new TaskCompletionSource();
+                using var registration = context.RequestAborted.Register(() => abandoned.TrySetResult());
+                waiting.TrySetResult();
+                await abandoned.Task;
+                throw failure;
+            },
+            cancellationToken);
+        using var client = new HttpClient();
+        using var giveUp = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var call = client.GetAsync(server.Address, giveUp.Token);
+        await waiting.Task.WaitAsync(cancellationToken);
+        await giveUp.CancelAsync();
+        await {{ should_throw_async "TaskCanceledException" "() => call" }};
+
+        var reported = await {{ should_throw_async "AggregateException" ("() => server.DisposeAsync().AsTask()") }};
+        return reported.InnerExceptions;
+    }
+
+    {{ test_attribute }}
+    public async Task A_failure_the_test_took_is_not_reported_again()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        var server = await LoopbackHttpServer.StartAsync(_ => throw new InvalidOperationException("expected"), cancellationToken);
+        using var client = new HttpClient();
+        using var response = await client.GetAsync(server.Address, cancellationToken);
+
+        var failures = server.TakeFailures();
+
+        {{ `failures` | should_have_single_item }};
+        {{ `failures[0].Message` | should_be `"expected"` }};
+        await server.DisposeAsync();
+    }
+}

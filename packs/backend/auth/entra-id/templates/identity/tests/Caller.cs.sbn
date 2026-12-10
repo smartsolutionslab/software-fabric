@@ -1,0 +1,23 @@
+using System.Reflection;
+using {{ namespace }}.BuildingBlocks.Identity;
+using Microsoft.AspNetCore.Http;
+
+namespace {{ namespace }}.Identity.Tests;
+
+/// <summary>
+/// A caller a module's Api project binds from the token, as an endpoint parameter. Behind a group that requires a person
+/// it is always bound: authorization refused a token without one before the endpoint bound anything.
+/// </summary>
+public sealed record Caller(Guid Person)
+{
+    public static ValueTask<Caller?> BindAsync(
+        HttpContext context,
+        ParameterInfo parameter)
+    {
+        {{ not_null "context" }}
+
+        var person = context.User.SubjectId()
+            ?? throw new InvalidOperationException("A caller was bound for a token that names no person; its group requires one.");
+        return ValueTask.FromResult<Caller?>(new Caller(person));
+    }
+}

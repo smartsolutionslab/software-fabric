@@ -9,6 +9,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Architecture.Tests/Architecture.Tests.csproj" />
     <Project Path="tests/Kernel/Paging.Tests/Paging.Tests.csproj" />
+    <Project Path="tests/Settings.Tests/Settings.Tests.csproj" />
   </Folder>
 {{ slots["solution.projects"] }}
 {{~ for module in modules ~}}

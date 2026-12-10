@@ -4,6 +4,11 @@ files:
   - { template: templates/ContainerFixture.cs.sbn, target: tests/Integration.Tests/ContainerFixture.cs }
   - { template: templates/ContainerResources.cs.sbn, target: tests/Integration.Tests/ContainerResources.cs }
   - { template: templates/HostTests.cs.sbn, target: tests/Integration.Tests/HostTests.cs }
+  # A loopback HTTP server for a test to stand in for a service with (#928); every module's tests compile tests/Fakes.
+  - { template: templates/fakes/LoopbackHttpServer.cs.sbn, target: tests/Fakes/LoopbackHttpServer.cs }
+  # The loopback HTTP server's own tests (#928).
+  - { template: templates/fakes/Fakes.Tests.csproj.sbn, target: tests/Fakes.Tests/Fakes.Tests.csproj }
+  - { template: templates/fakes/LoopbackHttpServerTests.cs.sbn, target: tests/Fakes.Tests/LoopbackHttpServerTests.cs }
 declares-slots:
   - { slot: integration-tests.database, description: "Statements in a container fixture's setup, each line indented eight spaces, that start the application's database and migrate it as the AppHost does: await StartAsync(container, cancellationToken) starts a container (DotNet.Testcontainers.Builders and .Containers are imported, and the core Testcontainers package is all a database's test project references), settings[\"ConnectionStrings:<name>\"] = ... gives the host its connection string, and await RunProjectAsync(\"src/<Project>\", cancellationToken) runs a project of the solution to its end with the settings so far as its environment. Rendered into the application's fixture and into the database fixture alone (rag's)." }
   - { slot: integration-tests.resources, description: "Statements in the application's fixture setup, after the database's, each line indented eight spaces, that start another of the AppHost's resources with Testcontainers (await StartAsync(container, cancellationToken); a module's types written with their namespace), record what tests reach on it (Resources.Add(\"<resource>\", \"<endpoint>\", address), the AppHost's names), and give the host the settings the AppHost gives it (settings[\"Section:Key\"] = \"...\"; never a real secret). RepositoryDirectory() is the solution's directory." }
@@ -20,3 +25,4 @@ agents:
 adr: docs/adr.md
 gates:
   - { kind: unit-test, describes: "The application on Testcontainers: the host healthy in front of its containers, and the gates of the chosen API, identity and tenancy options.", file: templates/HostTests.cs.sbn }
+  - { kind: unit-test, describes: "The loopback HTTP server answers through its handler on 127.0.0.1, servers started at once each bind a port of their own, and a handler's exception answers 500 and is thrown when the server is disposed unless the test took it, also when it throws after its client gave up, an IOException or a cancellation of its own included; only a cancellation by the request's own aborted token, or Kestrel's exception for the closed connection, goes unreported.", file: templates/fakes/LoopbackHttpServerTests.cs.sbn }

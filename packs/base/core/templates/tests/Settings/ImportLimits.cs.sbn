@@ -1,0 +1,14 @@
+namespace {{ namespace }}.Settings.Tests;
+
+/// <summary>
+/// Settings whose annotations alone would let a missing value through: a nullable limit, which <c>[Range]</c> accepts
+/// when it is null, and a duration whose initial value is in range.
+/// </summary>
+public sealed class ImportLimits
+{
+    [System.ComponentModel.DataAnnotations.Range(1, 500)]
+    public int? MaxRows { get; init; }
+
+    [System.ComponentModel.DataAnnotations.Range(typeof(TimeSpan), "00:00:01", "00:10:00")]
+    public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(30);
+}

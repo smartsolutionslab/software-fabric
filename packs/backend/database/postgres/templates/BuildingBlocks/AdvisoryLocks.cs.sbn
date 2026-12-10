@@ -1,0 +1,51 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+
+namespace {{ namespace }}.BuildingBlocks.Persistence;
+
+/// <summary>
+/// PostgreSQL's advisory locks on a context's database: a lock under a text key that the open transaction holds until it
+/// commits or rolls back, so nothing needs to release it. The key and the timeout reach PostgreSQL as parameters.
+/// </summary>
+public static class AdvisoryLocks
+{
+    extension(DatabaseFacade database)
+    {
+        /// <summary>
+        /// Takes the transaction-level advisory lock under <paramref name="key"/>, waiting at most
+        /// <paramref name="timeout"/> for another transaction that holds it. A wait past the timeout throws PostgreSQL's
+        /// lock_not_available (55P03) and leaves the transaction failed. The transaction's own <c>lock_timeout</c> is put
+        /// back once the lock is taken. Throws when no transaction is open: a lock nothing ends would never be released.
+        /// </summary>
+        public async Task HoldAdvisoryLockAsync(
+            string key,
+            TimeSpan timeout,
+            CancellationToken cancellationToken)
+        {
+            {{ not_null "database" }}
+            {{ not_blank "key" }}
+            var milliseconds = (int)Math.Min(int.MaxValue, Math.Ceiling(timeout.TotalMilliseconds));
+{{~ if project["backend.guards"] == "ensure-that" ~}}
+
+            // PostgreSQL reads a lock_timeout of zero as no bound at all.
+            Ensure.That(milliseconds, nameof(timeout)).AtLeast(1);
+{{~ else ~}}
+
+            // PostgreSQL reads a lock_timeout of zero as no bound at all.
+            ArgumentOutOfRangeException.ThrowIfLessThan(milliseconds, 1, nameof(timeout));
+{{~ end ~}}
+            if (database.CurrentTransaction is null)
+            {
+                throw new InvalidOperationException($"The advisory lock '{key}' is held by a transaction, and none is open: begin one first.");
+            }
+
+            var lockTimeout = $"{milliseconds}ms";
+            var previous = await database
+                .SqlQuery<string>($"SELECT current_setting('lock_timeout') AS \"Value\"")
+                .SingleAsync(cancellationToken);
+            await database.ExecuteSqlAsync($"SELECT set_config('lock_timeout', {lockTimeout}, true)", cancellationToken);
+            await database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", cancellationToken);
+            await database.ExecuteSqlAsync($"SELECT set_config('lock_timeout', {previous}, true)", cancellationToken);
+        }
+    }
+}

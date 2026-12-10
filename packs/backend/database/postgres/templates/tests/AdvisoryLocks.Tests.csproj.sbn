@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The advisory lock against the AppHost's database alone, after the MigrationRunner: no host. -->
+  <PropertyGroup>
+    <RootNamespace>{{ namespace }}.AdvisoryLocks.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    {{ database_fixture_package_references }}
+  </ItemGroup>
+
+  <ItemGroup>
+    {{ database_fixture_project_references }}
+    <ProjectReference Include="../../src/BuildingBlocks/BuildingBlocks.csproj" />
+  </ItemGroup>
+
+</Project>

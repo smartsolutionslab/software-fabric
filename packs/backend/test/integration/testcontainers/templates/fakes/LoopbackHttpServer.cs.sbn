@@ -1,0 +1,103 @@
+using System.Collections.Concurrent;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Connections;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
+
+namespace {{ namespace }}.Tests.Fakes;
+
+/// <summary>
+/// An HTTP server on 127.0.0.1 for a test to stand in for a service with. Kestrel binds port 0 itself, so no other process
+/// can take the port between choosing and binding it, as it can after a probe for a free one. A request the handler
+/// throws on is answered 500, and the exception is kept: disposing the server throws them all, so a broken stand-in
+/// fails its test instead of hiding behind a status nobody reads. A test that expects one takes it with
+/// <see cref="TakeFailures"/>.
+/// </summary>
+public sealed class LoopbackHttpServer : IAsyncDisposable
+{
+    private readonly WebApplication app;
+
+    private readonly ConcurrentQueue<Exception> failures;
+
+    private LoopbackHttpServer(
+        WebApplication app,
+        ConcurrentQueue<Exception> failures)
+    {
+        this.app = app;
+        this.failures = failures;
+    }
+
+    /// <summary>The server's address, <c>http://127.0.0.1:&lt;port&gt;/</c>.</summary>
+    public Uri Address => new(app.Urls.Single().TrimEnd('/') + "/");
+
+    public static async Task<LoopbackHttpServer> StartAsync(
+        RequestDelegate handler,
+        CancellationToken cancellationToken)
+    {
+        {{ not_null "handler" }}
+
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Logging.ClearProviders();
+        var app = builder.Build();
+        ConcurrentQueue<Exception> failures = [];
+        app.Run(async context =>
+        {
+            try
+            {
+                await handler(context);
+            }
+            catch (Exception exception) when (!IsTheClientLeaving(exception, context))
+            {
+                // Kept, and thrown when the server is disposed: the test learns of it there.
+                failures.Enqueue(exception);
+                if (!context.Response.HasStarted)
+                {
+                    context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+                }
+            }
+        });
+        await app.StartAsync(cancellationToken);
+        return new LoopbackHttpServer(app, failures);
+    }
+
+    /// <summary>
+    /// Whether the exception is the request's own cancellation, or Kestrel's for a connection the client closed: no
+    /// failure of the handler's. Anything else it throws after the client left, an IOException of its own or a
+    /// cancellation by another token included, is still one.
+    /// </summary>
+    private static bool IsTheClientLeaving(
+        Exception exception,
+        HttpContext context) =>
+        context.RequestAborted.IsCancellationRequested
+        && exception switch
+        {
+            ConnectionAbortedException or ConnectionResetException or BadHttpRequestException => true,
+            OperationCanceledException cancelled => cancelled.CancellationToken == context.RequestAborted,
+            _ => false,
+        };
+
+    /// <summary>The handler's exceptions so far, which disposing the server then no longer reports.</summary>
+    public IReadOnlyList<Exception> TakeFailures()
+    {
+        List<Exception> taken = [];
+        while (failures.TryDequeue(out var failure))
+        {
+            taken.Add(failure);
+        }
+
+        return taken;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await app.StopAsync();
+        await app.DisposeAsync();
+        var unreported = TakeFailures();
+        if (unreported.Count > 0)
+        {
+            throw new AggregateException($"The loopback server's handler threw {unreported.Count} time(s); a test that expects it takes them with TakeFailures().", unreported);
+        }
+    }
+}

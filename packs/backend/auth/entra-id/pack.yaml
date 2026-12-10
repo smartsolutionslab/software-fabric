@@ -23,6 +23,18 @@ files:
   - { template: templates/standin/AuthorizationCodes.cs.sbn, target: src/IdentityStandIn/AuthorizationCodes.cs }
   - { template: templates/standin/SignInPage.cs.sbn, target: src/IdentityStandIn/SignInPage.cs }
   - { template: templates/standin/StandInEndpoints.cs.sbn, target: src/IdentityStandIn/StandInEndpoints.cs }
+  # The caller's identity (#928): the person a token names, and the requirement every module's group makes that it names one.
+  - { template: templates/identity/SubjectClaims.cs.sbn, target: src/BuildingBlocks/Identity/SubjectClaims.cs }
+  - { template: templates/identity/TokenNamesAPerson.cs.sbn, target: src/BuildingBlocks/Identity/TokenNamesAPerson.cs }
+  - { template: templates/identity/IdentityIncompleteResponses.cs.sbn, target: src/BuildingBlocks/Identity/IdentityIncompleteResponses.cs }
+  - { template: templates/identity/Wiring/PersonRequirementRegistration.cs.sbn, target: src/BuildingBlocks/Identity/Wiring/PersonRequirementRegistration.cs }
+  - { template: templates/identity/Wiring/PersonEndpoints.cs.sbn, target: src/BuildingBlocks/Identity/Wiring/PersonEndpoints.cs }
+  # The caller's identity building block's own tests (#928): the subject a token names, and the person a module's group requires.
+  - { template: templates/identity/tests/Identity.Tests.csproj.sbn, target: tests/Identity.Tests/Identity.Tests.csproj }
+  - { template: templates/identity/tests/SubjectIdTests.cs.sbn, target: tests/Identity.Tests/SubjectIdTests.cs }
+  - { template: templates/identity/tests/PersonRequirementTests.cs.sbn, target: tests/Identity.Tests/PersonRequirementTests.cs }
+  - { template: templates/identity/tests/HeaderAuthentication.cs.sbn, target: tests/Identity.Tests/HeaderAuthentication.cs }
+  - { template: templates/identity/tests/Caller.cs.sbn, target: tests/Identity.Tests/Caller.cs }
 slots:
   - { slot: templates.functions, template: templates/functions.sbn }
   - { slot: dotnet.package-versions, template: templates/package-versions.sbn }
@@ -51,3 +63,4 @@ gates:
   - { kind: unit-test, describes: "A token from an Entra directory the host does not list in AzureAd:Tenants is refused, against the running stack with the stand-in.", file: templates/DirectoryTests.cs.sbn }
   - { kind: unit-test, describes: "With frontend.auth-client msal, a token the stand-in issues at its https address, where MSAL signs the browser in, is accepted by the host, against the running stack.", file: templates/BrowserIssuerTests.cs.sbn }
   - { kind: ci-step, describes: "A module endpoint answers 401 without a token, and a test user signs in at the stand-in and is known to the host, in their tenant; checked by the integration tests against the running stack." }
+  - { kind: unit-test, describes: "On a loopback host with a module's group: a token whose object id (oid) is no Guid, or the empty one, is refused with 403 problem details and the code <module>.identity-incomplete before the endpoint binds a caller from the token; a token naming a person reaches it; a caller without a token is still challenged (401).", file: templates/identity/tests/PersonRequirementTests.cs.sbn }

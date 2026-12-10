@@ -1,9 +1,17 @@
 option: backend.database.postgres
 files:
+  # A transaction-level advisory lock under a text key, waited for at most a timeout (#928).
+  - { template: templates/BuildingBlocks/AdvisoryLocks.cs.sbn, target: src/BuildingBlocks/Persistence/AdvisoryLocks.cs }
+  # The advisory lock's own tests (#928), against the application's database alone.
+  - { template: templates/tests/AdvisoryLocks.Tests.csproj.sbn, target: tests/AdvisoryLocks.Tests/AdvisoryLocks.Tests.csproj }
+  - { template: templates/tests/ApplicationDatabase.cs.sbn, target: tests/AdvisoryLocks.Tests/ApplicationDatabase.cs }
+  - { template: templates/tests/LockContext.cs.sbn, target: tests/AdvisoryLocks.Tests/LockContext.cs }
+  - { template: templates/tests/AdvisoryLockTests.cs.sbn, target: tests/AdvisoryLocks.Tests/AdvisoryLockTests.cs }
   - { template: templates/DatabaseDataSource.cs.sbn, target: src/BuildingBlocks/Persistence/DatabaseDataSource.cs }
 declares-slots:
   - { slot: database.data-source, description: "Statements configuring NpgsqlDataSourceBuilder builder, the host's one data source, before it is built (builder.UseVector();), each indented eight spaces." }
 slots:
+  - { slot: solution.projects, template: templates/solution-project.sbn }
   - { slot: dotnet.package-versions, template: templates/package-versions.sbn }
   - { slot: apphost.packages, template: templates/apphost-package.sbn }
   - { slot: apphost.resources, template: templates/apphost-resources.sbn, order: 10 }
@@ -23,3 +31,4 @@ agents:
 adr: docs/adr.md
 gates:
   - { kind: ci-step, describes: "/health reports every module's database context healthy against PostgreSQL; checked by the integration tests of the aspire-fixture pack against the running stack." }
+  - { kind: unit-test, describes: "Against the application's database alone: HoldAdvisoryLockAsync makes a second transaction asking for the same key give up past its timeout with lock_not_available (55P03), or take it once the first commits; different keys do not wait; a key is a parameter, never SQL; the transaction's own lock_timeout is put back; no transaction, or a timeout of zero, is refused.", file: templates/tests/AdvisoryLockTests.cs.sbn }

@@ -1,0 +1,32 @@
+using System.Security.Claims;
+
+namespace {{ namespace }}.BuildingBlocks.Identity;
+
+/// <summary>
+/// The person an Entra ID access token names: its object id (<c>oid</c>), or the object identifier claim type a token
+/// handler maps it to, when it is a Guid other than the empty one. Entra ID's subject is pairwise, a different value for
+/// every application, so it names no person. Anything else names no person either.
+/// </summary>
+public static class SubjectClaims
+{
+    private static readonly string[] Types = ["oid", "http://schemas.microsoft.com/identity/claims/objectidentifier"];
+
+    extension(ClaimsPrincipal user)
+    {
+        /// <summary>The person the token names, or null when it names none.</summary>
+        public Guid? SubjectId()
+        {
+            {{ not_null "user" }}
+
+            var objectId = Types
+                .Select(type => user.FindFirst(type)?.Value)
+                .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
+            if (Guid.TryParse(objectId, out var person) && person != Guid.Empty)
+            {
+                return person;
+            }
+
+            return null;
+        }
+    }
+}

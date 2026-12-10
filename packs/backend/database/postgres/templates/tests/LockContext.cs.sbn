@@ -1,0 +1,6 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace {{ namespace }}.AdvisoryLocks.Tests;
+
+/// <summary>A context with no tables: a session on the application's database, as a module's context is one.</summary>
+public sealed class LockContext(DbContextOptions<LockContext> options) : DbContext(options);
