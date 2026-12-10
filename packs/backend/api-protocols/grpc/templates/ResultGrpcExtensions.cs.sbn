@@ -7,6 +7,27 @@ public static class ResultGrpcExtensions
     /// <summary>The trailer that carries a failed result's <see cref="ApiError.Code"/>, as problem details carry it in <c>code</c>.</summary>
     public const string ErrorCodeTrailer = "error-code";
 
+{{~ if object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union" ~}}
+    extension<TValue>(Result<TValue> result)
+        where TValue : notnull
+    {
+        /// <summary>
+        /// The reply built from the value, or an <see cref="RpcException"/> with the error's status mapped to gRPC's, its
+        /// message as the detail and its code in the <see cref="ErrorCodeTrailer"/> trailer.
+        /// </summary>
+        /// <remarks>The error is matched first: a value type such as <c>object</c> would match an error too.</remarks>
+        public TReply ToGrpcReply<TReply>(Func<TValue, TReply> reply)
+        {
+            {{ not_null "reply" }}
+
+            return result switch
+            {
+                ApiError error => throw new RpcException(new Status(StatusOf(error.Status), error.Message), new Metadata { { ErrorCodeTrailer, error.Code } }),
+                TValue value => reply(value),
+            };
+        }
+    }
+{{~ else ~}}
     /// <summary>
     /// The reply built from the value, or an <see cref="RpcException"/> with the error's status mapped to gRPC's, its
     /// message as the detail and its code in the <see cref="ErrorCodeTrailer"/> trailer.
@@ -19,6 +40,7 @@ public static class ResultGrpcExtensions
 
         return result.Match<TReply>(reply, error => throw new RpcException(new Status(StatusOf(error.Status), error.Message), new Metadata { { ErrorCodeTrailer, error.Code } }));
     }
+{{~ end ~}}
 
     /// <summary>gRPC's status for an HTTP one, as google.rpc.Code pairs them; a 409 is Aborted, a conflict with the current state.</summary>
     private static StatusCode StatusOf(HttpStatusCode status) =>
