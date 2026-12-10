@@ -1,1 +1,3 @@
-            options.UseNpgsql(DatabaseDataSource.For(connectionString), npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", schema));
+            options.UseNpgsql(
+                DatabaseDataSource.For(connectionString),
+                npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", schema));

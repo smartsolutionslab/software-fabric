@@ -153,7 +153,9 @@ public sealed class AzureOpenAIGeneratesTheProjectsEmbeddings : IArchitectureRul
     }
 
 {{~ if project["backend.llm"] == "azure-openai" ~}}
-    private static ServiceProvider Services(Dictionary<string, string?> settings, bool withChat = false)
+    private static ServiceProvider Services(
+        Dictionary<string, string?> settings,
+        bool withChat = false)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         var services = new ServiceCollection().AddLogging();

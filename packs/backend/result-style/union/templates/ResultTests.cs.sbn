@@ -75,7 +75,10 @@ public class ResultTests
             ApiError error => error,
         };
 
-    private sealed record InvoiceNotFound() : ApiError("billing.invoice-not-found", "No such invoice.", HttpStatusCode.NotFound);
+    private sealed record InvoiceNotFound() : ApiError(
+        "billing.invoice-not-found",
+        "No such invoice.",
+        HttpStatusCode.NotFound);
 
     private sealed record InvoiceOverdue() : DomainError("billing.invoice-overdue", "The invoice is overdue.");
 }
