@@ -30,6 +30,8 @@ files:
 slots:
   - { slot: dotnet.package-versions, template: templates/package-version.sbn }
   - { slot: buildingblocks.packages, template: templates/buildingblocks-package.sbn }
+  # The host's one data source reads and writes vector values (#925).
+  - { slot: database.data-source, template: templates/database-data-source.sbn }
   - { slot: host.services, template: templates/host-services.sbn }
   - { slot: migration-runner.steps, template: templates/migration-runner-step.sbn }
   - { slot: tests.module-host-services, template: templates/module-host-services.sbn }
