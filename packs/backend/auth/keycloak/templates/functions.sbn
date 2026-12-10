@@ -1,4 +1,7 @@
 func role_mapping_source
+  if project["backend.topology"] == "services"
+    ret "src/Host/Shared/KeycloakRoleClaims.cs"
+  end
   ret "src/Host/KeycloakRoleClaims.cs"
 end
 func unstarted_host_settings
