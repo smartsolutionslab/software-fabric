@@ -32,10 +32,14 @@ public sealed class SampleEndpoints : IEndpoint
             async (Create{{ module.namespace }}SampleRequest request, IDispatcher dispatcher, CancellationToken cancellationToken) =>
             {
                 // A name the caller got wrong is refused before it becomes a value object, whose factory would throw on it.
+{{~ if union ~}}
+                if (!SampleName.TryFrom(request.Name, out var name)) return SampleFailures.InvalidName().ToProblem();
+{{~ else ~}}
                 if (!SampleName.TryFrom(request.Name, out var name))
                 {
-                    return {{ if union }}SampleFailures.InvalidName().ToProblem(){{ else }}Result<Guid, ApiError>.Failure(SampleFailures.InvalidName()).ToCreatedHttpResult(Location){{ end }};
+                    return Result<Guid, ApiError>.Failure(SampleFailures.InvalidName()).ToCreatedHttpResult(Location);
                 }
+{{~ end ~}}
 
                 return (await dispatcher.SendAsync(
                 new CreateSample(name),
