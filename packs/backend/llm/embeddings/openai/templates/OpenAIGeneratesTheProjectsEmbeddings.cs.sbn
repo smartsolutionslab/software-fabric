@@ -12,6 +12,10 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// parameter is missing. The generator is resolved and inspected, never called. The host's <c>Program.cs</c> is parsed,
 /// not run, to find the registration: tests stand in for the generator, so without it code that takes one would pass
 /// its tests and fail in the host.
+{{~ if project["backend.llm"] == "openai" ~}}
+/// The project's chat model is OpenAI's too, and the two share one OpenAI client, so a host holds one connection
+/// pipeline to OpenAI, not one each.
+{{~ end ~}}
 /// </summary>
 public sealed class OpenAIGeneratesTheProjectsEmbeddings : IArchitectureRule
 {
@@ -58,6 +62,18 @@ public sealed class OpenAIGeneratesTheProjectsEmbeddings : IArchitectureRule
             }
         }
 
+{{~ if project["backend.llm"] == "openai" ~}}
+        using (var both = Services(new() { ["OpenAI:ApiKey"] = "not-a-real-key", ["OpenAI:EmbeddingModel"] = Model, ["OpenAI:Model"] = "gpt-5-mini" }, withChat: true))
+        {
+            var chat = both.GetRequiredService<IChatClient>().GetService<OpenAI.Chat.ChatClient>();
+            var embeddings = both.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>().GetService<OpenAI.Embeddings.EmbeddingClient>();
+            if (chat is null || embeddings is null || !ReferenceEquals(chat.Pipeline, embeddings.Pipeline))
+            {
+                violations.Add("The IChatClient and the IEmbeddingGenerator do not share one OpenAI client: each holds a pipeline of its own to OpenAI.");
+            }
+        }
+
+{{~ end ~}}
         using (var services = Services(new() { ["OpenAI:EmbeddingModel"] = Model }))
         {
             try
@@ -119,6 +135,20 @@ public sealed class OpenAIGeneratesTheProjectsEmbeddings : IArchitectureRule
         return directory?.FullName ?? throw new InvalidOperationException("build.proj not found above the test output directory.");
     }
 
+{{~ if project["backend.llm"] == "openai" ~}}
+    private static ServiceProvider Services(Dictionary<string, string?> settings, bool withChat = false)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        var services = new ServiceCollection().AddLogging();
+        if (withChat)
+        {
+            services.AddOpenAIChatClient(configuration);
+        }
+
+        services.AddOpenAIEmbeddingGenerator(configuration);
+        return services.BuildServiceProvider();
+    }
+{{~ else ~}}
     private static ServiceProvider Services(Dictionary<string, string?> settings)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
@@ -126,4 +156,5 @@ public sealed class OpenAIGeneratesTheProjectsEmbeddings : IArchitectureRule
         services.AddOpenAIEmbeddingGenerator(configuration);
         return services.BuildServiceProvider();
     }
+{{~ end ~}}
 }

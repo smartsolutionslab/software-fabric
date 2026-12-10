@@ -8,6 +8,7 @@ files:
 declares-slots:
   - { slot: host.packages, description: "<PackageReference> lines for the host." }
   - { slot: host.services, description: "Statements registering services on the host's builder; IReadOnlyList<IModule> modules is in scope." }
+  - { slot: host.run, description: "The statements that end the host's Program.cs and run its built WebApplication app, given string[] args, in place of app.Run(); (Wolverine's codegen command beside it).", cardinality: at-most-one }
   - { slot: host.middleware, description: "Statements adding middleware to the built app, before endpoints are mapped." }
   - { slot: host.endpoints, description: "Host-wide endpoints mapped on WebApplication app, beside the modules' (e.g. /me)." }
   - { slot: host.kestrel-endpoints, description: "JSON entries \"<name>\": { \"Url\": \"http://localhost:<port>\", \"Protocols\": \"...\" } under Kestrel:Endpoints of the host's appsettings.json, each indented six spaces, beside the host's own http endpoint (launchSettings' http://localhost:5080). Rendered only with a contribution; Aspire turns every Kestrel endpoint into an endpoint of the host resource, by its name.", separator: ",\n" }

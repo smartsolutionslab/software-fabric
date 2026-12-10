@@ -1,0 +1,8 @@
+// Wolverine's command line writes the handler code this host runs outside development (.github/scripts/codegen.sh).
+if (args is ["codegen", ..])
+{
+    return await JasperFx.CommandLineHostingExtensions.RunJasperFxCommands(app, args);
+}
+
+app.Run();
+return 0;

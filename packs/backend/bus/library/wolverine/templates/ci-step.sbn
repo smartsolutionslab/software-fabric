@@ -1,0 +1,2 @@
+      - name: Wolverine's generated code is current
+        run: bash .github/scripts/codegen.sh --verify-no-changes

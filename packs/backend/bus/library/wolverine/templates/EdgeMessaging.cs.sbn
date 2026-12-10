@@ -1,4 +1,5 @@
 using System.Reflection;
+using JasperFx.CodeGeneration;
 using Wolverine;
 {{~ if project["backend.bus.transport"] == "rabbitmq" ~}}
 using Wolverine.RabbitMQ;
@@ -38,10 +39,22 @@ public static class EdgeMessaging
 {{~ end ~}}
         var consumedMessages = ConsumedMessages(typeof(EdgeMessaging).Assembly);
 
+        var development = string.Equals(configuration[HostDefaults.EnvironmentKey], Environments.Development, StringComparison.OrdinalIgnoreCase);
+
         services.AddWolverine(options =>
         {
-            // Handler code is generated at startup. For production, pre-generate it (see docs/adr).
-            options.UseRuntimeCompilation();
+            // In development the handler code is generated as the host starts. Anywhere else the host runs the code
+            // .github/scripts/codegen.sh wrote into Internal/Generated, which is committed, and compiles nothing (see docs/adr).
+            if (development)
+            {
+                options.UseRuntimeCompilation();
+                options.CodeGeneration.TypeLoadMode = TypeLoadMode.Dynamic;
+            }
+            else
+            {
+                options.CodeGeneration.TypeLoadMode = TypeLoadMode.Static;
+            }
+
 {{~ if project["backend.bus.transport"] == "rabbitmq" ~}}
             var rabbitMq = options.UseRabbitMq(new Uri(broker)).AutoProvision().DisableDeadLetterQueueing();
             foreach (var consumed in consumedMessages)

@@ -1,0 +1,55 @@
+{{~ services = project["backend.topology"] == "services"
+    edge = services && (project["frontend.realtime"] == "signalr" || project["frontend.realtime"] == "sse") ~}}
+#!/usr/bin/env bash
+# Writes Wolverine's handler code for every host that runs Wolverine into its Internal/Generated, which is committed:
+# outside development a host runs that code and compiles nothing at startup (TypeLoadMode.Static, see docs/adr).
+# Run it after adding or changing a handler or a consumer, on a Release build: bash .github/scripts/codegen.sh
+# CI checks instead of writing: bash .github/scripts/codegen.sh --verify-no-changes fails when the committed code is
+# missing or stale.
+set -euo pipefail
+
+cd "$(dirname "$0")/../.."
+verify=false
+if [[ "${1:-}" == --verify-no-changes ]]; then
+  verify=true
+fi
+
+{{~ if services ~}}
+hosts=(src/Services/*/Host{{ if edge }} src/Edge{{ end }})
+{{~ else ~}}
+hosts=(src/Host)
+{{~ end ~}}
+
+# Writing the code builds each host's services without starting it: it connects to nothing, so these only need to be
+# present. Aspire gives the running hosts the real ones.
+{{~ if project["backend.database"] == "postgres" ~}}
+export ConnectionStrings__database="Host=localhost;Database=codegen;Username=codegen"
+{{~ else ~}}
+export ConnectionStrings__database="Server=localhost;Database=codegen;Integrated Security=true"
+{{~ end ~}}
+{{~ if project["backend.bus.transport"] == "rabbitmq" ~}}
+export ConnectionStrings__messaging="amqp://localhost"
+{{~ else if project["backend.bus.transport"] == "azure-service-bus" ~}}
+export ConnectionStrings__messaging="Endpoint=sb://localhost;UseDevelopmentEmulator=true"
+{{~ else ~}}
+export ConnectionStrings__messaging="localhost:9092"
+{{~ end ~}}
+export Messaging__Queue=codegen Messaging__Subscription=codegen Messaging__ConsumerGroup=codegen
+export Authentication__Authority="http://localhost/codegen"
+
+generated=()
+for host in "${hosts[@]}"; do
+  rm -rf "$host/Internal/Generated"
+  dotnet run --project "$host" -c Release --no-build --no-launch-profile -- codegen write >/dev/null
+  generated+=("$host/Internal/Generated")
+done
+
+if $verify; then
+  changes="$(git status --porcelain --untracked-files=all -- "${generated[@]}")"
+  if [[ -n $changes ]]; then
+    echo "Wolverine's generated code is missing or stale in ${generated[*]}:" >&2
+    echo "$changes" >&2
+    echo "Run bash .github/scripts/codegen.sh after a Release build and commit what it writes." >&2
+    exit 1
+  fi
+fi

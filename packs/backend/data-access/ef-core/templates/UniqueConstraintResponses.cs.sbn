@@ -1,14 +1,14 @@
 {{~ if project["backend.database"] == "postgres" || project["backend.database"] == "sqlserver" ~}}
 using {{ namespace }}.BuildingBlocks.Http;
+{{~ if project["backend.database"] == "postgres" ~}}
+using {{ namespace }}.BuildingBlocks.Persistence;
+{{~ end ~}}
 using Microsoft.AspNetCore.Http;
 {{~ if project["backend.database"] == "sqlserver" ~}}
 using Microsoft.Data.SqlClient;
 {{~ end ~}}
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-{{~ if project["backend.database"] == "postgres" ~}}
-using Npgsql;
-{{~ end ~}}
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -46,6 +46,14 @@ public static partial class UniqueConstraintResponses
                 "Choose a different one; retrying this request unchanged is refused again.");
         }
 
+{{~ if project["backend.database"] == "postgres" ~}}
+        /// <summary>
+        /// Matched on the database's error code anywhere among the inner exceptions, never on the exception type alone:
+        /// <see cref="DbUpdateConcurrencyException"/> is a <see cref="DbUpdateException"/> too, and a lost update is not a
+        /// duplicate key. EF Core wraps the provider's exception on SaveChanges; raw SQL throws it unwrapped.
+        /// </summary>
+        private static bool IsUniqueViolation(Exception exception) => PostgresErrors.IsUniqueViolation(exception);
+{{~ else ~}}
         /// <summary>
         /// Matched on the database's error code, never on the exception type alone: <see cref="DbUpdateConcurrencyException"/>
         /// is a <see cref="DbUpdateException"/> too, and a lost update is not a duplicate key. EF Core wraps the
@@ -53,16 +61,12 @@ public static partial class UniqueConstraintResponses
         /// </summary>
         private static bool IsUniqueViolation(Exception exception) => exception switch
         {
-{{~ if project["backend.database"] == "postgres" ~}}
-            PostgresException postgres => postgres.SqlState == PostgresErrorCodes.UniqueViolation,
-            DbUpdateException { InnerException: PostgresException inner } => inner.SqlState == PostgresErrorCodes.UniqueViolation,
-{{~ else ~}}
             // 2601: a duplicate key in a unique index; 2627: in a unique or primary key constraint.
             SqlException sql => sql.Number is 2601 or 2627,
             DbUpdateException { InnerException: SqlException inner } => inner.Number is 2601 or 2627,
-{{~ end ~}}
             _ => false,
         };
+{{~ end ~}}
 
         [LoggerMessage(Level = LogLevel.Information, Message = "A unique index refused the write; answered 409")]
         private static partial void LogRefused(ILogger logger);

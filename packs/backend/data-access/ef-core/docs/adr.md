@@ -8,11 +8,11 @@ Each module owns one `DbContext`, deriving from `ModuleDbContext`, in its Infras
 
 A write a unique index refuses answers `409` problem details with the code `already-exists` instead of `500`. The host's exception handler for it (`UniqueConstraintExceptionHandler`, nested in `src/BuildingBlocks/Persistence/Wiring/UniqueConstraintResponses.cs`) recognises the database's own duplicate-key error, not an exception type:
 {{~ if project["backend.database"] == "postgres" ~}}
-PostgreSQL's SQLSTATE `23505` (`unique_violation`), on a `PostgresException` or on the `DbUpdateException` that wraps one.
+PostgreSQL's SQLSTATE `23505` (`unique_violation`), on a `PostgresException` anywhere among the exception's inner exceptions (`PostgresErrors`, the PostgreSQL pack's one classification).
 {{~ else if project["backend.database"] == "sqlserver" ~}}
 SQL Server's error numbers `2601` (duplicate key in a unique index) and `2627` (in a unique or primary key constraint), on a `SqlException` or on the `DbUpdateException` that wraps one.
 {{~ end ~}}
-Every other database failure, a lost update (`DbUpdateConcurrencyException`) included, stays `500`. The response names neither the index nor the colliding values.
+Every other database failure, a lost update (`DbUpdateConcurrencyException`) included, stays `500`{{ if project["backend.database"] == "postgres" }}, but for a write PostgreSQL refused because a concurrent one won, which answers `409` `concurrency-conflict` (see the PostgreSQL ADR){{ end }}. The response names neither the index nor the colliding values.
 
 This is a backstop for a race, not a way to report a duplicate. An application-level check stays the primary signal: a handler looks for the existing name or key first and returns a `Result` failure with its own code (`billing.invoice-number-taken`) that tells the caller which rule it broke. Two writers can both pass that check before either inserts; the unique index then refuses the second insert, and the caller gets a `409` rather than a server fault. Keep both the check and the index.
 

@@ -1,4 +1,5 @@
 using {{ namespace }}.BuildingBlocks.Modules;
+using JasperFx.CodeGeneration;
 {{~ if project["backend.database"] == "postgres" ~}}
 using {{ namespace }}.BuildingBlocks.Persistence;
 {{~ end ~}}
@@ -67,10 +68,22 @@ public static class Messaging
             ?? throw new InvalidOperationException("Messaging:ConsumerGroup is missing; the AppHost names the service's consumer group after its module.");
 {{~ end ~}}
 
+        var development = string.Equals(configuration[HostDefaults.EnvironmentKey], Environments.Development, StringComparison.OrdinalIgnoreCase);
+
         services.AddWolverine(options =>
         {
-            // Handler code is generated at startup. For production, pre-generate it (see docs/adr).
-            options.UseRuntimeCompilation();
+            // In development the handler code is generated as the host starts. Anywhere else the host runs the code
+            // .github/scripts/codegen.sh wrote into Internal/Generated, which is committed, and compiles nothing (see docs/adr).
+            if (development)
+            {
+                options.UseRuntimeCompilation();
+                options.CodeGeneration.TypeLoadMode = TypeLoadMode.Dynamic;
+            }
+            else
+            {
+                options.CodeGeneration.TypeLoadMode = TypeLoadMode.Static;
+            }
+
 {{~ if project["backend.database"] == "postgres" ~}}
             // The host's one data source, the pool EF Core and the rest share.
             options.PersistMessagesWithPostgresql(DatabaseDataSource.For(database), "wolverine");

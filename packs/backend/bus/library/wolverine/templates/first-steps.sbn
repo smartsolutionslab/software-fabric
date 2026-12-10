@@ -1,0 +1,1 @@
+- Write Wolverine's handler code and commit it: `dotnet build build.proj -c Release`, then `bash .github/scripts/codegen.sh`. Outside development the hosts run that code and compile nothing; CI fails until it is there, and again whenever a handler or consumer changes without it being written again.
