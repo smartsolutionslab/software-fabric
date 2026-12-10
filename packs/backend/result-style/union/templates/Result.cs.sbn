@@ -1,0 +1,9 @@
+namespace {{ namespace }}.Kernel;
+
+/// <summary>
+/// Either a value or the <see cref="ApiError"/> a caller should expect: what a handler, a consumer and an endpoint deal
+/// in. Either case converts into the result (<c>return invoice.ToDto();</c>, <c>return InvoiceFailures.NotFound(id);</c>),
+/// and a <c>switch</c> on a result that misses a case does not compile. Bugs and broken infrastructure throw.
+/// </summary>
+public union Result<T>(T, ApiError)
+    where T : notnull;

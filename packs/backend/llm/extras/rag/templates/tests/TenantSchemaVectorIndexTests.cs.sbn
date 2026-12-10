@@ -55,7 +55,7 @@ public sealed class TenantSchemaVectorIndexTests({{ database_fixture }}) : {{ te
     public async Task Each_tenants_search_returns_only_the_records_it_indexed_which_lie_in_its_own_schema()
     {
         var cancellationToken = {{ test_cancellation_token }};
-        var notes = new ModuleVectorIndex<SampleTenantNotesDbContext>(DataSource, generator, Services);
+        var notes = new ModuleVectorIndex<SampleTenantNotesDbContext>(() => DataSource, generator, Services);
         using (TenantScope.Begin(TenantA))
         {
             await notes.IndexAsync("invoice-a", "unpaid invoice for office chairs", cancellationToken);
@@ -85,7 +85,7 @@ public sealed class TenantSchemaVectorIndexTests({{ database_fixture }}) : {{ te
     public async Task A_key_both_tenants_index_keeps_a_record_for_each_and_removing_one_leaves_the_other()
     {
         var cancellationToken = {{ test_cancellation_token }};
-        var drafts = new ModuleVectorIndex<SampleTenantDraftsDbContext>(DataSource, generator, Services);
+        var drafts = new ModuleVectorIndex<SampleTenantDraftsDbContext>(() => DataSource, generator, Services);
         using (TenantScope.Begin(TenantA))
         {
             await drafts.IndexAsync("draft-1", "tenant a drafts about chairs", cancellationToken);
@@ -113,7 +113,7 @@ public sealed class TenantSchemaVectorIndexTests({{ database_fixture }}) : {{ te
     public async Task A_tenant_not_listed_and_work_without_a_tenant_find_nothing_remove_nothing_and_cannot_index()
     {
         var cancellationToken = {{ test_cancellation_token }};
-        var shelf = new ModuleVectorIndex<SampleTenantShelfDbContext>(DataSource, generator, Services);
+        var shelf = new ModuleVectorIndex<SampleTenantShelfDbContext>(() => DataSource, generator, Services);
         using (TenantScope.Begin(TenantA))
         {
             await shelf.IndexAsync("note-listed", "a record of a listed tenant", cancellationToken);
