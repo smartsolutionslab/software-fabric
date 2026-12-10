@@ -675,10 +675,15 @@ public sealed class UseCaseLoggingTests
                 var entry = recorder.UseCaseEntries(Settled).ShouldHaveSingleItem();
                 entry.Level.ShouldBe(LogLevel.Information);
                 entry.Field("Outcome").ShouldBe("Succeeded");
+
+                // Task.Delay is timer-driven and can end a fraction of a millisecond before a Stopwatch says it should
+                // (99.87 ms for 100 ms, seen in CI), so the entry is checked against half the delay: an entry written
+                // before the consumer's work ran would take about 0 ms.
+                var afterItsWork = InvoiceSettledConsumer.DelayMilliseconds / 2.0;
                 double.Parse(entry.Field("ElapsedMilliseconds").ShouldNotBeNull(), CultureInfo.InvariantCulture)
-                    .ShouldBeGreaterThanOrEqualTo(InvoiceSettledConsumer.DelayMilliseconds);
+                    .ShouldBeGreaterThanOrEqualTo(afterItsWork);
                 activities.OfKind("Consumer").ShouldHaveSingleItem().Duration
-                    .ShouldBeGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(InvoiceSettledConsumer.DelayMilliseconds));
+                    .ShouldBeGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(afterItsWork));
             }
 
             [Fact]
