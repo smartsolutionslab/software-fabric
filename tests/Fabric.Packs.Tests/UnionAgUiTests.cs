@@ -34,7 +34,8 @@ public sealed partial class UnionAgUiTests
 
     /// <summary>
     /// The host reads the run's result with a switch on its cases, so a new case fails the build until it is handled; a
-    /// <c>default:</c> or <c>_ =&gt;</c> arm would hide it (the union style's agents.md), and no wrapper is left behind.
+    /// <c>default:</c> or <c>_ =&gt;</c> arm would hide it (the union style's agents.md), and no wrapper is left behind. Switches
+/// on other types (an <c>object?</c>, a syntax node) keep the arms they have without the union.
     /// </summary>
     [Theory]
     [InlineData("lean-crud")]
@@ -53,12 +54,19 @@ public sealed partial class UnionAgUiTests
                     || file.Key.Contains("/Assistant", StringComparison.Ordinal)))
             .ToList();
         agentUiCode.ShouldNotBeEmpty();
-        agentUiCode.Where(file => DiscardArm().IsMatch(file.Value)).Select(file => file.Key).ShouldBeEmpty();
+        var withoutUnion = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, [Anthropic, AgentFramework, AgUi])
+            .Files.ToDictionary(file => file.Path, file => file.Content);
+        agentUiCode
+            .Where(file => DiscardArms(file.Value) > DiscardArms(withoutUnion.GetValueOrDefault(file.Key, string.Empty)))
+            .Select(file => file.Key)
+            .ShouldBeEmpty();
         agentUiCode
             .Where(file => Wrapper().IsMatch(file.Value))
             .Select(file => file.Key)
             .ShouldBeEmpty();
     }
+
+    private static int DiscardArms(string code) => DiscardArm().Count(code);
 
     [GeneratedRegex(@"^\s*(default:|_ =>)", RegexOptions.Multiline)]
     private static partial Regex DiscardArm();
