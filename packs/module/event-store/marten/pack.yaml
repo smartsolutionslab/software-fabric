@@ -12,6 +12,7 @@ files:
   # Instead of the bus's unit of work, whose per-module file is left out for a module on Marten.
   - { template: templates/ModuleUnitOfWork.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Infrastructure/EventStore/{{ module.namespace }}UnitOfWork.cs", per-module: true }
   - { template: templates/OnlyInfrastructureUsesMarten.cs.sbn, target: tests/Architecture.Tests/Rules/OnlyInfrastructureUsesMarten.cs }
+  - { template: templates/MartenWritesAreCommitted.cs.sbn, target: tests/Architecture.Tests/Rules/MartenWritesAreCommitted.cs }
 declares-slots:
   - { slot: event-store.json-converters, description: "Statements on JsonSerializerOptions json, the System.Text.Json options every module's Marten store serialises its events and documents with, each indented twelve spaces: json.Converters.Add(new SomeConverter()). Rendered only with a contribution; a pack that is not always combined with Marten contributes with optional: true." }
 slots:
@@ -25,4 +26,4 @@ agents:
 adr: docs/adr.md
 gates:
   - { kind: architecture-test, describes: "Only a module's Infrastructure project references Marten.", file: templates/OnlyInfrastructureUsesMarten.cs.sbn }
-  - { kind: ci-step, describes: "Over every bus transport, a request that fails before its commit stores no events and sends no integration event, a commit the event store refuses sends nothing, and a commit that succeeds sends its event once; checked against the running host (EventStoreOutboxTests)." }
+  - { kind: architecture-test, describes: "On Marten, a module's Application type that calls SaveAsync or PublishAsync also calls CommitAsync: both only stage.", file: templates/MartenWritesAreCommitted.cs.sbn }

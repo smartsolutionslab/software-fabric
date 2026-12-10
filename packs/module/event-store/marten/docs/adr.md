@@ -22,6 +22,6 @@ Built without tenancy only: generating it with a tenancy option fails, because t
 
 - A stream is append-only; an event's type name is part of the stored data, so renaming an event type needs a Marten event type alias.
 - The `409` is generic: the handler knows that the stream existed, not which rule of the domain the id stands for. A caller that needs to know gets it from the application-level check.
-- Every command that changes an aggregate ends with `CommitAsync`; a `SaveAsync` without it stores nothing.
+- Every command that changes an aggregate ends with `CommitAsync`; a `SaveAsync` without it stores nothing. The architecture rule `MartenWritesAreCommitted` fails a type in a module's Application project that calls `SaveAsync` or `PublishAsync` without calling `CommitAsync`.
 - No module needs to find and re-announce events whose integration events were lost: a commit stores both or neither (docs/adr/0024 of the generator).
 - A table the module writes through its DbContext beside the events is saved after them, in a transaction of its own: a failure there leaves the events and their messages committed and the table behind, as before.

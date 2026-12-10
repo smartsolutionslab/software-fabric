@@ -52,6 +52,9 @@ only the module commit their events without a running host.
   (`EventStoreOutboxTests`, over every transport). A failed commit keeps the staged events and the queued messages,
   and each attempt publishes through a Wolverine message context of its own, so calling `CommitAsync` again on the
   same unit of work commits both, and sends each event once.
+- The gate in a generated project is the architecture rule `MartenWritesAreCommitted`: a type in a Marten module's
+  Application project that calls `SaveAsync` or `PublishAsync` without calling `CommitAsync` fails the build, since its
+  tests' in-memory stores would keep a save production never commits.
 - `IAggregateStore.SaveAsync` means different things per event store: staged on Marten, stored on KurrentDB. A handler
   written for Marten (save, publish, commit) is correct on KurrentDB too; the reverse ordering advice stays only in
   KurrentDB's agent rules.

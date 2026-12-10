@@ -136,6 +136,38 @@ public sealed class ModuleSampleTests
         files["AGENTS.md"].ShouldNotContain("Save the aggregate before publishing");
     }
 
+    /// <summary>
+    /// On Marten <c>SaveAsync</c> and <c>PublishAsync</c> only stage (#924), so a use case that calls either without the
+    /// unit of work's commit stores nothing in production, although an in-memory store in its tests keeps the save: the
+    /// generated project's architecture tests fail it, naming the type.
+    /// </summary>
+    [Fact]
+    public void On_marten_a_handler_that_stages_without_committing_fails_the_architecture_tests_naming_it()
+    {
+        using var project = new GeneratedProject("industrial-event-driven-mfe");
+        project.AddModule("billing");
+        var handler = Path.Combine(project.ProjectDirectory, "src", "Modules", "Billing", "Billing.Application", "Commands", "CreateSample", "CreateSampleHandler.cs");
+        var source = File.ReadAllText(handler);
+        source.ShouldContain("        await unitOfWork.CommitAsync(cancellationToken);\n");
+        project.Write(Application + "Commands/CreateSample/CreateSampleHandler.cs", source.Replace("        await unitOfWork.CommitAsync(cancellationToken);\n", "        _ = unitOfWork;\n", StringComparison.Ordinal));
+        project.Write(Application + "SampleAnnouncer.cs", """
+            namespace Shop.Modules.Billing.Application;
+
+            public sealed class SampleAnnouncer(IBillingUnitOfWork unitOfWork)
+            {
+                public Task AnnounceAsync(Shop.Contracts.IntegrationEvent announcement) => unitOfWork.PublishAsync(announcement);
+            }
+            """);
+        project.Build();
+
+        var (exitCode, output) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
+
+        exitCode.ShouldNotBe(0, output);
+        output.ShouldContain("Rule_holds(rule: \"MartenWritesAreCommitted\")", customMessage: output);
+        output.ShouldContain("src/Modules/Billing/Billing.Application/Commands/CreateSample/CreateSampleHandler.cs: CreateSampleHandler calls SaveAsync but never CommitAsync", customMessage: output);
+        output.ShouldContain("src/Modules/Billing/Billing.Application/SampleAnnouncer.cs: SampleAnnouncer calls PublishAsync but never CommitAsync", customMessage: output);
+    }
+
     /// <summary>KurrentDB has no transaction to share: its SaveAsync stores at once, and its module keeps the bus's unit of work.</summary>
     [Fact]
     public void On_kurrentdb_the_module_keeps_the_buses_unit_of_work_and_the_docs_say_saveasync_stores_at_once()

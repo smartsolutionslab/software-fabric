@@ -53,7 +53,8 @@ public sealed class EventStoreOutboxTests
     /// Issues an invoice without looking for it first, stages its events, publishes the event announcing it, and commits;
     /// with <c>?fail=true</c> it throws between the publish and the commit, as a handler that fails late would; with
     /// <c>?retry=true</c> its first commit fails (cancelled) and it commits again on the same unit of work; with
-    /// <c>?publish=false</c> it publishes nothing.
+    /// <c>?publish=false</c> it publishes nothing; with <c>?ledger=true</c> it stages through <c>IInvoiceLedger</c>, another
+    /// Application interface the module's aggregate store implements.
     /// </summary>
     private const string InvoiceEndpoints = """
         using Microsoft.AspNetCore.Builder;
@@ -70,9 +71,18 @@ public sealed class EventStoreOutboxTests
         {
             public void Map(IEndpointRouteBuilder endpoints)
             {
-                endpoints.MapPost("/invoices/{id}", async (Guid id, bool? fail, bool? retry, bool? publish, IBillingAggregateStore invoices, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
+                endpoints.MapPost("/invoices/{id}", async (Guid id, bool? fail, bool? retry, bool? publish, bool? ledger, IBillingAggregateStore invoices, IInvoiceLedger invoiceLedger, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
                 {
-                    await invoices.SaveAsync(Invoice.Issue(new InvoiceId(id), 42m), cancellationToken);
+                    var invoice = Invoice.Issue(new InvoiceId(id), 42m);
+                    if (ledger == true)
+                    {
+                        await invoiceLedger.RecordAsync(invoice, cancellationToken);
+                    }
+                    else
+                    {
+                        await invoices.SaveAsync(invoice, cancellationToken);
+                    }
+
                     if (publish != false)
                     {
                         await unitOfWork.PublishAsync(new InvoiceIssuedV1(id));
@@ -136,6 +146,34 @@ public sealed class EventStoreOutboxTests
         }
         """;
 
+    private const string InvoiceLedger = """
+        using Shop.Modules.Billing.Domain.Invoices;
+
+        namespace Shop.Modules.Billing.Application;
+
+        public interface IInvoiceLedger
+        {
+            Task RecordAsync(Invoice invoice, CancellationToken cancellationToken);
+        }
+        """;
+
+    /// <summary>The generated adapter, implementing a second Application interface over the same staged events.</summary>
+    private const string AggregateStore = """
+        using Shop.BuildingBlocks.EventStore;
+        using Shop.Modules.Billing.Application;
+        using Shop.Modules.Billing.Domain.Invoices;
+
+        namespace Shop.Modules.Billing.Infrastructure.EventStore;
+
+        public sealed class BillingAggregateStore(IBillingEventStore store)
+            : MartenAggregateStore<IBillingEventStore>(store), IBillingAggregateStore, IInvoiceLedger
+        {
+            public const string Schema = "billing";
+
+            public Task RecordAsync(Invoice invoice, CancellationToken cancellationToken) => SaveAsync(invoice, cancellationToken);
+        }
+        """;
+
     [Theory]
     [InlineData("none")]
     [InlineData("rabbitmq")]
@@ -158,6 +196,8 @@ public sealed class EventStoreOutboxTests
 
             public sealed record InvoiceIssuedV1(Guid InvoiceId) : IntegrationEvent;
             """);
+        project.Write("src/Modules/Billing/Billing.Application/IInvoiceLedger.cs", InvoiceLedger);
+        project.Write("src/Modules/Billing/Billing.Infrastructure/EventStore/BillingAggregateStore.cs", AggregateStore);
         project.Write("src/Modules/Billing/Billing.Api/InvoiceEndpoints.cs", InvoiceEndpoints);
         project.Write("src/Modules/Shipping/Shipping.Application/InvoiceIssuedConsumer.cs", Consumer);
         project.Write("src/Modules/Shipping/Shipping.Api/Deliveries.cs", Deliveries);
@@ -250,6 +290,18 @@ public sealed class EventStoreOutboxTests
         using (var response = await host.GetAsync($"/billing/invoices/{retriedQuietly}"))
         {
             response.StatusCode.ShouldBe(HttpStatusCode.NoContent, "A retried commit without a message lost the events its failed attempt had staged.");
+        }
+
+        // Staged through another Application interface of the same store: the unit of work commits those events too.
+        var recorded = Guid.CreateVersion7();
+        using (var response = await host.PostAsync($"/billing/invoices/{recorded}?ledger=true"))
+        {
+            response.StatusCode.ShouldBe(HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        }
+
+        using (var response = await host.GetAsync($"/billing/invoices/{recorded}"))
+        {
+            response.StatusCode.ShouldBe(HttpStatusCode.NoContent, "Events staged through another interface of the aggregate store were not committed.");
         }
 
         // Long enough for a message that should not exist to arrive: delivery took well under this above.
