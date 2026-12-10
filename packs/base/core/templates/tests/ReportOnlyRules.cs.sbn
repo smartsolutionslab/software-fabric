@@ -1,3 +1,5 @@
+using YamlDotNet.RepresentationModel;
+
 namespace {{ namespace }}.Architecture.Tests;
 
 /// <summary>
@@ -59,10 +61,18 @@ public static class ReportOnlyRules
             return null;
         }
 
-        return File.ReadLines(Path.Combine(directory.FullName, "fabric.yaml"))
-            .Where(line => line.StartsWith("generator: ", StringComparison.Ordinal))
-            .Select(line => line["generator: ".Length..].Trim())
-            .FirstOrDefault();
+        // Read as YAML, as fabric reads it: a quoted version, a comment after it or a tab before it is the same version.
+        var stream = new YamlStream();
+        using (var reader = new StreamReader(Path.Combine(directory.FullName, "fabric.yaml")))
+        {
+            stream.Load(reader);
+        }
+
+        return stream.Documents.FirstOrDefault()?.RootNode is YamlMappingNode root
+            && root.Children.TryGetValue(new YamlScalarNode("generator"), out var generator)
+            && generator is YamlScalarNode { Value: { } version }
+            ? version
+            : null;
     }
 
     /// <summary>SemVer precedence: by major, minor and patch, and a pre-release (<c>0.13.0-dev</c>) before its release.</summary>

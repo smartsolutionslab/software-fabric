@@ -36,23 +36,13 @@ public static partial class Renderer
         ArgumentNullException.ThrowIfNull(rootNamespace);
 
         List<string> errors = [];
-        var reportOnlyRules = Written(catalog, composition, choices, name, rootNamespace);
-        var model = Model(catalog, choices, name, rootNamespace, reportOnlyRules);
         var functions = Functions(composition, errors);
-
-        var slots = new ScriptObject();
-        foreach (var (slot, entries) in composition.Slots.Where(slot => slot.Key != Composer.TemplateFunctionsSlot))
-        {
-            // A contribution that renders empty or whitespace-only under its pack's conditions leaves no trace, not even a separator.
-            var parts = entries
-                .Select(entry => RenderTemplate(entry.Pack, entry.Contribution.Template, functions, errors, model))
-                .OfType<string>()
-                .Where(part => !string.IsNullOrWhiteSpace(part));
-            var separator = composition.SlotSeparators?.GetValueOrDefault(slot) ?? "\n";
-            slots.SetValue(slot, string.Join(separator, parts), readOnly: true);
-        }
+        var reportOnlyRules = Written(catalog, composition, choices, name, rootNamespace, functions);
+        var model = Model(catalog, choices, name, rootNamespace, reportOnlyRules);
+        var slots = Slots(composition, functions, errors, model);
 
         List<RenderedFile> files = [];
+        List<ComposedFile> written = [];
         foreach (var file in composition.Files)
         {
             var scope = new ScriptObject { ["slots"] = slots };
@@ -66,15 +56,39 @@ public static partial class Renderer
                 continue;
             }
 
+            written.Add(file);
             if (RenderTemplate(file.Pack, file.File.Template, functions, errors, model, scope) is { } content)
             {
                 files.Add(new RenderedFile(file.Target, content));
             }
         }
 
+        // Membership was decided on slots rendered without the rules; a slot that reads them could write a rule's file it left out, or the reverse.
+        errors.AddRange(composition.ReportOnlyRules
+            .Where(rule => written.Any(file => Generates(file, rule)) != reportOnlyRules.Contains(rule))
+            .Select(rule => $"{rule.Name}: whether its file is written depends on report_only_rules, through a slot its condition reads (ADR-0021)."));
+
         return errors.Count > 0
             ? new RenderedProject([], errors)
             : new RenderedProject([.. files.OrderBy(file => file.Path, StringComparer.Ordinal)], []) { ReportOnlyRules = reportOnlyRules };
+    }
+
+    /// <summary>Every slot's contributions rendered and joined, as templates and conditions see them.</summary>
+    private static ScriptObject Slots(Composition composition, IReadOnlyList<Template> functions, List<string> errors, ScriptObject model)
+    {
+        var slots = new ScriptObject();
+        foreach (var (slot, entries) in composition.Slots.Where(slot => slot.Key != Composer.TemplateFunctionsSlot))
+        {
+            // A contribution that renders empty or whitespace-only under its pack's conditions leaves no trace, not even a separator.
+            var parts = entries
+                .Select(entry => RenderTemplate(entry.Pack, entry.Contribution.Template, functions, errors, model))
+                .OfType<string>()
+                .Where(part => !string.IsNullOrWhiteSpace(part));
+            var separator = composition.SlotSeparators?.GetValueOrDefault(slot) ?? "\n";
+            slots.SetValue(slot, string.Join(separator, parts), readOnly: true);
+        }
+
+        return slots;
     }
 
     /// <summary>
@@ -132,25 +146,40 @@ public static partial class Renderer
 
     /// <summary>
     /// The composition's report-only rules whose file is written (ADR-0021): a gated file whose <c>when</c> is false
-    /// generates no rule. Its condition is evaluated before the templates see the rules, so it sees none itself; an error
-    /// in it is reported when the file is rendered.
+    /// generates no rule. Its condition sees the slots it is rendered with, rendered before the templates see the rules,
+    /// so without them; an error in either is reported when the file is rendered.
     /// </summary>
-    private static List<ReportOnlyRule> Written(CatalogModel catalog, Composition composition, ProjectChoices choices, string name, string rootNamespace)
+    private static List<ReportOnlyRule> Written(
+        CatalogModel catalog,
+        Composition composition,
+        ProjectChoices choices,
+        string name,
+        string rootNamespace,
+        IReadOnlyList<Template> functions)
     {
+        if (composition.ReportOnlyRules.Count == 0)
+        {
+            return [];
+        }
+
         var model = Model(catalog, choices, name, rootNamespace, []);
         List<string> ignored = [];
+        var slots = Slots(composition, functions, ignored, model);
         return [.. composition.ReportOnlyRules.Where(rule => composition.Files.Any(file =>
-            file.Module == rule.Module
-            && file.Target.EndsWith(".cs", StringComparison.Ordinal)
-            && Composer.RuleName(file.Target) == rule.Name
-            && file.Pack.Gates.Any(gate => gate.EnforcedFrom == rule.Release && gate.File == file.File.Template)
-            && (file.File.When is not { } condition || Holds(file, condition, ignored, model, Scope(catalog, choices, file)))))];
+            Generates(file, rule)
+            && (file.File.When is not { } condition || Holds(file, condition, ignored, model, Scope(catalog, choices, file, slots)))))];
     }
 
-    private static ScriptObject Scope(CatalogModel catalog, ProjectChoices choices, ComposedFile file) =>
+    private static bool Generates(ComposedFile file, ReportOnlyRule rule) =>
+        file.Module == rule.Module
+        && file.Target.EndsWith(".cs", StringComparison.Ordinal)
+        && Composer.RuleName(file.Target) == rule.Name
+        && file.Pack.Gates.Any(gate => gate.EnforcedFrom == rule.Release && gate.File == file.File.Template);
+
+    private static ScriptObject Scope(CatalogModel catalog, ProjectChoices choices, ComposedFile file, ScriptObject slots) =>
         file.Module is { } module
-            ? new ScriptObject { ["slots"] = new ScriptObject(), ["module"] = Module(catalog, module, choices.Modules[module], []) }
-            : new ScriptObject { ["slots"] = new ScriptObject() };
+            ? new ScriptObject { ["slots"] = slots, ["module"] = Module(catalog, module, choices.Modules[module], []) }
+            : new ScriptObject { ["slots"] = slots };
 
     /// <summary>
     /// Evaluates a file's <c>when</c>. Only <c>true</c> or <c>false</c> is an answer: a condition that does not parse, fails or yields anything else is
