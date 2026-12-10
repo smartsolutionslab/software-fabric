@@ -16,6 +16,7 @@ slots:
   - { slot: web.imports, template: templates/import.sbn, order: 5 }
   - { slot: web.providers, template: templates/provider.sbn, order: 10 }
   - { slot: web.restricted-imports, template: templates/restricted.sbn, order: 15 }
+  - { slot: web.lint-configs, template: templates/lint-config.sbn }
 agents:
   agents-md: docs/agents.md
 adr: docs/adr.md
@@ -26,3 +27,4 @@ gates:
   - { kind: unit-test, describes: "settle answers a mutation's value as { ok: true, value } and its failure as { ok: false, error } instead of rejecting (src/lib/settle.test.ts).", file: templates/settle/settle.test.ts.sbn }
   - { kind: unit-test, describes: "With notify (shadcn or shadcn-vue in a single-page app), the query client reports a refetch failing while the query shows data and a mutation without its own onError with notify.failure, not a first load, a handled mutation or a 401, and the factory's onQueryError and onMutationError replace the defaults (src/providers/query-errors.test.tsx).", file: templates/query-errors.test.tsx.sbn }
   - { kind: unit-test, describes: "With notify (shadcn or shadcn-vue in a single-page app), the query client reports a refetch failing while the query shows data and a mutation without its own onError with notify.failure, not a first load, a handled mutation or a 401, and the factory's onQueryError and onMutationError replace the defaults (src/providers/query-errors.test.ts).", file: templates/query-errors.test.ts.sbn }
+  - { kind: lint-rule, describes: "With notify (shadcn or shadcn-vue in a single-page app), an onError given to mutate or mutateAsync, which the query client cannot see, fails lint: a mutation's own onError goes on its hook.", file: templates/lint-config.sbn }

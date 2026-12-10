@@ -90,6 +90,45 @@ public sealed class WebBuildingBlocksTests
         provider.ShouldContain("notify.failure(");
     }
 
+    /// <summary>
+    /// The query client sees a mutation's own onError only on its hook: TanStack Query keeps one given to mutate or
+    /// mutateAsync out of the mutation's options, so the default would report that failure a second time. Lint refuses
+    /// it, under the name the call is made with too (review of #954).
+    /// </summary>
+    [Theory]
+    [InlineData(Lean)]
+    [InlineData(Vue)]
+    [InlineData(React, "frontend.state=zustand-tanstack-query", "frontend.api-client=orval")]
+    [InlineData(Vue, "frontend.state=tanstack-query")]
+    public void With_notify_lint_refuses_an_onError_given_to_mutate_or_mutateAsync(string profile, params string[] overrides)
+    {
+        using var project = new GeneratedProject(profile, overrides);
+        var web = Path.Combine(project.ProjectDirectory, "web");
+        var (installExitCode, install) = Shell.Run(web, "pnpm", "install");
+        installExitCode.ShouldBe(0, install);
+        var package = profile == Vue ? "@tanstack/vue-query" : "@tanstack/react-query";
+        project.Write("web/app/src/lib/useSaveTwice.ts", $$"""
+            import { useMutation } from '{{package}}';
+
+            export function useSaveTwice() {
+              const { mutate, mutateAsync: save } = useMutation({ mutationFn: async (name: string) => name });
+              const onHook = useMutation({ mutationFn: async (name: string) => name, onError: () => undefined });
+              return (name: string) => {
+                mutate(name, { onError: () => undefined });
+                void save(name, { onError: () => undefined });
+                onHook.mutate(name, { onError: () => undefined });
+                onHook.mutate(name);
+              };
+            }
+            """);
+
+        var (lintExitCode, lint) = Shell.Run(web, "pnpm", "lint");
+
+        lintExitCode.ShouldNotBe(0, lint);
+        lint.Split('\n').Count(line => line.Contains("query-errors/on-error-on-the-hook", StringComparison.Ordinal)).ShouldBe(3, lint);
+        lint.ShouldContain("Give the mutation's onError to its hook");
+    }
+
     /// <summary>Out of scope: the other UI libraries, form libraries and routers do not get them.</summary>
     [Theory]
     [InlineData(React, "web/app/src/components/ui/load-failure.tsx", "frontend.ui-library=radix-headless")]
@@ -137,6 +176,7 @@ public sealed class WebBuildingBlocksTests
                 "src/lib/paging.test.ts > choosing a page puts it in the address and keeps the rest of the address",
                 "src/lib/paging.test.ts > choosing a page size starts again from the first page",
                 "src/components/ui/ListPager.test.ts > a list longer than a page says which page it shows and asks for the page before and after",
+                "src/components/ui/ListPager.test.ts > a page past the end of the list still offers the way back to its last page",
                 "src/components/ui/ListPager.axe.test.ts > the pager has no accessibility violations axe can find on a page in between in the dark theme",
                 "src/components/ui/load-failure/LoadFailure.test.ts > a failed load says so as an alert and asks the query again on Try again",
                 "src/components/ui/load-failure/LoadFailure.axe.test.ts > the load failure has no accessibility violations axe can find when a load failed in the dark theme",
@@ -152,6 +192,7 @@ public sealed class WebBuildingBlocksTests
                 "src/lib/paging.test.tsx > choosing a page puts it in the address and keeps the rest of the address",
                 "src/lib/paging.test.tsx > choosing a page size starts again from the first page",
                 "src/components/ui/list-pager.test.tsx > a list longer than a page says which page it shows and asks for the page before and after",
+                "src/components/ui/list-pager.test.tsx > a page past the end of the list still offers the way back to its last page",
                 "src/components/ui/list-pager.axe.test.tsx > the pager has no accessibility violations axe can find on a page in between in the dark theme",
                 "src/components/ui/load-failure.test.tsx > a failed load says so as an alert and asks the query again on Try again",
                 "src/components/ui/load-failure.axe.test.tsx > the load failure has no accessibility violations axe can find when a load failed in the dark theme",
