@@ -69,12 +69,16 @@ public sealed class RequestTool : McpServerTool
 
     public override IReadOnlyList<object> Metadata { get; }
 
-    public override async ValueTask<CallToolResult> InvokeAsync(RequestContext<CallToolRequestParams> request, CancellationToken cancellationToken)
+    public override async ValueTask<CallToolResult> InvokeAsync(
+        RequestContext<CallToolRequestParams> request,
+        CancellationToken cancellationToken)
     {
         {{ not_null "request" }}
 
         // The arguments are a caller's, often a model's, input: they become the request record or nothing.
-        var arguments = JsonSerializer.SerializeToElement(request.Params?.Arguments ?? new Dictionary<string, JsonElement>(), Json);
+        var arguments = JsonSerializer.SerializeToElement(
+            request.Params?.Arguments ?? new Dictionary<string, JsonElement>(),
+            Json);
         object? message;
         try
         {
@@ -85,10 +89,7 @@ public sealed class RequestTool : McpServerTool
             return Failed($"The arguments are not a {definition.Request.Name}: {exception.Message}");
         }
 
-        if (message is null)
-        {
-            return Failed($"The arguments are not a {definition.Request.Name}.");
-        }
+        if (message is null) return Failed($"The arguments are not a {definition.Request.Name}.");
 
         var dispatcher = request.Services!.GetRequiredService<IDispatcher>();
         var dispatch = typeof(IDispatcher)
@@ -103,10 +104,7 @@ public sealed class RequestTool : McpServerTool
     private static CallToolResult Answer(object result)
     {
         var type = result.GetType();
-        if (!type.IsGenericType || type.GetGenericTypeDefinition() != typeof(Result<,>))
-        {
-            return Succeeded(result);
-        }
+        if (!type.IsGenericType || type.GetGenericTypeDefinition() != typeof(Result<,>)) return Succeeded(result);
 
         if ((bool)type.GetProperty(nameof(Result<object, object>.IsSuccess))!.GetValue(result)!)
         {
@@ -114,7 +112,10 @@ public sealed class RequestTool : McpServerTool
         }
 
         var error = type.GetProperty(nameof(Result<object, object>.Error))!.GetValue(result)!;
-        return Failed(error is ApiError apiError ? $"{apiError.Code}: {apiError.Message}" : JsonSerializer.Serialize(error, error.GetType(), Json));
+        return Failed(error is ApiError apiError ? $"{apiError.Code}: {apiError.Message}" : JsonSerializer.Serialize(
+            error,
+            error.GetType(),
+            Json));
     }
 
     private static CallToolResult Succeeded(object value) =>

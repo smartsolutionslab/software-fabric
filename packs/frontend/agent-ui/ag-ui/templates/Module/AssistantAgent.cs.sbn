@@ -12,7 +12,9 @@ namespace {{ namespace }}.Modules.Assistant.Application.Agents;
 /// </summary>
 public static class AssistantAgent
 {
-    public static AIAgent Create(IChatClient model, IDispatcher dispatcher) =>
+    public static AIAgent Create(
+        IChatClient model,
+        IDispatcher dispatcher) =>
         model.AsAIAgent(
             instructions: "You help with the words of a text. Use the tools for every count; never guess one.",
             name: "assistant",

@@ -27,7 +27,9 @@ public sealed class OnlyModulePoliciesCheckClaims : IArchitectureRule
         List<string> violations = [];
         foreach (var path in Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories)
             .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
-            .Where(path => !path.Contains("/bin/", StringComparison.Ordinal) && !path.Contains("/obj/", StringComparison.Ordinal))
+            .Where(path => !path.Contains(
+                "/bin/",
+                StringComparison.Ordinal) && !path.Contains("/obj/", StringComparison.Ordinal))
             .Order(StringComparer.Ordinal))
         {
             var source = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, path))).GetRoot();
@@ -46,7 +48,9 @@ public sealed class OnlyModulePoliciesCheckClaims : IArchitectureRule
         {
             var check = CalledName(invocation) switch
             {
-                "HasClaim" when !Implements(invocation, Registration) && !Implements(invocation, Transformation) => "HasClaim",
+                "HasClaim" when !Implements(invocation, Registration) && !Implements(
+                    invocation,
+                    Transformation) => "HasClaim",
                 "RequireClaim" when !Implements(invocation, Registration) => "RequireClaim",
                 _ => null,
             };
@@ -67,7 +71,9 @@ public sealed class OnlyModulePoliciesCheckClaims : IArchitectureRule
             _ => null,
         };
 
-    private static bool Implements(SyntaxNode node, string interfaceName) =>
+    private static bool Implements(
+        SyntaxNode node,
+        string interfaceName) =>
         node.Ancestors().OfType<TypeDeclarationSyntax>().Any(type =>
             type.BaseList?.Types.Any(baseType => RightmostTypeName(baseType.Type) == interfaceName) == true);
 

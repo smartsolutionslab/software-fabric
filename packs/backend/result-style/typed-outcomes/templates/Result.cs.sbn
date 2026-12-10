@@ -16,7 +16,10 @@ public readonly struct Result<TValue, TError> : Result<TValue, TError>.IUnionMem
     private readonly TError error;
     private readonly bool isSuccess;
 
-    private Result(TValue value, TError error, bool isSuccess)
+    private Result(
+        TValue value,
+        TError error,
+        bool isSuccess)
     {
         this.value = value;
         this.error = error;
@@ -75,7 +78,9 @@ public readonly struct Result<TValue, TError> : Result<TValue, TError>.IUnionMem
     public static Result<TValue, TError> Failure(TError error) => new(default!, error, isSuccess: false);
 #pragma warning restore CA1000
 
-    public TOut Match<TOut>(Func<TValue, TOut> onSuccess, Func<TError, TOut> onFailure)
+    public TOut Match<TOut>(
+        Func<TValue, TOut> onSuccess,
+        Func<TError, TOut> onFailure)
     {
         {{ not_null "onSuccess" }}
         {{ not_null "onFailure" }}

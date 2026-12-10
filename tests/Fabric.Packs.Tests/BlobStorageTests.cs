@@ -49,7 +49,10 @@ public sealed class BlobStorageTests
 
         public sealed class InvoiceFiles(ModuleBlobStore<InvoiceFiles> files)
         {
-            public Task UploadAsync(Guid invoice, Stream content, CancellationToken cancellationToken) =>
+            public Task UploadAsync(
+                Guid invoice,
+                Stream content,
+                CancellationToken cancellationToken) =>
                 files.UploadAsync(BlobName.From($"invoices/{invoice}"), content, cancellationToken);
         }
         """;
@@ -167,8 +170,8 @@ public sealed class BlobStorageTests
 
         var store = files[$"{Store}/ModuleBlobStore.cs"];
         store.ShouldContain("public sealed class ModuleBlobStore<TModule>");
-        store.ShouldContain("public async Task UploadAsync(BlobName name, Stream content, CancellationToken cancellationToken)");
-        store.ShouldContain("public async Task<Option<Stream>> OpenReadAsync(BlobName name, CancellationToken cancellationToken)");
+        store.ShouldContain("public async Task UploadAsync(\n        BlobName name,\n        Stream content,\n        CancellationToken cancellationToken)");
+        store.ShouldContain("public async Task<Option<Stream>> OpenReadAsync(\n        BlobName name,\n        CancellationToken cancellationToken)");
         store.ShouldNotContain("overwrite: true");
         store.ShouldNotContain("Sas", Case.Sensitive, "O1: no signed URLs until a pilot has signed one in Azure.");
         store.ShouldNotContain("Copy", Case.Sensitive, "O2: no copy between containers.");
@@ -183,7 +186,7 @@ public sealed class BlobStorageTests
     {
         var store = Files(Profile, AzureBlob, "backend.absence=nullable")[$"{Store}/ModuleBlobStore.cs"];
 
-        store.ShouldContain("public async Task<Stream?> OpenReadAsync(BlobName name, CancellationToken cancellationToken)");
+        store.ShouldContain("public async Task<Stream?> OpenReadAsync(\n        BlobName name,\n        CancellationToken cancellationToken)");
         store.ShouldNotContain("Option<");
     }
 

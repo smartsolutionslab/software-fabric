@@ -17,6 +17,8 @@ public static class EvalPrompt
         var (input, groundingContext) = example;
         return groundingContext is null
             ? [new ChatMessage(ChatRole.User, input)]
-            : [new ChatMessage(ChatRole.System, Instruction), new ChatMessage(ChatRole.User, $"<records>\n{groundingContext}\n</records>\n\n{input}")];
+            : [new ChatMessage(ChatRole.System, Instruction), new ChatMessage(
+                ChatRole.User,
+                $"<records>\n{groundingContext}\n</records>\n\n{input}")];
     }
 }

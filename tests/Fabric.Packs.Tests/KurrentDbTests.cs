@@ -27,7 +27,9 @@ public sealed class KurrentDbTests
 
         public sealed record InvoiceId(Guid Value) : IAggregateId;
 
-        public sealed record InvoiceIssued(Guid Invoice, decimal Amount) : IDomainEvent;
+        public sealed record InvoiceIssued(
+            Guid Invoice,
+            decimal Amount) : IDomainEvent;
 
         public sealed record InvoicePaid(Guid Invoice) : IDomainEvent;
 
@@ -41,7 +43,9 @@ public sealed class KurrentDbTests
 
             public bool IsPaid { get; private set; }
 
-            public static Invoice Issue(InvoiceId id, decimal amount)
+            public static Invoice Issue(
+                InvoiceId id,
+                decimal amount)
             {
                 Ensure.That(id).IsNotNull();
 
@@ -85,12 +89,16 @@ public sealed class KurrentDbTests
                 {
                     var invoice = Invoice.Issue(id, 42m);
                     invoice.Pay();
-                    await scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>().SaveAsync(invoice, cancellationToken);
+                    await scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>().SaveAsync(
+                        invoice,
+                        cancellationToken);
                 }
 
                 await using (var scope = provider.CreateAsyncScope())
                 {
-                    var loaded = await scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>().LoadAsync<Invoice>(id, cancellationToken);
+                    var loaded = await scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>().LoadAsync<Invoice>(
+                        id,
+                        cancellationToken);
 
                     loaded.HasValue.ShouldBeTrue();
                     loaded.Value.Id.ShouldBe(id);
@@ -109,7 +117,9 @@ public sealed class KurrentDbTests
 
                 await using (var scope = provider.CreateAsyncScope())
                 {
-                    await scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>().SaveAsync(Invoice.Issue(id, 7m), cancellationToken);
+                    await scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>().SaveAsync(
+                        Invoice.Issue(id, 7m),
+                        cancellationToken);
                 }
 
                 await using (var scope = provider.CreateAsyncScope())
@@ -122,7 +132,9 @@ public sealed class KurrentDbTests
 
                 await using (var scope = provider.CreateAsyncScope())
                 {
-                    var loaded = (await scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>().LoadAsync<Invoice>(id, cancellationToken)).Value;
+                    var loaded = (await scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>().LoadAsync<Invoice>(
+                        id,
+                        cancellationToken)).Value;
                     loaded.IsPaid.ShouldBeTrue();
                     loaded.Version.ShouldBe(2);
                 }
@@ -170,11 +182,17 @@ public sealed class KurrentDbTests
                 {
                     var invoice = Invoice.Issue(id, 3m);
                     invoice.Pay();
-                    await scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>().SaveAsync(invoice, cancellationToken);
+                    await scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>().SaveAsync(
+                        invoice,
+                        cancellationToken);
                 }
 
                 List<string> types = [];
-                await foreach (var stored in provider.GetRequiredService<KurrentDBClient>().ReadStreamAsync(Direction.Forwards, $"billing-{id.Value}", StreamPosition.Start, cancellationToken: cancellationToken))
+                await foreach (var stored in provider.GetRequiredService<KurrentDBClient>().ReadStreamAsync(
+                    Direction.Forwards,
+                    $"billing-{id.Value}",
+                    StreamPosition.Start,
+                    cancellationToken: cancellationToken))
                 {
                     types.Add(stored.Event.EventType);
                     stored.Event.ContentType.ShouldBe("application/json");
@@ -208,16 +226,20 @@ public sealed class KurrentDbTests
         {
             public void Map(IEndpointRouteBuilder endpoints)
             {
-                endpoints.MapPut("/invoices/{id}", async (Guid id, IBillingAggregateStore invoices, CancellationToken cancellationToken) =>
-                {
-                    await invoices.SaveAsync(Invoice.Issue(new InvoiceId(id), 42m), cancellationToken);
-                    return Results.NoContent();
-                }).AllowAnonymous();
-                endpoints.MapGet("/invoices/{id}", async (Guid id, IBillingAggregateStore invoices, CancellationToken cancellationToken) =>
-                {
-                    var invoice = await invoices.LoadAsync<Invoice>(new InvoiceId(id), cancellationToken);
-                    return invoice.HasValue ? Results.Ok(invoice.Value.Amount) : Results.NotFound();
-                }).AllowAnonymous();
+                endpoints.MapPut(
+                    "/invoices/{id}",
+                    async (Guid id, IBillingAggregateStore invoices, CancellationToken cancellationToken) =>
+                    {
+                        await invoices.SaveAsync(Invoice.Issue(new InvoiceId(id), 42m), cancellationToken);
+                        return Results.NoContent();
+                    }).AllowAnonymous();
+                endpoints.MapGet(
+                    "/invoices/{id}",
+                    async (Guid id, IBillingAggregateStore invoices, CancellationToken cancellationToken) =>
+                    {
+                        var invoice = await invoices.LoadAsync<Invoice>(new InvoiceId(id), cancellationToken);
+                        return invoice.HasValue ? Results.Ok(invoice.Value.Amount) : Results.NotFound();
+                    }).AllowAnonymous();
             }
         }
         """;
@@ -318,7 +340,9 @@ public sealed class KurrentDbTests
 
             namespace Shop.Modules.Billing.Infrastructure.EventStore;
 
-            public sealed class BillingAuditTrail(ModuleEventStore events, ILogger<BillingAuditTrail> logger) : IBillingAuditTrail
+            public sealed class BillingAuditTrail(
+                ModuleEventStore events,
+                ILogger<BillingAuditTrail> logger) : IBillingAuditTrail
             {
                 public ModuleEventStore Events { get; } = events;
 
@@ -409,7 +433,11 @@ public sealed class KurrentDbTests
                     await store.SaveAsync(Sample.Create(id, SampleName.From("Ada")), cancellationToken);
 
                     (await store.LoadAsync<Sample>(id, cancellationToken)).Value.Name.ShouldBe(SampleName.From("Ada"));
-                    await foreach (var stored in provider.GetRequiredService<KurrentDBClient>().ReadStreamAsync(Direction.Forwards, $"billing-{id.Value}", StreamPosition.Start, cancellationToken: cancellationToken))
+                    await foreach (var stored in provider.GetRequiredService<KurrentDBClient>().ReadStreamAsync(
+                        Direction.Forwards,
+                        $"billing-{id.Value}",
+                        StreamPosition.Start,
+                        cancellationToken: cancellationToken))
                     {
                         Encoding.UTF8.GetString(stored.Event.Data.Span).ShouldBe($$$"""{"Id":"{{{id.Value}}}","Name":"Ada"}""");
                     }
@@ -421,10 +449,20 @@ public sealed class KurrentDbTests
                     var cancellationToken = TestContext.Current.CancellationToken;
                     await using var provider = Provider();
                     var id = SampleId.New();
-                    var stored = new EventData(Uuid.NewUuid(), "SampleCreated", Encoding.UTF8.GetBytes($$$"""{"Id":"{{{id.Value}}}","Name":"  "}"""), contentType: "application/json");
-                    await provider.GetRequiredService<KurrentDBClient>().AppendToStreamAsync($"billing-{id.Value}", StreamState.NoStream, [stored], cancellationToken: cancellationToken);
+                    var stored = new EventData(
+                        Uuid.NewUuid(),
+                        "SampleCreated",
+                        Encoding.UTF8.GetBytes($$$"""{"Id":"{{{id.Value}}}","Name":"  "}"""),
+                        contentType: "application/json");
+                    await provider.GetRequiredService<KurrentDBClient>().AppendToStreamAsync(
+                        $"billing-{id.Value}",
+                        StreamState.NoStream,
+                        [stored],
+                        cancellationToken: cancellationToken);
 
-                    await Should.ThrowAsync<GuardException>(() => provider.GetRequiredService<IBillingAggregateStore>().LoadAsync<Sample>(id, cancellationToken));
+                    await Should.ThrowAsync<GuardException>(() => provider.GetRequiredService<IBillingAggregateStore>().LoadAsync<Sample>(
+                        id,
+                        cancellationToken));
                 }
 
                 private static ServiceProvider Provider()

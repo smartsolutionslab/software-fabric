@@ -52,12 +52,11 @@ public sealed class WritesSharedRecordsRequiresTheCrossTenantRole : IArchitectur
                 .Select(endpoint => $"{Name(endpoint)} is mapped with both WritesSharedRecords() and AcrossTenants(): the one writes nothing, the other exists to write. Map it with one of them."))];
     }
 
-    private static bool RequiresTheRole(RouteEndpoint endpoint, IAuthorizationPolicyProvider policies)
+    private static bool RequiresTheRole(
+        RouteEndpoint endpoint,
+        IAuthorizationPolicyProvider policies)
     {
-        if (endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null)
-        {
-            return false;
-        }
+        if (endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null) return false;
 
         var policy = AuthorizationPolicy.CombineAsync(
             policies,

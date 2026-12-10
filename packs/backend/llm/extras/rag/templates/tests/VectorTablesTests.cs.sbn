@@ -31,7 +31,9 @@ public sealed class VectorTablesTests({{ database_fixture }})
 {{~ end ~}}
     {
 {{~ if services ~}}
-        var modules = Directory.EnumerateFiles(AppContext.BaseDirectory, "{{ namespace }}.Modules.*.Infrastructure.dll")
+        var modules = Directory.EnumerateFiles(
+            AppContext.BaseDirectory,
+            "{{ namespace }}.Modules.*.Infrastructure.dll")
             .Select(Path.GetFileName)
             .Order(StringComparer.Ordinal)
             .ToList();
@@ -55,7 +57,9 @@ public sealed class VectorTablesTests({{ database_fixture }})
         {{ `missing` | should_be_empty }};
     }
 {{~ else ~}}
-        var schemas = Directory.EnumerateFiles(AppContext.BaseDirectory, "{{ namespace }}.Modules.*.Infrastructure.dll")
+        var schemas = Directory.EnumerateFiles(
+            AppContext.BaseDirectory,
+            "{{ namespace }}.Modules.*.Infrastructure.dll")
             .Order(StringComparer.Ordinal)
             .Select(Assembly.LoadFrom)
             .SelectMany(assembly => assembly.GetTypes())
@@ -63,7 +67,9 @@ public sealed class VectorTablesTests({{ database_fixture }})
             .Select(VectorTables.SchemaOf)
 {{~ if schemas ~}}
             // The AppHost's tenants, which it gives the MigrationRunner as Tenancy:Tenants.
-            .SelectMany(schema => ((string[])["tenant-a", "tenant-b"]).Select(tenant => TenantSchemas.For(schema, tenant)))
+            .SelectMany(schema => ((string[])["tenant-a", "tenant-b"]).Select(tenant => TenantSchemas.For(
+                schema,
+                tenant)))
 {{~ end ~}}
             .ToList();
 
@@ -89,14 +95,18 @@ public sealed class VectorTablesTests({{ database_fixture }})
 
 {{~ if services ~}}
         {{ `(await ProblemsAsync(Schema, database.ConnectionString))` | should_be_empty }};
-        {{ `(await ScalarAsync($"SELECT count(*)::text FROM {VectorTables.Table(Schema)}", database.ConnectionString))` | should_be `"1"` }};
+        {{ `(await ScalarAsync(
+            $"SELECT count(*)::text FROM {VectorTables.Table(Schema)}",
+            database.ConnectionString))` | should_be `"1"` }};
     }
 
     /// <summary>The project's name of a service's module's Infrastructure assembly: order-handling is OrderHandling's.</summary>
     private static string Infrastructure(string module) =>
         $"{{ namespace }}.Modules.{string.Concat(module.Split('-', StringSplitOptions.RemoveEmptyEntries).Select(part => char.ToUpperInvariant(part[0]) + part[1..]))}.Infrastructure.dll";
 
-    private static async Task<List<string>> ProblemsAsync(string schema, string connectionString)
+    private static async Task<List<string>> ProblemsAsync(
+        string schema,
+        string connectionString)
     {
 {{~ else ~}}
         {{ `(await ProblemsAsync(Schema))` | should_be_empty }};
@@ -107,13 +117,17 @@ public sealed class VectorTablesTests({{ database_fixture }})
     {
 {{~ end ~}}
         List<string> problems = [];
-        var column = await ScalarAsync($"SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = to_regclass('{VectorTables.Table(schema).Replace("'", "''", StringComparison.Ordinal)}') AND attname = 'embedding'"{{ if services }}, connectionString{{ end }});
+        var column = await ScalarAsync(
+            $"SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = to_regclass('{VectorTables.Table(schema).Replace("'", "''", StringComparison.Ordinal)}') AND attname = 'embedding'"{{ if services }},
+            connectionString{{ end }});
         if (column != $"vector({VectorTables.Dimensions})")
         {
             problems.Add($"{schema}.embeddings has no embedding column of vector({VectorTables.Dimensions}) but '{column}'.");
         }
 
-        var index = await ScalarAsync($"SELECT string_agg(indexdef, '; ') FROM pg_indexes WHERE schemaname = '{schema.Replace("'", "''", StringComparison.Ordinal)}' AND tablename = 'embeddings'"{{ if services }}, connectionString{{ end }});
+        var index = await ScalarAsync(
+            $"SELECT string_agg(indexdef, '; ') FROM pg_indexes WHERE schemaname = '{schema.Replace("'", "''", StringComparison.Ordinal)}' AND tablename = 'embeddings'"{{ if services }},
+            connectionString{{ end }});
         if (index?.Contains("USING hnsw (embedding vector_cosine_ops)", StringComparison.Ordinal) != true)
         {
             problems.Add($"{schema}.embeddings has no HNSW cosine index: '{index}'.");
@@ -136,7 +150,9 @@ public sealed class VectorTablesTests({{ database_fixture }})
     }
 
 {{~ if services ~}}
-    private static async Task<string?> ScalarAsync(string sql, string connectionString)
+    private static async Task<string?> ScalarAsync(
+        string sql,
+        string connectionString)
     {
         await using var connection = new NpgsqlConnection(connectionString);
 {{~ else ~}}

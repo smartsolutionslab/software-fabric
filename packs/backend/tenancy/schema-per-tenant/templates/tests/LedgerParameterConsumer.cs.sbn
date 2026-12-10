@@ -7,7 +7,10 @@ namespace {{ namespace }}.Tenancy.Tests;
 public sealed class LedgerParameterConsumer
 {
     /// <summary>Records the entry in its tenant's ledger, then answers what that ledger holds.</summary>
-    public static async Task<IReadOnlyList<Guid>> Handle(LedgerEntryArrived message, LedgerDbContext ledger, CancellationToken cancellationToken)
+    public static async Task<IReadOnlyList<Guid>> Handle(
+        LedgerEntryArrived message,
+        LedgerDbContext ledger,
+        CancellationToken cancellationToken)
     {
         {{ not_null "message" }}
         {{ not_null "ledger" }}

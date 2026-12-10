@@ -23,19 +23,36 @@ using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
 
 namespace {{ namespace }}.Modules.Dashboards.Application.Queries.ListDashboards;
 
-public sealed class ListDashboardsHandler(IDashboardStore dashboards, ICurrentUser user)
+public sealed class ListDashboardsHandler(
+    IDashboardStore dashboards,
+    ICurrentUser user)
     : IQueryHandler<ListDashboards, Result<PagedResult<DashboardSummaryDto>, ApiError>>
 {
-    public async Task<Result<PagedResult<DashboardSummaryDto>, ApiError>> HandleAsync(ListDashboards query, CancellationToken cancellationToken)
+    public async Task<Result<PagedResult<DashboardSummaryDto>, ApiError>> HandleAsync(
+        ListDashboards query,
+        CancellationToken cancellationToken)
     {
         {{ not_null "query" }}
 
+{{~ if typed ~}}
+        if (user.Subject is not { } owner) return {{ fail "PagedResult<DashboardSummaryDto>" "DashboardsFailures.NotSignedIn()" }};
+{{~ else ~}}
         if (user.Subject is not { } owner)
         {
             return {{ fail "PagedResult<DashboardSummaryDto>" "DashboardsFailures.NotSignedIn()" }};
         }
+{{~ end ~}}
 
-        var page = await dashboards.ListAsync({{ if ddd }}DashboardOwner.From(owner){{ else }}owner{{ end }}, query.Page, query.PageSize, cancellationToken);
-        return {{ ok "PagedResult<DashboardSummaryDto>" "new PagedResult<DashboardSummaryDto>([.. page.Items.Select(dashboard => dashboard.ToDashboardSummaryDto())], page.TotalCount, page.Page, page.PageSize)" }};
+        var page = await dashboards.ListAsync(
+            {{ if ddd }}DashboardOwner.From(owner){{ else }}owner{{ end }},
+            query.Page,
+            query.PageSize,
+            cancellationToken);
+        var result = new PagedResult<DashboardSummaryDto>(
+            [.. page.Items.Select(dashboard => dashboard.ToDashboardSummaryDto())],
+            page.TotalCount,
+            page.Page,
+            page.PageSize);
+        return {{ ok "PagedResult<DashboardSummaryDto>" "result" }};
     }
 }

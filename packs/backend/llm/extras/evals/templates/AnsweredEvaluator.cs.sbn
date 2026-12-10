@@ -24,7 +24,10 @@ public sealed class AnsweredEvaluator : IEvaluator
         {{ not_null "modelResponse" }}
 
         var answered = !string.IsNullOrWhiteSpace(modelResponse.Text);
-        var metric = new NumericMetric(AnsweredMetricName, answered ? 5 : 1, answered ? "The model answered." : "The model's answer is empty.");
+        var metric = new NumericMetric(
+            AnsweredMetricName,
+            answered ? 5 : 1,
+            answered ? "The model answered." : "The model's answer is empty.");
         return ValueTask.FromResult(new EvaluationResult(metric));
     }
 }

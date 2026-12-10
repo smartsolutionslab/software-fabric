@@ -20,7 +20,9 @@ public class EmailTests({{ integration_fixture }})
         var cancellationToken = {{ test_cancellation_token }};
         var subject = $"Sent {Guid.CreateVersion7()}";
 
-        await Sender(allowUnencrypted: true).SendAsync(new EmailMessage("customer@example.com", subject, "Sent through IEmailSender."), cancellationToken);
+        await Sender(allowUnencrypted: true).SendAsync(
+            new EmailMessage("customer@example.com", subject, "Sent through IEmailSender."),
+            cancellationToken);
 
         {{ `(await CaughtAsync(subject, 1, cancellationToken))` | should_be `1` }};
     }
@@ -31,7 +33,8 @@ public class EmailTests({{ integration_fixture }})
         var cancellationToken = {{ test_cancellation_token }};
         var subject = $"Refused {Guid.CreateVersion7()}";
 
-        await {{ should_throw_async "NotSupportedException" "() => Sender(allowUnencrypted: false).SendAsync(new EmailMessage(\"customer@example.com\", subject, \"Never delivered.\"), cancellationToken)" }};
+        var message = new EmailMessage("customer@example.com", subject, "Never delivered.");
+        await {{ should_throw_async "NotSupportedException" "() => Sender(allowUnencrypted: false).SendAsync(\n            message,\n            cancellationToken)" }};
 
         {{ `(await CaughtAsync(subject, 0, cancellationToken))` | should_be `0` }};
     }
@@ -51,19 +54,21 @@ public class EmailTests({{ integration_fixture }})
     }
 
     /// <summary>How many messages Mailpit caught with this subject, through its API, waiting up to 30 seconds for at least <paramref name="expected"/>.</summary>
-    private async Task<int> CaughtAsync(string subject, int expected, CancellationToken cancellationToken)
+    private async Task<int> CaughtAsync(
+        string subject,
+        int expected,
+        CancellationToken cancellationToken)
     {
         using var mailpit = new HttpClient { BaseAddress = {{ running_application }}.GetEndpoint("mailpit", "http") };
         var query = Uri.EscapeDataString($"subject:\"{subject}\"");
         var caught = 0;
         for (var attempt = 0; attempt < 30; attempt++)
         {
-            var found = await mailpit.GetFromJsonAsync<JsonObject>(new Uri($"/api/v1/search?query={query}", UriKind.Relative), cancellationToken);
+            var found = await mailpit.GetFromJsonAsync<JsonObject>(
+                new Uri($"/api/v1/search?query={query}", UriKind.Relative),
+                cancellationToken);
             caught = found?["messages"]?.AsArray().Count ?? 0;
-            if (caught >= expected)
-            {
-                return caught;
-            }
+            if (caught >= expected) return caught;
 
             await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
         }

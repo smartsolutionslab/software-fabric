@@ -156,10 +156,7 @@ public sealed partial class TUnitTests
                     threads.ForEach(thread => thread.Start());
                     threads.ForEach(thread => thread.Join());
 
-                    if (seen.Max() != 1)
-                    {
-                        throw new InvalidOperationException($"{seen.Max()} retry probes ran at once.");
-                    }
+                    if (seen.Max() != 1) throw new InvalidOperationException($"{seen.Max()} retry probes ran at once.");
                 }
             }
             """);

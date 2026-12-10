@@ -18,8 +18,13 @@ public class TalkToTheDashboardsTests
     {{ test_attribute }}
     public async Task The_agent_proposes_a_declared_widget_through_the_dispatcher_and_is_offered_only_its_two_tools()
     {
-        using var caller = AgentCaller.SignedIn("developer", AgentCaller.Sending<ListWidgets>(), AgentCaller.Sending<ProposeWidget>());
-        using var model = new ToolCallingChatClient("propose_widget", new Dictionary<string, object?> { ["source"] = "dashboards.widget-counts", ["visual"] = "bar", ["replaces"] = null });
+        using var caller = AgentCaller.SignedIn(
+            "developer",
+            AgentCaller.Sending<ListWidgets>(),
+            AgentCaller.Sending<ProposeWidget>());
+        using var model = new ToolCallingChatClient(
+            "propose_widget",
+            new Dictionary<string, object?> { ["source"] = "dashboards.widget-counts", ["visual"] = "bar", ["replaces"] = null });
 
         var updates = await RunAsync(model, null);
 
@@ -72,7 +77,9 @@ public class TalkToTheDashboardsTests
         await using var scope = services.CreateAsyncScope();
 
         var result = await scope.ServiceProvider.GetRequiredService<IDispatcher>().QueryAsync(
-            TalkToTheDashboards.Start([new ChatMessage(ChatRole.User, "Make the chart a pie.")], JsonElement.Parse(draft)),
+            TalkToTheDashboards.Start(
+                [new ChatMessage(ChatRole.User, "Make the chart a pie.")],
+                JsonElement.Parse(draft)),
             {{ test_cancellation_token }});
 
         {{ `result.IsSuccess` | should_be_false }};
@@ -82,19 +89,27 @@ public class TalkToTheDashboardsTests
     {{ test_attribute }}
     public async Task A_draft_with_more_widgets_than_a_dashboard_holds_is_refused_with_its_code()
     {
-        var widgets = string.Join(',', Enumerable.Range(1, 51).Select(index => "{ \"key\": \"w-" + index + "\", \"source\": \"dashboards.widget-counts\", \"visual\": \"bar\" }"));
+        var widgets = string.Join(
+            ',',
+            Enumerable.Range(
+                1,
+                51).Select(index => "{ \"key\": \"w-" + index + "\", \"source\": \"dashboards.widget-counts\", \"visual\": \"bar\" }"));
         using var model = new RecordingChatClient();
         await using var services = DashboardServices.Build(model);
         await using var scope = services.CreateAsyncScope();
 
         var result = await scope.ServiceProvider.GetRequiredService<IDispatcher>().QueryAsync(
-            TalkToTheDashboards.Start([new ChatMessage(ChatRole.User, "Make the chart a pie.")], JsonElement.Parse("{ \"widgets\": [" + widgets + "] }")),
+            TalkToTheDashboards.Start(
+                [new ChatMessage(ChatRole.User, "Make the chart a pie.")],
+                JsonElement.Parse("{ \"widgets\": [" + widgets + "] }")),
             {{ test_cancellation_token }});
 
         {{ `result.Error.Code` | should_be `"dashboards.invalid-draft"` }};
     }
 
-    private static async Task<List<ChatResponseUpdate>> RunAsync(IChatClient model, JsonElement? draft)
+    private static async Task<List<ChatResponseUpdate>> RunAsync(
+        IChatClient model,
+        JsonElement? draft)
     {
         var cancellationToken = {{ test_cancellation_token }};
         await using var services = DashboardServices.Build(model);

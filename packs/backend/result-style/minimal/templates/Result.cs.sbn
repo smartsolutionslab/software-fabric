@@ -75,7 +75,9 @@ public sealed class Result<TValue, TError> : Result<TValue, TError>.IUnionMember
     }
 #pragma warning restore CA1000
 
-    public TResult Match<TResult>(Func<TValue, TResult> success, Func<TError, TResult> failure)
+    public TResult Match<TResult>(
+        Func<TValue, TResult> success,
+        Func<TError, TResult> failure)
     {
         {{ not_null "success" }}
         {{ not_null "failure" }}

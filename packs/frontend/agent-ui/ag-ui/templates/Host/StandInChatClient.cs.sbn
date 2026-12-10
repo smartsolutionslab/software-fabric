@@ -16,7 +16,10 @@ namespace {{ namespace }}.Host.Agents;
 /// </summary>
 public sealed class StandInChatClient : IChatClient
 {
-    public async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+    public async Task<ChatResponse> GetResponseAsync(
+        IEnumerable<ChatMessage> messages,
+        ChatOptions? options = null,
+        CancellationToken cancellationToken = default) =>
         await GetStreamingResponseAsync(messages, options, cancellationToken).ToChatResponseAsync(cancellationToken);
 
     public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
@@ -35,14 +38,16 @@ public sealed class StandInChatClient : IChatClient
         if (result is null && Named(options, question) is { } named)
         {
             var call = new FunctionCallContent($"call-{Guid.CreateVersion7():N}", named.Tool.Name, named.Arguments);
-            yield return new ChatResponseUpdate(ChatRole.Assistant, [call]) { MessageId = Guid.CreateVersion7().ToString("N") };
+            var callMessageId = Guid.CreateVersion7().ToString("N");
+            yield return new ChatResponseUpdate(ChatRole.Assistant, [call]) { MessageId = callMessageId };
             yield break;
         }
 
         if (result is null && options?.Tools?.OfType<AIFunctionDeclaration>().FirstOrDefault() is { } tool)
         {
             var call = new FunctionCallContent($"call-{Guid.CreateVersion7():N}", tool.Name, Arguments(tool, question));
-            yield return new ChatResponseUpdate(ChatRole.Assistant, [call]) { MessageId = Guid.CreateVersion7().ToString("N") };
+            var callMessageId = Guid.CreateVersion7().ToString("N");
+            yield return new ChatResponseUpdate(ChatRole.Assistant, [call]) { MessageId = callMessageId };
             yield break;
         }
 
@@ -56,7 +61,9 @@ public sealed class StandInChatClient : IChatClient
         }
     }
 
-    public object? GetService(Type serviceType, object? serviceKey = null)
+    public object? GetService(
+        Type serviceType,
+        object? serviceKey = null)
     {
         {{ not_null "serviceType" }}
 
@@ -71,7 +78,9 @@ public sealed class StandInChatClient : IChatClient
     /// The offered tool a message names, with the JSON object after its name as the arguments; null for any other message,
     /// which the stand-in answers as it always has.
     /// </summary>
-    private static (AIFunctionDeclaration Tool, Dictionary<string, object?> Arguments)? Named(ChatOptions? options, string question)
+    private static (AIFunctionDeclaration Tool, Dictionary<string, object?> Arguments)? Named(
+        ChatOptions? options,
+        string question)
     {
         var space = question.IndexOf(' ', StringComparison.Ordinal);
         if (space < 1 || options?.Tools?.OfType<AIFunctionDeclaration>().FirstOrDefault(tool => tool.Name == question[..space]) is not { } named)
@@ -82,12 +91,11 @@ public sealed class StandInChatClient : IChatClient
         try
         {
             using var json = JsonDocument.Parse(question[(space + 1)..]);
-            if (json.RootElement.ValueKind != JsonValueKind.Object)
-            {
-                return null;
-            }
+            if (json.RootElement.ValueKind != JsonValueKind.Object) return null;
 
-            return (named, json.RootElement.EnumerateObject().ToDictionary(property => property.Name, property => (object?)property.Value.Clone()));
+            return (named, json.RootElement.EnumerateObject().ToDictionary(
+                property => property.Name,
+                property => (object?)property.Value.Clone()));
         }
         catch (JsonException)
         {
@@ -97,7 +105,9 @@ public sealed class StandInChatClient : IChatClient
     }
 
     /// <summary>The question as every argument the tool's schema requires.</summary>
-    private static Dictionary<string, object?> Arguments(AIFunctionDeclaration tool, string question)
+    private static Dictionary<string, object?> Arguments(
+        AIFunctionDeclaration tool,
+        string question)
     {
         Dictionary<string, object?> arguments = [];
         if (tool.JsonSchema.TryGetProperty("required", out var required) && required.ValueKind == JsonValueKind.Array)

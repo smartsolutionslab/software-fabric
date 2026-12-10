@@ -14,7 +14,9 @@ public class WidgetQueriesTests
         await using var module = new DashboardsModuleUnderTest();
         PageSize.TryFrom(1, out var one);
 
-        var result = await module.QueryAsync(new ListWidgets(Page.First, one!), {{ test_cancellation_token }});
+        var result = await module.QueryAsync(new ListWidgets(
+            Page.First,
+            one!), {{ test_cancellation_token }});
 
         {{ `result.Value.TotalCount` | should_be `2` }};
         {{ `result.Value.Items.Select(widget => $"{widget.Id} {widget.Title} {widget.Kind}")` | should_be `["dashboards.my-dashboards My dashboards Table"]` }};
@@ -23,11 +25,19 @@ public class WidgetQueriesTests
     {{ test_attribute }}
     public async Task A_widget_the_caller_may_not_see_is_neither_listed_described_nor_run()
     {
-        await using var module = new DashboardsModuleUnderTest(DashboardsModuleUnderTest.Owner, "dashboards.my-dashboards");
+        await using var module = new DashboardsModuleUnderTest(
+            DashboardsModuleUnderTest.Owner,
+            "dashboards.my-dashboards");
 
-        var listed = await module.QueryAsync(new ListWidgets(Page.First, PageSize.Default), {{ test_cancellation_token }});
-        var described = await module.QueryAsync(new DescribeWidget("dashboards.my-dashboards"), {{ test_cancellation_token }});
-        var run = await module.QueryAsync(new RunWidget("dashboards.my-dashboards", Page.First, PageSize.Default), {{ test_cancellation_token }});
+        var listed = await module.QueryAsync(
+            new ListWidgets(Page.First, PageSize.Default),
+            {{ test_cancellation_token }});
+        var described = await module.QueryAsync(
+            new DescribeWidget("dashboards.my-dashboards"),
+            {{ test_cancellation_token }});
+        var run = await module.QueryAsync(
+            new RunWidget("dashboards.my-dashboards", Page.First, PageSize.Default),
+            {{ test_cancellation_token }});
 
         {{ `listed.Value.Items.Select(widget => widget.Id)` | should_be `["dashboards.widget-counts"]` }};
         {{ `described.Error.Code` | should_be `"dashboards.widget-not-found"` }};
@@ -39,7 +49,9 @@ public class WidgetQueriesTests
     {
         await using var module = new DashboardsModuleUnderTest();
 
-        var result = await module.QueryAsync(new DescribeWidget("dashboards.widget-counts"), {{ test_cancellation_token }});
+        var result = await module.QueryAsync(
+            new DescribeWidget("dashboards.widget-counts"),
+            {{ test_cancellation_token }});
 
         {{ `result.Value.Title` | should_be `"Widgets per dashboard"` }};
         {{ `result.Value.Kind` | should_be `WidgetKind.Chart` }};
@@ -50,8 +62,12 @@ public class WidgetQueriesTests
     {
         await using var module = new DashboardsModuleUnderTest();
 
-        var described = await module.QueryAsync(new DescribeWidget("billing.everything"), {{ test_cancellation_token }});
-        var run = await module.QueryAsync(new RunWidget("billing.everything", Page.First, PageSize.Default), {{ test_cancellation_token }});
+        var described = await module.QueryAsync(
+            new DescribeWidget("billing.everything"),
+            {{ test_cancellation_token }});
+        var run = await module.QueryAsync(
+            new RunWidget("billing.everything", Page.First, PageSize.Default),
+            {{ test_cancellation_token }});
 
         {{ `described.Error.Code` | should_be `"dashboards.widget-not-found"` }};
         {{ `run.Error.Code` | should_be `"dashboards.widget-not-found"` }};
@@ -63,7 +79,9 @@ public class WidgetQueriesTests
         await using var module = new DashboardsModuleUnderTest();
         await SavedDashboards.SaveAsync(module, "Sales", 2, {{ test_cancellation_token }});
 
-        var result = await module.QueryAsync(new RunWidget("dashboards.widget-counts", Page.First, PageSize.Default), {{ test_cancellation_token }});
+        var result = await module.QueryAsync(
+            new RunWidget("dashboards.widget-counts", Page.First, PageSize.Default),
+            {{ test_cancellation_token }});
 
         {{ `result.Value.Kind` | should_be `WidgetKind.Chart` }};
         {{ `result.Value.Chart!.Categories` | should_be `["Sales"]` }};
@@ -77,7 +95,9 @@ public class WidgetQueriesTests
         await SavedDashboards.SaveAsync(module, "Costs", 1, {{ test_cancellation_token }});
         PageSize.TryFrom(1, out var one);
 
-        var result = await module.QueryAsync(new RunWidget("dashboards.my-dashboards", Page.First, one!), {{ test_cancellation_token }});
+        var result = await module.QueryAsync(
+            new RunWidget("dashboards.my-dashboards", Page.First, one!),
+            {{ test_cancellation_token }});
 
         {{ `result.Value.Kind` | should_be `WidgetKind.Table` }};
         {{ `result.Value.Table!.TotalCount` | should_be `2` }};

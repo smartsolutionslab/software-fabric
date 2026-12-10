@@ -21,7 +21,10 @@ public sealed class BrowserEventStreams
 
 {{~ if tenanted ~}}
     /// <summary>Sends to the streams of the tenant's browsers only.</summary>
-    public void Send(string eventType, object browserEvent, string tenantId)
+    public void Send(
+        string eventType,
+        object browserEvent,
+        string tenantId)
     {
         foreach (var listener in listeners.Keys.Where(listener => listener.TenantId == tenantId))
         {
@@ -30,12 +33,16 @@ public sealed class BrowserEventStreams
     }
 
     /// <summary>The events sent to the tenant's browsers from now on, until the token is cancelled: then the stream ends.</summary>
-    public async IAsyncEnumerable<SseItem<object>> ListenAsync(string? tenantId, [EnumeratorCancellation] CancellationToken cancellationToken)
+    public async IAsyncEnumerable<SseItem<object>> ListenAsync(
+        string? tenantId,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var listener = new Listener(tenantId);
 {{~ else ~}}
     /// <summary>Sends to every open stream.</summary>
-    public void Send(string eventType, object browserEvent)
+    public void Send(
+        string eventType,
+        object browserEvent)
     {
         foreach (var listener in listeners.Keys)
         {
@@ -67,7 +74,9 @@ public sealed class BrowserEventStreams
     }
 
     /// <summary>Whether another event can be read; false once the token is cancelled, which ends the stream rather than failing it.</summary>
-    private static async Task<bool> NextAsync(ChannelReader<SseItem<object>> reader, CancellationToken cancellationToken)
+    private static async Task<bool> NextAsync(
+        ChannelReader<SseItem<object>> reader,
+        CancellationToken cancellationToken)
     {
         try
         {

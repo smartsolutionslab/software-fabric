@@ -34,15 +34,23 @@ public class ResultTests
     {{ test_attribute }}
     public void Match_takes_the_branch_of_the_outcome()
     {
-        {{ `Result<int, ApiError>.Success(42).Match(value => value.ToString(CultureInfo.InvariantCulture), error => error.Code)` | should_be `"42"` }};
-        {{ `Result<int, ApiError>.Failure(NotFound).Match(value => value.ToString(CultureInfo.InvariantCulture), error => error.Code)` | should_be `"billing.invoice-not-found"` }};
+        {{ `Result<int, ApiError>.Success(42).Match(
+            value => value.ToString(CultureInfo.InvariantCulture),
+            error => error.Code)` | should_be `"42"` }};
+        {{ `Result<int, ApiError>.Failure(NotFound).Match(
+            value => value.ToString(CultureInfo.InvariantCulture),
+            error => error.Code)` | should_be `"billing.invoice-not-found"` }};
     }
 
     {{ test_attribute }}
     public void Map_error_translates_a_failure_and_keeps_a_success()
     {
-        {{ `Result<int, string>.Success(42).MapError(code => ApiError.Validation(code, "Invalid.")).Value` | should_be `42` }};
-        {{ `Result<int, string>.Failure("billing.invalid").MapError(code => ApiError.Validation(code, "Invalid.")).Error.Code` | should_be `"billing.invalid"` }};
+        {{ `Result<int, string>.Success(42).MapError(code => ApiError.Validation(
+            code,
+            "Invalid.")).Value` | should_be `42` }};
+        {{ `Result<int, string>.Failure("billing.invalid").MapError(code => ApiError.Validation(
+            code,
+            "Invalid.")).Error.Code` | should_be `"billing.invalid"` }};
     }
 
     {{ test_attribute }}

@@ -13,7 +13,9 @@ namespace {{ namespace }}.Modules.{{ module.namespace }}.Application.Queries.Ask
 /// </summary>
 public sealed class AskTheModelHandler(IChatClient model) : IQueryHandler<AskTheModel, Result<string{{ api_error }}>>
 {
-    public async Task<Result<string{{ api_error }}>> HandleAsync(AskTheModel query, CancellationToken cancellationToken)
+    public async Task<Result<string{{ api_error }}>> HandleAsync(
+        AskTheModel query,
+        CancellationToken cancellationToken)
     {
         {{ not_null "query" }}
 

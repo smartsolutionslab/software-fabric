@@ -11,54 +11,66 @@ namespace Microsoft.Extensions.DependencyInjection;
 
 public static class DashboardWidgetsRegistration
 {
-    /// <summary>
-    /// The widgets every module declares in its <see cref="IModuleWidgets"/>, and the current user they are run for. A
-    /// widget that is not a valid declared module query stops the host, naming it.
-    /// </summary>
-    public static IServiceCollection AddDashboardWidgets(this IServiceCollection services, IReadOnlyList<IModule> modules)
+    extension(IServiceCollection services)
     {
-        {{ not_null "services" }}
-        {{ not_null "modules" }}
-
-        List<WidgetScan> scans = [new WidgetScan([], WidgetCatalog.Misplaced(typeof(IModuleWidgets).Assembly))];
-        foreach (var module in modules)
+        /// <summary>
+        /// The widgets every module declares in its <see cref="IModuleWidgets"/>, and the current user they are run for. A
+        /// widget that is not a valid declared module query stops the host, naming it.
+        /// </summary>
+        public IServiceCollection AddDashboardWidgets(IReadOnlyList<IModule> modules)
         {
-            var api = module.GetType().Assembly;
-            var name = api.GetName().Name!;
-            name = name[..name.LastIndexOf('.')];
-            var application = ModuleAssemblies.Of(module, "Application");
-            scans.Add(WidgetCatalog.Scan(name[(name.LastIndexOf('.') + 1)..], application{{ if policies }}, api{{ end }}));
-            scans.Add(new WidgetScan([], [.. WidgetCatalog.Misplaced(api), .. WidgetCatalog.Misplaced(ModuleAssemblies.Of(module, "Infrastructure"))]));
-        }
+            {{ not_null "services" }}
+            {{ not_null "modules" }}
 
-        List<string> problems = [.. scans.SelectMany(scan => scan.Problems)];
-        if (problems.Count > 0)
-        {
-            throw new InvalidOperationException($"The modules declare widgets that cannot be on a dashboard:{Environment.NewLine}{string.Join(Environment.NewLine, problems)}");
-        }
+            List<WidgetScan> scans = [new WidgetScan([], WidgetCatalog.Misplaced(typeof(IModuleWidgets).Assembly))];
+            foreach (var module in modules)
+            {
+                var api = module.GetType().Assembly;
+                var name = api.GetName().Name!;
+                name = name[..name.LastIndexOf('.')];
+                var application = ModuleAssemblies.Of(
+                    module,
+                    "Application");
+                scans.Add(WidgetCatalog.Scan(name[(name.LastIndexOf('.') + 1)..], application{{ if policies }}, api{{ end }}));
+                scans.Add(new WidgetScan(
+                    [],
+                    [.. WidgetCatalog.Misplaced(api), .. WidgetCatalog.Misplaced(ModuleAssemblies.Of(
+                        module,
+                        "Infrastructure"))]));
+            }
 
-        services.AddHttpContextAccessor();
+            List<string> problems = [.. scans.SelectMany(scan => scan.Problems)];
+            if (problems.Count > 0)
+            {
+                throw new InvalidOperationException($"The modules declare widgets that cannot be on a dashboard:{Environment.NewLine}{string.Join(Environment.NewLine, problems)}");
+            }
+
+            services.AddHttpContextAccessor();
 {{~ if policies ~}}
-        services.AddAuthorizationCore();
+            services.AddAuthorizationCore();
 {{~ end ~}}
-        return services
-            .AddSingleton(new WidgetCatalog([.. scans.SelectMany(scan => scan.Widgets)]))
-            .AddScoped<IWidgetAccess, WidgetAccess>()
-            .AddScoped<ICurrentUser, HttpCurrentUser>();
+            return services
+                .AddSingleton(new WidgetCatalog([.. scans.SelectMany(scan => scan.Widgets)]))
+                .AddScoped<IWidgetAccess, WidgetAccess>()
+                .AddScoped<ICurrentUser, HttpCurrentUser>();
+        }
     }
 {{~ if located ~}}
 
-    /// <summary>
-    /// A widget's access asks ASP.NET Core's authorization service, whose implementation is not public, so Wolverine
-    /// cannot build it in a handler's generated code: a handler that checks a widget's access takes it from the message's
-    /// scope instead.
-    /// </summary>
-    public static WolverineOptions ResolveWidgetAccessFromScope(this WolverineOptions options)
+    extension(WolverineOptions options)
     {
-        {{ not_null "options" }}
+        /// <summary>
+        /// A widget's access asks ASP.NET Core's authorization service, whose implementation is not public, so Wolverine
+        /// cannot build it in a handler's generated code: a handler that checks a widget's access takes it from the message's
+        /// scope instead.
+        /// </summary>
+        public WolverineOptions ResolveWidgetAccessFromScope()
+        {
+            {{ not_null "options" }}
 
-        options.CodeGeneration.AlwaysUseServiceLocationFor<IWidgetAccess>();
-        return options;
+            options.CodeGeneration.AlwaysUseServiceLocationFor<IWidgetAccess>();
+            return options;
+        }
     }
 {{~ end ~}}
 }

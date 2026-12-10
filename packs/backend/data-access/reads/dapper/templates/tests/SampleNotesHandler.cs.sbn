@@ -7,7 +7,9 @@ namespace {{ namespace }}.Reads.Tests;
 /// <summary>A query handler reading with Dapper, as a module's would: SQL for the project's database, values as parameters.</summary>
 public sealed class SampleNotesHandler(IReadConnection reads) : IQueryHandler<SampleNotes, IReadOnlyList<SampleNote>>
 {
-    public async Task<IReadOnlyList<SampleNote>> HandleAsync(SampleNotes query, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<SampleNote>> HandleAsync(
+        SampleNotes query,
+        CancellationToken cancellationToken)
     {
         {{ not_null "query" }}
 

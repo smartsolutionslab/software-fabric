@@ -11,11 +11,15 @@ namespace {{ namespace }}.Host.Realtime;
 /// </summary>
 public sealed class BusBrowserEvents(IMessageBus bus) : IBrowserEvents
 {
-    public Task SendAsync<TEvent>(TEvent browserEvent, CancellationToken cancellationToken)
+    public Task SendAsync<TEvent>(
+        TEvent browserEvent,
+        CancellationToken cancellationToken)
         where TEvent : class
     {
         {{ not_null "browserEvent" }}
 
-        return bus.PublishAsync(new BrowserEventV1(typeof(TEvent).Name, JsonSerializer.SerializeToElement(browserEvent, JsonSerializerOptions.Web))).AsTask();
+        return bus.PublishAsync(new BrowserEventV1(
+            typeof(TEvent).Name,
+            JsonSerializer.SerializeToElement(browserEvent, JsonSerializerOptions.Web))).AsTask();
     }
 }

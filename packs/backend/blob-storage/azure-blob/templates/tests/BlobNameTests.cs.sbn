@@ -35,6 +35,8 @@ public sealed class BlobNameTests
     {{ test_attribute }}
     public void A_name_longer_than_azure_takes_is_refused()
     {
-        {{ should_throw refused `() => BlobName.From(new string('a', BlobName.MaxLength + 1))` }};
+        {{ should_throw refused `() => BlobName.From(new string(
+            'a',
+            BlobName.MaxLength + 1))` }};
     }
 }

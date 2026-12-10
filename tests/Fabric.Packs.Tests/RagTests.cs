@@ -42,14 +42,19 @@ public sealed class RagTests
 
         public static class AnyModuleSearch
         {
-            public static Task<IReadOnlyList<RetrievedPassage>> FindAsync<TContext>(IServiceProvider services, string question, CancellationToken cancellationToken)
+            public static Task<IReadOnlyList<RetrievedPassage>> FindAsync<TContext>(
+                IServiceProvider services,
+                string question,
+                CancellationToken cancellationToken)
                 where TContext : ModuleDbContext =>
                 services.GetRequiredService<ModuleVectorIndex<TContext>>().SearchAsync(question, 5, cancellationToken);
         }
 
         public static class BillingThroughAHelper
         {
-            public static Task<IReadOnlyList<RetrievedPassage>> FindAsync(IServiceProvider services, CancellationToken cancellationToken) =>
+            public static Task<IReadOnlyList<RetrievedPassage>> FindAsync(
+                IServiceProvider services,
+                CancellationToken cancellationToken) =>
                 AnyModuleSearch.FindAsync<BillingDbContext>(services, "unpaid", cancellationToken);
         }
         """;
@@ -63,7 +68,9 @@ public sealed class RagTests
 
         public sealed class InvoiceSearch(ModuleVectorIndex<BillingDbContext> invoices)
         {
-            public Task<IReadOnlyList<RetrievedPassage>> FindAsync(string question, CancellationToken cancellationToken) =>
+            public Task<IReadOnlyList<RetrievedPassage>> FindAsync(
+                string question,
+                CancellationToken cancellationToken) =>
                 invoices.SearchAsync(question, 5, cancellationToken);
         }
         """;
@@ -177,7 +184,7 @@ public sealed class RagTests
         files.Values.ShouldAllBe(content => !content.Contains("Pgvector.EntityFrameworkCore", StringComparison.Ordinal) && !content.Contains("SemanticKernel", StringComparison.Ordinal));
         files[$"{Store}/ModuleVectorIndex.cs"].ShouldContain("public sealed class ModuleVectorIndex<TContext>");
         files[$"{Store}/ModuleVectorIndex.cs"].ShouldContain("where TContext : ModuleDbContext");
-        files[$"{Store}/RetrievedPassage.cs"].ShouldContain("public sealed record RetrievedPassage(string Key, string Text, double Distance);");
+        files[$"{Store}/RetrievedPassage.cs"].ShouldContain("public sealed record RetrievedPassage(\n    string Key,\n    string Text,\n    double Distance);");
         files["src/Host/Program.cs"].ShouldContain("builder.Services.AddModuleVectorIndexes(builder.Configuration);");
     }
 

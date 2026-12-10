@@ -7,4 +7,7 @@ namespace {{ namespace }}.Evals;
 /// answer is given what the use case would have when it runs: an example's grounding context stands in for the records
 /// a use case that retrieves nothing itself would be handed.
 /// </summary>
-public sealed record EvalUseCase(string Name, Func<IChatClient, EvalExample, CancellationToken, Task<ChatResponse>> Answer, IReadOnlyList<EvalExample> Examples);
+public sealed record EvalUseCase(
+    string Name,
+    Func<IChatClient, EvalExample, CancellationToken, Task<ChatResponse>> Answer,
+    IReadOnlyList<EvalExample> Examples);

@@ -15,6 +15,8 @@ namespace {{ namespace }}.BuildingBlocks.Realtime;
 public interface IBrowserEvents
 {
     /// <summary>Sends the event under its type's name: a browser listens with <c>useServerEvent('InvoicePaidV1', ...)</c>.</summary>
-    Task SendAsync<TEvent>(TEvent browserEvent, CancellationToken cancellationToken)
+    Task SendAsync<TEvent>(
+        TEvent browserEvent,
+        CancellationToken cancellationToken)
         where TEvent : class;
 }

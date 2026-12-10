@@ -9,7 +9,9 @@ namespace {{ namespace }}.Edge.Realtime;
 /// </summary>
 public sealed class BrowserEventConsumer(IHubContext<EventsHub> hub)
 {
-    public Task HandleAsync(BrowserEventV1 message, CancellationToken cancellationToken)
+    public Task HandleAsync(
+        BrowserEventV1 message,
+        CancellationToken cancellationToken)
     {
         {{ not_null "message" }}
 

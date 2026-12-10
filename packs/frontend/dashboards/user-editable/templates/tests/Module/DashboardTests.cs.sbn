@@ -12,7 +12,14 @@ public class DashboardTests
             DashboardId.From(Guid.CreateVersion7()),
             DashboardOwner.From("owner"),
             DashboardName.From("Sales"),
-            [DashboardWidget.From("w-1", "dashboards.widget-counts", "pie", 2, 3, 4, 5), DashboardWidget.From("w-2", "dashboards.my-dashboards", "table", 0, 8, 12, 6)]).Value;
+            [DashboardWidget.From("w-1", "dashboards.widget-counts", "pie", 2, 3, 4, 5), DashboardWidget.From(
+                "w-2",
+                "dashboards.my-dashboards",
+                "table",
+                0,
+                8,
+                12,
+                6)]).Value;
 
         var result = dashboard.Rearrange(DashboardName.From("Renamed"), dashboard.Widgets);
 

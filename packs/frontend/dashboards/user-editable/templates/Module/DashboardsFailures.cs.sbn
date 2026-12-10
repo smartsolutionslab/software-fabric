@@ -12,7 +12,9 @@ public static class DashboardsFailures
 
     public static ApiError TooManyWidgets(int maximum) => new TooManyWidgets(maximum);
 
-    public static ApiError InvalidWidget(string key, string reason) => new InvalidWidget(key, reason);
+    public static ApiError InvalidWidget(
+        string key,
+        string reason) => new InvalidWidget(key, reason);
 
     public static ApiError UnknownWidget(string source) => new UnknownWidget(source);
 
@@ -32,7 +34,9 @@ public static class DashboardsFailures
 
     public static ApiError InvalidId() => new InvalidDashboardId();
 
-    public static ApiError InvalidWidget(string key, string reason) => new InvalidWidget(key, reason);
+    public static ApiError InvalidWidget(
+        string key,
+        string reason) => new InvalidWidget(key, reason);
 
     public static ApiError UnknownWidget(string source) => new UnknownWidget(source);
 

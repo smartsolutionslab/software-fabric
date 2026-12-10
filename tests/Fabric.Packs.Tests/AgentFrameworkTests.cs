@@ -27,7 +27,9 @@ public sealed class AgentFrameworkTests
 
         public static class BillingAgent
         {
-            public static AIAgent Create(IChatClient model, IDispatcher dispatcher) =>
+            public static AIAgent Create(
+                IChatClient model,
+                IDispatcher dispatcher) =>
                 model.AsAIAgent(
                     instructions: "Answer questions about invoices with the tools.",
                     name: "billing",
@@ -68,7 +70,9 @@ public sealed class AgentFrameworkTests
         {
             public void Map(IEndpointRouteBuilder endpoints) =>
                 endpoints.MapGet("/ask", async (string question, IChatClient model, CancellationToken cancellationToken) =>
-                    TypedResults.Ok((await model.AsAIAgent(instructions: "Answer.").RunAsync(question, cancellationToken: cancellationToken)).Text));
+                    TypedResults.Ok((await model.AsAIAgent(instructions: "Answer.").RunAsync(
+                        question,
+                        cancellationToken: cancellationToken)).Text));
         }
         """;
 
@@ -97,7 +101,10 @@ public sealed class AgentFrameworkTests
 
         public static class DocsAgent
         {
-            public static async Task<AIAgent> CreateAsync(IChatClient model, IAgentMcpTools mcpTools, CancellationToken cancellationToken)
+            public static async Task<AIAgent> CreateAsync(
+                IChatClient model,
+                IAgentMcpTools mcpTools,
+                CancellationToken cancellationToken)
             {
                 var tools = await mcpTools.ToolsAsync(AllowSearch, cancellationToken);
                 var first = tools[0];
@@ -117,18 +124,26 @@ public sealed class AgentFrameworkTests
 
         namespace Shop.Modules.Billing.Application.Agents;
 
-        public sealed record FilterInvoices(IReadOnlyList<Option<int>> Amounts, IReadOnlyDictionary<string, Option<string>> Notes) : IQuery<Result<int, ApiError>>;
+        public sealed record FilterInvoices(
+            IReadOnlyList<Option<int>> Amounts,
+            IReadOnlyDictionary<string, Option<string>> Notes) : IQuery<Result<int, ApiError>>;
 
         public sealed class FilterInvoicesHandler : IQueryHandler<FilterInvoices, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(FilterInvoices query, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> HandleAsync(
+                FilterInvoices query,
+                CancellationToken cancellationToken) =>
                 Task.FromResult<Result<int, ApiError>>(Success(0));
         }
 
         public static class FilterAgent
         {
-            public static AIAgent Create(IChatClient model, IDispatcher dispatcher) =>
-                model.AsAIAgent(instructions: "Filter the invoices.", tools: [DispatcherTool.For<FilterInvoices>(dispatcher, "Filters the invoices.")]);
+            public static AIAgent Create(
+                IChatClient model,
+                IDispatcher dispatcher) =>
+                model.AsAIAgent(
+                    instructions: "Filter the invoices.",
+                    tools: [DispatcherTool.For<FilterInvoices>(dispatcher, "Filters the invoices.")]);
         }
         """;
 
@@ -146,14 +161,20 @@ public sealed class AgentFrameworkTests
 
         public sealed class CheckBudgetHandler : IQueryHandler<CheckBudget, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(CheckBudget query, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> HandleAsync(
+                CheckBudget query,
+                CancellationToken cancellationToken) =>
                 Task.FromResult<Result<int, ApiError>>(Success(0));
         }
 
         public static class BudgetAgent
         {
-            public static AIAgent Create(IChatClient model, IDispatcher dispatcher) =>
-                model.AsAIAgent(instructions: "Check the budget.", tools: [DispatcherTool.For<CheckBudget>(dispatcher, "Checks the budget.")]);
+            public static AIAgent Create(
+                IChatClient model,
+                IDispatcher dispatcher) =>
+                model.AsAIAgent(
+                    instructions: "Check the budget.",
+                    tools: [DispatcherTool.For<CheckBudget>(dispatcher, "Checks the budget.")]);
         }
         """;
 
@@ -171,14 +192,20 @@ public sealed class AgentFrameworkTests
 
         public sealed class CheckBudgetsHandler : IQueryHandler<CheckBudgets, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(CheckBudgets query, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> HandleAsync(
+                CheckBudgets query,
+                CancellationToken cancellationToken) =>
                 Task.FromResult<Result<int, ApiError>>(Success(0));
         }
 
         public static class BudgetsAgent
         {
-            public static AIAgent Create(IChatClient model, IDispatcher dispatcher) =>
-                model.AsAIAgent(instructions: "Check the budgets.", tools: [DispatcherTool.For<CheckBudgets>(dispatcher, "Checks the budgets.")]);
+            public static AIAgent Create(
+                IChatClient model,
+                IDispatcher dispatcher) =>
+                model.AsAIAgent(
+                    instructions: "Check the budgets.",
+                    tools: [DispatcherTool.For<CheckBudgets>(dispatcher, "Checks the budgets.")]);
         }
         """;
 
@@ -291,10 +318,14 @@ public sealed class AgentFrameworkTests
 
             private sealed class NoDispatcher : IDispatcher
             {
-                public Task<TResult> SendAsync<TResult>(ICommand<TResult> command, CancellationToken cancellationToken) =>
+                public Task<TResult> SendAsync<TResult>(
+                    ICommand<TResult> command,
+                    CancellationToken cancellationToken) =>
                     throw new InvalidOperationException("Building a tool never dispatches.");
 
-                public Task<TResult> QueryAsync<TResult>(IQuery<TResult> query, CancellationToken cancellationToken) =>
+                public Task<TResult> QueryAsync<TResult>(
+                    IQuery<TResult> query,
+                    CancellationToken cancellationToken) =>
                     throw new InvalidOperationException("Building a tool never dispatches.");
             }
         }
@@ -342,10 +373,14 @@ public sealed class AgentFrameworkTests
 
         public sealed class UnusedDispatcher : IDispatcher
         {
-            public Task<TResult> SendAsync<TResult>(ICommand<TResult> command, CancellationToken cancellationToken) =>
+            public Task<TResult> SendAsync<TResult>(
+                ICommand<TResult> command,
+                CancellationToken cancellationToken) =>
                 throw new InvalidOperationException("A refused tool never dispatches.");
 
-            public Task<TResult> QueryAsync<TResult>(IQuery<TResult> query, CancellationToken cancellationToken) =>
+            public Task<TResult> QueryAsync<TResult>(
+                IQuery<TResult> query,
+                CancellationToken cancellationToken) =>
                 throw new InvalidOperationException("A refused tool never dispatches.");
         }
         """;

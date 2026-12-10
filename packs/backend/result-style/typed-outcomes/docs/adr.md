@@ -14,5 +14,5 @@ This is the style of Smart Sentinel Eye.
 
 - No `Result<InvoiceDto, ApiError>.Success(...)` noise in handlers.
 - An unhandled case no longer compiles: a `switch` on a result that forgets the failure is a build error (CS8509), where an `IsSuccess` check lets a branch be left out by a missing `else`.
-- A module whose domain operation fails in a fixed set of ways can say so with a union of those errors (`public union InvoiceError(InvoiceAlreadyPaid, InvoiceOverdue);`), and the Application maps them with an exhaustive `switch`: a new domain error then fails the build where it is not yet mapped, instead of falling to a default arm.
+- A module whose domain operation fails in a fixed set of ways can say so with a union of those errors (`public union InvoiceError(` with `InvoiceAlreadyPaid,` and `InvoiceOverdue);` on the two lines below it, one case per line), and the Application maps them with an exhaustive `switch`: a new domain error then fails the build where it is not yet mapped, instead of falling to a default arm.
 - A conditional expression cannot mix `Success(...)` and `Failure(...)`; use `if` and two returns.

@@ -12,78 +12,87 @@ public static class SharedRecordsModel
 {
     private const string Annotation = "Tenancy:SharedByAllTenants";
 
-    /// <summary>
-    /// Every tenant reads this entity type's records, and only an endpoint mapped with <c>WritesSharedRecords()</c> writes
-    /// them. Declare it in the type's <c>IEntityTypeConfiguration</c>, on the root of its hierarchy; its owned types
-    /// follow it. A shared type never references a tenant's type: building the model fails if it does.
-    /// </summary>
-    public static EntityTypeBuilder<TEntity> SharedByAllTenants<TEntity>(this EntityTypeBuilder<TEntity> builder)
+    extension<TEntity>(EntityTypeBuilder<TEntity> builder)
         where TEntity : class
     {
-        {{ not_null "builder" }}
-
-        builder.HasAnnotation(Annotation, true);
-        return builder;
-    }
-
-    /// <summary>Whether the type's records are shared by all tenants: its hierarchy's root declares it, or, for an owned type, its owner.</summary>
-    public static bool IsSharedByAllTenants(this IReadOnlyEntityType entity)
-    {
-        {{ not_null "entity" }}
-
-        var root = entity.GetRootType();
-        while (root.FindOwnership() is { } ownership)
+        /// <summary>
+        /// Every tenant reads this entity type's records, and only an endpoint mapped with <c>WritesSharedRecords()</c> writes
+        /// them. Declare it in the type's <c>IEntityTypeConfiguration</c>, on the root of its hierarchy; its owned types
+        /// follow it. A shared type never references a tenant's type: building the model fails if it does.
+        /// </summary>
+        public EntityTypeBuilder<TEntity> SharedByAllTenants()
         {
-            root = ownership.PrincipalEntityType.GetRootType();
+            {{ not_null "builder" }}
+
+            builder.HasAnnotation(Annotation, true);
+            return builder;
         }
-
-        return root.FindAnnotation(Annotation)?.Value is true;
     }
 
-    /// <summary>
-    /// Fails for a type declared shared below the root of its hierarchy or as an owned type, where the declaration would
-    /// be ignored; for a shared type that references a tenant's type, through which a record every tenant reads would
-    /// point at one tenant's; and for a tenant's type whose reference to a shared type cascades on delete.
-    /// </summary>
-    internal static void CheckSharedRecords(this IReadOnlyModel model)
+    extension(IReadOnlyEntityType entity)
     {
-        {{ not_null "model" }}
-
-        foreach (var entity in model.GetEntityTypes())
+        /// <summary>Whether the type's records are shared by all tenants: its hierarchy's root declares it, or, for an owned type, its owner.</summary>
+        public bool IsSharedByAllTenants()
         {
-            if (entity.FindAnnotation(Annotation) is not null && entity.BaseType is { } baseType)
+            {{ not_null "entity" }}
+
+            var root = entity.GetRootType();
+            while (root.FindOwnership() is { } ownership)
             {
-                var root = entity.GetRootType();
-                throw new InvalidOperationException(
-                    $"{entity.ClrType.Name} is declared shared by all tenants, but derives from {baseType.ClrType.Name}: declare SharedByAllTenants() on {root.ClrType.Name}, the root of its hierarchy.");
+                root = ownership.PrincipalEntityType.GetRootType();
             }
 
-            if (entity.FindAnnotation(Annotation) is not null && entity.IsOwned())
-            {
-                throw new InvalidOperationException(
-                    $"{entity.ClrType.Name} is declared shared by all tenants, but is owned: an owned type follows its owner; declare SharedByAllTenants() on the owner.");
-            }
+            return root.FindAnnotation(Annotation)?.Value is true;
+        }
+    }
 
-            if (!entity.IsSharedByAllTenants())
+    extension(IReadOnlyModel model)
+    {
+        /// <summary>
+        /// Fails for a type declared shared below the root of its hierarchy or as an owned type, where the declaration would
+        /// be ignored; for a shared type that references a tenant's type, through which a record every tenant reads would
+        /// point at one tenant's; and for a tenant's type whose reference to a shared type cascades on delete.
+        /// </summary>
+        internal void CheckSharedRecords()
+        {
+            {{ not_null "model" }}
+
+            foreach (var entity in model.GetEntityTypes())
             {
-                // Deleting a shared record must not reach the tenants' rows that reference it, which no change tracker
-                // has loaded: the database itself would delete or change every tenant's.
-                if (entity.GetForeignKeys().FirstOrDefault(key => !key.IsOwnership && key.PrincipalEntityType.IsSharedByAllTenants() && ChangesDependents(key.DeleteBehavior)) is { } cascading)
+                if (entity.FindAnnotation(Annotation) is not null && entity.BaseType is { } baseType)
                 {
+                    var root = entity.GetRootType();
                     throw new InvalidOperationException(
-                        $"{entity.ClrType.Name} references {cascading.PrincipalEntityType.ClrType.Name}, which is shared by all tenants, with a delete that cascades ({cascading.DeleteBehavior}): deleting a shared record would change every tenant's {entity.ClrType.Name} records. Configure OnDelete(DeleteBehavior.Restrict), NoAction or ClientSetNull.");
+                        $"{entity.ClrType.Name} is declared shared by all tenants, but derives from {baseType.ClrType.Name}: declare SharedByAllTenants() on {root.ClrType.Name}, the root of its hierarchy.");
                 }
 
-                continue;
-            }
+                if (entity.FindAnnotation(Annotation) is not null && entity.IsOwned())
+                {
+                    throw new InvalidOperationException(
+                        $"{entity.ClrType.Name} is declared shared by all tenants, but is owned: an owned type follows its owner; declare SharedByAllTenants() on the owner.");
+                }
 
-            var references = entity.GetForeignKeys().Where(key => !key.IsOwnership).Select(key => key.PrincipalEntityType)
-                .Concat(entity.GetNavigations().Where(navigation => !navigation.ForeignKey.IsOwnership).Select(navigation => navigation.TargetEntityType))
-                .Concat(entity.GetSkipNavigations().Select(navigation => navigation.TargetEntityType));
-            if (references.FirstOrDefault(referenced => !referenced.IsSharedByAllTenants()) is { } tenantType)
-            {
-                throw new InvalidOperationException(
-                    $"{entity.ClrType.Name} is shared by all tenants, but references {tenantType.ClrType.Name}, whose records each belong to one tenant. A tenant's record may reference a shared one, never the other way round.");
+                if (!entity.IsSharedByAllTenants())
+                {
+                    // Deleting a shared record must not reach the tenants' rows that reference it, which no change tracker
+                    // has loaded: the database itself would delete or change every tenant's.
+                    if (entity.GetForeignKeys().FirstOrDefault(key => !key.IsOwnership && key.PrincipalEntityType.IsSharedByAllTenants() && ChangesDependents(key.DeleteBehavior)) is { } cascading)
+                    {
+                        throw new InvalidOperationException(
+                            $"{entity.ClrType.Name} references {cascading.PrincipalEntityType.ClrType.Name}, which is shared by all tenants, with a delete that cascades ({cascading.DeleteBehavior}): deleting a shared record would change every tenant's {entity.ClrType.Name} records. Configure OnDelete(DeleteBehavior.Restrict), NoAction or ClientSetNull.");
+                    }
+
+                    continue;
+                }
+
+                var references = entity.GetForeignKeys().Where(key => !key.IsOwnership).Select(key => key.PrincipalEntityType)
+                    .Concat(entity.GetNavigations().Where(navigation => !navigation.ForeignKey.IsOwnership).Select(navigation => navigation.TargetEntityType))
+                    .Concat(entity.GetSkipNavigations().Select(navigation => navigation.TargetEntityType));
+                if (references.FirstOrDefault(referenced => !referenced.IsSharedByAllTenants()) is { } tenantType)
+                {
+                    throw new InvalidOperationException(
+                        $"{entity.ClrType.Name} is shared by all tenants, but references {tenantType.ClrType.Name}, whose records each belong to one tenant. A tenant's record may reference a shared one, never the other way round.");
+                }
             }
         }
     }

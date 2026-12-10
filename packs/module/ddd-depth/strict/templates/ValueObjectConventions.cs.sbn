@@ -8,41 +8,43 @@ public static class ValueObjectConventions
 {
     private const BindingFlags State = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
 
-    /// <summary>
-    /// Registers a <see cref="ValueObjectConverter{TValueObject, TValue}"/> for each <see cref="IValueObject{TValue}"/>
-    /// in the Domain project of the module whose Infrastructure assembly holds the context
-    /// (<c>Shop.Modules.Billing.Infrastructure</c> maps <c>Shop.Modules.Billing.Domain</c>). A generic value object is
-    /// registered as each closed type the Domain's properties and fields use (<c>TypedId&lt;Customer&gt;</c>), never as
-    /// its open definition, which EF Core cannot convert. A context in an assembly that does not reference such a Domain,
-    /// as a test project's own context does, has no module value objects to map.
-    /// </summary>
-    public static ModelConfigurationBuilder MapValueObjects(this ModelConfigurationBuilder configurationBuilder, Assembly contextAssembly)
+    extension(ModelConfigurationBuilder configurationBuilder)
     {
-        {{ not_null "configurationBuilder" }}
-        {{ not_null "contextAssembly" }}
-
-        var infrastructure = contextAssembly.GetName().Name!;
-        var domainName = string.Concat(infrastructure.AsSpan(0, infrastructure.LastIndexOf('.')), ".Domain");
-        var reference = contextAssembly.GetReferencedAssemblies().FirstOrDefault(name => name.Name == domainName);
-        if (reference is null)
+        /// <summary>
+        /// Registers a <see cref="ValueObjectConverter{TValueObject, TValue}"/> for each <see cref="IValueObject{TValue}"/>
+        /// in the Domain project of the module whose Infrastructure assembly holds the context
+        /// (<c>Shop.Modules.Billing.Infrastructure</c> maps <c>Shop.Modules.Billing.Domain</c>). A generic value object is
+        /// registered as each closed type the Domain's properties and fields use (<c>TypedId&lt;Customer&gt;</c>), never as
+        /// its open definition, which EF Core cannot convert. A context in an assembly that does not reference such a Domain,
+        /// as a test project's own context does, has no module value objects to map.
+        /// </summary>
+        public ModelConfigurationBuilder MapValueObjects(Assembly contextAssembly)
         {
+            {{ not_null "configurationBuilder" }}
+            {{ not_null "contextAssembly" }}
+
+            var infrastructure = contextAssembly.GetName().Name!;
+            var domainName = string.Concat(infrastructure.AsSpan(0, infrastructure.LastIndexOf('.')), ".Domain");
+            var reference = contextAssembly.GetReferencedAssemblies().FirstOrDefault(name => name.Name == domainName);
+            if (reference is null) return configurationBuilder;
+
+            var domain = Assembly.Load(reference);
+            foreach (var type in ValueObjectsOf(domain))
+            {
+                var backing = type.GetInterfaces()
+                    .Where(contract => contract.IsGenericType && contract.GetGenericTypeDefinition() == typeof(IValueObject<>))
+                    .Select(contract => contract.GetGenericArguments()[0])
+                    .ToList();
+                if (backing.Count == 1)
+                {
+                    configurationBuilder.Properties(type).HaveConversion(typeof(ValueObjectConverter<,>).MakeGenericType(
+                        type,
+                        backing[0]));
+                }
+            }
+
             return configurationBuilder;
         }
-
-        var domain = Assembly.Load(reference);
-        foreach (var type in ValueObjectsOf(domain))
-        {
-            var backing = type.GetInterfaces()
-                .Where(contract => contract.IsGenericType && contract.GetGenericTypeDefinition() == typeof(IValueObject<>))
-                .Select(contract => contract.GetGenericArguments()[0])
-                .ToList();
-            if (backing.Count == 1)
-            {
-                configurationBuilder.Properties(type).HaveConversion(typeof(ValueObjectConverter<,>).MakeGenericType(type, backing[0]));
-            }
-        }
-
-        return configurationBuilder;
     }
 
     /// <summary>
@@ -79,10 +81,7 @@ public static class ValueObjectConventions
 
         public void Collect(Type type)
         {
-            if (type.ContainsGenericParameters)
-            {
-                return;
-            }
+            if (type.ContainsGenericParameters) return;
 
             if (visited.Add(type))
             {

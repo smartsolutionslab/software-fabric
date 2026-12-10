@@ -27,9 +27,16 @@ public sealed class WidgetCatalogBuilder
     /// <summary>A chart: the query takes no arguments, so neither a user nor a model chooses what it reads.</summary>
 {{~ if policies ~}}
     /// <param name="policy">One of the module's own policies the caller must satisfy, if any beyond being signed in.</param>
-    public WidgetCatalogBuilder Chart<TQuery>(string key, string title, Func<TQuery> query, string? policy = null)
+    public WidgetCatalogBuilder Chart<TQuery>(
+        string key,
+        string title,
+        Func<TQuery> query,
+        string? policy = null)
 {{~ else ~}}
-    public WidgetCatalogBuilder Chart<TQuery>(string key, string title, Func<TQuery> query)
+    public WidgetCatalogBuilder Chart<TQuery>(
+        string key,
+        string title,
+        Func<TQuery> query)
 {{~ end ~}}
         where TQuery : IQuery<Result<ChartSeries, ApiError>>
     {
@@ -59,9 +66,16 @@ public sealed class WidgetCatalogBuilder
     /// <summary>A table: the query takes the page to read and nothing else, and answers that page of rows.</summary>
 {{~ if policies ~}}
     /// <param name="policy">One of the module's own policies the caller must satisfy, if any beyond being signed in.</param>
-    public WidgetCatalogBuilder Table<TQuery, TRow>(string key, string title, Func<Page, PageSize, TQuery> query, string? policy = null)
+    public WidgetCatalogBuilder Table<TQuery, TRow>(
+        string key,
+        string title,
+        Func<Page, PageSize, TQuery> query,
+        string? policy = null)
 {{~ else ~}}
-    public WidgetCatalogBuilder Table<TQuery, TRow>(string key, string title, Func<Page, PageSize, TQuery> query)
+    public WidgetCatalogBuilder Table<TQuery, TRow>(
+        string key,
+        string title,
+        Func<Page, PageSize, TQuery> query)
 {{~ end ~}}
         where TQuery : IQuery<Result<PagedResult<TRow>, ApiError>>
     {
@@ -84,12 +98,21 @@ public sealed class WidgetCatalogBuilder
 {{~ end ~}}
             async (dispatcher, page, pageSize, cancellationToken) =>
             {
-                var answer = await dispatcher.QueryAsync<Result<PagedResult<TRow>, ApiError>>(query(page, pageSize), cancellationToken);
+                var answer = await dispatcher.QueryAsync<Result<PagedResult<TRow>, ApiError>>(
+                    query(page, pageSize),
+                    cancellationToken);
                 return answer.Match(
                     rows => Result<WidgetData, ApiError>.Success(new WidgetData(
                         WidgetKind.Table,
                         null,
-                        new WidgetTable(columns, [.. rows.Items.Select(row => JsonSerializer.SerializeToElement(row, JsonSerializerOptions.Web))], rows.TotalCount, rows.Page, rows.PageSize))),
+                        new WidgetTable(
+                            columns,
+                            [.. rows.Items.Select(row => JsonSerializer.SerializeToElement(
+                                row,
+                                JsonSerializerOptions.Web))],
+                            rows.TotalCount,
+                            rows.Page,
+                            rows.PageSize))),
                     Result<WidgetData, ApiError>.Failure);
             }));
         return this;

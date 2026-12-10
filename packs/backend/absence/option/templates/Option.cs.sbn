@@ -15,7 +15,9 @@ public readonly struct Option<T> : IEquatable<Option<T>>, Option<T>.IUnionMember
     private readonly T value;
     private readonly bool hasValue;
 
-    private Option(T value, bool hasValue)
+    private Option(
+        T value,
+        bool hasValue)
     {
         this.value = value;
         this.hasValue = hasValue;
@@ -63,7 +65,9 @@ public readonly struct Option<T> : IEquatable<Option<T>>, Option<T>.IUnionMember
     public static Option<T> None => default;
 #pragma warning restore CA1000
 
-    public TOut Match<TOut>(Func<T, TOut> some, Func<TOut> none) =>
+    public TOut Match<TOut>(
+        Func<T, TOut> some,
+        Func<TOut> none) =>
         hasValue ? some(value) : none();
 
     public Option<TOut> Map<TOut>(Func<T, TOut> mapper)
@@ -80,9 +84,13 @@ public readonly struct Option<T> : IEquatable<Option<T>>, Option<T>.IUnionMember
     public override int GetHashCode() =>
         hasValue ? HashCode.Combine(true, value) : HashCode.Combine(false);
 
-    public static bool operator ==(Option<T> left, Option<T> right) => left.Equals(right);
+    public static bool operator ==(
+        Option<T> left,
+        Option<T> right) => left.Equals(right);
 
-    public static bool operator !=(Option<T> left, Option<T> right) => !left.Equals(right);
+    public static bool operator !=(
+        Option<T> left,
+        Option<T> right) => !left.Equals(right);
 
     public override string ToString() => hasValue ? $"Some({value})" : "None";
 

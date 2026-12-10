@@ -6,5 +6,7 @@ namespace {{ namespace }}.Kernel;
 /// field's enum carries <c>[JsonConverter(typeof(JsonStringEnumConverter&lt;InvoiceSortField&gt;))]</c>, as
 /// <see cref="SortDirection"/> does, so it travels by name.
 /// </summary>
-public sealed record Sorting<TField>(TField Field, SortDirection Direction)
+public sealed record Sorting<TField>(
+    TField Field,
+    SortDirection Direction)
     where TField : struct, Enum;

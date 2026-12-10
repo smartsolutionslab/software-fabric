@@ -9,18 +9,21 @@ internal sealed class OptionJsonConverter<T> : JsonConverter<Option<T>>
 {
     public override bool HandleNull => true;
 
-    public override Option<T> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    public override Option<T> Read(
+        ref Utf8JsonReader reader,
+        Type typeToConvert,
+        JsonSerializerOptions options)
     {
-        if (reader.TokenType == JsonTokenType.Null)
-        {
-            return Option<T>.None;
-        }
+        if (reader.TokenType == JsonTokenType.Null) return Option<T>.None;
 
         var value = JsonSerializer.Deserialize<T>(ref reader, options);
         return value is null ? Option<T>.None : Option<T>.Some(value);
     }
 
-    public override void Write(Utf8JsonWriter writer, Option<T> value, JsonSerializerOptions options)
+    public override void Write(
+        Utf8JsonWriter writer,
+        Option<T> value,
+        JsonSerializerOptions options)
     {
         {{ not_null "writer" }}
 

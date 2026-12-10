@@ -26,10 +26,7 @@ public sealed class OidcRoleClaims : IClaimsTransformation
             .Distinct(StringComparer.Ordinal)
             .Where(role => !identity.HasClaim(ClaimTypes.Role, role))
             .ToList();
-        if (missing.Count == 0)
-        {
-            return Task.FromResult(principal);
-        }
+        if (missing.Count == 0) return Task.FromResult(principal);
 
         var transformed = principal.Clone();
         ((ClaimsIdentity)transformed.Identity!).AddClaims(missing.Select(role => new Claim(ClaimTypes.Role, role)));

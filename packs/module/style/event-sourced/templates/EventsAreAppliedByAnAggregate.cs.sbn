@@ -14,7 +14,9 @@ public sealed class EventsAreAppliedByAnAggregate : IArchitectureRule
     {
         {{ not_null "model" }}
 
-        foreach (var assembly in model.ModuleAssemblies.Where(assembly => assembly.GetName().Name!.EndsWith(".Domain", StringComparison.Ordinal)))
+        foreach (var assembly in model.ModuleAssemblies.Where(assembly => assembly.GetName().Name!.EndsWith(
+            ".Domain",
+            StringComparison.Ordinal)))
         {
             var types = assembly.GetTypes();
             var aggregates = types.Where(IsAggregate).ToList();
@@ -37,7 +39,9 @@ public sealed class EventsAreAppliedByAnAggregate : IArchitectureRule
         }
     }
 
-    private static bool Applies(Type aggregate, Type domainEvent) =>
+    private static bool Applies(
+        Type aggregate,
+        Type domainEvent) =>
         aggregate.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
             .Any(method => method.Name == "Apply" && method.GetParameters() is [{ } parameter] && parameter.ParameterType == domainEvent);
 
@@ -45,10 +49,7 @@ public sealed class EventsAreAppliedByAnAggregate : IArchitectureRule
     {
         for (var current = type.BaseType; current is not null; current = current.BaseType)
         {
-            if (current.IsGenericType && current.GetGenericTypeDefinition().FullName == Aggregate)
-            {
-                return true;
-            }
+            if (current.IsGenericType && current.GetGenericTypeDefinition().FullName == Aggregate) return true;
         }
 
         return false;

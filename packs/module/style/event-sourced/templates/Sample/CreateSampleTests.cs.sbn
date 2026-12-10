@@ -13,7 +13,9 @@ public class CreateSampleTests
     {
         var samples = new InMemorySamples();
 
-        var created = await {{ handler }}.HandleAsync(new CreateSample(SampleName.From("Ada")), {{ test_cancellation_token }});
+        var created = await {{ handler }}.HandleAsync(
+            new CreateSample(SampleName.From("Ada")),
+            {{ test_cancellation_token }});
 
         {{ ("samples.Streams[" + created + "]") | should_have_single_item }};
         var summary = {{ `samples.Summaries` | should_have_single_item }};

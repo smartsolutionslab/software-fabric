@@ -161,12 +161,11 @@ public sealed class CoverageGateTests
 
         public static class Discount
         {
-            public static decimal Apply(decimal amount, decimal percent)
+            public static decimal Apply(
+                decimal amount,
+                decimal percent)
             {
-                if (percent <= 0)
-                {
-                    return amount;
-                }
+                if (percent <= 0) return amount;
 
                 var reduction = amount * percent / 100;
                 var reduced = amount - reduction;

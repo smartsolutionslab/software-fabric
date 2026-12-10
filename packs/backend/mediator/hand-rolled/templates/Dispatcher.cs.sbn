@@ -14,7 +14,9 @@ public sealed class Dispatcher(IServiceProvider services) : IDispatcher
     private static readonly ConcurrentDictionary<(Type Request, Type Result), Delegate> Commands = new();
     private static readonly ConcurrentDictionary<(Type Request, Type Result), Delegate> Queries = new();
 
-    public Task<TResult> SendAsync<TResult>(ICommand<TResult> command, CancellationToken cancellationToken)
+    public Task<TResult> SendAsync<TResult>(
+        ICommand<TResult> command,
+        CancellationToken cancellationToken)
     {
         {{ not_null "command" }}
 
@@ -24,7 +26,9 @@ public sealed class Dispatcher(IServiceProvider services) : IDispatcher
         return handle(services, command, cancellationToken);
     }
 
-    public Task<TResult> QueryAsync<TResult>(IQuery<TResult> query, CancellationToken cancellationToken)
+    public Task<TResult> QueryAsync<TResult>(
+        IQuery<TResult> query,
+        CancellationToken cancellationToken)
     {
         {{ not_null "query" }}
 
@@ -34,16 +38,30 @@ public sealed class Dispatcher(IServiceProvider services) : IDispatcher
         return handle(services, query, cancellationToken);
     }
 
-    private static Delegate Call(string handler, (Type Request, Type Result) key) =>
+    private static Delegate Call(
+        string handler,
+        (Type Request, Type Result) key) =>
         typeof(Dispatcher).GetMethod(handler, BindingFlags.NonPublic | BindingFlags.Static)!
             .MakeGenericMethod(key.Request, key.Result)
-            .CreateDelegate(typeof(Func<,,,>).MakeGenericType(typeof(IServiceProvider), typeof(object), typeof(CancellationToken), typeof(Task<>).MakeGenericType(key.Result)));
+            .CreateDelegate(typeof(Func<,,,>).MakeGenericType(
+                typeof(IServiceProvider),
+                typeof(object),
+                typeof(CancellationToken),
+                typeof(Task<>).MakeGenericType(key.Result)));
 
-    private static Task<TResult> HandleCommandAsync<TCommand, TResult>(IServiceProvider services, object command, CancellationToken cancellationToken)
+    private static Task<TResult> HandleCommandAsync<TCommand, TResult>(
+        IServiceProvider services,
+        object command,
+        CancellationToken cancellationToken)
         where TCommand : ICommand<TResult> =>
-        services.GetRequiredService<ICommandHandler<TCommand, TResult>>().HandleAsync((TCommand)command, cancellationToken);
+        services.GetRequiredService<ICommandHandler<TCommand, TResult>>().HandleAsync(
+            (TCommand)command,
+            cancellationToken);
 
-    private static Task<TResult> HandleQueryAsync<TQuery, TResult>(IServiceProvider services, object query, CancellationToken cancellationToken)
+    private static Task<TResult> HandleQueryAsync<TQuery, TResult>(
+        IServiceProvider services,
+        object query,
+        CancellationToken cancellationToken)
         where TQuery : IQuery<TResult> =>
         services.GetRequiredService<IQueryHandler<TQuery, TResult>>().HandleAsync((TQuery)query, cancellationToken);
 }

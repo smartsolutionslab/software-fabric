@@ -28,7 +28,10 @@ public sealed class TenantVectorIndexTests({{ database_fixture }}) : {{ test_lif
 
     {{ test_setup }}
     {
-        await VectorTables.CreateAsync({{ database_connection_string }}, [SampleTenantNotesDbContext.Schema, SampleTenantDraftsDbContext.Schema, SampleTenantShelfDbContext.Schema], {{ test_cancellation_token }});
+        await VectorTables.CreateAsync(
+            {{ database_connection_string }},
+            [SampleTenantNotesDbContext.Schema, SampleTenantDraftsDbContext.Schema, SampleTenantShelfDbContext.Schema],
+            {{ test_cancellation_token }});
         dataSource = VectorTables.DataSource({{ database_connection_string }});
     }
 
@@ -50,12 +53,18 @@ public sealed class TenantVectorIndexTests({{ database_fixture }}) : {{ test_lif
 
         using (TenantScope.Begin(TenantA))
         {
-            {{ `(await notes.SearchAsync("unpaid invoice for chairs", 10, cancellationToken)).Select(passage => passage.Key)` | should_be `["invoice-a", "note-a"]` }};
+            {{ `(await notes.SearchAsync(
+                "unpaid invoice for chairs",
+                10,
+                cancellationToken)).Select(passage => passage.Key)` | should_be `["invoice-a", "note-a"]` }};
         }
 
         using (TenantScope.Begin(TenantB))
         {
-            {{ `(await notes.SearchAsync("unpaid invoice for chairs", 10, cancellationToken)).Select(passage => passage.Key)` | should_be `["invoice-b"]` }};
+            {{ `(await notes.SearchAsync(
+                "unpaid invoice for chairs",
+                10,
+                cancellationToken)).Select(passage => passage.Key)` | should_be `["invoice-b"]` }};
         }
     }
 
@@ -76,14 +85,23 @@ public sealed class TenantVectorIndexTests({{ database_fixture }}) : {{ test_lif
 
         using (TenantScope.Begin(TenantA))
         {
-            {{ `(await drafts.SearchAsync("drafts", 5, cancellationToken)).Select(passage => (passage.Key, passage.Text))` | should_be `[("draft-1", "tenant a drafts about chairs")]` }};
+            {{ `(await drafts.SearchAsync(
+                "drafts",
+                5,
+                cancellationToken)).Select(passage => (passage.Key, passage.Text))` | should_be `[("draft-1", "tenant a drafts about chairs")]` }};
             await drafts.RemoveAsync("draft-1", cancellationToken);
-            {{ `(await drafts.SearchAsync("drafts", 5, cancellationToken))` | should_be_empty }};
+            {{ `(await drafts.SearchAsync(
+                "drafts",
+                5,
+                cancellationToken))` | should_be_empty }};
         }
 
         using (TenantScope.Begin(TenantB))
         {
-            {{ `(await drafts.SearchAsync("drafts", 5, cancellationToken)).Select(passage => (passage.Key, passage.Text))` | should_be `[("draft-1", "tenant b drafts about desks")]` }};
+            {{ `(await drafts.SearchAsync(
+                "drafts",
+                5,
+                cancellationToken)).Select(passage => (passage.Key, passage.Text))` | should_be `[("draft-1", "tenant b drafts about desks")]` }};
         }
     }
 
@@ -99,7 +117,8 @@ public sealed class TenantVectorIndexTests({{ database_fixture }}) : {{ test_lif
         await using var indexed = VectorTables.DataSource(crowded.ConnectionString);
         await using (var crowd = indexed.CreateCommand($"INSERT INTO {VectorTables.Table(SampleTenantShelfDbContext.Schema)} (tenant_id, key, content, embedding) SELECT 'tenant-crowd', 'book-' || number, 'book', $1 FROM generate_series(1, 5000) number"))
         {
-            crowd.Parameters.Add(new Npgsql.NpgsqlParameter { Value = new Pgvector.Vector(await generator.GenerateVectorAsync("book", cancellationToken: cancellationToken)) });
+            var book = await generator.GenerateVectorAsync("book", cancellationToken: cancellationToken);
+            crowd.Parameters.Add(new Npgsql.NpgsqlParameter { Value = new Pgvector.Vector(book) });
             await crowd.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -126,7 +145,10 @@ public sealed class TenantVectorIndexTests({{ database_fixture }}) : {{ test_lif
         }
 
         {{ `(await notes.SearchAsync("a record of tenant c", 5, cancellationToken))` | should_be_empty }};
-        await {{ should_throw_async `InvalidOperationException` `() => notes.IndexAsync("note-none", "a record of no tenant", cancellationToken)` }};
+        await {{ should_throw_async `InvalidOperationException` `() => notes.IndexAsync(
+            "note-none",
+            "a record of no tenant",
+            cancellationToken)` }};
     }
 
     {{ test_teardown }}

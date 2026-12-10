@@ -13,55 +13,62 @@ public static class ServiceDocuments
 {
     private const string DocumentPath = "/openapi/v1.json";
 
-    public static WebApplication UseServiceDocuments(this WebApplication app)
+    extension(WebApplication app)
     {
-        {{ not_null "app" }}
-
-        app.Use(async (context, next) =>
+        public WebApplication UseServiceDocuments()
         {
-            if (!HttpMethods.IsGet(context.Request.Method) || context.Request.Path != DocumentPath)
-            {
-                await next(context);
-                return;
-            }
+            {{ not_null "app" }}
 
-            var response = context.Response.Body;
-            using var own = new MemoryStream();
-            context.Response.Body = own;
-            try
+            app.Use(async (context, next) =>
             {
-                await next(context);
-            }
-            finally
-            {
-                context.Response.Body = response;
-            }
-
-            if (context.Response.StatusCode != StatusCodes.Status200OK || JsonNode.Parse(own.ToArray()) is not JsonObject document)
-            {
-                own.Position = 0;
-                await own.CopyToAsync(response, context.RequestAborted);
-                return;
-            }
-
-            using var client = context.RequestServices.GetRequiredService<IHttpClientFactory>().CreateClient();
-            foreach (var module in ModuleRoutes.Modules(app.Configuration))
-            {
-                var served = await client.GetStringAsync(new Uri("http://" + module + DocumentPath), context.RequestAborted);
-                if (JsonNode.Parse(served) is JsonObject service)
+                if (!HttpMethods.IsGet(context.Request.Method) || context.Request.Path != DocumentPath)
                 {
-                    Add(service, document);
+                    await next(context);
+                    return;
                 }
-            }
 
-            context.Response.ContentLength = null;
-            await context.Response.WriteAsync(document.ToJsonString(), context.RequestAborted);
-        });
+                var response = context.Response.Body;
+                using var own = new MemoryStream();
+                context.Response.Body = own;
+                try
+                {
+                    await next(context);
+                }
+                finally
+                {
+                    context.Response.Body = response;
+                }
 
-        return app;
+                if (context.Response.StatusCode != StatusCodes.Status200OK || JsonNode.Parse(own.ToArray()) is not JsonObject document)
+                {
+                    own.Position = 0;
+                    await own.CopyToAsync(response, context.RequestAborted);
+                    return;
+                }
+
+                using var client = context.RequestServices.GetRequiredService<IHttpClientFactory>().CreateClient();
+                foreach (var module in ModuleRoutes.Modules(app.Configuration))
+                {
+                    var served = await client.GetStringAsync(
+                        new Uri("http://" + module + DocumentPath),
+                        context.RequestAborted);
+                    if (JsonNode.Parse(served) is JsonObject service)
+                    {
+                        Add(service, document);
+                    }
+                }
+
+                context.Response.ContentLength = null;
+                await context.Response.WriteAsync(document.ToJsonString(), context.RequestAborted);
+            });
+
+            return app;
+        }
     }
 
-    private static void Add(JsonObject service, JsonObject document)
+    private static void Add(
+        JsonObject service,
+        JsonObject document)
     {
         // A host tags its operations, and names its document, after itself; the edge's document is the one API's.
         var (serviceName, edgeName) = (Name(service), Name(document));
@@ -87,7 +94,9 @@ public static class ServiceDocuments
         }
 
         var schemas = Member(Member(document, "components", after: "paths"), "schemas", after: null);
-        List<KeyValuePair<string, JsonNode?>> merged = [.. schemas.Select(schema => KeyValuePair.Create(schema.Key, schema.Value?.DeepClone()))];
+        List<KeyValuePair<string, JsonNode?>> merged = [.. schemas.Select(schema => KeyValuePair.Create(
+            schema.Key,
+            schema.Value?.DeepClone()))];
         foreach (var (name, schema) in service["components"]?["schemas"] as JsonObject ?? [])
         {
             if (!schemas.ContainsKey(name))
@@ -111,7 +120,9 @@ public static class ServiceDocuments
             foreach (var tag in tags.Select(tag => tag?["name"]?.GetValue<string>() == serviceName ? new JsonObject { ["name"] = edgeName } : tag)
                 .Where(tag => !known.Any(existing => JsonNode.DeepEquals(existing, tag))))
 {{~ else ~}}
-            foreach (var tag in tags.Where(tag => tag?["name"]?.GetValue<string>() != serviceName && !known.Any(existing => JsonNode.DeepEquals(existing, tag))))
+            foreach (var tag in tags.Where(tag => tag?["name"]?.GetValue<string>() != serviceName && !known.Any(existing => JsonNode.DeepEquals(
+                existing,
+                tag))))
 {{~ end ~}}
             {
                 known.Add(tag?.DeepClone());
@@ -122,16 +133,20 @@ public static class ServiceDocuments
     /// <summary>The name a host gives its document and its operations' tag: its application's, the title before " | v1".</summary>
     private static string? Name(JsonObject document) => document["info"]?["title"]?.GetValue<string>().Split(" | ")[0];
 
-    private static JsonObject Member(JsonObject parent, string name, string? after) => Member(parent, name, after, () => new JsonObject());
+    private static JsonObject Member(
+        JsonObject parent,
+        string name,
+        string? after) => Member(parent, name, after, () => new JsonObject());
 
     /// <summary>The member, created after the member <paramref name="after"/> where it is missing, as the host would order them.</summary>
-    private static T Member<T>(JsonObject parent, string name, string? after, Func<T> create)
+    private static T Member<T>(
+        JsonObject parent,
+        string name,
+        string? after,
+        Func<T> create)
         where T : JsonNode
     {
-        if (parent[name] is T member)
-        {
-            return member;
-        }
+        if (parent[name] is T member) return member;
 
         var created = create();
         var at = after is null ? -1 : parent.IndexOf(after);

@@ -56,7 +56,10 @@ public sealed class VectorIndexTests({{ database_fixture }}) : {{ test_lifetime 
     {{ test_setup }}
     {
 {{~ if project["backend.tenancy"] == "column" ~}}
-        await VectorTables.CreateAsync({{ database_connection_string }}, [SampleNotesDbContext.Schema, SampleDraftsDbContext.Schema, SampleShelfDbContext.Schema], {{ test_cancellation_token }});
+        await VectorTables.CreateAsync(
+            {{ database_connection_string }},
+            [SampleNotesDbContext.Schema, SampleDraftsDbContext.Schema, SampleShelfDbContext.Schema],
+            {{ test_cancellation_token }});
 {{~ else if schemas ~}}
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { [$"{TenantSchemas.Tenants}:0"] = Tenant })
@@ -65,9 +68,15 @@ public sealed class VectorIndexTests({{ database_fixture }}) : {{ test_lifetime 
             .AddSingleton<IConfiguration>(configuration)
             .AddSingleton<ITenantContext>(new OneTenant(Tenant))
             .BuildServiceProvider();
-        await VectorTables.CreateAsync({{ database_connection_string }}, [InTenant(SampleNotesDbContext.Schema), InTenant(SampleDraftsDbContext.Schema), InTenant(SampleShelfDbContext.Schema), InTenant(SampleLibraryDbContext.Schema)], {{ test_cancellation_token }});
+        await VectorTables.CreateAsync(
+            {{ database_connection_string }},
+            [InTenant(SampleNotesDbContext.Schema), InTenant(SampleDraftsDbContext.Schema), InTenant(SampleShelfDbContext.Schema), InTenant(SampleLibraryDbContext.Schema)],
+            {{ test_cancellation_token }});
 {{~ else ~}}
-        await VectorTables.CreateAsync({{ database_connection_string }}, [SampleNotesDbContext.Schema, SampleDraftsDbContext.Schema, SampleShelfDbContext.Schema, SampleLibraryDbContext.Schema], {{ test_cancellation_token }});
+        await VectorTables.CreateAsync(
+            {{ database_connection_string }},
+            [SampleNotesDbContext.Schema, SampleDraftsDbContext.Schema, SampleShelfDbContext.Schema, SampleLibraryDbContext.Schema],
+            {{ test_cancellation_token }});
 {{~ end ~}}
         dataSource = VectorTables.DataSource({{ database_connection_string }});
     }
@@ -86,7 +95,10 @@ public sealed class VectorIndexTests({{ database_fixture }}) : {{ test_lifetime 
         {{ `passages.Select(passage => passage.Key)` | should_be `["invoice-1", "invoice-2", "note-3"]` }};
         {{ `passages[0].Text` | should_be `"unpaid invoice for office chairs"` }};
         {{ `passages.Select(passage => passage.Distance)` | should_be_in_order }};
-        {{ `(await notes.SearchAsync("unpaid invoice for chairs", 1, cancellationToken)).Select(passage => passage.Key)` | should_be `["invoice-1"]` }};
+        {{ `(await notes.SearchAsync(
+            "unpaid invoice for chairs",
+            1,
+            cancellationToken)).Select(passage => passage.Key)` | should_be `["invoice-1"]` }};
     }
 
     {{ test_attribute }}

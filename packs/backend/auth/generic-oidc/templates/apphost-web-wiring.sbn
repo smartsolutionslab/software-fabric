@@ -1,3 +1,5 @@
 
     .WaitFor(identity)
-    .WithEnvironment("VITE_OIDC_AUTHORITY", ReferenceExpression.Create($"{identity.GetEndpoint("http")}/realms/{{ name }}"))
+    .WithEnvironment(
+        "VITE_OIDC_AUTHORITY",
+        ReferenceExpression.Create($"{identity.GetEndpoint("http")}/realms/{{ name }}"))

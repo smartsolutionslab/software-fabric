@@ -17,13 +17,12 @@ public sealed partial class KernelOptionsTests
 
         public static class InvoiceLookup
         {
-            public static Result<string, ApiError> Find(Guid invoiceId, Option<string> number)
+            public static Result<string, ApiError> Find(
+                Guid invoiceId,
+                Option<string> number)
             {
                 Ensure.That(invoiceId).IsNotEmpty();
-                if (!number.HasValue)
-                {
-                    return Failure<ApiError>(new InvoiceNotFound(invoiceId));
-                }
+                if (!number.HasValue) return Failure<ApiError>(new InvoiceNotFound(invoiceId));
 
                 return Success(number.Value);
             }

@@ -7,8 +7,18 @@
 A result is a C# 15 union declaration with no wrapper cases. The Kernel declares two:
 
 ```csharp
-public union Result<T>(T, ApiError) where T : notnull;                                 // Application and Api
-public union Result<T, TError>(T, TError) where T : notnull where TError : notnull;   // Domain
+// Application and Api
+public union Result<T>(
+    T,
+    ApiError)
+    where T : notnull;
+
+// Domain
+public union Result<T, TError>(
+    T,
+    TError)
+    where T : notnull
+    where TError : notnull;
 ```
 
 `Result<T>` is what a handler, a consumer and an endpoint deal in: its failure is always an `ApiError`, so the error type is not repeated in every signature. `Result<T, TError>` is the Domain's, whose errors are `DomainError`s or a module's union of them, never an `ApiError`.

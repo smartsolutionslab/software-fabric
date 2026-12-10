@@ -4,9 +4,12 @@ namespace {{ namespace }}.Modules.Dashboards.Application.DTOs;
 
 public static class DashboardRowMappings
 {
-    public static DashboardSummaryDto ToDashboardSummaryDto(this DashboardRow row)
+    extension(DashboardRow row)
     {
-        {{ not_null "row" }}
-        return new DashboardSummaryDto(row.Id, row.Name, row.Widgets.Count);
+        public DashboardSummaryDto ToDashboardSummaryDto()
+        {
+            {{ not_null "row" }}
+            return new DashboardSummaryDto(row.Id, row.Name, row.Widgets.Count);
+        }
     }
 }

@@ -14,10 +14,7 @@ public static class ServiceHostReferences
     {
         var root = RepositoryRoot();
         var services = Path.Combine(root, "src", "Services");
-        if (!Directory.Exists(services))
-        {
-            return new Dictionary<string, IReadOnlyList<string>>();
-        }
+        if (!Directory.Exists(services)) return new Dictionary<string, IReadOnlyList<string>>();
 
         var modules = Path.Combine(root, "src", "Modules") + Path.DirectorySeparatorChar;
         return Directory.EnumerateDirectories(services)
@@ -43,37 +40,40 @@ public static class ServiceHostReferences
         var directory = Path.GetDirectoryName(project)!;
         return XDocument.Load(project).Descendants("ProjectReference")
             .Select(reference => reference.Attribute("Include")?.Value ?? string.Empty)
-            .SelectMany(include => include.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .SelectMany(include => include.Split(
+                ';',
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             .SelectMany(include => Expand(directory, include.Replace('\\', '/').Split('/')));
     }
 
     /// <summary>A path whose segments may hold <c>*</c> or be <c>**</c>, expanded against the file system.</summary>
-    private static IEnumerable<string> Expand(string directory, ReadOnlySpan<string> segments)
+    private static IEnumerable<string> Expand(
+        string directory,
+        ReadOnlySpan<string> segments)
     {
-        if (segments.IsEmpty)
-        {
-            return [];
-        }
+        if (segments.IsEmpty) return [];
 
         var (segment, rest) = (segments[0], segments[1..].ToArray());
         if (segment == "**")
         {
             return Directory.Exists(directory)
-                ? [.. Expand(directory, rest), .. Directory.EnumerateDirectories(directory, "*", SearchOption.AllDirectories).SelectMany(nested => Expand(nested, rest))]
+                ? [.. Expand(directory, rest), .. Directory.EnumerateDirectories(
+                    directory,
+                    "*",
+                    SearchOption.AllDirectories).SelectMany(nested => Expand(nested, rest))]
                 : [];
         }
 
         if (rest.Length == 0)
         {
             return segment.Contains('*', StringComparison.Ordinal)
-                ? Directory.Exists(directory) ? Directory.EnumerateFiles(directory, segment).Select(Path.GetFullPath) : []
+                ? Directory.Exists(directory) ? Directory.EnumerateFiles(
+                    directory,
+                    segment).Select(Path.GetFullPath) : []
                 : [Path.GetFullPath(Path.Combine(directory, segment))];
         }
 
-        if (!segment.Contains('*', StringComparison.Ordinal))
-        {
-            return Expand(Path.Combine(directory, segment), rest);
-        }
+        if (!segment.Contains('*', StringComparison.Ordinal)) return Expand(Path.Combine(directory, segment), rest);
 
         return Directory.Exists(directory)
             ? Directory.EnumerateDirectories(directory, segment).SelectMany(match => Expand(match, rest))

@@ -39,13 +39,15 @@ public sealed class SaasStandardReactTests
         public sealed class PayInvoice : IEndpoint
         {
             public void Map(IEndpointRouteBuilder endpoints) =>
-                endpoints.MapPost("/invoices/{id}/pay", async (Guid id, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
-                {
-                    using var tenant = TenantScope.Begin("tenant-a");
-                    await unitOfWork.PublishAsync(new InvoicePaidV1(id));
-                    await unitOfWork.CommitAsync(cancellationToken);
-                    return Results.Accepted();
-                }).AllowAnonymous();
+                endpoints.MapPost(
+                    "/invoices/{id}/pay",
+                    async (Guid id, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
+                    {
+                        using var tenant = TenantScope.Begin("tenant-a");
+                        await unitOfWork.PublishAsync(new InvoicePaidV1(id));
+                        await unitOfWork.CommitAsync(cancellationToken);
+                        return Results.Accepted();
+                    }).AllowAnonymous();
         }
         """;
 
@@ -143,7 +145,9 @@ public sealed class SaasStandardReactTests
 
             public sealed record InvoiceId(Guid Value);
 
-            public sealed record InvoiceAlreadyPaid(InvoiceId Invoice) : DomainError("billing.invoice-already-paid", "The invoice is already paid.");
+            public sealed record InvoiceAlreadyPaid(InvoiceId Invoice) : DomainError(
+                "billing.invoice-already-paid",
+                "The invoice is already paid.");
 
             public static class InvoiceErrors
             {
@@ -156,10 +160,7 @@ public sealed class SaasStandardReactTests
 
                 public Result<Unit, DomainError> Pay()
                 {
-                    if (IsPaid)
-                    {
-                        return Failure(InvoiceErrors.AlreadyPaid(Id));
-                    }
+                    if (IsPaid) return Failure(InvoiceErrors.AlreadyPaid(Id));
 
                     IsPaid = true;
                     return Success(Unit.Value);
@@ -186,7 +187,9 @@ public sealed class SaasStandardReactTests
 
             public sealed class PayInvoiceHandler : ICommandHandler<PayInvoice, Result<Unit, ApiError>>
             {
-                public Task<Result<Unit, ApiError>> HandleAsync(PayInvoice command, CancellationToken cancellationToken)
+                public Task<Result<Unit, ApiError>> HandleAsync(
+                    PayInvoice command,
+                    CancellationToken cancellationToken)
                 {
                     Ensure.That(command).IsNotNull();
 
@@ -232,7 +235,10 @@ public sealed class SaasStandardReactTests
 
             namespace Shop.Modules.Billing.Domain.Invoices;
 
-            public sealed record InvoiceNotFound(Guid Invoice) : ApiError("billing.invoice-not-found", "No such invoice.", HttpStatusCode.NotFound);
+            public sealed record InvoiceNotFound(Guid Invoice) : ApiError(
+                "billing.invoice-not-found",
+                "No such invoice.",
+                HttpStatusCode.NotFound);
             """);
         project.Build();
 
@@ -345,7 +351,9 @@ public sealed class SaasStandardReactTests
             {
                 public static ConcurrentBag<Guid> Scheduled { get; } = [];
 
-                public Task<Result<Guid, ApiError>> HandleAsync(ScheduleShipment command, CancellationToken cancellationToken)
+                public Task<Result<Guid, ApiError>> HandleAsync(
+                    ScheduleShipment command,
+                    CancellationToken cancellationToken)
                 {
                     Ensure.That(command).IsNotNull();
 
@@ -363,9 +371,13 @@ public sealed class SaasStandardReactTests
 
             namespace Shop.Modules.Shipping.Application;
 
-            public sealed class InvoicePaidConsumer(IDispatcher dispatcher, IShippingUnitOfWork unitOfWork)
+            public sealed class InvoicePaidConsumer(
+                IDispatcher dispatcher,
+                IShippingUnitOfWork unitOfWork)
             {
-                public async Task HandleAsync(InvoicePaidV1 message, CancellationToken cancellationToken)
+                public async Task HandleAsync(
+                    InvoicePaidV1 message,
+                    CancellationToken cancellationToken)
                 {
                     Ensure.That(message).IsNotNull();
 
@@ -491,7 +503,9 @@ public sealed class SaasStandardReactTests
             public sealed class Deliveries : IEndpoint
             {
                 public void Map(IEndpointRouteBuilder endpoints) =>
-                    endpoints.MapGet("/deliveries", () => InvoicePaidConsumer.Deliveries.Select(delivery => delivery.ToUnixTimeMilliseconds()).ToArray()).AllowAnonymous();
+                    endpoints.MapGet(
+                        "/deliveries",
+                        () => InvoicePaidConsumer.Deliveries.Select(delivery => delivery.ToUnixTimeMilliseconds()).ToArray()).AllowAnonymous();
             }
             """);
         project.Build();
@@ -619,7 +633,9 @@ public sealed class SaasStandardReactTests
 
             namespace Shop.Modules.Billing.Domain;
 
-            public sealed class Note(Guid id, string text) : Entity<Guid>(id)
+            public sealed class Note(
+                Guid id,
+                string text) : Entity<Guid>(id)
             {
                 public string Text { get; private set; } = text;
             }
@@ -676,7 +692,10 @@ public sealed class SaasStandardReactTests
                     (await CountAsync(provider, "tenant-a", cancellationToken)).ShouldBe(1);
                 }
 
-                private static async Task<int> CountAsync(ServiceProvider provider, string tenant, CancellationToken cancellationToken)
+                private static async Task<int> CountAsync(
+                    ServiceProvider provider,
+                    string tenant,
+                    CancellationToken cancellationToken)
                 {
                     using var tenantScope = TenantScope.Begin(tenant);
                     await using var scope = provider.CreateAsyncScope();

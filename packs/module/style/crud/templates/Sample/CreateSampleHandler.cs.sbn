@@ -6,10 +6,14 @@ using {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples;
 
 namespace {{ namespace }}.Modules.{{ module.namespace }}.Application.Commands.CreateSample;
 
-public sealed class CreateSampleHandler(ISampleStore samples, I{{ module.namespace }}UnitOfWork unitOfWork)
+public sealed class CreateSampleHandler(
+    ISampleStore samples,
+    I{{ module.namespace }}UnitOfWork unitOfWork)
     : ICommandHandler<CreateSample, Result<Guid{{ api_error }}>>
 {
-    public async Task<Result<Guid{{ api_error }}>> HandleAsync(CreateSample command, CancellationToken cancellationToken)
+    public async Task<Result<Guid{{ api_error }}>> HandleAsync(
+        CreateSample command,
+        CancellationToken cancellationToken)
     {
         {{ not_null "command" }}
 

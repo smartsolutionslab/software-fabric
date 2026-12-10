@@ -20,7 +20,9 @@ public class GrpcEndpointTests({{ integration_fixture }})
             DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact,
         };
 
-        using var response = await client.GetAsync(new Uri("/alive", UriKind.Relative), {{ test_cancellation_token }});
+        using var response = await client.GetAsync(
+            new Uri("/alive", UriKind.Relative),
+            {{ test_cancellation_token }});
 
         {{ `response.StatusCode` | should_be `HttpStatusCode.OK` }};
         {{ `response.Version` | should_be `HttpVersion.Version20` }};

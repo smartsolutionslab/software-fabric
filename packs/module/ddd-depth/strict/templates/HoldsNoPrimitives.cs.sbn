@@ -19,7 +19,9 @@ public sealed class {{ module.namespace }}HoldsNoPrimitives : IArchitectureRule
         {{ not_null "model" }}
 
         return PrimitiveBoundary.Violations(
-            [.. model.ModuleAssemblies.Where(assembly => assembly.GetName().Name!.StartsWith(Module, StringComparison.Ordinal))],
+            [.. model.ModuleAssemblies.Where(assembly => assembly.GetName().Name!.StartsWith(
+                Module,
+                StringComparison.Ordinal))],
             AggregateRoot,
             DomainEvent);
     }

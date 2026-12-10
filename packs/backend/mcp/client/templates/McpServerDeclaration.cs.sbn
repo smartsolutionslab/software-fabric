@@ -12,7 +12,13 @@ internal sealed class McpServerDeclaration
 {
     private const string Servers = "Mcp:Servers";
 
-    private McpServerDeclaration(string name, Uri? url, string? bearerToken, string? command, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> environment)
+    private McpServerDeclaration(
+        string name,
+        Uri? url,
+        string? bearerToken,
+        string? command,
+        IReadOnlyList<string> arguments,
+        IReadOnlyDictionary<string, string> environment)
     {
         Name = name;
         Url = url;
@@ -36,7 +42,9 @@ internal sealed class McpServerDeclaration
 
     /// <summary>Every declared server; a declaration that is neither a URL nor a command fails here, at startup.</summary>
     public static IReadOnlyList<McpServerDeclaration> ReadAll(IConfiguration configuration) =>
-        [.. configuration.GetSection(Servers).GetChildren().OrderBy(server => server.Key, StringComparer.Ordinal).Select(Read)];
+        [.. configuration.GetSection(Servers).GetChildren().OrderBy(
+            server => server.Key,
+            StringComparer.Ordinal).Select(Read)];
 
     public IClientTransport CreateTransport(ILoggerFactory loggerFactory)
     {
@@ -48,7 +56,9 @@ internal sealed class McpServerDeclaration
                 headers["Authorization"] = $"Bearer {BearerToken}";
             }
 
-            return new HttpClientTransport(new HttpClientTransportOptions { Name = Name, Endpoint = Url, AdditionalHeaders = headers }, loggerFactory);
+            return new HttpClientTransport(
+                new HttpClientTransportOptions { Name = Name, Endpoint = Url, AdditionalHeaders = headers },
+                loggerFactory);
         }
 
         // The process inherits only the basic variables, never the host's connection strings or other servers' secrets.

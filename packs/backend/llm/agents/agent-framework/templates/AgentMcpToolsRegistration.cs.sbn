@@ -5,7 +5,10 @@ namespace Microsoft.Extensions.DependencyInjection;
 
 public static class AgentMcpToolsRegistration
 {
-    /// <summary>Registers <see cref="IAgentMcpTools"/> over the clients <c>AddMcpClients</c> creates.</summary>
-    public static IServiceCollection AddAgentMcpTools(this IServiceCollection services) =>
-        services.AddSingleton<IAgentMcpTools>(provider => new AgentMcpTools(provider.GetRequiredService<McpClients>()));
+    extension(IServiceCollection services)
+    {
+        /// <summary>Registers <see cref="IAgentMcpTools"/> over the clients <c>AddMcpClients</c> creates.</summary>
+        public IServiceCollection AddAgentMcpTools() =>
+            services.AddSingleton<IAgentMcpTools>(provider => new AgentMcpTools(provider.GetRequiredService<McpClients>()));
+    }
 }

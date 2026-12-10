@@ -52,11 +52,11 @@ internal static class ToolAccess
                 continue;
             }
 
-            var policy = await AuthorizationPolicy.CombineAsync(policies, authorizeData, endpointPolicies) ?? await policies.GetFallbackPolicyAsync();
-            if (policy is null)
-            {
-                continue;
-            }
+            var policy = await AuthorizationPolicy.CombineAsync(
+                policies,
+                authorizeData,
+                endpointPolicies) ?? await policies.GetFallbackPolicyAsync();
+            if (policy is null) continue;
 
             var result = await authorization.AuthorizeAsync(context.User, context, policy);
             if (!result.Succeeded)

@@ -30,9 +30,14 @@ public sealed class SqlCommandsAreNotLoggedAtInformation : IArchitectureRule
         {{ not_null "model" }}
 
         var root = RepositoryRoot();
-        var files = Directory.EnumerateFiles(Path.Combine(root, "src"), "appsettings*.json", SearchOption.AllDirectories)
+        var files = Directory.EnumerateFiles(
+            Path.Combine(root, "src"),
+            "appsettings*.json",
+            SearchOption.AllDirectories)
             .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
-            .Where(path => !path.Contains("/bin/", StringComparison.Ordinal) && !path.Contains("/obj/", StringComparison.Ordinal))
+            .Where(path => !path.Contains(
+                "/bin/",
+                StringComparison.Ordinal) && !path.Contains("/obj/", StringComparison.Ordinal))
             .Where(path => !path.StartsWith(AppHost, StringComparison.Ordinal))
             .Order(StringComparer.Ordinal)
             .ToList();
@@ -49,7 +54,10 @@ public sealed class SqlCommandsAreNotLoggedAtInformation : IArchitectureRule
         }
 
         var unconfigured = new ConfigurationBuilder().Build().GetSection("Logging");
-        foreach (var project in ExecutableProjects(root).Where(project => !files.Any(file => string.Equals(file[..file.LastIndexOf('/')], project, StringComparison.Ordinal))))
+        foreach (var project in ExecutableProjects(root).Where(project => !files.Any(file => string.Equals(
+            file[..file.LastIndexOf('/')],
+            project,
+            StringComparison.Ordinal))))
         {
             if (LogsSql(unconfigured, provider: null))
             {
@@ -59,11 +67,10 @@ public sealed class SqlCommandsAreNotLoggedAtInformation : IArchitectureRule
 
         foreach (var file in files)
         {
-            var logging = new ConfigurationBuilder().AddJsonFile(Path.Combine(root, file), optional: false).Build().GetSection("Logging");
-            if (!IsBase(file) && !Governs(logging))
-            {
-                continue;
-            }
+            var logging = new ConfigurationBuilder().AddJsonFile(
+                Path.Combine(root, file),
+                optional: false).Build().GetSection("Logging");
+            if (!IsBase(file) && !Governs(logging)) continue;
 
             foreach (var provider in ProviderSections(logging).Prepend(null))
             {
@@ -84,7 +91,9 @@ public sealed class SqlCommandsAreNotLoggedAtInformation : IArchitectureRule
     private static IEnumerable<string> ExecutableProjects(string root) =>
         Directory.EnumerateFiles(Path.Combine(root, "src"), "*.csproj", SearchOption.AllDirectories)
             .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
-            .Where(path => !path.Contains("/bin/", StringComparison.Ordinal) && !path.Contains("/obj/", StringComparison.Ordinal))
+            .Where(path => !path.Contains(
+                "/bin/",
+                StringComparison.Ordinal) && !path.Contains("/obj/", StringComparison.Ordinal))
             .Where(path => !path.StartsWith(AppHost, StringComparison.Ordinal))
             .Where(path => IsExecutable(XDocument.Load(Path.Combine(root, path)).Root))
             .Select(path => path[..path.LastIndexOf('/')])
@@ -93,10 +102,16 @@ public sealed class SqlCommandsAreNotLoggedAtInformation : IArchitectureRule
     private static bool IsExecutable(XElement? project) =>
         project is not null
         && ((string?)project.Attribute("Sdk") is "Microsoft.NET.Sdk.Web" or "Microsoft.NET.Sdk.Worker"
-            || project.Descendants("OutputType").Any(type => string.Equals(type.Value.Trim(), "Exe", StringComparison.OrdinalIgnoreCase)));
+            || project.Descendants("OutputType").Any(type => string.Equals(
+                type.Value.Trim(),
+                "Exe",
+                StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>A project's <c>appsettings.json</c>, which the host reads in every environment.</summary>
-    private static bool IsBase(string file) => string.Equals(Path.GetFileName(file), "appsettings.json", StringComparison.OrdinalIgnoreCase);
+    private static bool IsBase(string file) => string.Equals(
+        Path.GetFileName(file),
+        "appsettings.json",
+        StringComparison.OrdinalIgnoreCase);
 
     private static string Quoted(string? value) => value is null ? "not set" : $"'{value}'";
 
@@ -117,7 +132,10 @@ public sealed class SqlCommandsAreNotLoggedAtInformation : IArchitectureRule
     /// <summary>The providers the file gives their own levels, as <c>Logging:&lt;provider&gt;:LogLevel</c>.</summary>
     private static IEnumerable<string> ProviderSections(IConfigurationSection logging) =>
         logging.GetChildren()
-            .Where(section => !string.Equals(section.Key, "LogLevel", StringComparison.OrdinalIgnoreCase) && section.GetSection("LogLevel").Exists())
+            .Where(section => !string.Equals(
+                section.Key,
+                "LogLevel",
+                StringComparison.OrdinalIgnoreCase) && section.GetSection("LogLevel").Exists())
             .Select(section => section.Key)
             .Order(StringComparer.Ordinal);
 
@@ -127,7 +145,9 @@ public sealed class SqlCommandsAreNotLoggedAtInformation : IArchitectureRule
     /// under the stand-in provider's name, so logging's own filter selection decides: exact names, the longest prefix,
     /// wildcards, a provider's levels over the global ones, and <c>Default</c> resolve as they do in the host.
     /// </summary>
-    private static bool LogsSql(IConfigurationSection logging, string? provider)
+    private static bool LogsSql(
+        IConfigurationSection logging,
+        string? provider)
     {
         Dictionary<string, string?> levels = [with(StringComparer.OrdinalIgnoreCase)];
         foreach (var (key, value) in logging.GetSection("LogLevel").AsEnumerable(makePathsRelative: true).Where(level => level.Value is not null))
@@ -179,7 +199,12 @@ public sealed class SqlCommandsAreNotLoggedAtInformation : IArchitectureRule
 
             public bool IsEnabled(LogLevel logLevel) => true;
 
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            public void Log<TState>(
+                LogLevel logLevel,
+                EventId eventId,
+                TState state,
+                Exception? exception,
+                Func<TState, Exception?, string> formatter)
             {
             }
         }

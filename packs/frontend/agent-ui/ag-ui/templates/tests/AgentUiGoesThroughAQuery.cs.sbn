@@ -64,14 +64,18 @@ public sealed class AgentUiGoesThroughAQuery : IArchitectureRule
 {{~ if services ~}}
         foreach (var host in hosts)
         {
-            foreach (var reference in References(host).Where(reference => Is(reference, AgentFramework) && !Is(reference, AgentFrameworkHosting)))
+            foreach (var reference in References(host).Where(reference => Is(reference, AgentFramework) && !Is(
+                reference,
+                AgentFrameworkHosting)))
             {
                 yield return $"{host.GetName().Name} references {reference}, but the host runs no agent: it sends the agent's IAgentConversation query through the dispatcher, and the query's handler runs the agent.";
             }
         }
 
         var edge = Assembly.LoadFrom(Path.Combine(AppContext.BaseDirectory, EdgeAssembly));
-        foreach (var reference in References(edge).Where(reference => Is(reference, AgentFramework) && !Is(reference, AgentFrameworkHosting)))
+        foreach (var reference in References(edge).Where(reference => Is(reference, AgentFramework) && !Is(
+            reference,
+            AgentFrameworkHosting)))
         {
             yield return $"The edge (src/Edge) references {reference}, but it runs no agent: it forwards {Endpoint} to the service that owns the agent.";
         }
@@ -84,7 +88,9 @@ public sealed class AgentUiGoesThroughAQuery : IArchitectureRule
         foreach (var assembly in others.Concat(hosts).Append(edge))
         {
 {{~ else ~}}
-        foreach (var reference in References(host).Where(reference => Is(reference, AgentFramework) && !Is(reference, AgentFrameworkHosting)))
+        foreach (var reference in References(host).Where(reference => Is(reference, AgentFramework) && !Is(
+            reference,
+            AgentFrameworkHosting)))
         {
             yield return $"{host.GetName().Name} references {reference}, but the host runs no agent: it sends the agent's IAgentConversation query through the dispatcher, and the query's handler runs the agent.";
         }
@@ -102,7 +108,9 @@ public sealed class AgentUiGoesThroughAQuery : IArchitectureRule
     private static IEnumerable<string> References(Assembly assembly) =>
         assembly.GetReferencedAssemblies().Select(reference => reference.Name!).Order(StringComparer.Ordinal);
 
-    private static bool Is(string reference, string package) =>
+    private static bool Is(
+        string reference,
+        string package) =>
         reference == package || reference.StartsWith(package + ".", StringComparison.Ordinal);
 {{~ if services ~}}
 

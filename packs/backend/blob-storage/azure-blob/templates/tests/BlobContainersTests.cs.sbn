@@ -47,7 +47,9 @@ public sealed class BlobContainersTests
     {{ test_cases_attribute }}
     {{ test_case_attribute ('"' + namespace + '.Modules.Billing.Infrastructure", "billing"') }}
     {{ test_case_attribute ('"' + namespace + '.Modules.OrderHandling.Application", "order-handling"') }}
-    public void A_modules_container_is_named_after_the_module(string assembly, string container)
+    public void A_modules_container_is_named_after_the_module(
+        string assembly,
+        string container)
     {
         {{ `BlobContainers.NameOf(assembly)` | should_be `container` }};
     }
@@ -64,7 +66,9 @@ public sealed class BlobContainersTests
     public void A_modules_container_client_is_made_once_and_shared_by_every_store_of_the_module()
     {
         // A type of a module's own assembly, which the test project does not reference: it names the module's container.
-        var module = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("{{ namespace }}.Modules.Billing.Infrastructure"), AssemblyBuilderAccess.Run)
+        var module = AssemblyBuilder.DefineDynamicAssembly(
+            new AssemblyName("{{ namespace }}.Modules.Billing.Infrastructure"),
+            AssemblyBuilderAccess.Run)
             .DefineDynamicModule("Billing")
             .DefineType("BillingFiles", TypeAttributes.Public | TypeAttributes.Sealed)
             .CreateType();

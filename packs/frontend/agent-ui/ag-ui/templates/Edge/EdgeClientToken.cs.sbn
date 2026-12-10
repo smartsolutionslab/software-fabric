@@ -9,12 +9,16 @@ namespace {{ namespace }}.Edge.Agents;
 /// scope EdgeClient:Scope where the identity provider needs one. The AppHost provides them in development; a deployment
 /// sets them for the client it registers for the edge (docs/adr).
 /// </summary>
-public sealed class EdgeClientToken(IHttpClientFactory clients, IConfiguration configuration) : DelegatingHandler
+public sealed class EdgeClientToken(
+    IHttpClientFactory clients,
+    IConfiguration configuration) : DelegatingHandler
 {
     /// <summary>The HttpClient the token is minted with.</summary>
     public const string TokenClient = "edge-client-token";
 
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken)
     {
         {{ not_null "request" }}
 
@@ -37,7 +41,10 @@ public sealed class EdgeClientToken(IHttpClientFactory clients, IConfiguration c
 
         using var client = clients.CreateClient(TokenClient);
         using var content = new FormUrlEncodedContent(form);
-        using var response = await client.PostAsync(new Uri(Setting("EdgeClient:TokenEndpoint")), content, cancellationToken);
+        using var response = await client.PostAsync(
+            new Uri(Setting("EdgeClient:TokenEndpoint")),
+            content,
+            cancellationToken);
         response.EnsureSuccessStatusCode();
         var token = await response.Content.ReadFromJsonAsync<TokenResponse>(cancellationToken);
         return token?.AccessToken ?? throw new InvalidOperationException("The identity provider answered the edge's client-credentials grant without a token.");

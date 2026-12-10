@@ -1,0 +1,104 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// Every body of an <c>if</c>, <c>else</c>, <c>for</c>, <c>foreach</c>, <c>while</c>, <c>do</c>, <c>using</c>,
+/// <c>lock</c> or <c>fixed</c> is a block in braces, except a guard: an <c>if</c> without an <c>else</c>, and not itself
+/// under an <c>else</c>, whose body is a single <c>return</c>, <c>throw</c>, <c>continue</c> or <c>break</c> and that stands on
+/// one line of at most 120 characters; a longer or wrapped guard keeps its braces.
+/// <c>csharp_prefer_braces = when_multiline</c> lets IDE0011 accept any body that fits on one line, so this rule refuses
+/// <c>if (ready) Save();</c> and its kind, which neither IDE0011 nor <see cref="GuardClausesStandOnOneLine"/> report. An
+/// <c>else if</c> chain and stacked <c>using</c> statements over one block stay as written, as IDE0011 leaves them. Sources under <c>src/</c> and <c>tests/</c> are parsed; EF Core migrations are
+/// generated and exempt.
+/// </summary>
+public sealed class OnlyGuardsGoWithoutBraces : IArchitectureRule
+{
+    private static readonly string[] SourceFolders = ["src", "tests"];
+    private static readonly CSharpParseOptions ParseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
+
+    public string Description => "Only a guard goes without braces; every other control-flow body is a block.";
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+        var root = RepositoryRoot();
+        return SourceFiles(root).SelectMany(path => Violations(
+            path,
+            File.ReadAllText(Path.Combine(root, path)))).ToList();
+    }
+
+    /// <summary>The violations in one source file; <paramref name="path"/> is relative to the repository root.</summary>
+    public static IEnumerable<string> Violations(
+        string path,
+        string source)
+    {
+        var syntax = CSharpSyntaxTree.ParseText(source, ParseOptions).GetRoot();
+        foreach (var node in syntax.DescendantNodes())
+        {
+            var (keyword, body) = node switch
+            {
+                IfStatementSyntax statement when !IsGuard(statement) => (statement.IfKeyword, statement.Statement),
+                ElseClauseSyntax clause when clause.Statement is not IfStatementSyntax => (clause.ElseKeyword, clause.Statement),
+                ForStatementSyntax statement => (statement.ForKeyword, statement.Statement),
+                CommonForEachStatementSyntax statement => (statement.ForEachKeyword, statement.Statement),
+                WhileStatementSyntax statement => (statement.WhileKeyword, statement.Statement),
+                DoStatementSyntax statement => (statement.DoKeyword, statement.Statement),
+                UsingStatementSyntax { Statement: not UsingStatementSyntax } statement => (statement.UsingKeyword, statement.Statement),
+                LockStatementSyntax statement => (statement.LockKeyword, statement.Statement),
+                FixedStatementSyntax statement => (statement.FixedKeyword, statement.Statement),
+                _ => (default(SyntaxToken), (StatementSyntax?)null),
+            };
+            if (node is IfStatementSyntax guard && guard.Statement is not BlockSyntax && IsGuard(guard) && !FitsOnOneLine(guard))
+            {
+                var guardLine = guard.IfKeyword.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                yield return $"{path}:{guardLine}: this guard has no braces but does not stand on one line of at most {GuardClausesStandOnOneLine.MaximumLineLength} characters. Give it braces.";
+                continue;
+            }
+
+            if (body is null or BlockSyntax) continue;
+            var line = keyword.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+            yield return $"{path}:{line}: the body of this {keyword.ValueText} has no braces, and only a guard (an if without an else whose body is a return, throw, continue or break) may go without them. Put the body in a block.";
+        }
+    }
+
+    /// <summary>Whether the guard, indentation included, stands on one line that fits: one that does not keeps its braces.</summary>
+    private static bool FitsOnOneLine(IfStatementSyntax guard)
+    {
+        var text = guard.ToString();
+        var column = guard.GetLocation().GetLineSpan().StartLinePosition.Character;
+        var oneLine = !text.Contains('\n', StringComparison.Ordinal);
+        return oneLine && column + text.Length <= GuardClausesStandOnOneLine.MaximumLineLength;
+    }
+
+    private static bool IsGuard(IfStatementSyntax statement) =>
+        statement.Else is null
+        && statement.Parent is not ElseClauseSyntax
+        && statement.Statement is ReturnStatementSyntax or ThrowStatementSyntax or ContinueStatementSyntax or BreakStatementSyntax or BlockSyntax;
+
+    private static IEnumerable<string> SourceFiles(string root) =>
+        SourceFolders
+            .SelectMany(folder => Directory.EnumerateFiles(
+                Path.Combine(root, folder),
+                "*.cs",
+                SearchOption.AllDirectories))
+            .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
+            .Where(path => !path.Contains("/bin/", StringComparison.Ordinal)
+                && !path.Contains("/obj/", StringComparison.Ordinal)
+                && !path.Contains("/Migrations/", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal);
+
+    /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
+    private static string RepositoryRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "build.proj")))
+        {
+            directory = directory.Parent;
+        }
+
+        return directory?.FullName ?? throw new InvalidOperationException("build.proj not found above the test output directory.");
+    }
+}

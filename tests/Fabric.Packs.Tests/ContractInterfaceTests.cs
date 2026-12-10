@@ -26,7 +26,9 @@ public sealed class ContractInterfaceTests
         /// <summary>What other modules may ask the billing module.</summary>
         public interface IBillingApi
         {
-            Task<Result<int, ApiError>> CountInvoicesAsync(string customer, CancellationToken cancellationToken);
+            Task<Result<int, ApiError>> CountInvoicesAsync(
+                string customer,
+                CancellationToken cancellationToken);
         }
         """;
 
@@ -36,7 +38,9 @@ public sealed class ContractInterfaceTests
         /// <summary>What other modules may ask the ordering module.</summary>
         public interface IOrderingApi
         {
-            Task<Result<int, ApiError>> CountOrdersAsync(string customer, CancellationToken cancellationToken);
+            Task<Result<int, ApiError>> CountOrdersAsync(
+                string customer,
+                CancellationToken cancellationToken);
         }
         """;
 
@@ -51,7 +55,9 @@ public sealed class ContractInterfaceTests
 
         public sealed class CountInvoicesHandler(IOrderingApi ordering) : IQueryHandler<CountInvoices, Result<int, ApiError>>
         {
-            public async Task<Result<int, ApiError>> HandleAsync(CountInvoices query, CancellationToken cancellationToken)
+            public async Task<Result<int, ApiError>> HandleAsync(
+                CountInvoices query,
+                CancellationToken cancellationToken)
             {
                 Ensure.That(query).IsNotNull();
 
@@ -70,7 +76,9 @@ public sealed class ContractInterfaceTests
 
         public sealed class BillingApi(IDispatcher dispatcher) : IBillingApi
         {
-            public Task<Result<int, ApiError>> CountInvoicesAsync(string customer, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> CountInvoicesAsync(
+                string customer,
+                CancellationToken cancellationToken) =>
                 dispatcher.QueryAsync(new CountInvoices(customer), cancellationToken);
         }
         """;
@@ -85,7 +93,9 @@ public sealed class ContractInterfaceTests
 
         public sealed class CountOrdersHandler : IQueryHandler<CountOrders, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(CountOrders query, CancellationToken cancellationToken)
+            public Task<Result<int, ApiError>> HandleAsync(
+                CountOrders query,
+                CancellationToken cancellationToken)
             {
                 Ensure.That(query).IsNotNull();
 
@@ -105,7 +115,9 @@ public sealed class ContractInterfaceTests
 
         public sealed class CountCustomerInvoicesHandler(IBillingApi billing) : IQueryHandler<CountCustomerInvoices, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(CountCustomerInvoices query, CancellationToken cancellationToken)
+            public Task<Result<int, ApiError>> HandleAsync(
+                CountCustomerInvoices query,
+                CancellationToken cancellationToken)
             {
                 Ensure.That(query).IsNotNull();
 
@@ -123,7 +135,9 @@ public sealed class ContractInterfaceTests
 
         public sealed class OrderingApi(IDispatcher dispatcher) : IOrderingApi
         {
-            public Task<Result<int, ApiError>> CountOrdersAsync(string customer, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> CountOrdersAsync(
+                string customer,
+                CancellationToken cancellationToken) =>
                 dispatcher.QueryAsync(new CountOrders(customer), cancellationToken);
         }
         """;
@@ -141,8 +155,12 @@ public sealed class ContractInterfaceTests
         public sealed class CustomerInvoices : IEndpoint
         {
             public void Map(IEndpointRouteBuilder endpoints) =>
-                endpoints.MapGet("/customers/{customer}/invoices", async (string customer, IDispatcher dispatcher, CancellationToken cancellationToken) =>
-                    (await dispatcher.QueryAsync(new CountCustomerInvoices(customer), cancellationToken)).ToHttpResult()).AllowAnonymous();
+                endpoints.MapGet(
+                    "/customers/{customer}/invoices",
+                    async (string customer, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+                        (await dispatcher.QueryAsync(
+                        new CountCustomerInvoices(customer),
+                        cancellationToken)).ToHttpResult()).AllowAnonymous();
         }
         """;
 

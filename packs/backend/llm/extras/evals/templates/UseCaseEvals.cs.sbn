@@ -16,9 +16,17 @@ public sealed class UseCaseEvals
         var threshold = EvalThreshold.Read();
         await using var services = ProjectModel.Services();
         var model = services.GetRequiredService<IChatClient>();
-        var executionName = TimeProvider.System.GetUtcNow().ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
+        var executionName = TimeProvider.System.GetUtcNow().ToString(
+            "yyyyMMdd'T'HHmmss'Z'",
+            CultureInfo.InvariantCulture);
 
-        var scores = await EvalRun.RunAsync(UseCases.All, model, judge: model, EvalPaths.Results, executionName, {{ test_cancellation_token }});
+        var scores = await EvalRun.RunAsync(
+            UseCases.All,
+            model,
+            judge: model,
+            EvalPaths.Results,
+            executionName,
+            {{ test_cancellation_token }});
 
         foreach (var line in scores.Report())
         {

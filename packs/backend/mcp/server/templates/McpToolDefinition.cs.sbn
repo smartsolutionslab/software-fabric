@@ -11,10 +11,27 @@ namespace {{ namespace }}.BuildingBlocks.Mcp;
 {{~ if policies ~}}
 /// <param name="Policy">The policy a caller must satisfy, if any beyond being signed in.</param>
 {{~ if option ~}}
-public sealed record McpToolDefinition(string Name, string Description, Type Request, Type Result, bool ReadsOnly, Option<string> Policy);
+public sealed record McpToolDefinition(
+    string Name,
+    string Description,
+    Type Request,
+    Type Result,
+    bool ReadsOnly,
+    Option<string> Policy);
 {{~ else ~}}
-public sealed record McpToolDefinition(string Name, string Description, Type Request, Type Result, bool ReadsOnly, string? Policy);
+public sealed record McpToolDefinition(
+    string Name,
+    string Description,
+    Type Request,
+    Type Result,
+    bool ReadsOnly,
+    string? Policy);
 {{~ end ~}}
 {{~ else ~}}
-public sealed record McpToolDefinition(string Name, string Description, Type Request, Type Result, bool ReadsOnly);
+public sealed record McpToolDefinition(
+    string Name,
+    string Description,
+    Type Request,
+    Type Result,
+    bool ReadsOnly);
 {{~ end ~}}

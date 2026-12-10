@@ -10,7 +10,9 @@ namespace {{ namespace }}.Host.Realtime;
 /// <summary>Sends to every connected browser.</summary>
 public sealed class HubBrowserEvents(IHubContext<EventsHub> hub) : IBrowserEvents
 {
-    public Task SendAsync<TEvent>(TEvent browserEvent, CancellationToken cancellationToken)
+    public Task SendAsync<TEvent>(
+        TEvent browserEvent,
+        CancellationToken cancellationToken)
         where TEvent : class
     {
         {{ not_null "browserEvent" }}
@@ -20,9 +22,13 @@ public sealed class HubBrowserEvents(IHubContext<EventsHub> hub) : IBrowserEvent
 }
 {{~ else ~}}
 /// <summary>Sends to the browsers of the current tenant, the group <see cref="EventsHub"/> puts them in.</summary>
-public sealed class HubBrowserEvents(IHubContext<EventsHub> hub, ITenantContext tenant) : IBrowserEvents
+public sealed class HubBrowserEvents(
+    IHubContext<EventsHub> hub,
+    ITenantContext tenant) : IBrowserEvents
 {
-    public Task SendAsync<TEvent>(TEvent browserEvent, CancellationToken cancellationToken)
+    public Task SendAsync<TEvent>(
+        TEvent browserEvent,
+        CancellationToken cancellationToken)
         where TEvent : class
     {
         {{ not_null "browserEvent" }}

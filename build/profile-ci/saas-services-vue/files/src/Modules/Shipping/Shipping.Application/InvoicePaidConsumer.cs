@@ -12,11 +12,15 @@ namespace Shop.Modules.Shipping.Application;
 /// </summary>
 public sealed class InvoicePaidConsumer(IDispatcher dispatcher)
 {
-    public async Task HandleAsync(InvoicePaidV1 message, CancellationToken cancellationToken)
+    public async Task HandleAsync(
+        InvoicePaidV1 message,
+        CancellationToken cancellationToken)
     {
         Ensure.That(message).IsNotNull();
 
-        var created = await dispatcher.SendAsync(new CreateSample(SampleName.From($"Invoice {message.InvoiceId} paid")), cancellationToken);
+        var created = await dispatcher.SendAsync(
+            new CreateSample(SampleName.From($"Invoice {message.InvoiceId} paid")),
+            cancellationToken);
         if (created.IsFailure)
         {
             // Thrown, so Wolverine retries the event and dead-letters it in the end, rather than losing it.

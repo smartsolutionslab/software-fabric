@@ -8,7 +8,9 @@ builder.UseSetting("AzureAd:Tenants:unused", "00000000-0000-0000-0000-0000000000
 end
 func test_user_token(app, user)
   ret `using var identity = new HttpClient();
-var provider = await identity.GetFromJsonAsync<ProviderMetadata>(new Uri(` + app + `.GetEndpoint("identity", "http"), "/organizations/v2.0/.well-known/openid-configuration"))
+var provider = await identity.GetFromJsonAsync<ProviderMetadata>(new Uri(` + app + `.GetEndpoint(
+    "identity",
+    "http"), "/organizations/v2.0/.well-known/openid-configuration"))
     ?? throw new InvalidOperationException("The stand-in published no metadata.");
 using var form = new FormUrlEncodedContent(new Dictionary<string, string>
 {
@@ -34,10 +36,15 @@ func short_lived_test_user_token_members(app)
 /// A token of the stand-in that expires after lifespan seconds: its password grant takes a lifetime, which Entra ID's
 /// token endpoint does not, so other users' tokens are untouched.
 /// </summary>
-private async Task<Token> ShortLivedTokenAsync(string user, int lifespan, CancellationToken cancellationToken)
+private async Task<Token> ShortLivedTokenAsync(
+    string user,
+    int lifespan,
+    CancellationToken cancellationToken)
 {
     using var identity = new HttpClient();
-    var provider = await identity.GetFromJsonAsync<StandInMetadata>(new Uri(` + app + `.GetEndpoint("identity", "http"), "/organizations/v2.0/.well-known/openid-configuration"), cancellationToken)
+    var provider = await identity.GetFromJsonAsync<StandInMetadata>(new Uri(` + app + `.GetEndpoint(
+        "identity",
+        "http"), "/organizations/v2.0/.well-known/openid-configuration"), cancellationToken)
         ?? throw new InvalidOperationException("The stand-in published no metadata.");
     using var form = new FormUrlEncodedContent(new Dictionary<string, string>
     {
@@ -234,7 +241,10 @@ end
 func edge_client_resources
   ret `// With services, the edge's own application at the stand-in, ` + name + `-edge, for what the edge asks the services
 // itself: its table of agents, at startup. Its secret is generated once and kept in the AppHost's user secrets.
-var edgeClientSecret = builder.AddResource(ParameterResourceBuilderExtensions.CreateDefaultPasswordParameter(builder, "edge-client-secret", special: false));
+var edgeClientSecret = builder.AddResource(ParameterResourceBuilderExtensions.CreateDefaultPasswordParameter(
+    builder,
+    "edge-client-secret",
+    special: false));
 identity?.WithEnvironment("StandIn__Applications__` + name + `-edge", edgeClientSecret);`
 end
 func edge_client_wiring
@@ -243,10 +253,7 @@ func edge_client_wiring
     {
         // Only while the stand-in runs: a deployment sets EdgeClient for the application it registers for the edge in
         // Entra ID (docs/adr). The token comes from the first directory, which the host accepts.
-        if (identity is null)
-        {
-            return;
-        }
+        if (identity is null) return;
 
         environment.EnvironmentVariables["EdgeClient__TokenEndpoint"] = ReferenceExpression.Create($"{identity.GetEndpoint("http")}/00000000-0000-0000-0000-00000000000a/oauth2/v2.0/token");
         environment.EnvironmentVariables["EdgeClient__ClientId"] = "` + name + `-edge";

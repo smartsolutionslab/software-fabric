@@ -27,7 +27,9 @@ public sealed class McpServerTests
 
         public sealed class CountInvoicesHandler : IQueryHandler<CountInvoices, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(CountInvoices query, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> HandleAsync(
+                CountInvoices query,
+                CancellationToken cancellationToken) =>
                 Task.FromResult<Result<int, ApiError>>(Success(0));
         }
         """;
@@ -43,7 +45,9 @@ public sealed class McpServerTests
 
         public sealed class CountInvoicesHandler : IQueryHandler<CountInvoices, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(CountInvoices query, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> HandleAsync(
+                CountInvoices query,
+                CancellationToken cancellationToken) =>
                 Task.FromResult<Result<int, ApiError>>(Success(0));
         }
         """;
@@ -69,7 +73,9 @@ public sealed class McpServerTests
 
         public sealed class CountInvoicesHandler : IQueryHandler<CountInvoices, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(CountInvoices query, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> HandleAsync(
+                CountInvoices query,
+                CancellationToken cancellationToken) =>
                 Task.FromResult<Result<int, ApiError>>(Success(0));
         }
         """;
@@ -85,7 +91,9 @@ public sealed class McpServerTests
 
         public sealed class FindInvoiceHandler : IQueryHandler<FindInvoice, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(FindInvoice query, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> HandleAsync(
+                FindInvoice query,
+                CancellationToken cancellationToken) =>
                 Task.FromResult<Result<int, ApiError>>(Success(0));
         }
         """;
@@ -101,7 +109,9 @@ public sealed class McpServerTests
 
         public sealed class InvoiceHandler : IQueryHandler<Invoice, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(Invoice query, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> HandleAsync(
+                Invoice query,
+                CancellationToken cancellationToken) =>
                 Task.FromResult<Result<int, ApiError>>(Success(0));
         }
         """;
@@ -117,7 +127,9 @@ public sealed class McpServerTests
 
         public sealed class CountInvoicesHandler : IQueryHandler<CountInvoices, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(CountInvoices query, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> HandleAsync(
+                CountInvoices query,
+                CancellationToken cancellationToken) =>
                 Task.FromResult<Result<int, ApiError>>(Success(0));
         }
         """;

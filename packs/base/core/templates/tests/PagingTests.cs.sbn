@@ -61,7 +61,9 @@ public class PagingTests
     {{ test_cases_attribute }}
     {{ test_case_attribute `"1", 1` }}
     {{ test_case_attribute `"42", 42` }}
-    public void A_query_string_page_is_parsed(string text, int value)
+    public void A_query_string_page_is_parsed(
+        string text,
+        int value)
     {
         {{ `Page.TryParse(text, null, out var page)` | should_be_true }};
         {{ `page!.Value` | should_be `value` }};
