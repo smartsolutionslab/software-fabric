@@ -1,3 +1,5 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ created = union ? (`created.Value` | should_be_of_type `Guid`) : `created.Value` ~}}
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.Commands.CreateSample;
 using {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples;
 
@@ -13,8 +15,8 @@ public class CreateSampleTests
         var created = await new CreateSampleHandler(store, store).HandleAsync(new CreateSample(SampleName.From("Ada")), {{ test_cancellation_token }});
 
         var sample = {{ `store.Stored` | should_have_single_item }};
-        {{ `created.Value` | should_be `sample.Id.Value` }};
+        {{ created | should_be `sample.Id.Value` }};
         {{ `sample.Name.Value` | should_be `"Ada"` }};
-        {{ `created.Value.Version` | should_be `7` }};
+        {{ (created + ".Version") | should_be `7` }};
     }
 }
