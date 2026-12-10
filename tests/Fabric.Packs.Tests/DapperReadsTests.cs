@@ -72,7 +72,7 @@ public sealed class DapperReadsTests
 
     public static TheoryData<string, string> Drivers { get; } = new()
     {
-        { "postgres", "Npgsql.NpgsqlDataSource.Create(connectionString)" },
+        { "postgres", "Shop.BuildingBlocks.Persistence.DatabaseDataSource.For(connectionString)" },
         { "sqlserver", "Microsoft.Data.SqlClient.SqlClientFactory.Instance.CreateDataSource(connectionString)" },
     };
 

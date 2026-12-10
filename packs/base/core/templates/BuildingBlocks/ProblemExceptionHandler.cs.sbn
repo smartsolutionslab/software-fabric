@@ -1,0 +1,50 @@
+using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Http;
+
+namespace {{ namespace }}.BuildingBlocks.Http;
+
+/// <summary>
+/// The host's exception handlers: each answers the exceptions it recognises with problem details carrying a stable
+/// <c>code</c>, and leaves every other one to the next handler, and in the end to the 500 that says nothing. Only
+/// <see cref="Problem.Detail"/> reaches the caller, so a handler never puts the exception's own message there unless the
+/// message was written for the caller.
+/// </summary>
+public abstract class ProblemExceptionHandler(IProblemDetailsService problemDetails) : IExceptionHandler
+{
+    public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
+    {
+        {{ not_null "httpContext" }}
+
+        if (!Recognises(exception))
+        {
+            return false;
+        }
+
+        var problem = Describe(exception);
+        httpContext.Response.StatusCode = problem.Status;
+
+        // A caller that accepts no JSON still gets the status, without a body.
+        await problemDetails.TryWriteAsync(new ProblemDetailsContext
+        {
+            HttpContext = httpContext,
+            ProblemDetails =
+            {
+                Status = problem.Status,
+                Title = problem.Title,
+                Detail = problem.Detail,
+                Extensions = { ["code"] = problem.Code },
+            },
+        });
+
+        return true;
+    }
+
+    /// <summary>Whether this handler answers the exception; any it does not goes to the next handler.</summary>
+    protected abstract bool Recognises(Exception exception);
+
+    /// <summary>The answer to an exception <see cref="Recognises"/> took, logged as the handler sees fit.</summary>
+    protected abstract Problem Describe(Exception exception);
+
+    /// <summary>What the caller is told: the status, the problem's stable <c>code</c>, a title and a detail.</summary>
+    public sealed record Problem(int Status, string Code, string Title, string Detail);
+}

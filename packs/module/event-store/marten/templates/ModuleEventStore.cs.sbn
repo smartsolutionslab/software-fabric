@@ -1,5 +1,6 @@
 using System.Reflection;
 using {{ namespace }}.BuildingBlocks.EventSourcing;
+using {{ namespace }}.BuildingBlocks.Persistence;
 using JasperFx;
 using JasperFx.Events.Projections;
 using Marten;
@@ -83,7 +84,8 @@ public sealed class ModuleEventStore
     {
         {{ not_null "options" }}
 
-        options.Connection(connectionString);
+        // The host's one data source, the pool EF Core and the rest share; the store does not own it.
+        options.Connection(DatabaseDataSource.For(connectionString));
         options.DatabaseSchemaName = schema;
         options.Events.DatabaseSchemaName = schema;
 {{~ if slots["event-store.json-converters"] == "" ~}}

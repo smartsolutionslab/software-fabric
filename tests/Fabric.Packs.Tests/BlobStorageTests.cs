@@ -329,7 +329,7 @@ public sealed class BlobStorageTests
 
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
-        output.ShouldContain("succeeded: 22", customMessage: "the services project runs AppHostBlobContainersTests' two tests beside the monolith's twenty.");
+        output.ShouldContain("succeeded: 23", customMessage: "the services project runs AppHostBlobContainersTests' two tests beside the monolith's twenty-one.");
     }
 
     [Theory]
