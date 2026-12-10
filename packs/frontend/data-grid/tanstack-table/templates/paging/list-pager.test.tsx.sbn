@@ -33,6 +33,18 @@ test('the numbers the host may send as strings page the same way', () => {
   expect(screen.getByRole('navigation', { name: 'Pages' })).toHaveTextContent('Page 1 of 2');
 });
 
+test('a page past the end of the list still offers the way back to its last page', async () => {
+  const choose = vi.fn();
+  const { rerender } = render(<ListPager paging={{ page: 2, pageSize: 20, totalCount: 20 }} onPageChange={choose} />);
+  expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
+  await userEvent.click(screen.getByRole('button', { name: 'Previous page' }));
+  expect(choose).toHaveBeenLastCalledWith(1);
+
+  rerender(<ListPager paging={{ page: 5, pageSize: 20, totalCount: 30 }} onPageChange={choose} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Previous page' }));
+  expect(choose).toHaveBeenLastCalledWith(2);
+});
+
 test('a list on one page has no pager', () => {
   render(<ListPager paging={{ page: 1, pageSize: 25, totalCount: 25 }} onPageChange={vi.fn()} />);
 

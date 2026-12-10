@@ -14,17 +14,26 @@ interface ListPagerProps {
   onPageChange: (page: number) => void;
 }
 
-/** Below a list longer than a page: which page it shows of how many, and the page before and after. */
+/**
+ * Below a list longer than a page: which page it shows of how many, and the page before and after. A page past the end,
+ * as after its last row was deleted, keeps the way back, to the list's last page.
+ */
 export function ListPager({ paging, onPageChange }: ListPagerProps) {
   const page = Number(paging.page);
   const pages = Math.ceil(Number(paging.totalCount) / Number(paging.pageSize));
-  if (pages <= 1) {
+  if (pages <= 1 && page <= 1) {
     return null;
   }
 
   return (
     <nav aria-label="Pages" data-slot="list-pager" className="flex items-center justify-end gap-2">
-      <Button type="button" variant="outline" size="sm" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={page <= 1}
+        onClick={() => onPageChange(Math.min(page - 1, Math.max(pages, 1)))}
+      >
         Previous page
       </Button>
       <span className="text-caption text-muted-foreground tabular-nums">
