@@ -1,8 +1,7 @@
 {{~ if project["backend.guards"] == "ensure-that" ~}}
+using {{ namespace }}.BuildingBlocks.Http;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 
 namespace Microsoft.Extensions.DependencyInjection;
@@ -33,38 +32,19 @@ public static partial class ErrorResponses
     /// Expected failures are Results, not exceptions. Every other exception, a plain <see cref="ArgumentException"/>
     /// included, is a bug: it is left to the exception handler middleware, which answers 500 without details.
     /// </summary>
-    private sealed partial class GuardExceptionHandler(IProblemDetailsService problemDetails, ILogger<GuardExceptionHandler> logger) : IExceptionHandler
+    private sealed partial class GuardExceptionHandler(IProblemDetailsService problemDetails, ILogger<GuardExceptionHandler> logger)
+        : ProblemExceptionHandler(problemDetails)
     {
         /// <summary>The <c>code</c> of every problem a failed guard answers.</summary>
         public const string Code = "invalid-argument";
 
-        public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
+        protected override bool Recognises(Exception exception) => exception is GuardException;
+
+        protected override Problem Describe(Exception exception)
         {
-            {{ not_null "httpContext" }}
-
-            if (exception is not GuardException guard)
-            {
-                return false;
-            }
-
+            var guard = (GuardException)exception;
             LogRejected(logger, guard.ParamName, guard.Message);
-
-            httpContext.Response.StatusCode = StatusCodes.Status400BadRequest;
-
-            // A caller that accepts no JSON still gets the status, without a body.
-            await problemDetails.TryWriteAsync(new ProblemDetailsContext
-            {
-                HttpContext = httpContext,
-                ProblemDetails =
-                {
-                    Status = StatusCodes.Status400BadRequest,
-                    Title = "The request is invalid.",
-                    Detail = guard.Message,
-                    Extensions = { ["code"] = Code },
-                },
-            });
-
-            return true;
+            return new Problem(StatusCodes.Status400BadRequest, Code, "The request is invalid.", guard.Message);
         }
 
         [LoggerMessage(Level = LogLevel.Information, Message = "A guard rejected the request's {Parameter}: {Reason}")]

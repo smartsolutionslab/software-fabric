@@ -36,7 +36,7 @@ public sealed class TenantVectorIndexTests({{ database_fixture }}) : {{ test_lif
     public async Task Each_tenants_search_returns_only_the_records_it_indexed()
     {
         var cancellationToken = {{ test_cancellation_token }};
-        var notes = new ModuleVectorIndex<SampleTenantNotesDbContext>(DataSource, generator, tenants);
+        var notes = new ModuleVectorIndex<SampleTenantNotesDbContext>(() => DataSource, generator, tenants);
         using (TenantScope.Begin(TenantA))
         {
             await notes.IndexAsync("invoice-a", "unpaid invoice for office chairs", cancellationToken);
@@ -63,7 +63,7 @@ public sealed class TenantVectorIndexTests({{ database_fixture }}) : {{ test_lif
     public async Task A_key_both_tenants_index_keeps_a_record_for_each_and_removing_one_leaves_the_other()
     {
         var cancellationToken = {{ test_cancellation_token }};
-        var drafts = new ModuleVectorIndex<SampleTenantDraftsDbContext>(DataSource, generator, tenants);
+        var drafts = new ModuleVectorIndex<SampleTenantDraftsDbContext>(() => DataSource, generator, tenants);
         using (TenantScope.Begin(TenantA))
         {
             await drafts.IndexAsync("draft-1", "tenant a drafts about chairs", cancellationToken);
@@ -103,7 +103,7 @@ public sealed class TenantVectorIndexTests({{ database_fixture }}) : {{ test_lif
             await crowd.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        var shelf = new ModuleVectorIndex<SampleTenantShelfDbContext>(indexed, generator, tenants);
+        var shelf = new ModuleVectorIndex<SampleTenantShelfDbContext>(() => indexed, generator, tenants);
         using (TenantScope.Begin("tenant-few"))
         {
             await shelf.IndexAsync("lunch", "team lunch on friday", cancellationToken);
@@ -119,7 +119,7 @@ public sealed class TenantVectorIndexTests({{ database_fixture }}) : {{ test_lif
     public async Task Without_a_tenant_a_search_finds_nothing_and_indexing_fails()
     {
         var cancellationToken = {{ test_cancellation_token }};
-        var notes = new ModuleVectorIndex<SampleTenantNotesDbContext>(DataSource, generator, tenants);
+        var notes = new ModuleVectorIndex<SampleTenantNotesDbContext>(() => DataSource, generator, tenants);
         using (TenantScope.Begin("tenant-c"))
         {
             await notes.IndexAsync("note-c", "a record of tenant c", cancellationToken);

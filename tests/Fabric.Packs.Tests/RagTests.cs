@@ -68,6 +68,46 @@ public sealed class RagTests
         }
         """;
 
+    /// <summary>
+    /// A provider holding the vector indexes, disposed, then the host's one data source opened: the indexes' provider
+    /// must leave that data source to the process, which every part of the host shares.
+    /// </summary>
+    private const string ProviderDisposedBeforeTheDataSource = """
+        using Microsoft.Extensions.AI;
+        using Microsoft.Extensions.Configuration;
+        using Microsoft.Extensions.DependencyInjection;
+        using Shop.BuildingBlocks.Persistence;
+        using Shop.BuildingBlocks.Rag;
+        using Shop.Modules.Billing.Infrastructure.Persistence;
+        using Shop.Tests.Fakes;
+
+        namespace Shop.Modules.Billing.Tests;
+
+        public sealed class VectorDataSourceLifetimeTests
+        {
+            private const string ConnectionString = "Host=127.0.0.1;Port=1;Database=shop;Username=shop;Timeout=1";
+
+            [Fact]
+            public async Task Disposing_a_provider_with_the_vector_indexes_leaves_the_hosts_one_data_source_open()
+            {
+                var configuration = new ConfigurationBuilder()
+                    .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:database"] = ConnectionString })
+                    .Build();
+                var services = new ServiceCollection()
+                    .AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(new FakeEmbeddingGenerator(VectorTables.Dimensions))
+                    .AddModuleVectorIndexes(configuration);
+                using (var provider = services.BuildServiceProvider())
+                {
+                    provider.GetRequiredService<ModuleVectorIndex<BillingDbContext>>();
+                }
+
+                var opening = await Should.ThrowAsync<Exception>(async () =>
+                    await DatabaseDataSource.For(ConnectionString).OpenConnectionAsync(TestContext.Current.CancellationToken));
+                opening.ShouldNotBeOfType<ObjectDisposedException>();
+            }
+        }
+        """;
+
     private const string NotesReferencingBilling = """
           <ItemGroup>
             <ProjectReference Include="../../Billing/Billing.Infrastructure/Billing.Infrastructure.csproj" />
@@ -380,6 +420,19 @@ public sealed class RagTests
         output.ShouldContain("Shop.Modules.Notes.Infrastructure.BillingLookup (module Notes) uses ModuleVectorIndex<BillingDbContext>, module Billing's vectors.");
         output.ShouldContain("Shop.Modules.Notes.Infrastructure.AnyModuleSearch (module Notes) uses ModuleVectorIndex<TContext> over a generic parameter");
         output.ShouldContain("Shop.Modules.Notes.Infrastructure.BillingThroughAHelper (module Notes) passes BillingDbContext, module Billing's DbContext, to AnyModuleSearch.FindAsync");
+    }
+
+    [Fact]
+    public void Disposing_a_service_provider_with_the_vector_indexes_leaves_the_hosts_one_data_source_open()
+    {
+        using var project = NewProject("openai", "openai");
+        project.AddModule("billing");
+        project.Write("tests/Modules/Billing.Tests/VectorDataSourceLifetimeTests.cs", ProviderDisposedBeforeTheDataSource);
+        project.Build();
+
+        var (exitCode, output) = project.Test("tests/Modules/Billing.Tests/Billing.Tests.csproj");
+        exitCode.ShouldBe(0, output);
+        output.ShouldContain("failed: 0");
     }
 
     private static string[] Overrides(string llm, string embeddings) =>
