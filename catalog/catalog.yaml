@@ -150,12 +150,10 @@ dimensions:
         tier: experimental
         note: "Result<T> is a C# 15 union declaration of the value and an ApiError; either case converts into it (ADR-0022)"
         conflicts:
-          - "backend.llm.agents == agent-framework"
           - "backend.mcp has server"
           - "backend.api-protocols has grpc"
           - "frontend.dashboards has user-editable"
           - "frontend.dashboards has generative"
-          - "frontend.agent-ui == ag-ui"
 
   backend.guards:
     scope: project

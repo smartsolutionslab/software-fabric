@@ -1,6 +1,7 @@
+{{~ api_error = object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union" ? "" : ", ApiError" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
 
 namespace {{ namespace }}.Agents.Tests;
 
 /// <summary>A request with an optional record whose schema holds references: they must still resolve in the tool's.</summary>
-public sealed record MatchPair(Option<Pair> Pair) : IQuery<Result<bool, ApiError>>;
+public sealed record MatchPair(Option<Pair> Pair) : IQuery<Result<bool{{ api_error }}>>;

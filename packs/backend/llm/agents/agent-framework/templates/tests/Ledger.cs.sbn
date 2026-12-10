@@ -1,6 +1,7 @@
+{{~ api_error = object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union" ? "" : ", ApiError" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
 
 namespace {{ namespace }}.Agents.Tests;
 
 /// <summary>A list of collections of absent values, the inner one by inheritance: no tool can describe it.</summary>
-public sealed record Ledger(List<AmountCollection> Batches) : IQuery<Result<int, ApiError>>;
+public sealed record Ledger(List<AmountCollection> Batches) : IQuery<Result<int{{ api_error }}>>;

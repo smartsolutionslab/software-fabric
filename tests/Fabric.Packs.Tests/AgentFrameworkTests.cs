@@ -527,6 +527,44 @@ public sealed class AgentFrameworkTests
     }
 
     [Fact]
+    public void With_union_results_the_generated_agent_tests_and_an_agent_in_application_pass_and_agents_md_shows_no_wrapper()
+    {
+        using var project = NewProject(Anthropic, AgentFramework, "backend.result-style=union");
+        project.AddModule("billing");
+        project.WriteTypes("src/Modules/Billing/Billing.Application/Agents", AgentInApplication);
+        project.WriteTypes("src/Modules/Billing/Billing.Api/Endpoints", EndpointSendingTheToolsRequest);
+        project.Build();
+
+        var (agentsExitCode, agentsOutput) = project.Test("tests/Agents.Tests/Agents.Tests.csproj");
+        agentsExitCode.ShouldBe(0, agentsOutput);
+        agentsOutput.ShouldContain("failed: 0");
+        agentsOutput.ShouldContain("succeeded: 30");
+
+        var (architectureExitCode, architectureOutput) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
+        architectureExitCode.ShouldBe(0, architectureOutput);
+        architectureOutput.ShouldContain("failed: 0");
+
+        var (moduleExitCode, moduleOutput) = project.Test("tests/Modules/Billing.Tests/Billing.Tests.csproj");
+        moduleExitCode.ShouldBe(0, moduleOutput);
+        moduleOutput.ShouldContain("failed: 0");
+
+        var agents = File.ReadAllText(Path.Combine(project.ProjectDirectory, "AGENTS.md"));
+        foreach (var wrapper in new[] { "Success(", "Failure(", "SuccessOutcome", "FailureOutcome" })
+        {
+            agents.ShouldNotContain(wrapper, Case.Sensitive, $"AGENTS.md shows {wrapper}, which the union style does not have.");
+        }
+
+        foreach (var source in Directory.EnumerateFiles(Path.Combine(project.ProjectDirectory, "tests", "Agents.Tests"), "*.cs"))
+        {
+            var text = File.ReadAllText(source);
+            foreach (var wrapper in new[] { "Success(", "Failure(", "IsSuccess", ", ApiError>" })
+            {
+                text.ShouldNotContain(wrapper, Case.Sensitive, $"{Path.GetFileName(source)} shows {wrapper}, which the union style does not have.");
+            }
+        }
+    }
+
+    [Fact]
     public void An_endpoint_running_an_agent_fails_the_architecture_tests_naming_its_assembly()
     {
         var output = ArchitectureFailure("src/Modules/Billing/Billing.Api/Endpoints", EndpointRunningAnAgent);
