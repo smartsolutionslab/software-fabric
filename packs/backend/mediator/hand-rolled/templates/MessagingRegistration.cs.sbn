@@ -9,11 +9,11 @@ public static class MessagingRegistration
         services.AddScoped<IDispatcher, Dispatcher>();
 
     /// <summary>Registers every command and query handler in the module's Application assembly.</summary>
-    public static IServiceCollection AddModuleHandlers<TModule>(this IServiceCollection services)
-        where TModule : IModule
+    public static IServiceCollection AddModuleHandlers(this IServiceCollection services, Type module)
     {
+        {{ not_null "module" }}
         Type[] handlerDefinitions = [typeof(ICommandHandler<,>), typeof(IQueryHandler<,>)];
-        var handlers = ModuleAssemblies.Of<TModule>("Application").GetTypes()
+        var handlers = ModuleAssemblies.Of(module, "Application").GetTypes()
             .Where(type => type is { IsClass: true, IsAbstract: false })
             .SelectMany(type => type.GetInterfaces()
                 .Where(contract => contract.IsGenericType && handlerDefinitions.Contains(contract.GetGenericTypeDefinition()))

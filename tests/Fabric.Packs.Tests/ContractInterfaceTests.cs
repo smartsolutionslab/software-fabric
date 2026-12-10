@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using Fabric.Core.Generation;
 
 namespace Fabric.Packs.Tests;
@@ -173,7 +174,8 @@ public sealed class ContractInterfaceTests
         created["src/Contracts/Billing/IBillingApi.cs"].ShouldContain("public interface IBillingApi;");
         created.Keys.ShouldContain("src/Modules/Billing/Billing.Api/BillingApi.cs");
         created["src/Modules/Billing/Billing.Api/BillingApi.cs"].ShouldContain("public sealed class BillingApi : IBillingApi;");
-        created.Where(file => file.Value.Contains("BillingApi", StringComparison.Ordinal)).Select(file => file.Key).Order(StringComparer.Ordinal)
+        // The contract and its implementation by name: BillingApiModule, the Api layer's registration, is another type.
+        created.Where(file => Regex.IsMatch(file.Value, @"\bI?BillingApi\b")).Select(file => file.Key).Order(StringComparer.Ordinal)
             .ShouldBe(["src/Contracts/Billing/IBillingApi.cs", "src/Modules/Billing/Billing.Api/BillingApi.cs"]);
     }
 
@@ -191,7 +193,7 @@ public sealed class ContractInterfaceTests
     {
         var files = Files(Profile, ContractInterface);
 
-        files["src/BuildingBlocks/Modules/ModuleInfrastructure.cs"].ShouldContain("services.AddModuleApis<TModule>();");
+        ModuleRegistrationTests.WithBilling(Profile, ContractInterface)["src/Modules/Billing/Billing.Api/BillingApiModule.cs"].ShouldContain(".AddModuleApis(Layer)");
         files.Keys.ShouldContain("src/BuildingBlocks/Modules/ModuleApis.cs");
         files.Keys.ShouldContain("tests/Architecture.Tests/Rules/ModuleApisBelongToTheirModule.cs");
     }
@@ -203,7 +205,7 @@ public sealed class ContractInterfaceTests
         {
             var files = Files(profile);
             files.Keys.ShouldNotContain("src/BuildingBlocks/Modules/ModuleApis.cs", customMessage: profile);
-            files["src/BuildingBlocks/Modules/ModuleInfrastructure.cs"].ShouldNotContain("AddModuleApis", customMessage: profile);
+            ModuleRegistrationTests.WithBilling(profile)["src/Modules/Billing/Billing.Api/BillingApiModule.cs"].ShouldNotContain("AddModuleApis", customMessage: profile);
         }
     }
 

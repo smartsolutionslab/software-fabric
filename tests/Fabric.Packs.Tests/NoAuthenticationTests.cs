@@ -95,7 +95,7 @@ public sealed class NoAuthenticationTests
         using var project = NewProject();
         project.AddModule("billing");
         project.Write("src/Modules/Billing/Billing.Api/BillingModule.cs", BillingModule(
-            services: "services.AddModuleInfrastructure<BillingModule>(configuration);",
+            services: "services.AddBillingApplication().AddBillingInfrastructure(configuration).AddBillingApi();",
             extraMapping: "endpoints.MapGet(\"/billing-closed\", () => \"closed\").RequireAuthorization();"));
         project.Build();
 
@@ -111,7 +111,7 @@ public sealed class NoAuthenticationTests
         using var project = NewProject();
         project.AddModule("billing");
         project.Write("src/Modules/Billing/Billing.Api/BillingModule.cs", BillingModule(
-            services: "services.AddModuleInfrastructure<BillingModule>(configuration).AddAuthentication().AddCookie();",
+            services: "services.AddBillingApplication().AddBillingInfrastructure(configuration).AddBillingApi().AddAuthentication().AddCookie();",
             extraMapping: "endpoints.MapGet(\"/billing-open\", () => \"open\");"));
         project.Build();
 
@@ -127,7 +127,7 @@ public sealed class NoAuthenticationTests
         using var project = NewProject();
         project.AddModule("billing");
         project.Write("src/Modules/Billing/Billing.Api/BillingModule.cs", BillingModule(
-            services: "services.AddModuleInfrastructure<BillingModule>(configuration).AddAuthorization(options => options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());",
+            services: "services.AddBillingApplication().AddBillingInfrastructure(configuration).AddBillingApi().AddAuthorization(options => options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());",
             extraMapping: "endpoints.MapGet(\"/billing-open\", () => \"open\");"));
         project.Build();
 
@@ -245,6 +245,8 @@ public sealed class NoAuthenticationTests
 
     private static string BillingModule(string services, string extraMapping) => $$"""
         using Shop.BuildingBlocks.Modules;
+        using Shop.Modules.Billing.Application;
+        using Shop.Modules.Billing.Infrastructure;
         using Microsoft.AspNetCore.Builder;
         using Microsoft.AspNetCore.Routing;
         using Microsoft.Extensions.Configuration;

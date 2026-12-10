@@ -21,23 +21,24 @@ public static class EventStoreRegistration
     /// interfaces it implements (I&lt;Module&gt;AggregateStore, ...). The store never changes the database's schema; the
     /// MigrationRunner applies it (<see cref="ApplyEventStoreSchemasAsync"/>).
     /// </summary>
-    public static IServiceCollection AddModuleEventStore<TModule>(this IServiceCollection services, IConfiguration configuration)
-        where TModule : IModule
+    public static IServiceCollection AddModuleEventStore(this IServiceCollection services, Type module, IConfiguration configuration)
     {
+        {{ not_null "module" }}
         {{ not_null "configuration" }}
 
-        var module = ModuleEventStore.Of(ModuleAssemblies.Of<TModule>("Infrastructure"));
-        if (module is null)
+        var infrastructure = ModuleAssemblies.Of(module, "Infrastructure");
+        var eventStore = ModuleEventStore.Of(infrastructure);
+        if (eventStore is null)
         {
             return services;
         }
 
         var connectionString = ModuleEventStore.ConnectionString(configuration);
-        var key = typeof(TModule).FullName!;
-        services.AddKeyedSingleton<IDocumentStore>(key, (_, _) => DocumentStore.For(options => module.Configure(options, connectionString, AutoCreate.None)));
+        var key = infrastructure.GetName().Name!;
+        services.AddKeyedSingleton<IDocumentStore>(key, (_, _) => DocumentStore.For(options => eventStore.Configure(options, connectionString, AutoCreate.None)));
 
-        var application = ModuleAssemblies.Of<TModule>("Application");
-        foreach (var adapter in module.Adapters)
+        var application = ModuleAssemblies.Of(module, "Application");
+        foreach (var adapter in eventStore.Adapters)
         {
             foreach (var contract in adapter.GetInterfaces().Where(contract => contract.Assembly == application))
             {

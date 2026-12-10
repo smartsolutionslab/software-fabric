@@ -1,4 +1,6 @@
 using {{ namespace }}.BuildingBlocks.Modules;
+using {{ namespace }}.Modules.{{ module.namespace }}.Application;
+using {{ namespace }}.Modules.{{ module.namespace }}.Infrastructure;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -8,8 +10,12 @@ namespace {{ namespace }}.Modules.{{ module.namespace }}.Api;
 
 public sealed class {{ module.namespace }}Module : IModule
 {
+    /// <summary>The module's layers in the container, each its conventions and then its own services (ADR-0023).</summary>
     public void AddServices(IServiceCollection services, IConfiguration configuration) =>
-        services.AddModuleInfrastructure<{{ module.namespace }}Module>(configuration);
+        services
+            .Add{{ module.namespace }}Application()
+            .Add{{ module.namespace }}Infrastructure(configuration)
+            .Add{{ module.namespace }}Api();
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints) =>
         endpoints.MapGroup("/{{ module.name }}").MapModuleEndpoints<{{ module.namespace }}Module>();

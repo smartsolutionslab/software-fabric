@@ -72,6 +72,8 @@ public sealed class EndpointAuthorizationTests
 
     private static string BillingModule(string extraMapping) => $$"""
         using Shop.BuildingBlocks.Modules;
+        using Shop.Modules.Billing.Application;
+        using Shop.Modules.Billing.Infrastructure;
         using Microsoft.AspNetCore.Builder;
         using Microsoft.AspNetCore.Routing;
         using Microsoft.Extensions.Configuration;
@@ -83,7 +85,7 @@ public sealed class EndpointAuthorizationTests
         public sealed class BillingModule : IModule
         {
             public void AddServices(IServiceCollection services, IConfiguration configuration) =>
-                services.AddModuleInfrastructure<BillingModule>(configuration);
+                services.AddBillingApplication().AddBillingInfrastructure(configuration).AddBillingApi();
 
             public void MapEndpoints(IEndpointRouteBuilder endpoints)
             {

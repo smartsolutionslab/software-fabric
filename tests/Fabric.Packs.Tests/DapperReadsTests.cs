@@ -102,7 +102,8 @@ public sealed class DapperReadsTests
 
         files["src/BuildingBlocks/Persistence/IReadConnection.cs"].ShouldContain("ValueTask<DbConnection> OpenAsync(CancellationToken cancellationToken);");
         files["src/BuildingBlocks/Persistence/Wiring/ReadConnectionRegistration.cs"].ShouldContain($"new ReadConnection({driver})");
-        files["src/BuildingBlocks/Modules/ModuleInfrastructure.cs"].ShouldContain("        services.AddReadConnection(configuration);\n");
+        ModuleRegistrationTests.WithBilling(Profile, Overrides(database))["src/Modules/Billing/Billing.Infrastructure/BillingInfrastructureModule.cs"]
+            .ShouldContain("                .AddReadConnection(configuration)");
         files["Solution.slnx"].ShouldContain("<Project Path=\"tests/Reads.Tests/Reads.Tests.csproj\" />");
         files.Keys.ShouldContain("tests/Architecture.Tests/Rules/DapperReadsOnlyInQueryHandlers.cs");
         files.Keys.ShouldNotContain("tests/Architecture.Tests/Rules/NoDapper.cs");

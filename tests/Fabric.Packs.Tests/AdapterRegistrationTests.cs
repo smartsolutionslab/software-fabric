@@ -11,7 +11,7 @@ public sealed class AdapterRegistrationTests
 
     private const string Rule = "EveryModuleServiceIsRegisteredOnce";
 
-    private const string BillingModule = "src/Modules/Billing/Billing.Api/BillingModule.cs";
+    private const string OwnInfrastructureServices = "src/Modules/Billing/Billing.Infrastructure/BillingInfrastructureModule.Services.cs";
 
     [Theory]
     [InlineData("saas-standard-react")]
@@ -35,12 +35,20 @@ public sealed class AdapterRegistrationTests
     {
         using var project = new GeneratedProject("saas-standard-react");
         project.AddModule("billing");
-        var module = File.ReadAllText(Path.Combine(project.ProjectDirectory, BillingModule));
-        module.ShouldContain("services.AddModuleInfrastructure<BillingModule>(configuration);");
-        project.Write(BillingModule, "using Shop.Modules.Billing.Application;\nusing Shop.Modules.Billing.Infrastructure;\n" + module.Replace(
-            "services.AddModuleInfrastructure<BillingModule>(configuration);",
-            "services.AddModuleInfrastructure<BillingModule>(configuration).AddTransient<ISampleStore, SampleStore>();",
-            StringComparison.Ordinal));
+        project.Write(OwnInfrastructureServices, """
+            using Microsoft.Extensions.Configuration;
+            using Microsoft.Extensions.DependencyInjection;
+            using Shop.Modules.Billing.Application;
+
+            namespace Shop.Modules.Billing.Infrastructure;
+
+            public static partial class BillingInfrastructureModule
+            {
+                static partial void AddOwnServices(IServiceCollection services, IConfiguration configuration) =>
+                    services
+                        .AddTransient<ISampleStore, SampleStore>();
+            }
+            """);
         project.Build();
 
         var (exitCode, output) = project.Test(ArchitectureTests);

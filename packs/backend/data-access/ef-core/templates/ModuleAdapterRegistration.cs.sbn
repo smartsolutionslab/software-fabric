@@ -12,13 +12,13 @@ public static class ModuleAdapterRegistration
     /// never on EF Core. A registration of the same interface by the same class made before this one, such as the unit of
     /// work's, is not repeated; any other second registration fails the architecture rule EveryModuleServiceIsRegisteredOnce.
     /// </summary>
-    public static IServiceCollection AddModuleAdapters<TModule>(this IServiceCollection services)
-        where TModule : IModule
+    public static IServiceCollection AddModuleAdapters(this IServiceCollection services, Type module)
     {
+        {{ not_null "module" }}
         {{ not_null "services" }}
 
-        var application = ModuleAssemblies.Of<TModule>("Application");
-        var adapters = ModuleAssemblies.Of<TModule>("Infrastructure").GetTypes()
+        var application = ModuleAssemblies.Of(module, "Application");
+        var adapters = ModuleAssemblies.Of(module, "Infrastructure").GetTypes()
             .Where(type => type is { IsClass: true, IsAbstract: false }
                 && type.GetConstructors().Any(constructor => constructor.GetParameters().Any(parameter => typeof(ModuleDbContext).IsAssignableFrom(parameter.ParameterType))))
             .OrderBy(type => type.FullName, StringComparer.Ordinal);

@@ -1,0 +1,32 @@
+{{~ links = slots["modules.infrastructure"] ~}}
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace {{ namespace }}.Modules.{{ module.namespace }}.Infrastructure;
+
+/// <summary>
+/// The module's Infrastructure layer in the container: the conventions that read its assembly, then the module's own
+/// services, which <c>AddOwnServices</c> registers in {{ module.namespace }}InfrastructureModule.Services.cs, a file the
+/// project owns. Without that file the compiler drops the call (ADR-0023).
+/// </summary>
+public static partial class {{ module.namespace }}InfrastructureModule
+{
+{{~ if string.size(links) > 0 ~}}
+    private static readonly Type Layer = typeof({{ module.namespace }}InfrastructureModule);
+
+{{~ end ~}}
+    extension(IServiceCollection services)
+    {
+        public IServiceCollection Add{{ module.namespace }}Infrastructure(IConfiguration configuration)
+        {
+{{~ if string.size(links) > 0 ~}}
+            services
+{{ links }};
+{{~ end ~}}
+            AddOwnServices(services, configuration);
+            return services;
+        }
+    }
+
+    static partial void AddOwnServices(IServiceCollection services, IConfiguration configuration);
+}
