@@ -66,7 +66,9 @@ public sealed class BlobContainersTests
     public void A_modules_container_client_is_made_once_and_shared_by_every_store_of_the_module()
     {
         // A type of a module's own assembly, which the test project does not reference: it names the module's container.
-        var module = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("{{ namespace }}.Modules.Billing.Infrastructure"), AssemblyBuilderAccess.Run)
+        var module = AssemblyBuilder.DefineDynamicAssembly(
+            new AssemblyName("{{ namespace }}.Modules.Billing.Infrastructure"),
+            AssemblyBuilderAccess.Run)
             .DefineDynamicModule("Billing")
             .DefineType("BillingFiles", TypeAttributes.Public | TypeAttributes.Sealed)
             .CreateType();

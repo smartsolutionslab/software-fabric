@@ -56,7 +56,9 @@ public sealed class BlobContainers
             container ?? throw new InvalidOperationException($"Connection string '{ConnectionStringName}' names no container ({ContainerNameKey}=...); it must be the service's own '<module>-blobs' resource from the AppHost, not the storage account."),
             service.GetBlobContainerClient);
 {{~ else ~}}
-        return containers.GetOrAdd(NameOf(module.Assembly.GetName().Name ?? string.Empty), account.Value.Service.GetBlobContainerClient);
+        return containers.GetOrAdd(
+            NameOf(module.Assembly.GetName().Name ?? string.Empty),
+            account.Value.Service.GetBlobContainerClient);
 {{~ end ~}}
     }
 
