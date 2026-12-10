@@ -1,3 +1,4 @@
+{{~ api_error = object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union" ? "" : ", ApiError" ~}}
 {{~ auth = project["backend.auth"] != "none" ~}}
 {{~ wolverine = project["backend.mediator"] == "wolverine" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
@@ -70,7 +71,7 @@ public sealed class GrpcHost : WebApplicationFactory<Program>
                 })
                 .AddScheme<AuthenticationSchemeOptions, TestUser>(TestUser.SchemeName, _ => { });
 {{~ end ~}}
-            services.AddScoped<IQueryHandler<Shout, Result<Shouted, ApiError>>, ShoutHandler>()
+            services.AddScoped<IQueryHandler<Shout, Result<Shouted{{ api_error }}>>, ShoutHandler>()
                 .AddGrpcServicesIn(typeof(SamplesService).Assembly);
         });
     }

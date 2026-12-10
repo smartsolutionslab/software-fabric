@@ -67,6 +67,31 @@ public sealed class GrpcTests
         public sealed record NoCustomer() : ApiError("billing.no-customer", "Name a customer.", System.Net.HttpStatusCode.BadRequest);
         """;
 
+    private const string UnionCountInvoices = """
+        using Shop.BuildingBlocks.Messaging;
+
+        namespace Shop.Modules.Billing.Application.Queries.CountInvoices;
+
+        public sealed record CountInvoices(string Customer) : IQuery<Result<int>>;
+
+        public sealed class CountInvoicesHandler : IQueryHandler<CountInvoices, Result<int>>
+        {
+            public Task<Result<int>> HandleAsync(CountInvoices query, CancellationToken cancellationToken)
+            {
+                Ensure.That(query).IsNotNull();
+
+                if (query.Customer.Length == 0)
+                {
+                    return Task.FromResult<Result<int>>(new NoCustomer());
+                }
+
+                return Task.FromResult<Result<int>>(query.Customer.Length);
+            }
+        }
+
+        public sealed record NoCustomer() : ApiError("billing.no-customer", "Name a customer.", System.Net.HttpStatusCode.BadRequest);
+        """;
+
     private const string InvoicesService = """
         using Grpc.Core;
         using Shop.BuildingBlocks.Messaging;
@@ -263,6 +288,40 @@ public sealed class GrpcTests
 
         exitCode.ShouldNotBe(0, output);
         output.ShouldContain("Shop.Modules.Billing.Api.GrpcServices.InvoicesService takes System.IServiceProvider; a gRPC service takes only IDispatcher");
+    }
+
+    [Fact]
+    public void With_union_results_a_modules_query_answers_over_grpc_its_error_keeps_its_status_and_code_and_the_architecture_rules_pass()
+    {
+        using var project = NewProject(Grpc, "backend.result-style=union");
+        project.AddModule("billing");
+        project.Write("src/Modules/Billing/Billing.Api/Protos/billing.proto", BillingProto + "\n");
+        project.WriteTypes("src/Modules/Billing/Billing.Application/Queries/CountInvoices", UnionCountInvoices);
+        project.WriteTypes("src/Modules/Billing/Billing.Api/GrpcServices", InvoicesService);
+        project.WriteTypes("tests/GrpcServices.Tests", BillingInProcessTests);
+        project.Build();
+
+        var (grpcExitCode, grpcOutput) = project.Test(GrpcServicesTests);
+        grpcExitCode.ShouldBe(0, grpcOutput);
+        grpcOutput.ShouldContain("failed: 0");
+        grpcOutput.ShouldContain("succeeded: 5");
+
+        var (architectureExitCode, architectureOutput) = project.Test(ArchitectureTests);
+        architectureExitCode.ShouldBe(0, architectureOutput);
+        architectureOutput.ShouldContain("failed: 0");
+
+        var sources = Directory.EnumerateFiles(Path.Combine(project.ProjectDirectory, "tests", "GrpcServices.Tests"), "*.cs")
+            .Append(Path.Combine(project.ProjectDirectory, "src", "BuildingBlocks", "Grpc", "Wiring", "ResultGrpcExtensions.cs"))
+            .Append(Path.Combine(project.ProjectDirectory, "AGENTS.md"));
+        foreach (var source in sources)
+        {
+            // The test user's AuthenticateResult.Success is ASP.NET Core's, not a result style's.
+            var text = File.ReadAllText(source).Replace("AuthenticateResult.Success(", "AuthenticateResult.", StringComparison.Ordinal);
+            foreach (var wrapper in new[] { "Success(", "Failure(", "IsSuccess", "result.Match", ", ApiError>", "Result<TValue, TError>" })
+            {
+                text.ShouldNotContain(wrapper, Case.Sensitive, $"{Path.GetFileName(source)} shows {wrapper}, which the union style does not have.");
+            }
+        }
     }
 
     [Fact]
