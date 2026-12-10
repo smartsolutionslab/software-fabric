@@ -21,10 +21,9 @@ public static class Extensions
     private const string ModelTelemetry = "Experimental.Microsoft.Extensions.AI";
 {{~ end ~}}
 
-    extension<TBuilder>(TBuilder builder)
-        where TBuilder : IHostApplicationBuilder
+    extension(IHostApplicationBuilder builder)
     {
-        public TBuilder AddServiceDefaults()
+        public IHostApplicationBuilder AddServiceDefaults()
         {
             builder.ConfigureOpenTelemetry();
             builder.AddDefaultHealthChecks();
@@ -39,7 +38,7 @@ public static class Extensions
             return builder;
         }
 
-        public TBuilder ConfigureOpenTelemetry()
+        public IHostApplicationBuilder ConfigureOpenTelemetry()
         {
             builder.Logging.AddOpenTelemetry(logging =>
             {
@@ -79,7 +78,7 @@ public static class Extensions
             return builder;
         }
 
-        public TBuilder AddDefaultHealthChecks()
+        public IHostApplicationBuilder AddDefaultHealthChecks()
         {
             builder.Services.AddHealthChecks()
                 .AddCheck("self", () => HealthCheckResult.Healthy(), ["live"]);
