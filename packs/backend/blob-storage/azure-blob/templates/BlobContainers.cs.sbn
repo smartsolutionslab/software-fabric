@@ -1,4 +1,5 @@
 {{~ services = project["backend.topology"] == "services" ~}}
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using Azure.Identity;
@@ -18,8 +19,9 @@ namespace {{ namespace }}.BuildingBlocks.Blobs;
 /// Each module keeps its files in a container named after the module, as its tables are in a schema of its own; the
 /// store creates it on its first write, so no shared file names a module.
 {{~ end ~}}
-/// The connection is read when a container is first needed: registering connects to nothing. Only the module stores
-/// use this; a module takes its <see cref="ModuleBlobStore{TModule}"/>, never the account.
+/// The connection is read when a container is first needed: registering connects to nothing. The host holds one client
+/// of the account, with one credential, and one client per container, whatever the stores' lifetime. Only the module
+/// stores use this; a module takes its <see cref="ModuleBlobStore{TModule}"/>, never the account.
 /// </summary>
 public sealed class BlobContainers
 {
@@ -32,6 +34,8 @@ public sealed class BlobContainers
     private const string ModulesPrefix = "{{ namespace }}.Modules.";
 
     private readonly Lazy<(BlobServiceClient Service, string? Container)> account;
+
+    private readonly ConcurrentDictionary<string, BlobContainerClient> containers = new(StringComparer.Ordinal);
 
     public BlobContainers(IConfiguration configuration)
     {
@@ -48,10 +52,11 @@ public sealed class BlobContainers
 
 {{~ if services ~}}
         var (service, container) = account.Value;
-        return service.GetBlobContainerClient(container
-            ?? throw new InvalidOperationException($"Connection string '{ConnectionStringName}' names no container ({ContainerNameKey}=...); it must be the service's own '<module>-blobs' resource from the AppHost, not the storage account."));
+        return containers.GetOrAdd(
+            container ?? throw new InvalidOperationException($"Connection string '{ConnectionStringName}' names no container ({ContainerNameKey}=...); it must be the service's own '<module>-blobs' resource from the AppHost, not the storage account."),
+            service.GetBlobContainerClient);
 {{~ else ~}}
-        return account.Value.Service.GetBlobContainerClient(NameOf(module.Assembly.GetName().Name ?? string.Empty));
+        return containers.GetOrAdd(NameOf(module.Assembly.GetName().Name ?? string.Empty), account.Value.Service.GetBlobContainerClient);
 {{~ end ~}}
     }
 

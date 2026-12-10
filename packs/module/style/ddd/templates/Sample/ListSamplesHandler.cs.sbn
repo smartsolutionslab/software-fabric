@@ -1,3 +1,5 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.DTOs;
@@ -5,9 +7,9 @@ using {{ namespace }}.Modules.{{ module.namespace }}.Application.DTOs;
 namespace {{ namespace }}.Modules.{{ module.namespace }}.Application.Queries.ListSamples;
 
 public sealed class ListSamplesHandler(ISampleStore samples)
-    : IQueryHandler<ListSamples, Result<PagedResult<{{ module.namespace }}SampleDto>, ApiError>>
+    : IQueryHandler<ListSamples, Result<PagedResult<{{ module.namespace }}SampleDto>{{ api_error }}>>
 {
-    public async Task<Result<PagedResult<{{ module.namespace }}SampleDto>, ApiError>> HandleAsync(
+    public async Task<Result<PagedResult<{{ module.namespace }}SampleDto>{{ api_error }}>> HandleAsync(
         ListSamples query,
         CancellationToken cancellationToken)
     {
@@ -19,6 +21,6 @@ public sealed class ListSamplesHandler(ISampleStore samples)
             page.TotalCount,
             page.Page,
             page.PageSize);
-        return {{ if typed }}Success(dtos){{ else }}Result<PagedResult<{{ module.namespace }}SampleDto>, ApiError>.Success(dtos){{ end }};
+        return {{ if union }}dtos{{ else if typed }}Success(dtos){{ else }}Result<PagedResult<{{ module.namespace }}SampleDto>, ApiError>.Success(dtos){{ end }};
     }
 }

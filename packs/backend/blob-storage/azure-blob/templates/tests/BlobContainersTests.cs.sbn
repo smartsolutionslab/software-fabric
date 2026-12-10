@@ -1,10 +1,14 @@
+using System.Reflection;
+using System.Reflection.Emit;
 using {{ namespace }}.BuildingBlocks.Blobs;
+using Microsoft.Extensions.Configuration;
 
 namespace {{ namespace }}.Blobs.Tests;
 
 /// <summary>
 /// The forms Aspire gives the <c>blobs</c> connection: Azurite's connection string, a deployed account's blob endpoint,
-/// and either with the container a service reads (<c>ContainerName=...</c>); and the container a module's name gives.
+/// and either with the container a service reads (<c>ContainerName=...</c>); the container a module's name gives; and one
+/// client per container for the host's lifetime.
 /// </summary>
 public sealed class BlobContainersTests
 {
@@ -56,5 +60,21 @@ public sealed class BlobContainersTests
     public void A_type_outside_a_module_or_a_module_name_azure_cannot_take_has_no_container(string assembly)
     {
         {{ should_throw `InvalidOperationException` `() => BlobContainers.NameOf(assembly)` }};
+    }
+
+    {{ test_attribute }}
+    public void A_modules_container_client_is_made_once_and_shared_by_every_store_of_the_module()
+    {
+        // A type of a module's own assembly, which the test project does not reference: it names the module's container.
+        var module = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("{{ namespace }}.Modules.Billing.Infrastructure"), AssemblyBuilderAccess.Run)
+            .DefineDynamicModule("Billing")
+            .DefineType("BillingFiles", TypeAttributes.Public | TypeAttributes.Sealed)
+            .CreateType();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:blobs"] = "UseDevelopmentStorage=true;ContainerName=billing" })
+            .Build();
+        var containers = new BlobContainers(configuration);
+
+        {{ should_be_same_as `containers.For(module)` `containers.For(module)` }};
     }
 }

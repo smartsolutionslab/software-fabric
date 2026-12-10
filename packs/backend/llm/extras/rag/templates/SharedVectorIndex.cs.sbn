@@ -19,7 +19,7 @@ namespace {{ namespace }}.BuildingBlocks.Rag;
 /// </summary>
 /// <typeparam name="TContext">The module's DbContext, whose <c>Schema</c> holds the table.</typeparam>
 public sealed class SharedVectorIndex<TContext>(
-    [FromKeyedServices(VectorTables.DataSourceKey)] NpgsqlDataSource dataSource,
+    [FromKeyedServices(VectorTables.DataSourceKey)] Func<NpgsqlDataSource> dataSource,
     IEmbeddingGenerator<string, Embedding<float>> generator,
     ITenantContext tenants)
     where TContext : ModuleDbContext
@@ -42,7 +42,7 @@ public sealed class SharedVectorIndex<TContext>(
 
         RefuseOutsideTheScope("index", key);
         var embedding = await EmbedAsync(text, cancellationToken);
-        await using var command = dataSource.CreateCommand(
+        await using var command = dataSource().CreateCommand(
             $"INSERT INTO {Table} (key, content, embedding) VALUES ($1, $2, $3) " +
             "ON CONFLICT (key) DO UPDATE SET content = excluded.content, embedding = excluded.embedding");
         command.Parameters.Add(new NpgsqlParameter { Value = key });
@@ -59,7 +59,7 @@ public sealed class SharedVectorIndex<TContext>(
         {{ not_blank "key" }}
 
         RefuseOutsideTheScope("remove", key);
-        await using var command = dataSource.CreateCommand($"DELETE FROM {Table} WHERE key = $1");
+        await using var command = dataSource().CreateCommand($"DELETE FROM {Table} WHERE key = $1");
         command.Parameters.Add(new NpgsqlParameter { Value = key });
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
@@ -77,7 +77,7 @@ public sealed class SharedVectorIndex<TContext>(
         {{ not_blank "query" }}
 
         var embedding = await EmbedAsync(query, cancellationToken);
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var connection = await dataSource().OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
         // An HNSW scan stops after hnsw.ef_search candidates (40 by default), so a wider search would come back short:

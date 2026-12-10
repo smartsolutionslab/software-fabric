@@ -1,12 +1,19 @@
 using System.ClientModel;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using OpenAI;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
 public static class AzureOpenAIEmbeddingGenerator
 {
+    /// <summary>
+    /// The host's one client of the resource, which the chat client takes too when the chat model is in the same
+    /// resource: one pipeline of connections to it, not one each.
+    /// </summary>
+    public const string ClientKey = "azure-openai";
+
     extension(IServiceCollection services)
     {
         /// <summary>
@@ -18,27 +25,30 @@ public static class AzureOpenAIEmbeddingGenerator
         /// <c>azure-openai-endpoint</c>, <c>azure-openai-embedding-deployment</c> and <c>azure-openai-api-key</c>
         /// (<c>AzureOpenAI:Endpoint</c>, <c>AzureOpenAI:EmbeddingDeployment</c>, <c>AzureOpenAI:ApiKey</c>). They are read
         /// when the generator is first needed, and a missing one fails there, naming its parameter; registering sends
-        /// nothing.
+        /// nothing. The <see cref="OpenAIClient"/> under <see cref="ClientKey"/> is registered once, whichever registration
+        /// comes first.
         /// </summary>
         public EmbeddingGeneratorBuilder<string, Embedding<float>> AddAzureOpenAIEmbeddingGenerator(IConfiguration configuration)
         {
             {{ not_null "configuration" }}
 
-            return services.AddEmbeddingGenerator(_ =>
-                {
-                    var endpoint = Endpoint(Required(configuration, "AzureOpenAI:Endpoint", "azure-openai-endpoint"));
-                    return new OpenAIClient(
-                            new ApiKeyCredential(Required(configuration, "AzureOpenAI:ApiKey", "azure-openai-api-key")),
-                            new OpenAIClientOptions { Endpoint = endpoint })
-                        .GetEmbeddingClient(Required(
-                            configuration,
-                            "AzureOpenAI:EmbeddingDeployment",
-                            "azure-openai-embedding-deployment"))
-                        .AsIEmbeddingGenerator();
-                })
+            services.TryAddKeyedSingleton(ClientKey, (_, _) => Client(configuration));
+            return services.AddEmbeddingGenerator(provider => provider.GetRequiredKeyedService<OpenAIClient>(ClientKey)
+                    .GetEmbeddingClient(Required(
+                        configuration,
+                        "AzureOpenAI:EmbeddingDeployment",
+                        "azure-openai-embedding-deployment"))
+                    .AsIEmbeddingGenerator())
                 .UseLogging()
                 .UseOpenTelemetry();
         }
+    }
+
+    private static OpenAIClient Client(IConfiguration configuration)
+    {
+        var key = Required(configuration, "AzureOpenAI:ApiKey", "azure-openai-api-key");
+        var endpoint = Endpoint(Required(configuration, "AzureOpenAI:Endpoint", "azure-openai-endpoint"));
+        return new OpenAIClient(new ApiKeyCredential(key), new OpenAIClientOptions { Endpoint = endpoint });
     }
 
     /// <summary>

@@ -1,4 +1,7 @@
 using {{ namespace }}.BuildingBlocks.Modules;
+{{~ if project["backend.database"] == "postgres" ~}}
+using {{ namespace }}.BuildingBlocks.Persistence;
+{{~ end ~}}
 using Wolverine;
 using Wolverine.EntityFrameworkCore;
 using Wolverine.ErrorHandling;
@@ -73,7 +76,8 @@ public static class Messaging
                 // Handler code is generated at startup. For production, pre-generate it (see docs/adr).
                 options.UseRuntimeCompilation();
 {{~ if project["backend.database"] == "postgres" ~}}
-                options.PersistMessagesWithPostgresql(database, "wolverine");
+                // The host's one data source, the pool EF Core and the rest share.
+                options.PersistMessagesWithPostgresql(DatabaseDataSource.For(database), "wolverine");
 {{~ else ~}}
                 options.PersistMessagesWithSqlServer(database, "wolverine");
 {{~ end ~}}

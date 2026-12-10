@@ -1,3 +1,4 @@
+{{~ union = object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union" ~}}
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.Queries.AskTheModel;
 using {{ namespace }}.Tests.Fakes;
 
@@ -15,8 +16,12 @@ public class AskTheModelTests
             new AskTheModel("When was invoice 7 paid?"),
             {{ test_cancellation_token }});
 
+{{~ if union ~}}
+        {{ (`result.Value` | should_be_of_type `string`) | should_be `"Paid on 3 March."` }};
+{{~ else ~}}
         {{ `result.IsSuccess` | should_be_true }};
         {{ `result.Value` | should_be `"Paid on 3 March."` }};
+{{~ end ~}}
         {{ (((`model.Requests` | should_have_single_item) | should_have_single_item) + `.Text`) | should_be `"When was invoice 7 paid?"` }};
     }
 }

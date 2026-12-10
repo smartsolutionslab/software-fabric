@@ -1,3 +1,6 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ refused = union ? (`created.Value` | should_be_assignable_to `ApiError`) : `created.Error` ~}}
+{{~ created = union ? (`created.Value` | should_be_of_type `Guid`) : `created.Value` ~}}
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.Commands.CreateSample;
 
 namespace {{ namespace }}.Modules.{{ module.namespace }}.Tests.Samples;
@@ -14,9 +17,9 @@ public class CreateSampleTests
             {{ test_cancellation_token }});
 
         var sample = {{ `store.Stored` | should_have_single_item }};
-        {{ `created.Value` | should_be `sample.Id` }};
+        {{ created | should_be `sample.Id` }};
         {{ `sample.Name` | should_be `"Ada"` }};
-        {{ `created.Value.Version` | should_be `7` }};
+        {{ (created + ".Version") | should_be `7` }};
     }
 
     {{ test_cases_attribute }}
@@ -31,7 +34,7 @@ public class CreateSampleTests
             new CreateSample(name),
             {{ test_cancellation_token }});
 
-        {{ `created.Error.Code` | should_be ('"' + module.name + '.invalid-sample-name"') }};
+        {{ (refused + ".Code") | should_be ('"' + module.name + '.invalid-sample-name"') }};
         {{ `store.Stored` | should_be_empty }};
     }
 }

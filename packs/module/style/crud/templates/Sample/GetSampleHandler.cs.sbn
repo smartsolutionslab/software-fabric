@@ -1,3 +1,5 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
@@ -6,9 +8,9 @@ using {{ namespace }}.Modules.{{ module.namespace }}.Application.DTOs;
 namespace {{ namespace }}.Modules.{{ module.namespace }}.Application.Queries.GetSample;
 
 public sealed class GetSampleHandler(ISampleStore samples)
-    : IQueryHandler<GetSample, Result<{{ module.namespace }}SampleDto, ApiError>>
+    : IQueryHandler<GetSample, Result<{{ module.namespace }}SampleDto{{ api_error }}>>
 {
-    public async Task<Result<{{ module.namespace }}SampleDto, ApiError>> HandleAsync(
+    public async Task<Result<{{ module.namespace }}SampleDto{{ api_error }}>> HandleAsync(
         GetSample query,
         CancellationToken cancellationToken)
     {
@@ -16,6 +18,8 @@ public sealed class GetSampleHandler(ISampleStore samples)
 
 {{~ if typed ~}}
         if (query.Id == Guid.Empty) return Failure(SampleFailures.NotFound(query.Id));
+{{~ else if union ~}}
+        if (query.Id == Guid.Empty) return SampleFailures.NotFound(query.Id);
 {{~ else if (string.size module.namespace) <= 6 ~}}
         if (query.Id == Guid.Empty) return Result<{{ module.namespace }}SampleDto, ApiError>.Failure(SampleFailures.NotFound(query.Id));
 {{~ else ~}}
@@ -29,6 +33,8 @@ public sealed class GetSampleHandler(ISampleStore samples)
         var sample = await samples.FindAsync(query.Id, cancellationToken);
 {{~ if typed ~}}
         if (!sample.HasValue) return Failure(SampleFailures.NotFound(query.Id));
+{{~ else if union ~}}
+        if (!sample.HasValue) return SampleFailures.NotFound(query.Id);
 {{~ else if (string.size module.namespace) <= 12 ~}}
         if (!sample.HasValue) return Result<{{ module.namespace }}SampleDto, ApiError>.Failure(SampleFailures.NotFound(query.Id));
 {{~ else ~}}
@@ -38,14 +44,14 @@ public sealed class GetSampleHandler(ISampleStore samples)
         }
 {{~ end ~}}
 
-        return {{ if typed }}Success(sample.Value.ToDto()){{ else }}Result<{{ module.namespace }}SampleDto, ApiError>.Success(sample.Value.ToDto()){{ end }};
+        return {{ if union }}sample.Value.ToDto(){{ else if typed }}Success(sample.Value.ToDto()){{ else }}Result<{{ module.namespace }}SampleDto, ApiError>.Success(sample.Value.ToDto()){{ end }};
 {{~ else ~}}
         if (await samples.FindAsync(query.Id, cancellationToken) is not { } sample)
         {
-            return {{ if typed }}Failure(SampleFailures.NotFound(query.Id)){{ else }}Result<{{ module.namespace }}SampleDto, ApiError>.Failure(SampleFailures.NotFound(query.Id)){{ end }};
+            return {{ if union }}SampleFailures.NotFound(query.Id){{ else if typed }}Failure(SampleFailures.NotFound(query.Id)){{ else }}Result<{{ module.namespace }}SampleDto, ApiError>.Failure(SampleFailures.NotFound(query.Id)){{ end }};
         }
 
-        return {{ if typed }}Success(sample.ToDto()){{ else }}Result<{{ module.namespace }}SampleDto, ApiError>.Success(sample.ToDto()){{ end }};
+        return {{ if union }}sample.ToDto(){{ else if typed }}Success(sample.ToDto()){{ else }}Result<{{ module.namespace }}SampleDto, ApiError>.Success(sample.ToDto()){{ end }};
 {{~ end ~}}
     }
 }

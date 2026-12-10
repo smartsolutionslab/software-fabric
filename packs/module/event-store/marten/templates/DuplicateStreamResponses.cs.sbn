@@ -1,5 +1,5 @@
+using {{ namespace }}.BuildingBlocks.Http;
 using Marten.Exceptions;
-using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
@@ -25,7 +25,7 @@ public static partial class DuplicateStreamResponses
     /// </summary>
     private sealed partial class DuplicateStreamExceptionHandler(
         IProblemDetailsService problemDetails,
-        ILogger<DuplicateStreamExceptionHandler> logger) : IExceptionHandler
+        ILogger<DuplicateStreamExceptionHandler> logger) : ProblemExceptionHandler(problemDetails)
     {
         /// <summary>The <c>code</c> of every problem a duplicate stream answers, the one a unique index's refusal answers too.</summary>
         public const string Code = "already-exists";
@@ -34,33 +34,17 @@ public static partial class DuplicateStreamResponses
         /// Only a stream that had to be new: an append that loses to another on a stream that exists
         /// (<see cref="JasperFx.Events.EventStreamUnexpectedMaxEventIdException"/>) is a lost update, not a duplicate, and stays a <c>500</c>.
         /// </summary>
-        public async ValueTask<bool> TryHandleAsync(
-            HttpContext httpContext,
-            Exception exception,
-            CancellationToken cancellationToken)
+        protected override bool Recognises(Exception exception) => exception is ExistingStreamIdCollisionException;
+
+        /// <summary>Nothing from the exception reaches the caller: its message names the stream.</summary>
+        protected override Problem Describe(Exception exception)
         {
-            {{ not_null "httpContext" }}
-
-            if (exception is not ExistingStreamIdCollisionException) return false;
-
             LogRefused(logger);
-
-            httpContext.Response.StatusCode = StatusCodes.Status409Conflict;
-
-            // Nothing from the exception reaches the caller: its message names the stream.
-            await problemDetails.TryWriteAsync(new ProblemDetailsContext
-            {
-                HttpContext = httpContext,
-                ProblemDetails =
-                {
-                    Status = StatusCodes.Status409Conflict,
-                    Title = "Something with that name or key already exists.",
-                    Detail = "Choose a different one; retrying this request unchanged is refused again.",
-                    Extensions = { ["code"] = Code },
-                },
-            });
-
-            return true;
+            return new Problem(
+                StatusCodes.Status409Conflict,
+                Code,
+                "Something with that name or key already exists.",
+                "Choose a different one; retrying this request unchanged is refused again.");
         }
 
         [LoggerMessage(Level = LogLevel.Information, Message = "The event store refused a stream that already exists; answered 409")]

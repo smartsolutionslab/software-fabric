@@ -94,7 +94,7 @@ dotnet_naming_style.camel_case.capitalization = camel_case
 
 # One type per file, named after the type (StyleCop). SA1402: a second top-level type of any kind (stylecop.json lists
 # them all; nested types do not count). SA1649: the file is named after its first type, a generic one by its plain
-# name (Result<TValue, TError> in Result.cs). Every other StyleCop rule is off; SA0001 has no category, so it is named.
+# name (Result<{{ if (object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union") }}T{{ else }}TValue, TError{{ end }}> in Result.cs). Every other StyleCop rule is off; SA0001 has no category, so it is named.
 dotnet_diagnostic.SA1402.severity = warning
 dotnet_diagnostic.SA1649.severity = warning
 dotnet_diagnostic.SA0001.severity = none
