@@ -198,7 +198,11 @@ const {
 }%}{{~ if shell ~}}
 {%{// The save reports its own failure, so the query client's default report of a mutation without one stays quiet.
 const { mutateAsync: save, isPending: saving } = usePutDashboardsId({
-  mutation: { onError: () => notify.failure('The dashboard could not be saved.') },
+  mutation: {
+    onError: () => {
+      notify.failure('The dashboard could not be saved.');
+    },
+  },
 });
 }%}{{~ else ~}}
 {%{const { mutateAsync: save, isPending: saving } = usePutDashboardsId();
