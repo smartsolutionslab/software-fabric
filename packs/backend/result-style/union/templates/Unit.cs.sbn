@@ -1,0 +1,10 @@
+namespace {{ namespace }}.Kernel;
+
+/// <summary>
+/// The value of an operation that succeeds with nothing to return: a command's <c>Result&lt;Unit&gt;</c>, which its
+/// endpoint answers with 204 (<c>ToNoContentHttpResult()</c>), or a domain method's <c>Result&lt;Unit, DomainError&gt;</c>.
+/// </summary>
+public readonly record struct Unit
+{
+    public static Unit Value => default;
+}

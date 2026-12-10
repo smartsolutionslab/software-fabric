@@ -1,5 +1,10 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ listed = union ? (`page.Value` | should_be_of_type ("PagedResult<" + module.namespace + "SampleDto>")) : `page.Value` ~}}
 {{~ handler = module.values["module.cqrs"] == "physical" ? "new CreateSampleHandler(samples)" : "new CreateSampleHandler(samples, samples, samples)" ~}}
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.Commands.CreateSample;
+{{~ if union ~}}
+using {{ namespace }}.Modules.{{ module.namespace }}.Application.DTOs;
+{{~ end ~}}
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.Queries.ListSamples;
 using {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples;
 
@@ -18,10 +23,10 @@ public class ListSamplesTests
 
         var page = await new ListSamplesHandler(samples).HandleAsync(new ListSamples(PageOf(2), PageSizeOf(2)), {{ test_cancellation_token }});
 
-        {{ should_be ((should_have_single_item `page.Value.Items`) + ".Name") `"Cleo"` }};
-        {{ `page.Value.TotalCount` | should_be `3` }};
-        {{ `page.Value.Page` | should_be `2` }};
-        {{ `page.Value.PageSize` | should_be `2` }};
+        {{ should_be ((should_have_single_item (listed + ".Items")) + ".Name") `"Cleo"` }};
+        {{ (listed + ".TotalCount") | should_be `3` }};
+        {{ (listed + ".Page") | should_be `2` }};
+        {{ (listed + ".PageSize") | should_be `2` }};
     }
 
     {{ test_attribute }}
@@ -29,8 +34,8 @@ public class ListSamplesTests
     {
         var page = await new ListSamplesHandler(new InMemorySamples()).HandleAsync(new ListSamples(Page.First, PageSize.Default), {{ test_cancellation_token }});
 
-        {{ `page.Value.Items` | should_be_empty }};
-        {{ `page.Value.TotalCount` | should_be `0` }};
+        {{ (listed + ".Items") | should_be_empty }};
+        {{ (listed + ".TotalCount") | should_be `0` }};
     }
 
     private static Page PageOf(int value) =>

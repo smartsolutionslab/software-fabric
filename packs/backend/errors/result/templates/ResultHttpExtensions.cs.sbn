@@ -1,3 +1,58 @@
+{{~ if project["backend.result-style"] == "union" ~}}
+using Microsoft.AspNetCore.Http.HttpResults;
+
+namespace Microsoft.AspNetCore.Http;
+
+public static class ResultHttpExtensions
+{
+    /// <remarks>The typed unions tell the OpenAPI document what a success returns, so clients are generated with its type.
+    /// The error is matched first: a value type such as <c>object</c> would match an error too.</remarks>
+    extension<TValue>(Result<TValue> result)
+        where TValue : notnull
+    {
+        /// <summary>200 with the value, or the error's problem answer.</summary>
+        public Results<Ok<TValue>, ProblemHttpResult> ToHttpResult() =>
+            result switch
+            {
+                ApiError error => error.ToProblem(),
+                TValue value => TypedResults.Ok(value),
+            };
+
+        /// <summary>201 with the value and its location, or the error's problem answer: for a create.</summary>
+        public Results<Created<TValue>, ProblemHttpResult> ToCreatedHttpResult(Func<TValue, string> location)
+        {
+            {{ not_null "location" }}
+
+            return result switch
+            {
+                ApiError error => error.ToProblem(),
+                TValue value => TypedResults.Created(location(value), value),
+            };
+        }
+    }
+
+    extension(Result<Unit> result)
+    {
+        /// <summary>204, or the error's problem answer: for a command that returns nothing.</summary>
+        public Results<NoContent, ProblemHttpResult> ToNoContentHttpResult() =>
+            result switch
+            {
+                Unit => TypedResults.NoContent(),
+                ApiError error => error.ToProblem(),
+            };
+    }
+
+    extension(ApiError error)
+    {
+        /// <summary>The problem details answer of an error: its status, its message as the title, and its code.</summary>
+        public ProblemHttpResult ToProblem() =>
+            TypedResults.Problem(
+                title: error.Message,
+                statusCode: (int)error.Status,
+                extensions: new Dictionary<string, object?> { ["code"] = error.Code });
+    }
+}
+{{~ else ~}}
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Microsoft.AspNetCore.Http;
@@ -31,3 +86,4 @@ public static class ResultHttpExtensions
                 extensions: new Dictionary<string, object?> { ["code"] = error.Code }));
     }
 }
+{{~ end ~}}

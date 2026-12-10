@@ -1,7 +1,8 @@
+{{~ api_error = project["backend.result-style"] == "union" ? "" : ", ApiError" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.DTOs;
 
 namespace {{ namespace }}.Modules.{{ module.namespace }}.Application.Queries.GetSample;
 
 /// <summary>One sample by its id; the empty Guid is no sample's.</summary>
-public sealed record GetSample(Guid Id) : IQuery<Result<{{ module.namespace }}SampleDto, ApiError>>;
+public sealed record GetSample(Guid Id) : IQuery<Result<{{ module.namespace }}SampleDto{{ api_error }}>>;
