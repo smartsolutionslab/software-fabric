@@ -32,6 +32,24 @@ public sealed class McpServerTests
         }
         """;
 
+    private const string Union = "backend.result-style=union";
+
+    private const string UnionMarkedWithItsModulesPolicy = """
+        using Shop.BuildingBlocks.Mcp;
+        using Shop.BuildingBlocks.Messaging;
+
+        namespace Shop.Modules.Billing.Application.Queries.CountInvoices;
+
+        [McpTool("Counts the invoices.", Policy = BillingPolicyNames.Manage)]
+        public sealed record CountInvoices : IQuery<Result<int>>;
+
+        public sealed class CountInvoicesHandler : IQueryHandler<CountInvoices, Result<int>>
+        {
+            public Task<Result<int>> HandleAsync(CountInvoices query, CancellationToken cancellationToken) =>
+                Task.FromResult<Result<int>>(0);
+        }
+        """;
+
     private const string MarkedWithoutDescription = """
         using Shop.BuildingBlocks.Mcp;
         using Shop.BuildingBlocks.Messaging;
@@ -182,6 +200,33 @@ public sealed class McpServerTests
         var (architectureExitCode, architectureOutput) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
         architectureExitCode.ShouldBe(0, architectureOutput);
         architectureOutput.ShouldContain("failed: 0");
+    }
+
+    [Fact]
+    public void With_union_results_the_generated_mcp_server_tests_pass_and_a_tool_returning_either_case_passes_the_architecture_rules()
+    {
+        using var project = NewProject(McpServer, Roles, Union);
+        project.AddModule("billing");
+        project.WriteTypes("src/Modules/Billing/Billing.Application/Queries/CountInvoices", UnionMarkedWithItsModulesPolicy);
+        project.Build();
+
+        var (mcpExitCode, mcpOutput) = project.Test("tests/Mcp.Server.Tests/Mcp.Server.Tests.csproj");
+        mcpExitCode.ShouldBe(0, mcpOutput);
+        mcpOutput.ShouldContain("failed: 0");
+        mcpOutput.ShouldContain("succeeded: 14");
+
+        var (architectureExitCode, architectureOutput) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
+        architectureExitCode.ShouldBe(0, architectureOutput);
+        architectureOutput.ShouldContain("failed: 0");
+
+        foreach (var source in Directory.EnumerateFiles(Path.Combine(project.ProjectDirectory, "tests", "Mcp.Server.Tests"), "*.cs").Append(Path.Combine(project.ProjectDirectory, "README.md")))
+        {
+            var text = File.ReadAllText(source);
+            foreach (var wrapper in new[] { "Success(", "Failure(", "IsSuccess", ", ApiError>" })
+            {
+                text.ShouldNotContain(wrapper, Case.Sensitive, $"{Path.GetFileName(source)} shows {wrapper}, which the union style does not have.");
+            }
+        }
     }
 
     [Fact]
