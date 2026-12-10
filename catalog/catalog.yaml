@@ -153,7 +153,6 @@ dimensions:
           - "backend.llm.agents == agent-framework"
           - "backend.mcp has server"
           - "backend.api-protocols has grpc"
-          - "frontend.dashboards has user-editable"
           - "frontend.dashboards has generative"
           - "frontend.agent-ui == ag-ui"
 

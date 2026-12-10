@@ -1,13 +1,21 @@
 {{~ if module.values["module.style"] == "crud" ~}}
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
 {{~ func ok(type, value)
+  if union
+    ret value
+  end
   if typed
     ret "Success(" + value + ")"
   end
   ret "Result<" + type + ", ApiError>.Success(" + value + ")"
 end ~}}
 {{~ func fail(type, error)
+  if union
+    ret error
+  end
   if typed
     ret "Failure(" + error + ")"
   end
@@ -21,7 +29,7 @@ using {{ namespace }}.Modules.Dashboards.Domain;
 namespace {{ namespace }}.Modules.Dashboards.Application.Commands.SaveDashboard;
 
 public sealed class SaveDashboardHandler(IDashboardStore dashboards, WidgetCatalog catalog, IWidgetAccess access, ICurrentUser user)
-    : ICommandHandler<SaveDashboard, Result<Guid, ApiError>>
+    : ICommandHandler<SaveDashboard, Result<Guid{{ api_error }}>>
 {
     public const int MaximumNameLength = 100;
 
@@ -31,7 +39,7 @@ public sealed class SaveDashboardHandler(IDashboardStore dashboards, WidgetCatal
 
     private static readonly string[] ChartVisuals = ["bar", "line", "pie"];
 
-    public async Task<Result<Guid, ApiError>> HandleAsync(SaveDashboard command, CancellationToken cancellationToken)
+    public async Task<Result<Guid{{ api_error }}>> HandleAsync(SaveDashboard command, CancellationToken cancellationToken)
     {
         {{ not_null "command" }}
 
@@ -134,15 +142,23 @@ public sealed class SaveDashboardHandler(IDashboardStore dashboards, WidgetCatal
     }
 }
 {{ else if module.values["module.style"] == "ddd" ~}}
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
 {{~ func ok(type, value)
+  if union
+    ret value
+  end
   if typed
     ret "Success(" + value + ")"
   end
   ret "Result<" + type + ", ApiError>.Success(" + value + ")"
 end ~}}
 {{~ func fail(type, error)
+  if union
+    ret error
+  end
   if typed
     ret "Failure(" + error + ")"
   end
@@ -165,14 +181,14 @@ public sealed class SaveDashboardHandler(
     WidgetCatalog catalog,
     IWidgetAccess access,
     ICurrentUser user)
-    : ICommandHandler<SaveDashboard, Result<Guid, ApiError>>
+    : ICommandHandler<SaveDashboard, Result<Guid{{ api_error }}>>
 {
     /// <summary>How many widgets a dashboard holds; the dashboard's rule (<see cref="Dashboard.MaximumWidgets"/>).</summary>
     public const int MaximumWidgets = Dashboard.MaximumWidgets;
 
     private static readonly string[] ChartVisuals = ["bar", "line", "pie"];
 
-    public async Task<Result<Guid, ApiError>> HandleAsync(SaveDashboard command, CancellationToken cancellationToken)
+    public async Task<Result<Guid{{ api_error }}>> HandleAsync(SaveDashboard command, CancellationToken cancellationToken)
     {
         {{ not_null "command" }}
 
@@ -198,25 +214,49 @@ public sealed class SaveDashboardHandler(
         var found = await dashboards.FindAsync(command.Id, owner, cancellationToken);
         if (found.HasValue)
         {
+{{~ if union ~}}
+            if (found.Value.Rearrange(command.Name, widgets) is DomainError error)
+            {
+                return DashboardsFailures.From(error);
+            }
+{{~ else ~}}
             var rearranged = found.Value.Rearrange(command.Name, widgets);
             if (!rearranged.IsSuccess)
             {
                 return {{ fail "Guid" "DashboardsFailures.From(rearranged.Error)" }};
             }
+{{~ end ~}}
         }
 {{~ else ~}}
         var dashboard = await dashboards.FindAsync(command.Id, owner, cancellationToken);
         if (dashboard is not null)
         {
+{{~ if union ~}}
+            if (dashboard.Rearrange(command.Name, widgets) is DomainError error)
+            {
+                return DashboardsFailures.From(error);
+            }
+{{~ else ~}}
             var rearranged = dashboard.Rearrange(command.Name, widgets);
             if (!rearranged.IsSuccess)
             {
                 return {{ fail "Guid" "DashboardsFailures.From(rearranged.Error)" }};
             }
+{{~ end ~}}
         }
 {{~ end ~}}
         else
         {
+{{~ if union ~}}
+            switch (Dashboard.Create(command.Id, owner, command.Name, widgets))
+            {
+                case DomainError error:
+                    return DashboardsFailures.From(error);
+                case Dashboard created:
+                    dashboards.Add(created);
+                    break;
+            }
+{{~ else ~}}
             var created = Dashboard.Create(command.Id, owner, command.Name, widgets);
             if (!created.IsSuccess)
             {
@@ -224,6 +264,7 @@ public sealed class SaveDashboardHandler(
             }
 
             dashboards.Add(created.Value);
+{{~ end ~}}
         }
 
         // A dashboard with this id that belongs to someone else is not found above; inserting it then fails on the
@@ -254,16 +295,24 @@ public sealed class SaveDashboardHandler(
     }
 }
 {{ else ~}}
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
 {{~ value = module.values["module.ddd-depth"] == "strict" ? ".Value" : "" ~}}
 {{~ func ok(type, value)
+  if union
+    ret value
+  end
   if typed
     ret "Success(" + value + ")"
   end
   ret "Result<" + type + ", ApiError>.Success(" + value + ")"
 end ~}}
 {{~ func fail(type, error)
+  if union
+    ret error
+  end
   if typed
     ret "Failure(" + error + ")"
   end
@@ -288,14 +337,14 @@ public sealed class SaveDashboardHandler(
     WidgetCatalog catalog,
     IWidgetAccess access,
     ICurrentUser user)
-    : ICommandHandler<SaveDashboard, Result<Guid, ApiError>>
+    : ICommandHandler<SaveDashboard, Result<Guid{{ api_error }}>>
 {
     /// <summary>How many widgets a dashboard holds; the dashboard's rule (<see cref="Dashboard.MaximumWidgets"/>).</summary>
     public const int MaximumWidgets = Dashboard.MaximumWidgets;
 
     private static readonly string[] ChartVisuals = ["bar", "line", "pie"];
 
-    public async Task<Result<Guid, ApiError>> HandleAsync(SaveDashboard command, CancellationToken cancellationToken)
+    public async Task<Result<Guid{{ api_error }}>> HandleAsync(SaveDashboard command, CancellationToken cancellationToken)
     {
         {{ not_null "command" }}
 
@@ -334,14 +383,31 @@ public sealed class SaveDashboardHandler(
                 return {{ fail "Guid" "DashboardsFailures.AlreadyExists(command.Id.Value)" }};
             }
 
+{{~ if union ~}}
+            if (dashboard.Rearrange(command.Name, widgets) is DomainError error)
+            {
+                return DashboardsFailures.From(error);
+            }
+{{~ else ~}}
             var rearranged = dashboard.Rearrange(command.Name, widgets);
             if (!rearranged.IsSuccess)
             {
                 return {{ fail "Guid" "DashboardsFailures.From(rearranged.Error)" }};
             }
+{{~ end ~}}
         }
         else
         {
+{{~ if union ~}}
+            switch (Dashboard.Create(command.Id, owner, command.Name, widgets))
+            {
+                case DomainError error:
+                    return DashboardsFailures.From(error);
+                case Dashboard created:
+                    dashboard = created;
+                    break;
+            }
+{{~ else ~}}
             var created = Dashboard.Create(command.Id, owner, command.Name, widgets);
             if (!created.IsSuccess)
             {
@@ -349,6 +415,7 @@ public sealed class SaveDashboardHandler(
             }
 
             dashboard = created.Value;
+{{~ end ~}}
         }
 
         // The events are the dashboard; its row follows them, in a transaction of its own.

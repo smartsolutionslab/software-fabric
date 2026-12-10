@@ -1,3 +1,5 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
 {{~ policies = object.has_key(project, "backend.authorization") && array.size(project["backend.authorization"]) > 0 ~}}
 using System.Text.Json;
@@ -31,7 +33,7 @@ public sealed class WidgetCatalogBuilder
 {{~ else ~}}
     public WidgetCatalogBuilder Chart<TQuery>(string key, string title, Func<TQuery> query)
 {{~ end ~}}
-        where TQuery : IQuery<Result<ChartSeries, ApiError>>
+        where TQuery : IQuery<Result<ChartSeries{{ api_error }}>>
     {
         {{ not_blank "key" }}
         {{ not_blank "title" }}
@@ -42,16 +44,24 @@ public sealed class WidgetCatalogBuilder
             title,
             WidgetKind.Chart,
             typeof(TQuery),
-            typeof(Result<ChartSeries, ApiError>),
+            typeof(Result<ChartSeries{{ api_error }}>),
 {{~ if policies ~}}
             {{ if option }}Required(policy){{ else }}policy{{ end }},
 {{~ end ~}}
             async (dispatcher, _, _, cancellationToken) =>
             {
-                var answer = await dispatcher.QueryAsync<Result<ChartSeries, ApiError>>(query(), cancellationToken);
+                var answer = await dispatcher.QueryAsync<Result<ChartSeries{{ api_error }}>>(query(), cancellationToken);
+{{~ if union ~}}
+                return answer switch
+                {
+                    ApiError error => error,
+                    ChartSeries chart => new WidgetData(WidgetKind.Chart, chart, null),
+                };
+{{~ else ~}}
                 return answer.Match(
                     chart => Result<WidgetData, ApiError>.Success(new WidgetData(WidgetKind.Chart, chart, null)),
                     Result<WidgetData, ApiError>.Failure);
+{{~ end ~}}
             }));
         return this;
     }
@@ -63,7 +73,7 @@ public sealed class WidgetCatalogBuilder
 {{~ else ~}}
     public WidgetCatalogBuilder Table<TQuery, TRow>(string key, string title, Func<Page, PageSize, TQuery> query)
 {{~ end ~}}
-        where TQuery : IQuery<Result<PagedResult<TRow>, ApiError>>
+        where TQuery : IQuery<Result<PagedResult<TRow>{{ api_error }}>>
     {
         {{ not_blank "key" }}
         {{ not_blank "title" }}
@@ -78,19 +88,30 @@ public sealed class WidgetCatalogBuilder
             title,
             WidgetKind.Table,
             typeof(TQuery),
-            typeof(Result<PagedResult<TRow>, ApiError>),
+            typeof(Result<PagedResult<TRow>{{ api_error }}>),
 {{~ if policies ~}}
             {{ if option }}Required(policy){{ else }}policy{{ end }},
 {{~ end ~}}
             async (dispatcher, page, pageSize, cancellationToken) =>
             {
-                var answer = await dispatcher.QueryAsync<Result<PagedResult<TRow>, ApiError>>(query(page, pageSize), cancellationToken);
+                var answer = await dispatcher.QueryAsync<Result<PagedResult<TRow>{{ api_error }}>>(query(page, pageSize), cancellationToken);
+{{~ if union ~}}
+                return answer switch
+                {
+                    ApiError error => error,
+                    PagedResult<TRow> rows => new WidgetData(
+                        WidgetKind.Table,
+                        null,
+                        new WidgetTable(columns, [.. rows.Items.Select(row => JsonSerializer.SerializeToElement(row, JsonSerializerOptions.Web))], rows.TotalCount, rows.Page, rows.PageSize)),
+                };
+{{~ else ~}}
                 return answer.Match(
                     rows => Result<WidgetData, ApiError>.Success(new WidgetData(
                         WidgetKind.Table,
                         null,
                         new WidgetTable(columns, [.. rows.Items.Select(row => JsonSerializer.SerializeToElement(row, JsonSerializerOptions.Web))], rows.TotalCount, rows.Page, rows.PageSize))),
                     Result<WidgetData, ApiError>.Failure);
+{{~ end ~}}
             }));
         return this;
     }

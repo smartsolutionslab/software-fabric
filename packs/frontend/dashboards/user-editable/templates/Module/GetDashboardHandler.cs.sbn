@@ -1,15 +1,23 @@
 {{~ # Under ddd and event-sourced an id and an owner are value objects; under event-sourced a dashboard is read from its stream. ~}}
 {{~ ddd = module.values["module.style"] != "crud" ~}}
 {{~ event_sourced = module.values["module.style"] == "event-sourced" ~}}
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
 {{~ func ok(type, value)
+  if union
+    ret value
+  end
   if typed
     ret "Success(" + value + ")"
   end
   ret "Result<" + type + ", ApiError>.Success(" + value + ")"
 end ~}}
 {{~ func fail(type, error)
+  if union
+    ret error
+  end
   if typed
     ret "Failure(" + error + ")"
   end
@@ -25,12 +33,12 @@ using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
 namespace {{ namespace }}.Modules.Dashboards.Application.Queries.GetDashboard;
 
 {{~ if event_sourced ~}}
-public sealed class GetDashboardHandler(IDashboardsAggregateStore aggregates, ICurrentUser user) : IQueryHandler<GetDashboard, Result<DashboardDto, ApiError>>
+public sealed class GetDashboardHandler(IDashboardsAggregateStore aggregates, ICurrentUser user) : IQueryHandler<GetDashboard, Result<DashboardDto{{ api_error }}>>
 {{~ else ~}}
-public sealed class GetDashboardHandler(IDashboardStore dashboards, ICurrentUser user) : IQueryHandler<GetDashboard, Result<DashboardDto, ApiError>>
+public sealed class GetDashboardHandler(IDashboardStore dashboards, ICurrentUser user) : IQueryHandler<GetDashboard, Result<DashboardDto{{ api_error }}>>
 {{~ end ~}}
 {
-    public async Task<Result<DashboardDto, ApiError>> HandleAsync(GetDashboard query, CancellationToken cancellationToken)
+    public async Task<Result<DashboardDto{{ api_error }}>> HandleAsync(GetDashboard query, CancellationToken cancellationToken)
     {
         {{ not_null "query" }}
 

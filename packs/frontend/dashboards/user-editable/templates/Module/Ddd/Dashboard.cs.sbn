@@ -1,15 +1,22 @@
 {{~ if module.values["module.style"] == "event-sourced" ~}}
+{{~ union = project["backend.result-style"] == "union" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
 {{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
 {{~ # Under strict a placed widget holds value objects, each over its one value. ~}}
 {{~ value = strict ? ".Value" : "" ~}}
 {{~ func ok(type, value)
+  if union
+    ret value
+  end
   if typed
     ret "Success(" + value + ")"
   end
   ret "Result<" + type + ", DomainError>.Success(" + value + ")"
 end ~}}
 {{~ func fail(type, error)
+  if union
+    ret error
+  end
   if typed
     ret "Failure(" + error + ")"
   end
@@ -199,14 +206,21 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardId>
     private void Apply(DashboardRemoved removal) => removed = true;
 }
 {{ else ~}}
+{{~ union = project["backend.result-style"] == "union" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
 {{~ func ok(type, value)
+  if union
+    ret value
+  end
   if typed
     ret "Success(" + value + ")"
   end
   ret "Result<" + type + ", DomainError>.Success(" + value + ")"
 end ~}}
 {{~ func fail(type, error)
+  if union
+    ret error
+  end
   if typed
     ret "Failure(" + error + ")"
   end
@@ -262,11 +276,18 @@ public sealed class Dashboard : AggregateRoot<DashboardId>
         {{ not_null "owner" }}
 
         var dashboard = new Dashboard(id, owner, name);
+{{~ if union ~}}
+        if (dashboard.Rearrange(name, widgets) is DomainError error)
+        {
+            return error;
+        }
+{{~ else ~}}
         var arranged = dashboard.Rearrange(name, widgets);
         if (!arranged.IsSuccess)
         {
             return {{ fail "Dashboard" "arranged.Error" }};
         }
+{{~ end ~}}
 
         return {{ ok "Dashboard" "dashboard" }};
     }

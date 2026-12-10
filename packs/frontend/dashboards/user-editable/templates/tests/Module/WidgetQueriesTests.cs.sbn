@@ -1,4 +1,20 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ func value_of(result, type)
+  if union
+    ret (result + ".Value") | should_be_of_type type
+  end
+  ret result + ".Value"
+end ~}}
+{{~ func error_of(result)
+  if union
+    ret (result + ".Value") | should_be_assignable_to "ApiError"
+  end
+  ret result + ".Error"
+end ~}}
 using {{ namespace }}.BuildingBlocks.Dashboards;
+{{~ if union ~}}
+using {{ namespace }}.Modules.Dashboards.Application.DTOs;
+{{~ end ~}}
 using {{ namespace }}.Modules.Dashboards.Application.Queries.DescribeWidget;
 using {{ namespace }}.Modules.Dashboards.Application.Queries.ListWidgets;
 using {{ namespace }}.Modules.Dashboards.Application.Queries.RunWidget;
@@ -16,8 +32,8 @@ public class WidgetQueriesTests
 
         var result = await module.QueryAsync(new ListWidgets(Page.First, one!), {{ test_cancellation_token }});
 
-        {{ `result.Value.TotalCount` | should_be `2` }};
-        {{ `result.Value.Items.Select(widget => $"{widget.Id} {widget.Title} {widget.Kind}")` | should_be `["dashboards.my-dashboards My dashboards Table"]` }};
+        {{ (value_of("result", "PagedResult<WidgetDescriptionDto>") + `.TotalCount`) | should_be `2` }};
+        {{ (value_of("result", "PagedResult<WidgetDescriptionDto>") + `.Items.Select(widget => $"{widget.Id} {widget.Title} {widget.Kind}")`) | should_be `["dashboards.my-dashboards My dashboards Table"]` }};
     }
 
     {{ test_attribute }}
@@ -29,9 +45,9 @@ public class WidgetQueriesTests
         var described = await module.QueryAsync(new DescribeWidget("dashboards.my-dashboards"), {{ test_cancellation_token }});
         var run = await module.QueryAsync(new RunWidget("dashboards.my-dashboards", Page.First, PageSize.Default), {{ test_cancellation_token }});
 
-        {{ `listed.Value.Items.Select(widget => widget.Id)` | should_be `["dashboards.widget-counts"]` }};
-        {{ `described.Error.Code` | should_be `"dashboards.widget-not-found"` }};
-        {{ `run.Error.Code` | should_be `"dashboards.widget-not-found"` }};
+        {{ (value_of("listed", "PagedResult<WidgetDescriptionDto>") + `.Items.Select(widget => widget.Id)`) | should_be `["dashboards.widget-counts"]` }};
+        {{ (error_of("described") + `.Code`) | should_be `"dashboards.widget-not-found"` }};
+        {{ (error_of("run") + `.Code`) | should_be `"dashboards.widget-not-found"` }};
     }
 
     {{ test_attribute }}
@@ -41,8 +57,8 @@ public class WidgetQueriesTests
 
         var result = await module.QueryAsync(new DescribeWidget("dashboards.widget-counts"), {{ test_cancellation_token }});
 
-        {{ `result.Value.Title` | should_be `"Widgets per dashboard"` }};
-        {{ `result.Value.Kind` | should_be `WidgetKind.Chart` }};
+        {{ (value_of("result", "WidgetDescriptionDto") + `.Title`) | should_be `"Widgets per dashboard"` }};
+        {{ (value_of("result", "WidgetDescriptionDto") + `.Kind`) | should_be `WidgetKind.Chart` }};
     }
 
     {{ test_attribute }}
@@ -53,8 +69,8 @@ public class WidgetQueriesTests
         var described = await module.QueryAsync(new DescribeWidget("billing.everything"), {{ test_cancellation_token }});
         var run = await module.QueryAsync(new RunWidget("billing.everything", Page.First, PageSize.Default), {{ test_cancellation_token }});
 
-        {{ `described.Error.Code` | should_be `"dashboards.widget-not-found"` }};
-        {{ `run.Error.Code` | should_be `"dashboards.widget-not-found"` }};
+        {{ (error_of("described") + `.Code`) | should_be `"dashboards.widget-not-found"` }};
+        {{ (error_of("run") + `.Code`) | should_be `"dashboards.widget-not-found"` }};
     }
 
     {{ test_attribute }}
@@ -65,8 +81,8 @@ public class WidgetQueriesTests
 
         var result = await module.QueryAsync(new RunWidget("dashboards.widget-counts", Page.First, PageSize.Default), {{ test_cancellation_token }});
 
-        {{ `result.Value.Kind` | should_be `WidgetKind.Chart` }};
-        {{ `result.Value.Chart!.Categories` | should_be `["Sales"]` }};
+        {{ (value_of("result", "WidgetData") + `.Kind`) | should_be `WidgetKind.Chart` }};
+        {{ (value_of("result", "WidgetData") + `.Chart!.Categories`) | should_be `["Sales"]` }};
     }
 
     {{ test_attribute }}
@@ -79,8 +95,8 @@ public class WidgetQueriesTests
 
         var result = await module.QueryAsync(new RunWidget("dashboards.my-dashboards", Page.First, one!), {{ test_cancellation_token }});
 
-        {{ `result.Value.Kind` | should_be `WidgetKind.Table` }};
-        {{ `result.Value.Table!.TotalCount` | should_be `2` }};
-        {{ `result.Value.Table!.Rows.Single().GetProperty("name").GetString()` | should_be `"Costs"` }};
+        {{ (value_of("result", "WidgetData") + `.Kind`) | should_be `WidgetKind.Table` }};
+        {{ (value_of("result", "WidgetData") + `.Table!.TotalCount`) | should_be `2` }};
+        {{ (value_of("result", "WidgetData") + `.Table!.Rows.Single().GetProperty("name").GetString()`) | should_be `"Costs"` }};
     }
 }

@@ -1,3 +1,20 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ func value_of(result, type)
+  if union
+    ret (result + ".Value") | should_be_of_type type
+  end
+  ret result + ".Value"
+end ~}}
+{{~ func error_of(result)
+  if union
+    ret (result + ".Value") | should_be_assignable_to "ApiError"
+  end
+  ret result + ".Error"
+end ~}}
+{{~ if union ~}}
+using {{ namespace }}.BuildingBlocks.Dashboards;
+using {{ namespace }}.Modules.Dashboards.Application.DTOs;
+{{~ end ~}}
 using {{ namespace }}.Modules.Dashboards.Application.Queries.CountWidgets;
 using {{ namespace }}.Modules.Dashboards.Application.Queries.GetDashboard;
 using {{ namespace }}.Modules.Dashboards.Application.Queries.ListDashboards;
@@ -16,7 +33,7 @@ public class DashboardQueriesTests
 
         var result = await module.QueryAsync(new GetDashboard(id), {{ test_cancellation_token }});
 
-        {{ `result.Error.Code` | should_be `"dashboards.dashboard-not-found"` }};
+        {{ (error_of("result") + `.Code`) | should_be `"dashboards.dashboard-not-found"` }};
     }
 
     {{ test_attribute }}
@@ -32,8 +49,8 @@ public class DashboardQueriesTests
 
         var result = await module.QueryAsync(new ListDashboards(Page.First, two!), {{ test_cancellation_token }});
 
-        {{ `result.Value.TotalCount` | should_be `3` }};
-        {{ `result.Value.Items.Select(dashboard => $"{dashboard.Name} {dashboard.WidgetCount}")` | should_be `["Audit 0", "Costs 2"]` }};
+        {{ (value_of("result", "PagedResult<DashboardSummaryDto>") + `.TotalCount`) | should_be `3` }};
+        {{ (value_of("result", "PagedResult<DashboardSummaryDto>") + `.Items.Select(dashboard => $"{dashboard.Name} {dashboard.WidgetCount}")`) | should_be `["Audit 0", "Costs 2"]` }};
     }
 
     {{ test_attribute }}
@@ -47,8 +64,8 @@ public class DashboardQueriesTests
 
         var result = await module.QueryAsync(new CountWidgets(), {{ test_cancellation_token }});
 
-        {{ `result.Value.Categories` | should_be `["Costs", "Sales"]` }};
-        {{ `result.Value.Series.Single().Values` | should_be `[1m, 3m]` }};
+        {{ (value_of("result", "ChartSeries") + `.Categories`) | should_be `["Costs", "Sales"]` }};
+        {{ (value_of("result", "ChartSeries") + `.Series.Single().Values`) | should_be `[1m, 3m]` }};
     }
 
 {{~ if module.values["module.style"] != "crud" ~}}
@@ -59,7 +76,7 @@ public class DashboardQueriesTests
 
         var result = await module.QueryAsync(new GetDashboard(Guid.Empty), {{ test_cancellation_token }});
 
-        {{ `result.Error.Code` | should_be `"dashboards.dashboard-not-found"` }};
+        {{ (error_of("result") + `.Code`) | should_be `"dashboards.dashboard-not-found"` }};
     }
 
 {{~ end ~}}
@@ -72,8 +89,8 @@ public class DashboardQueriesTests
         var page = await module.QueryAsync(new ListDashboards(Page.First, PageSize.Default), {{ test_cancellation_token }});
         var chart = await module.QueryAsync(new CountWidgets(), {{ test_cancellation_token }});
 
-        {{ `dashboard.Error.Code` | should_be `"dashboards.not-signed-in"` }};
-        {{ `page.Error.Code` | should_be `"dashboards.not-signed-in"` }};
-        {{ `chart.Error.Code` | should_be `"dashboards.not-signed-in"` }};
+        {{ (error_of("dashboard") + `.Code`) | should_be `"dashboards.not-signed-in"` }};
+        {{ (error_of("page") + `.Code`) | should_be `"dashboards.not-signed-in"` }};
+        {{ (error_of("chart") + `.Code`) | should_be `"dashboards.not-signed-in"` }};
     }
 }

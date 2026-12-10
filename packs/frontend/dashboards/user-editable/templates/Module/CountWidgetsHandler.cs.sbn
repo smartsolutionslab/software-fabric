@@ -1,15 +1,23 @@
 {{~ # Under ddd and event-sourced an owner is a value object; under ddd the store answers aggregates, whose name is one too. ~}}
 {{~ ddd = module.values["module.style"] != "crud" ~}}
 {{~ aggregates = module.values["module.style"] == "ddd" ~}}
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
 {{~ func ok(type, value)
+  if union
+    ret value
+  end
   if typed
     ret "Success(" + value + ")"
   end
   ret "Result<" + type + ", ApiError>.Success(" + value + ")"
 end ~}}
 {{~ func fail(type, error)
+  if union
+    ret error
+  end
   if typed
     ret "Failure(" + error + ")"
   end
@@ -24,9 +32,9 @@ using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
 
 namespace {{ namespace }}.Modules.Dashboards.Application.Queries.CountWidgets;
 
-public sealed class CountWidgetsHandler(IDashboardStore dashboards, ICurrentUser user) : IQueryHandler<CountWidgets, Result<ChartSeries, ApiError>>
+public sealed class CountWidgetsHandler(IDashboardStore dashboards, ICurrentUser user) : IQueryHandler<CountWidgets, Result<ChartSeries{{ api_error }}>>
 {
-    public async Task<Result<ChartSeries, ApiError>> HandleAsync(CountWidgets query, CancellationToken cancellationToken)
+    public async Task<Result<ChartSeries{{ api_error }}>> HandleAsync(CountWidgets query, CancellationToken cancellationToken)
     {
         {{ not_null "query" }}
 
