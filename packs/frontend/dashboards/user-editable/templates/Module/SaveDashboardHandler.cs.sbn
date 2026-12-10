@@ -318,6 +318,9 @@ end ~}}
   end
   ret "Result<" + type + ", ApiError>.Failure(" + error + ")"
 end ~}}
+{{~ if union ~}}
+using System.Diagnostics;
+{{~ end ~}}
 using {{ namespace }}.BuildingBlocks.Dashboards;
 using {{ namespace }}.BuildingBlocks.Identity;
 using {{ namespace }}.BuildingBlocks.Messaging;
@@ -406,6 +409,9 @@ public sealed class SaveDashboardHandler(
                 case Dashboard created:
                     dashboard = created;
                     break;
+                default:
+                    // A union holds one of its cases, but a switch statement is not counted as exhaustive.
+                    throw new UnreachableException();
             }
 {{~ else ~}}
             var created = Dashboard.Create(command.Id, owner, command.Name, widgets);
