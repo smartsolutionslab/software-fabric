@@ -59,7 +59,7 @@ public sealed class LoopbackHttpServerTests
         var (exitCode, output) = project.Test("tests/Fakes.Tests/Fakes.Tests.csproj");
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
-        output.ShouldContain("succeeded: 5");
+        output.ShouldContain("succeeded: 8");
 
         var (moduleExitCode, moduleOutput) = project.Test("tests/Modules/Billing.Tests/Billing.Tests.csproj");
         moduleExitCode.ShouldBe(0, moduleOutput);
