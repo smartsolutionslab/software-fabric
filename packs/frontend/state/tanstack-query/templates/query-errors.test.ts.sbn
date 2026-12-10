@@ -1,0 +1,107 @@
+import { type QueryClient, useMutation, useQuery, VueQueryPlugin } from '@tanstack/vue-query';
+import { render, waitFor } from '@testing-library/vue';
+import { beforeEach, expect, test, vi } from 'vitest';
+import { defineComponent } from 'vue';
+import { ApiError } from '@/api/baseApi';
+import { notify } from '@/lib/notify';
+import { createQueryClient } from './query';
+
+vi.mock('@/lib/notify', () => ({ notify: { success: vi.fn(), failure: vi.fn() } }));
+
+beforeEach(() => vi.mocked(notify.failure).mockClear());
+
+const stale = 'The latest data could not be loaded; what is shown may be out of date.';
+const unsaved = 'The change could not be saved.';
+
+// Runs a composable inside a component with the given query client and hands back what it returned.
+function withClient<T>(queryClient: QueryClient, use: () => T): T {
+  let result: T | undefined;
+  render(
+    defineComponent({
+      setup() {
+        result = use();
+        return () => null;
+      },
+    }),
+    { global: { plugins: [[VueQueryPlugin, { queryClient }]] } },
+  );
+  if (result === undefined) {
+    throw new Error('The probe did not set up.');
+  }
+  return result;
+}
+
+// A query that answers once, then fails with the given error whenever it is asked again.
+function refetchFailing(error: unknown, queryClient = createQueryClient({ retryDelay: 0 })) {
+  let asked = 0;
+  const ask = () => (asked++ === 0 ? Promise.resolve('loaded') : Promise.reject(error));
+  return withClient(queryClient, () => useQuery({ queryKey: ['probe'], queryFn: ask }));
+}
+
+const failingMutation = (status: number, onError?: () => void) => () =>
+  useMutation({ mutationFn: () => Promise.reject<string>(new ApiError(status, 'Refused')), onError });
+
+test('a refetch that fails while the query still shows data is reported with notify.failure', async () => {
+  const query = refetchFailing(new ApiError(500, 'Down'));
+  await waitFor(() => expect(query.data.value).toBe('loaded'));
+
+  await query.refetch();
+
+  await waitFor(() => expect(notify.failure).toHaveBeenCalledWith(stale));
+  expect(query.data.value).toBe('loaded');
+});
+
+test('a first load that fails is not reported: the page shows its own load failure', async () => {
+  const query = withClient(createQueryClient({ retryDelay: 0 }), () =>
+    useQuery({ queryKey: ['probe'], queryFn: () => Promise.reject<string>(new ApiError(404, 'Not found')) }),
+  );
+
+  await waitFor(() => expect(query.isError.value).toBe(true));
+  expect(notify.failure).not.toHaveBeenCalled();
+});
+
+test('a mutation without its own onError that fails is reported with notify.failure', async () => {
+  const mutation = withClient(createQueryClient({ retryDelay: 0 }), failingMutation(409));
+
+  mutation.mutate();
+
+  await waitFor(() => expect(mutation.isError.value).toBe(true));
+  expect(notify.failure).toHaveBeenCalledWith(unsaved);
+});
+
+test('a mutation that handles its own failure is not reported twice', async () => {
+  const handled = vi.fn();
+  const mutation = withClient(createQueryClient({ retryDelay: 0 }), failingMutation(409, handled));
+
+  mutation.mutate();
+
+  await waitFor(() => expect(handled).toHaveBeenCalledTimes(1));
+  expect(notify.failure).not.toHaveBeenCalled();
+});
+
+test('a 401 is left to the sign-in client, for a refetch and for a mutation', async () => {
+  const query = refetchFailing(new ApiError(401, 'Signed out'));
+  await waitFor(() => expect(query.data.value).toBe('loaded'));
+  await query.refetch();
+  await waitFor(() => expect(query.isRefetchError.value).toBe(true));
+  const mutation = withClient(createQueryClient({ retryDelay: 0 }), failingMutation(401));
+  mutation.mutate();
+  await waitFor(() => expect(mutation.isError.value).toBe(true));
+
+  expect(notify.failure).not.toHaveBeenCalled();
+});
+
+test("the factory's hooks replace the defaults", async () => {
+  const onQueryError = vi.fn();
+  const onMutationError = vi.fn();
+  const queryClient = createQueryClient({ retryDelay: 0, onQueryError, onMutationError });
+  const query = refetchFailing(new ApiError(500, 'Down'), queryClient);
+  await waitFor(() => expect(query.data.value).toBe('loaded'));
+  await query.refetch();
+  const mutation = withClient(queryClient, failingMutation(409));
+  mutation.mutate();
+
+  await waitFor(() => expect(onMutationError).toHaveBeenCalledTimes(1));
+  expect(onQueryError).toHaveBeenCalledTimes(1);
+  expect(notify.failure).not.toHaveBeenCalled();
+});

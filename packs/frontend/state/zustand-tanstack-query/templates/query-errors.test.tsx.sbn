@@ -1,0 +1,114 @@
+import { QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { ApiError } from '@/api/baseApi';
+import { notify } from '@/lib/notify';
+import { createQueryClient } from './query';
+
+vi.mock('@/lib/notify', () => ({ notify: { success: vi.fn(), failure: vi.fn() } }));
+
+// Without Vitest's globals, Testing Library does not unmount between tests by itself.
+afterEach(cleanup);
+beforeEach(() => vi.mocked(notify.failure).mockClear());
+
+const stale = 'The latest data could not be loaded; what is shown may be out of date.';
+const unsaved = 'The change could not be saved.';
+
+function wrapperOf(client: ReturnType<typeof createQueryClient>) {
+  return ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+}
+
+// A query that answers once, then fails with the given error whenever it is asked again.
+function renderRefetchFailing(error: unknown, client = createQueryClient({ retryDelay: 0 })) {
+  let asked = 0;
+  const ask = () => (asked++ === 0 ? Promise.resolve('loaded') : Promise.reject(error));
+  return renderHook(() => useQuery({ queryKey: ['probe'], queryFn: ask }), { wrapper: wrapperOf(client) }).result;
+}
+
+test('a refetch that fails while the query still shows data is reported with notify.failure', async () => {
+  const query = renderRefetchFailing(new ApiError(500, 'Down'));
+  await waitFor(() => expect(query.current.data).toBe('loaded'));
+
+  await act(() => query.current.refetch());
+
+  await waitFor(() => expect(notify.failure).toHaveBeenCalledWith(stale));
+  expect(query.current.data).toBe('loaded');
+});
+
+test('a first load that fails is not reported: the page shows its own load failure', async () => {
+  const client = createQueryClient({ retryDelay: 0 });
+  const query = renderHook(
+    () => useQuery({ queryKey: ['probe'], queryFn: () => Promise.reject<string>(new ApiError(404, 'Not found')) }),
+    { wrapper: wrapperOf(client) },
+  ).result;
+
+  await waitFor(() => expect(query.current.isError).toBe(true));
+  expect(notify.failure).not.toHaveBeenCalled();
+});
+
+test('a mutation without its own onError that fails is reported with notify.failure', async () => {
+  const client = createQueryClient({ retryDelay: 0 });
+  const mutation = renderHook(
+    () => useMutation({ mutationFn: () => Promise.reject<string>(new ApiError(409, 'Taken')) }),
+    { wrapper: wrapperOf(client) },
+  ).result;
+
+  act(() => mutation.current.mutate());
+
+  await waitFor(() => expect(mutation.current.isError).toBe(true));
+  expect(notify.failure).toHaveBeenCalledWith(unsaved);
+});
+
+test('a mutation that handles its own failure is not reported twice', async () => {
+  const client = createQueryClient({ retryDelay: 0 });
+  const handled = vi.fn();
+  const mutation = renderHook(
+    () => useMutation({ mutationFn: () => Promise.reject<string>(new ApiError(409, 'Taken')), onError: handled }),
+    { wrapper: wrapperOf(client) },
+  ).result;
+
+  act(() => mutation.current.mutate());
+
+  await waitFor(() => expect(handled).toHaveBeenCalledTimes(1));
+  expect(notify.failure).not.toHaveBeenCalled();
+});
+
+test('a 401 is left to the sign-in client, for a refetch and for a mutation', async () => {
+  const query = renderRefetchFailing(new ApiError(401, 'Signed out'));
+  await waitFor(() => expect(query.current.data).toBe('loaded'));
+  // The refetch's own result: the hook re-renders only for the properties a test has read (tracked results).
+  const refetched = await act(() => query.current.refetch());
+  expect(refetched.isError).toBe(true);
+
+  const client = createQueryClient({ retryDelay: 0 });
+  const mutation = renderHook(
+    () => useMutation({ mutationFn: () => Promise.reject<string>(new ApiError(401, 'Signed out')) }),
+    { wrapper: wrapperOf(client) },
+  ).result;
+  act(() => mutation.current.mutate());
+  await waitFor(() => expect(mutation.current.isError).toBe(true));
+
+  expect(notify.failure).not.toHaveBeenCalled();
+});
+
+test("the factory's hooks replace the defaults", async () => {
+  const onQueryError = vi.fn();
+  const onMutationError = vi.fn();
+  const client = createQueryClient({ retryDelay: 0, onQueryError, onMutationError });
+  const query = renderRefetchFailing(new ApiError(500, 'Down'), client);
+  await waitFor(() => expect(query.current.data).toBe('loaded'));
+  await act(() => query.current.refetch());
+  const mutation = renderHook(
+    () => useMutation({ mutationFn: () => Promise.reject<string>(new ApiError(409, 'Taken')) }),
+    { wrapper: wrapperOf(client) },
+  ).result;
+  act(() => mutation.current.mutate());
+
+  await waitFor(() => expect(onMutationError).toHaveBeenCalledTimes(1));
+  expect(onQueryError).toHaveBeenCalledTimes(1);
+  expect(onMutationError.mock.calls[0]?.[0]).toEqual(new ApiError(409, 'Taken'));
+  expect(notify.failure).not.toHaveBeenCalled();
+});

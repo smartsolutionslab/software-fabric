@@ -1,0 +1,52 @@
+{%{import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, expect, test, vi } from 'vitest';
+import { ListPager } from './list-pager';
+
+// Without Vitest's globals, Testing Library does not unmount between tests by itself.
+afterEach(cleanup);
+
+test('a list longer than a page says which page it shows and asks for the page before and after', async () => {
+  const choose = vi.fn();
+  render(<ListPager paging={{ page: 2, pageSize: 25, totalCount: 312 }} onPageChange={choose} />);
+
+  expect(screen.getByRole('navigation', { name: 'Pages' })).toHaveTextContent('Page 2 of 13');
+  await userEvent.click(screen.getByRole('button', { name: 'Previous page' }));
+  expect(choose).toHaveBeenLastCalledWith(1);
+  await userEvent.click(screen.getByRole('button', { name: 'Next page' }));
+  expect(choose).toHaveBeenLastCalledWith(3);
+});
+
+test('on the first page there is no way back and on the last no way forward', () => {
+  const { rerender } = render(<ListPager paging={{ page: 1, pageSize: 25, totalCount: 60 }} onPageChange={vi.fn()} />);
+  expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Next page' })).toBeEnabled();
+
+  rerender(<ListPager paging={{ page: 3, pageSize: 25, totalCount: 60 }} onPageChange={vi.fn()} />);
+  expect(screen.getByRole('button', { name: 'Previous page' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
+});
+
+test('the numbers the host may send as strings page the same way', () => {
+  render(<ListPager paging={{ page: '1', pageSize: '25', totalCount: '26' }} onPageChange={vi.fn()} />);
+
+  expect(screen.getByRole('navigation', { name: 'Pages' })).toHaveTextContent('Page 1 of 2');
+});
+
+test('a page past the end of the list still offers the way back to its last page', async () => {
+  const choose = vi.fn();
+  const { rerender } = render(<ListPager paging={{ page: 2, pageSize: 20, totalCount: 20 }} onPageChange={choose} />);
+  expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
+  await userEvent.click(screen.getByRole('button', { name: 'Previous page' }));
+  expect(choose).toHaveBeenLastCalledWith(1);
+
+  rerender(<ListPager paging={{ page: 5, pageSize: 20, totalCount: 30 }} onPageChange={choose} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Previous page' }));
+  expect(choose).toHaveBeenLastCalledWith(2);
+});
+
+test('a list on one page has no pager', () => {
+  render(<ListPager paging={{ page: 1, pageSize: 25, totalCount: 25 }} onPageChange={vi.fn()} />);
+
+  expect(screen.queryByRole('navigation', { name: 'Pages' })).not.toBeInTheDocument();
+});}%}

@@ -195,8 +195,19 @@ const {
   isError: catalogFailed,
   refetch: refetchCatalog,
 } = useGetDashboardsWidgets(computed(() => ({ page: catalogPage.value, pageSize: catalogPageSize })));
-const { mutateAsync: save, isPending: saving } = usePutDashboardsId();
-const catalog = computed(() => widgets.value?.items ?? noWidgets);
+}%}{{~ if shell ~}}
+{%{// The save reports its own failure, so the query client's default report of a mutation without one stays quiet.
+const { mutateAsync: save, isPending: saving } = usePutDashboardsId({
+  mutation: {
+    onError: () => {
+      notify.failure('The dashboard could not be saved.');
+    },
+  },
+});
+}%}{{~ else ~}}
+{%{const { mutateAsync: save, isPending: saving } = usePutDashboardsId();
+}%}{{~ end ~}}
+{%{const catalog = computed(() => widgets.value?.items ?? noWidgets);
 const listed = computed(() => new Map(catalog.value.map((widget) => [widget.id, widget] as const)));
 const full = computed(() => placements.value.length >= maximumWidgets);
 const roomLeft = computed(() => hasRoom(placements.value));
@@ -232,7 +243,7 @@ const edited = () => {
     saves.value += 1;
     emit('saved');
   } catch {
-    notify.failure('The dashboard could not be saved.');
+    // The save's onError reported it.
   }
 {{~ else ~}}
 {%{  const submitted = revision.value;
@@ -296,7 +307,7 @@ const add = schemaSubmit(widgetSchema, ({ source: chosenSource, visual: chosenVi
       saves.value += 1;
       emit('saved');
     } catch {
-      notify.failure('The dashboard could not be saved.');
+      // The save's onError reported it.
     }
 {{~ else ~}}
 {%{    const submitted = revision.value;
@@ -413,7 +424,7 @@ const submit = handleSave(async (values) => {
     saves.value += 1;
     emit('saved');
   } catch {
-    notify.failure('The dashboard could not be saved.');
+    // The save's onError reported it.
   }
 {{~ else ~}}
 {%{  const submitted = revision.value;

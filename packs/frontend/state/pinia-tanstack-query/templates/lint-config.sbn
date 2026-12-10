@@ -1,0 +1,50 @@
+{{~ vue = true ~}}
+{{~ if project["frontend.ui-library"] == "shadcn-vue" && project["frontend.architecture"] == "spa" && object.has_key(project, "frontend.routing") && project["frontend.routing"] == "vue-router" ~}}
+  {
+    // The query client sees a mutation's own onError only on its hook: TanStack Query keeps one given to mutate or
+    // mutateAsync out of the mutation's options, so the client would report that failure a second time (docs/adr).
+    files: ['src/**/*.{ts,{{ if vue }}vue{{ else }}tsx{{ end }}}'],
+    plugins: {
+      'query-errors': {
+        rules: {
+          'on-error-on-the-hook': {
+            meta: { type: 'problem' },
+            create(context) {
+              const methods = new Set(['mutate', 'mutateAsync']);
+              const locals = new Set(methods);
+              const name = (node) => (node.type === 'Identifier' ? node.name : node.value);
+              const calls = (callee) =>
+                callee.type === 'MemberExpression'
+                  ? !callee.computed && methods.has(callee.property.name)
+                  : callee.type === 'Identifier' && locals.has(callee.name);
+              return {
+                // const { mutateAsync: save } = useSaveDashboard(): save is a mutateAsync too.
+                'VariableDeclarator > ObjectPattern > Property': (property) => {
+                  if (methods.has(name(property.key)) && property.value.type === 'Identifier') {
+                    locals.add(property.value.name);
+                  }
+                },
+                CallExpression: (call) => {
+                  const options = call.arguments[1];
+                  if (!calls(call.callee) || options?.type !== 'ObjectExpression') {
+                    return;
+                  }
+                  for (const option of options.properties) {
+                    if (option.type === 'Property' && !option.computed && name(option.key) === 'onError') {
+                      context.report({
+                        node: option,
+                        message:
+                          "Give the mutation's onError to its hook ({ onError } in useMutation, { mutation: { onError } } in a " +
+                          'generated hook): the query client sees only that one, and reports this failure a second time.',
+                      });
+                    }
+                  }
+                },
+              };
+            },
+          },
+        },
+      },
+    },
+    rules: { 'query-errors/on-error-on-the-hook': 'error' },
+  }{{ end }}

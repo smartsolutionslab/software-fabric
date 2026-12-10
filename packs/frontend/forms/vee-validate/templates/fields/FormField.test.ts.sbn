@@ -1,0 +1,101 @@
+{{~ valibot = project["frontend.validation"] == "valibot" ~}}
+import { render, screen } from '@testing-library/vue';
+import userEvent from '@testing-library/user-event';
+{{~ if valibot ~}}
+import * as v from 'valibot';
+{{~ end ~}}
+import { useForm } from 'vee-validate';
+import { expect, test } from 'vitest';
+import { defineComponent, h } from 'vue';
+{{~ if !valibot ~}}
+import { z } from 'zod';
+{{~ end ~}}
+import { toTypedSchema } from '@/forms/toTypedSchema';
+import { NativeSelect } from '../native-select';
+import { Textarea } from '../textarea';
+import { FormField, type FieldControl } from '.';
+
+test('a field with an error is invalid, announces the error and is described by it', () => {
+  render(FormField, {
+    props: { id: 'note', label: 'Note', error: 'Write a note.' },
+    slots: { default: ({ control }: { control: FieldControl }) => h(Textarea, control) },
+  });
+
+  const note = screen.getByRole('textbox', { name: 'Note' });
+  expect(note).toHaveAttribute('aria-invalid', 'true');
+  expect(note).toHaveAccessibleDescription('Write a note.');
+  expect(screen.getByRole('alert')).toHaveTextContent('Write a note.');
+});
+
+test('a field without an error is valid and described by its hint alone', () => {
+  render(FormField, {
+    props: { id: 'note', label: 'Note', description: 'At most 500 characters.' },
+    slots: { default: ({ control }: { control: FieldControl }) => h(Textarea, control) },
+  });
+
+  const note = screen.getByRole('textbox', { name: 'Note' });
+  expect(note).not.toHaveAttribute('aria-invalid');
+  expect(note).toHaveAccessibleDescription('At most 500 characters.');
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+test('a native select is labelled by its field and chooses one of its options', async () => {
+  render(FormField, {
+    props: { id: 'team', label: 'Team' },
+    slots: {
+      default: ({ control }: { control: FieldControl }) =>
+        h(NativeSelect, { ...control, modelValue: 'blue' }, () => [
+          h('option', { value: 'blue' }, 'Blue'),
+          h('option', { value: 'green' }, 'Green'),
+        ]),
+    },
+  });
+
+  const team = screen.getByRole('combobox', { name: 'Team' });
+  await userEvent.selectOptions(team, 'Green');
+  expect(team).toHaveValue('green');
+});
+
+{{~ if valibot ~}}
+const noteSchema = v.object({ note: v.pipe(v.string(), v.trim(), v.minLength(1, 'Write a note.')) });
+{{~ else ~}}
+const noteSchema = z.object({ note: z.string().trim().min(1, 'Write a note.') });
+{{~ end ~}}
+
+const NoteForm = defineComponent({
+  setup() {
+    const { defineField, errors, handleSubmit } = useForm({
+      validationSchema: toTypedSchema(noteSchema),
+      initialValues: { note: '' },
+    });
+    const [note, noteAttributes] = defineField('note');
+    const submit = handleSubmit(() => undefined);
+
+    return () =>
+      h('form', { novalidate: true, onSubmit: submit }, [
+        h(
+          FormField,
+          { id: 'note', label: 'Note', error: errors.value.note },
+          {
+            default: ({ control }: { control: FieldControl }) =>
+              h(Textarea, {
+                ...control,
+                ...noteAttributes.value,
+                modelValue: note.value,
+                'onUpdate:modelValue': (value: string) => (note.value = value),
+              }),
+          },
+        ),
+        h('button', { type: 'submit' }, 'Save'),
+      ]);
+  },
+});
+
+test("with vee-validate a field shows the schema's message", async () => {
+  render(NoteForm);
+
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Write a note.');
+  expect(screen.getByRole('textbox', { name: 'Note' })).toHaveAttribute('aria-invalid', 'true');
+});
