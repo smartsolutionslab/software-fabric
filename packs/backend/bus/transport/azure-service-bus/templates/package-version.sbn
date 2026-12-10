@@ -1,1 +1,2 @@
-    <PackageVersion Include="Aspire.Hosting.Azure.ServiceBus" Version="17.0.1" />
+    <PackageVersion Include="Aspire.Hosting.Azure.ServiceBus" Version="17.0.1" />{{ if project["backend.auth"] == "none" && project["backend.database"] != "sqlserver" }}
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />{{ end }}
