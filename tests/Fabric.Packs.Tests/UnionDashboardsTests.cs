@@ -1,3 +1,6 @@
+using System.Text.RegularExpressions;
+using Fabric.Core.Generation;
+
 namespace Fabric.Packs.Tests;
 
 /// <summary>
@@ -5,7 +8,7 @@ namespace Fabric.Packs.Tests;
 /// cases return <c>Result&lt;T&gt;</c>, its Domain returns <c>Result&lt;T, DomainError&gt;</c>, and a module's widget
 /// is a query answering <c>Result&lt;ChartSeries&gt;</c> or <c>Result&lt;PagedResult&lt;TRow&gt;&gt;</c>.
 /// </summary>
-public sealed class UnionDashboardsTests
+public sealed partial class UnionDashboardsTests
 {
     private const string Union = "backend.result-style=union";
     private const string Dashboards = "frontend.dashboards=user-editable";
@@ -63,6 +66,32 @@ public sealed class UnionDashboardsTests
         }
     }
 
+    /// <summary>
+    /// A switch on a union names every case, so a new case fails the build until it is handled: a <c>default:</c> or a
+    /// <c>_ =&gt;</c> arm would hide it (the union style's agents.md). No dashboards file the pack renders has one.
+    /// </summary>
+    [Theory]
+    [InlineData("saas-standard-react")]
+    [InlineData("saas-strict-react")]
+    [InlineData("lean-crud", "backend.authorization=roles")]
+    [InlineData("industrial-event-driven-mfe")]
+    [InlineData("industrial-event-driven-mfe", "backend.absence=nullable")]
+    public void No_switch_in_the_dashboards_code_has_a_discard_arm(string profile, params string[] overrides)
+    {
+        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, [Union, Dashboards, .. overrides]);
+        generated.Errors.ShouldBeEmpty();
+
+        var dashboardsCode = generated.Files
+            .Where(file => file.Path.EndsWith(".cs", StringComparison.Ordinal)
+                && (file.Path.Contains("/Dashboards/", StringComparison.Ordinal) || file.Path.Contains("/Dashboards.", StringComparison.Ordinal)))
+            .ToList();
+        dashboardsCode.ShouldNotBeEmpty();
+        dashboardsCode
+            .Where(file => DiscardArm().IsMatch(file.Content))
+            .Select(file => file.Path)
+            .ShouldBeEmpty();
+    }
+
     [Fact]
     public void Its_agents_md_declares_a_widget_by_the_union_result()
     {
@@ -73,4 +102,7 @@ public sealed class UnionDashboardsTests
         agents.ShouldContain("for one answering `Result<PagedResult<OpenInvoiceRow>>`");
         agents.ShouldNotContain("Result<ChartSeries, ApiError>");
     }
+
+    [GeneratedRegex(@"^\s*(default:|_ =>)", RegexOptions.Multiline)]
+    private static partial Regex DiscardArm();
 }
