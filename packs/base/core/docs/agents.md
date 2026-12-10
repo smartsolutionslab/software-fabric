@@ -38,6 +38,14 @@
 - A model's answer is untrusted input: parse it into a typed shape and check it like a request body; never execute it, interpolate it into SQL or markup, or pass it on as a tool's argument unchecked.
 {{~ end ~}}
 
+## Logging and personal data (base)
+
+- Never log a use case's start, end, duration, outcome or failure yourself: every command and query sent through `IDispatcher` and every consumer run is logged once, when it ends, with an Activity on `<Namespace>.UseCases`, by the building blocks. Never catch an exception to log it and throw it again; let it propagate.
+- What a module still logs is a business event, through a `[LoggerMessage]` method on a `partial` class, with structured placeholders, never an interpolated string.
+- A value that names or reaches a person (a name, an e-mail address, a user name, a postal address, a phone number, an IP address) carries `[PersonalData]` (`src/Compliance`): on a `[LoggerMessage]` parameter, on a property of a type logged with `[LogProperties]`, and on a positional record's member as `[property: PersonalData]`. Its value is erased from every log, in every environment.
+- Never pass personal data into a log any other way: not in a message template's text, an exception's message, a scope or an Activity tag.
+- Never change the redactor `AddServiceDefaults()` gives the classification, and never drop `Microsoft.Extensions.Telemetry.Abstractions` from a project that logs: without its generator a classification is ignored. The architecture rule `PersonalDataIsErasedFromLogs` logs a `[PersonalData]` parameter and a `[LogProperties]` member through a host built with `AddServiceDefaults()`, in Development and in Production, and fails the tests when either value reaches the log; it does not check which projects reference the package.
+
 ## Module sample (base)
 
 - `fabric add-module <name>` gives the module a sample to copy from: a `Sample` with a name, created by `POST /<module>/samples` (`CreateSample`), listed a page at a time by `GET /<module>/samples` (`ListSamples`) and read back by `GET /<module>/samples/{id}` (`GetSample`), built the way the module's style builds anything, with its tests, its endpoints in the OpenAPI document and its table's migration `20261118000000_CreateSamples` where it has a table. It is there to be renamed or deleted; never build a feature on it as it is. The modules a pack brings (`dashboards`, `assistant`) have use cases of their own and no sample.

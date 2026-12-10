@@ -14,6 +14,7 @@ There is no broker and no messaging library. Modules still talk through integrat
 {{~ if project["backend.tenancy"] == "schema-per-tenant" ~}}
 - With a schema per tenant, a tenant's events are saved with its rows: the outbox table is in each listed tenant's schema of a module, `<module>_<tenant>`, and the MigrationRunner creates it there for every tenant in `Tenancy:Tenants`; the module's own schema, which holds no tenant's rows, has none, and committing events without a listed tenant fails as saving does. The dispatcher reads every listed tenant's outbox in turn and hands each message to its consumers inside that tenant's `TenantScope`, so a consumer works in the tenant the event belongs to. A tenant added to the list is delivered once the host restarts with it.
 {{~ end ~}}
+- Each consumer's handling of a message is logged once, when it ends, through `UseCaseLog.RunConsumerAsync` inside the consumer's scope (generator ADR-0025): one entry with `UseCaseKind` Consumer and one Activity on `{{ namespace }}.UseCases`, Information on success, Error with the exception attached on a failure, which still fails the delivery.
 
 ## Consequences
 

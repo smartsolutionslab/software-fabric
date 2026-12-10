@@ -1,0 +1,13 @@
+using Microsoft.Extensions.Compliance.Classification;
+
+namespace {{ namespace }}.Compliance;
+
+/// <summary>
+/// The project's data classifications. There is one: personal data, which <c>AddServiceDefaults()</c> erases from every
+/// log entry in every environment.
+/// </summary>
+public static class DataTaxonomy
+{
+    /// <summary>Anything that names or reaches a person: a name, an e-mail address, a phone number, an address.</summary>
+    public static DataClassification PersonalData { get; } = new("{{ namespace }}", nameof(PersonalData));
+}

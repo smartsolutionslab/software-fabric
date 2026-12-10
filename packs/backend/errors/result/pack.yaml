@@ -5,6 +5,8 @@ files:
   - { template: templates/HandlersReturnResults.cs.sbn, target: tests/Architecture.Tests/Rules/HandlersReturnResults.cs }
 slots:
   - { slot: host.services, template: templates/host-services.sbn }
+  - { slot: use-cases.exception-statuses, template: templates/use-cases-exception-statuses.sbn }
+  - { slot: use-cases.exception-status-probes, template: templates/use-cases-exception-status-probes.sbn }
   # First in the pipeline, so an exception from any later middleware or endpoint becomes problem details.
   - { slot: host.middleware, template: templates/host-middleware.sbn, order: -100 }
 agents:
