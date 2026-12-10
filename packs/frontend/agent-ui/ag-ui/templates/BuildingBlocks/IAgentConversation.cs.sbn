@@ -1,3 +1,5 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ api_error = union ? "" : ", ApiError" ~}}
 using System.Text.Json;
 using {{ namespace }}.BuildingBlocks.Messaging;
 using Microsoft.Extensions.AI;
@@ -10,7 +12,7 @@ namespace {{ namespace }}.BuildingBlocks.Agents;
 /// through <see cref="IDispatcher"/>; the query's handler runs the agent. Implement
 /// <see cref="IAgentConversation{TSelf}"/>, which names the agent.
 /// </summary>
-public interface IAgentConversation : IQuery<Result<IAsyncEnumerable<ChatResponseUpdate>, ApiError>>
+public interface IAgentConversation : IQuery<Result<IAsyncEnumerable<ChatResponseUpdate>{{ api_error }}>>
 {
     /// <summary>The conversation so far, as the browser sent it, without its system or developer messages.</summary>
     IReadOnlyList<ChatMessage> Messages { get; }

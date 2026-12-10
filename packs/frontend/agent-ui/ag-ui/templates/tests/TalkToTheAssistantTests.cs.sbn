@@ -1,3 +1,4 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
 {{~ wolverine = project["backend.mediator"] == "wolverine" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
 {{~ if wolverine ~}}
@@ -33,9 +34,15 @@ public class TalkToTheAssistantTests
 
         var result = await dispatcher.QueryAsync(TalkToTheAssistant.Start([new ChatMessage(ChatRole.User, "How many words?")], null), cancellationToken);
 
+{{~ if union ~}}
+        var stream = {{ `result.Value` | should_be_assignable_to "IAsyncEnumerable<ChatResponseUpdate>" }};
+        List<ChatResponseUpdate> updates = [];
+        await foreach (var update in stream.WithCancellation(cancellationToken))
+{{~ else ~}}
         {{ `result.IsSuccess` | should_be_true }};
         List<ChatResponseUpdate> updates = [];
         await foreach (var update in result.Value.WithCancellation(cancellationToken))
+{{~ end ~}}
         {
             updates.Add(update);
         }
@@ -53,8 +60,12 @@ public class TalkToTheAssistantTests
 
         var result = await scope.ServiceProvider.GetRequiredService<IDispatcher>().QueryAsync(new CountWords(" "), {{ test_cancellation_token }});
 
+{{~ if union ~}}
+        {{ (("result.Value" | should_be_assignable_to "ApiError") + ".Code") | should_be `"assistant.nothing-to-count"` }};
+{{~ else ~}}
         {{ `result.IsSuccess` | should_be_false }};
         {{ `result.Error.Code` | should_be `"assistant.nothing-to-count"` }};
+{{~ end ~}}
     }
 
     /// <summary>The module's services with what the host provides: the dispatcher and the model.</summary>

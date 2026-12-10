@@ -52,12 +52,20 @@ public static class AgentRuns
         var context = input.ToChatRequestContext(Json);
         List<ChatMessage> messages = [.. context.Messages.Where(message => message.Role != ChatRole.System && message.Role.Value != "developer")];
         var result = await dispatcher.QueryAsync(conversation.Start(messages, input.State), cancellationToken);
+{{~ if project["backend.result-style"] == "union" ~}}
+        return result switch
+        {
+            ApiError error => error.ToProblem(),
+            IAsyncEnumerable<ChatResponseUpdate> updates => new AgentEvents(updates.AsAGUIEventStreamAsync(context, cancellationToken)),
+        };
+{{~ else ~}}
         if (!result.IsSuccess)
         {
             return Problem(result.Error.Code, result.Error.Message, result.Error.Status);
         }
 
         return new AgentEvents(result.Value.AsAGUIEventStreamAsync(context, cancellationToken));
+{{~ end ~}}
     }
 
     /// <summary>The problem details every other endpoint answers an <c>ApiError</c> with: its status, its message and its code.</summary>

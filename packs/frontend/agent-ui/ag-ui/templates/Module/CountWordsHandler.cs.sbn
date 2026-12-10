@@ -1,25 +1,31 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
 
 namespace {{ namespace }}.Modules.Assistant.Application.Queries.CountWords;
 
-public sealed class CountWordsHandler : IQueryHandler<CountWords, Result<int, ApiError>>
+public sealed class CountWordsHandler : IQueryHandler<CountWords, Result<int{{ api_error }}>>
 {
-    public Task<Result<int, ApiError>> HandleAsync(CountWords query, CancellationToken cancellationToken)
+    public Task<Result<int{{ api_error }}>> HandleAsync(CountWords query, CancellationToken cancellationToken)
     {
         {{ not_null "query" }}
 
         var words = query.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
         if (words == 0)
         {
-{{~ if typed ~}}
+{{~ if union ~}}
+            return Task.FromResult<Result<int>>(AssistantFailures.NothingToCount());
+{{~ else if typed ~}}
             return Task.FromResult<Result<int, ApiError>>(Failure(AssistantFailures.NothingToCount()));
 {{~ else ~}}
             return Task.FromResult(Result<int, ApiError>.Failure(AssistantFailures.NothingToCount()));
 {{~ end ~}}
         }
 
-{{~ if typed ~}}
+{{~ if union ~}}
+        return Task.FromResult<Result<int>>(words);
+{{~ else if typed ~}}
         return Task.FromResult<Result<int, ApiError>>(Success(words));
 {{~ else ~}}
         return Task.FromResult(Result<int, ApiError>.Success(words));
