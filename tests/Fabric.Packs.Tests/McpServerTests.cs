@@ -221,7 +221,8 @@ public sealed class McpServerTests
 
         foreach (var source in Directory.EnumerateFiles(Path.Combine(project.ProjectDirectory, "tests", "Mcp.Server.Tests"), "*.cs").Append(Path.Combine(project.ProjectDirectory, "README.md")))
         {
-            var text = File.ReadAllText(source);
+            // The test user's AuthenticateResult.Success is ASP.NET Core's, not a result style's.
+            var text = File.ReadAllText(source).Replace("AuthenticateResult.Success(", "AuthenticateResult.", StringComparison.Ordinal);
             foreach (var wrapper in new[] { "Success(", "Failure(", "IsSuccess", ", ApiError>" })
             {
                 text.ShouldNotContain(wrapper, Case.Sensitive, $"{Path.GetFileName(source)} shows {wrapper}, which the union style does not have.");
