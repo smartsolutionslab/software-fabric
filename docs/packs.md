@@ -90,7 +90,7 @@ error (`PackLoaderTests.Rejects_an_unknown_field`). In short:
 | `declares-slots` | Slots this pack opens, with `cardinality` and `separator` (`PackLoaderTests.Reads_declared_slots_with_their_cardinality`). |
 | `agents` | `agents-md` (section for the project's AGENTS.md) and `briefs` per role. |
 | `adr` | The decision record the project receives. Required (`PackLoaderTests.Rejects_a_pack_without_an_adr`). |
-| `gates` | At least one check that fails the project's build when the option's rule is broken (`PackLoaderTests.Rejects_a_pack_without_a_gate`), of a known kind (`PackLoaderTests.Rejects_a_gate_of_unknown_kind`). |
+| `gates` | At least one check that fails the project's build when the option's rule is broken (`PackLoaderTests.Rejects_a_pack_without_a_gate`), of a known kind (`PackLoaderTests.Rejects_a_gate_of_unknown_kind`). An architecture rule's gate may name the release it fails from (below). |
 | `modules` | Modules the pack brings, each with pinned module choices (below). |
 
 Every path is relative to the pack directory, must stay inside it
@@ -270,6 +270,7 @@ Templates are [Scriban](https://github.com/scriban/scriban).
 | `modules` | List of `{ name, namespace, values }` |
 | `module` | `{ name, namespace, values }`, per-module files only |
 | `slots["<slot>"]` | The slot's contributions in order, joined by its separator; files only, a slot contribution does not see it |
+| `report_only_rules` | List of `{ name, release }`: the rules of the project's own files that are report-only until `release` (below), ordered by name; `module.report_only_rules` holds a module's |
 
 (`RendererTests.Renders_project_values`,
 `RendererTests.The_project_name_and_its_namespace_are_available`,
@@ -277,7 +278,8 @@ Templates are [Scriban](https://github.com/scriban/scriban).
 `RendererTests.Module_defaults_and_the_module_list_are_available`,
 `RendererTests.Templates_see_the_projects_settings_by_key`,
 `RendererTests.A_per_module_file_sees_its_module`,
-`RendererTests.A_slot_contribution_does_not_see_the_slots`.)
+`RendererTests.A_slot_contribution_does_not_see_the_slots`,
+`RendererTests.Templates_see_the_project_s_report_only_rules_and_a_per_module_file_its_module_s`.)
 
 Unknown variables are errors naming the pack and the template
 (`RendererTests.An_undefined_variable_is_an_error_naming_the_pack_and_template`).
@@ -439,6 +441,45 @@ Those slots are reserved: the base declares them, the generator fills
 them, and a pack contributing to them directly is an error
 (`ComposerTests.A_pack_may_not_contribute_to_a_slot_the_generator_fills`).
 All three are templates and see the same model as any other.
+
+## A rule existing projects cannot meet at once
+
+A new architecture rule that projects of the previous release cannot meet
+in one pull request ships report-only for one minor release (ADR-0021). Its
+gate names the release from which it fails:
+
+```yaml
+gates:
+  - { kind: architecture-test, describes: "No primitive in a model type.", file: templates/HoldsNoPrimitives.cs.sbn, enforced-from: 0.14.0 }
+```
+
+- `enforced-from` is a minor release, `X.Y.0`
+  (`PackLoaderTests.Rejects_an_enforced_from_that_is_not_a_minor_release`),
+  read with the gate (`PackLoaderTests.Reads_the_release_an_architecture_rule_is_enforced_from`).
+  Only an `architecture-test` gate whose `file` the pack renders to a `.cs`
+  file may carry it
+  (`PackLoaderTests.Rejects_enforced_from_on_a_gate_that_is_not_an_architecture_test`,
+  `PackLoaderTests.Rejects_enforced_from_on_a_gate_whose_file_the_pack_does_not_render`,
+  `PackLoaderTests.Rejects_enforced_from_on_a_gate_without_a_file`).
+- It is at most the minor release after the one the generator's version
+  belongs to: at `0.12.0-dev`, `0.13.0`
+  (`ReportOnlyRuleTests.Every_report_only_rule_of_the_repository_packs_fails_from_the_next_minor_release_at_the_latest`).
+- The rule is the class its file is written as, by its exact name; a
+  per-module file is one rule per module it is written for, so a rule of
+  another pack with a similar name is never held back with it
+  (`ReportOnlyRuleScopeTests.A_report_only_rule_of_strict_depth_leaves_light_depth_s_rule_of_the_same_name_failing`,
+  (`ComposerTests.Composes_the_report_only_rules_of_the_selected_packs_as_the_classes_their_gates_files_are_written_to_one_per_module`).
+  The base writes them to `tests/Architecture.Tests/ReportOnlyRules.cs`,
+  a module's to `tests/Architecture.Tests/ModuleReportOnlyRules/<Module>ReportOnlyRules.cs`
+  (templates see `report_only_rules` and `module.report_only_rules`), which every test framework's runner asks: until the project's
+  `fabric.yaml` records the release, the rule's findings are a skipped test
+  whose reason lists them, and from it they fail the run.
+- `fabric upgrade` names each rule still report-only at the new version,
+  with its release
+  (`UpgradeSummaryTests.The_summary_names_every_report_only_rule_with_the_release_that_fails_on_it_and_where_its_findings_are_listed`,
+  `ReportOnlyRuleUpgradeTests.A_project_with_findings_for_a_new_report_only_rule_upgrades_passes_its_tests_lists_them_and_fails_them_from_the_next_minor`).
+- What `fabric new` and `add-module` write meets the rule, as any rule's
+  code does: a project's findings are its own code's.
 
 ## Adding a module later
 

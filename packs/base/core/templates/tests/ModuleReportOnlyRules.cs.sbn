@@ -1,0 +1,12 @@
+namespace {{ namespace }}.Architecture.Tests.ModuleReportOnlyRules;
+
+/// <summary>The {{ module.namespace }} module's rules fabric ships report-only (its ADR-0021). fabric writes this file; never edit it.</summary>
+public sealed class {{ module.namespace }}ReportOnlyRules : IModuleReportOnlyRules
+{
+    public IReadOnlyList<(string Rule, string Release)> EnforcedFrom { get; } =
+    [
+{{~ for rule in module.report_only_rules ~}}
+        ("{{ rule.name }}", "{{ rule.release }}"),
+{{~ end ~}}
+    ];
+}

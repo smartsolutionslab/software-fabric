@@ -62,6 +62,9 @@ files:
   - { template: templates/tests/Architecture.Tests.csproj.sbn, target: tests/Architecture.Tests/Architecture.Tests.csproj }
   - { template: templates/tests/IArchitectureRule.cs.sbn, target: tests/Architecture.Tests/IArchitectureRule.cs }
   - { template: templates/tests/ArchitectureModel.cs.sbn, target: tests/Architecture.Tests/ArchitectureModel.cs }
+  - { template: templates/tests/ReportOnlyRules.cs.sbn, target: tests/Architecture.Tests/ReportOnlyRules.cs }
+  - { template: templates/tests/IModuleReportOnlyRules.cs.sbn, target: tests/Architecture.Tests/IModuleReportOnlyRules.cs }
+  - { template: templates/tests/ModuleReportOnlyRules.cs.sbn, target: "tests/Architecture.Tests/ModuleReportOnlyRules/{{ module.namespace }}ReportOnlyRules.cs", per-module: true, when: '(module.report_only_rules | array.size) > 0' }
   - { template: templates/tests/EveryModuleHasOneIModule.cs.sbn, target: tests/Architecture.Tests/Rules/EveryModuleHasOneIModule.cs }
   - { template: templates/tests/RetryProbe.cs.sbn, target: tests/Architecture.Tests/Rules/RetryProbe.cs }
   - { template: templates/tests/HttpClientsRetryOnlyIdempotentMethods.cs.sbn, target: tests/Architecture.Tests/Rules/HttpClientsRetryOnlyIdempotentMethods.cs }

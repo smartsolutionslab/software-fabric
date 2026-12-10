@@ -94,6 +94,109 @@ public sealed class RendererTests : IDisposable
     }
 
     [Fact]
+    public void Templates_see_the_project_s_report_only_rules_and_a_per_module_file_its_module_s()
+    {
+        var pack = RulesPack();
+        var composition = Compose([
+            Composed(pack, "t.sbn", "out.txt"),
+            Composed(pack, "m.sbn", "billing.txt", module: "billing"),
+            Composed(pack, "NamesIdentifiers.cs.sbn", "tests/Rules/NamesIdentifiers.cs"),
+            Composed(pack, "HoldsNoPrimitives.cs.sbn", "tests/Rules/BillingHoldsNoPrimitives.cs", module: "billing"),
+        ]) with
+        {
+            ReportOnlyRules = [new ReportOnlyRule("BillingHoldsNoPrimitives", "0.13.0", "billing"), new ReportOnlyRule("NamesIdentifiers", "0.14.0")],
+        };
+
+        var rendered = Renderer.Render(Catalog, composition, Choices, "shop");
+
+        rendered.Errors.ShouldBeEmpty();
+        rendered.Files.Single(file => file.Path == "out.txt").Content.ShouldBe("NamesIdentifiers=0.14.0;");
+        rendered.Files.Single(file => file.Path == "billing.txt").Content.ShouldBe("BillingHoldsNoPrimitives=0.13.0;");
+        rendered.ReportOnlyRules.ShouldBe(composition.ReportOnlyRules);
+    }
+
+    [Fact]
+    public void A_report_only_rule_whose_file_s_condition_is_false_is_neither_seen_by_templates_nor_reported()
+    {
+        var pack = RulesPack();
+        var composition = Compose([
+            Composed(pack, "t.sbn", "out.txt"),
+            Composed(pack, "NamesIdentifiers.cs.sbn", "tests/Rules/NamesIdentifiers.cs"),
+            new ComposedFile(pack, new PackFile("Skipped.cs.sbn", "tests/Rules/Skipped.cs", false, "false"), "tests/Rules/Skipped.cs", null),
+        ]) with
+        {
+            ReportOnlyRules = [new ReportOnlyRule("NamesIdentifiers", "0.14.0"), new ReportOnlyRule("Skipped", "0.14.0")],
+        };
+
+        var rendered = Renderer.Render(Catalog, composition, Choices, "shop");
+
+        rendered.Errors.ShouldBeEmpty();
+        rendered.Files.Single(file => file.Path == "out.txt").Content.ShouldBe("NamesIdentifiers=0.14.0;");
+        rendered.ReportOnlyRules.ShouldBe([new ReportOnlyRule("NamesIdentifiers", "0.14.0")]);
+    }
+
+    [Theory]
+    [InlineData("object.has_key(slots, \"rules.extras\")")]
+    [InlineData("slots[\"rules.extras\"] != \"\"")]
+    public void A_report_only_rule_whose_file_s_condition_reads_the_slots_is_reported_when_the_slots_write_it(string condition)
+    {
+        var pack = RulesPack();
+        var contributor = Pack("module.style.ddd", ("extra.sbn", "extra"));
+        var composition = Compose(
+            [
+                Composed(pack, "t.sbn", "out.txt"),
+                new ComposedFile(pack, new PackFile("Skipped.cs.sbn", "tests/Rules/Skipped.cs", false, condition), "tests/Rules/Skipped.cs", null),
+            ],
+            new() { ["rules.extras"] = [new(contributor, new("rules.extras", "extra.sbn", 0))] }) with
+        {
+            ReportOnlyRules = [new ReportOnlyRule("Skipped", "0.14.0")],
+        };
+
+        var rendered = Renderer.Render(Catalog, composition, Choices, "shop");
+
+        rendered.Errors.ShouldBeEmpty();
+        rendered.Files.Select(file => file.Path).ShouldContain("tests/Rules/Skipped.cs");
+        rendered.Files.Single(file => file.Path == "out.txt").Content.ShouldBe("Skipped=0.14.0;");
+        rendered.ReportOnlyRules.ShouldBe([new ReportOnlyRule("Skipped", "0.14.0")]);
+    }
+
+    [Fact]
+    public void A_rule_file_whose_condition_turns_on_the_report_only_rules_through_a_slot_is_an_error()
+    {
+        var pack = RulesPack();
+        var contributor = Pack("module.style.ddd", ("count.sbn", "{{ report_only_rules.size }}"));
+        var composition = Compose(
+            [new ComposedFile(pack, new PackFile("Skipped.cs.sbn", "tests/Rules/Skipped.cs", false, "slots[\"rules.count\"] == \"0\""), "tests/Rules/Skipped.cs", null)],
+            new() { ["rules.count"] = [new(contributor, new("rules.count", "count.sbn", 0))] }) with
+        {
+            ReportOnlyRules = [new ReportOnlyRule("Skipped", "0.14.0")],
+        };
+
+        var rendered = Renderer.Render(Catalog, composition, Choices, "shop");
+
+        rendered.Files.ShouldBeEmpty();
+        rendered.Errors.ShouldHaveSingleItem().ShouldContain("Skipped");
+        rendered.Errors.ShouldHaveSingleItem().ShouldContain("report_only_rules");
+    }
+
+    private PackManifest RulesPack() =>
+        Pack(
+            "base.core",
+            ("t.sbn", "{{ for rule in report_only_rules }}{{ rule.name }}={{ rule.release }};{{ end }}"),
+            ("m.sbn", "{{ for rule in module.report_only_rules }}{{ rule.name }}={{ rule.release }};{{ end }}"),
+            ("NamesIdentifiers.cs.sbn", "class NamesIdentifiers;"),
+            ("HoldsNoPrimitives.cs.sbn", "class {{ module.namespace }}HoldsNoPrimitives;"),
+            ("Skipped.cs.sbn", "class Skipped;")) with
+        {
+            Gates =
+            [
+                new(GateKind.ArchitectureTest, "Names identifiers.", "NamesIdentifiers.cs.sbn", "0.14.0"),
+                new(GateKind.ArchitectureTest, "Holds no primitives.", "HoldsNoPrimitives.cs.sbn", "0.13.0"),
+                new(GateKind.ArchitectureTest, "Skipped.", "Skipped.cs.sbn", "0.14.0"),
+            ],
+        };
+
+    [Fact]
     public void A_multi_valued_dimension_renders_as_a_list()
     {
         RenderSingle("{{ project[\"backend.api-protocols\"] | array.join \",\" }}").Content.ShouldBe("rest,grpc");

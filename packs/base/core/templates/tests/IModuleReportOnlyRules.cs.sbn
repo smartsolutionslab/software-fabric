@@ -1,0 +1,8 @@
+namespace {{ namespace }}.Architecture.Tests;
+
+/// <summary>The report-only rules fabric writes for one module (its ADR-0021); <see cref="ReportOnlyRules"/> finds every implementation.</summary>
+public interface IModuleReportOnlyRules
+{
+    /// <summary>Each rule by its class name, with the release that fails on its findings.</summary>
+    IReadOnlyList<(string Rule, string Release)> EnforcedFrom { get; }
+}

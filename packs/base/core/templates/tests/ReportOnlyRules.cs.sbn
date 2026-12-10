@@ -1,0 +1,92 @@
+using YamlDotNet.RepresentationModel;
+
+namespace {{ namespace }}.Architecture.Tests;
+
+/// <summary>
+/// The rules fabric ships report-only (its ADR-0021): until the project's fabric.yaml records the release named here,
+/// a rule's findings are reported as a skipped test, not failed. fabric writes this file from its packs, and an upgrade
+/// takes it from the new generator; never edit it.
+/// </summary>
+public static class ReportOnlyRules
+{
+    /// <summary>Each rule of the project's own files by its class name, with the release that fails on its findings.</summary>
+{{~ if report_only_rules.size == 0 ~}}
+    private static readonly (string Rule, string Release)[] EnforcedFrom = [];
+{{~ else ~}}
+    private static readonly (string Rule, string Release)[] EnforcedFrom =
+    [
+{{~ for rule in report_only_rules ~}}
+        ("{{ rule.name }}", "{{ rule.release }}"),
+{{~ end ~}}
+    ];
+{{~ end ~}}
+
+    /// <summary>
+    /// What the runner reports instead of failing: the findings of a rule that is report-only for this project, with the
+    /// release that will fail on them. <c>null</c> when the rule fails on its findings, or has none.
+    /// </summary>
+    public static string? Report(IArchitectureRule rule, IReadOnlyList<string> violations)
+    {
+        {{ not_null "rule" }}
+        {{ not_null "violations" }}
+
+        var name = rule.GetType().Name;
+        var release = All.FirstOrDefault(entry => entry.Rule == name).Release;
+        if (violations.Count == 0 || release is null || ProjectGenerator() is not { } generator || !IsBefore(generator, release))
+        {
+            return null;
+        }
+
+        return $"Report-only until fabric {release}, which fails on these findings ({rule.Description}):{Environment.NewLine}" +
+            string.Join(Environment.NewLine, violations.Select(violation => $"- {violation}"));
+    }
+
+    /// <summary>The project's entries and every module's, each module's from its <see cref="IModuleReportOnlyRules"/>.</summary>
+    private static IEnumerable<(string Rule, string Release)> All =>
+        EnforcedFrom.Concat(typeof(ReportOnlyRules).Assembly.GetTypes()
+            .Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IModuleReportOnlyRules).IsAssignableFrom(type))
+            .SelectMany(type => ((IModuleReportOnlyRules)Activator.CreateInstance(type)!).EnforcedFrom));
+
+    /// <summary>The generator version fabric.yaml records; <c>null</c> without one, and every rule then fails.</summary>
+    private static string? ProjectGenerator()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "fabric.yaml")))
+        {
+            directory = directory.Parent;
+        }
+
+        if (directory is null)
+        {
+            return null;
+        }
+
+        // Read as YAML, as fabric reads it: a quoted version, a comment after it or a tab before it is the same version.
+        var stream = new YamlStream();
+        using (var reader = new StreamReader(Path.Combine(directory.FullName, "fabric.yaml")))
+        {
+            stream.Load(reader);
+        }
+
+        return stream.Documents.FirstOrDefault()?.RootNode is YamlMappingNode root
+            && root.Children.TryGetValue(new YamlScalarNode("generator"), out var generator)
+            && generator is YamlScalarNode { Value: { } version }
+            ? version
+            : null;
+    }
+
+    /// <summary>SemVer precedence: by major, minor and patch, and a pre-release (<c>0.13.0-dev</c>) before its release.</summary>
+    private static bool IsBefore(string version, string release)
+    {
+        var (number, prerelease) = Parse(version);
+        var (releaseNumber, releasePrerelease) = Parse(release);
+        var order = number.CompareTo(releaseNumber);
+        return order < 0 || (order == 0 && prerelease && !releasePrerelease);
+    }
+
+    private static (Version Number, bool Prerelease) Parse(string version)
+    {
+        var parts = version.Split('+', 2)[0].Split('-', 2);
+        return (Version.Parse(parts[0]), parts.Length == 2);
+    }
+}
