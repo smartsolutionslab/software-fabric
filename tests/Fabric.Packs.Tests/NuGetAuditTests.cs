@@ -26,6 +26,10 @@ public sealed class NuGetAuditTests
                 "saas-standard-react",
                 "backend.topology=services backend.tenancy=none backend.llm=anthropic backend.llm.agents=agent-framework frontend.agent-ui=ag-ui");
             projects.Add("industrial-event-driven-mfe", "frontend.state=redux-toolkit frontend.api-client=rtk-query-codegen");
+            projects.Add("saas-standard-react", "backend.bus.transport=azure-service-bus");
+            projects.Add("saas-standard-react", "backend.topology=services backend.tenancy=none backend.bus.transport=azure-service-bus");
+            projects.Add("saas-standard-react", "backend.bus.transport=azure-service-bus backend.auth=none backend.tenancy=none");
+            projects.Add("saas-standard-react", "backend.bus.transport=azure-service-bus backend.auth=none backend.tenancy=none backend.database=sqlserver");
             return projects;
         }
     }
