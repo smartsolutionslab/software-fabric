@@ -142,6 +142,7 @@ public sealed class EventDrivenBackendTests
                     var invoice = Invoice.Issue(id, 42m);
                     invoice.Pay();
                     await scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>().SaveAsync(invoice, cancellationToken);
+                    await scope.ServiceProvider.GetRequiredService<IBillingUnitOfWork>().CommitAsync(cancellationToken);
                 }
 
                 await using (var scope = provider.CreateAsyncScope())
@@ -166,6 +167,7 @@ public sealed class EventDrivenBackendTests
                 await using (var scope = provider.CreateAsyncScope())
                 {
                     await scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>().SaveAsync(Invoice.Issue(id, 7m), cancellationToken);
+                    await scope.ServiceProvider.GetRequiredService<IBillingUnitOfWork>().CommitAsync(cancellationToken);
                 }
 
                 await using (var scope = provider.CreateAsyncScope())
@@ -174,6 +176,7 @@ public sealed class EventDrivenBackendTests
                     var invoice = (await store.LoadAsync<Invoice>(id, cancellationToken)).Value;
                     invoice.Pay();
                     await store.SaveAsync(invoice, cancellationToken);
+                    await scope.ServiceProvider.GetRequiredService<IBillingUnitOfWork>().CommitAsync(cancellationToken);
                 }
 
                 await using (var scope = provider.CreateAsyncScope())
@@ -208,6 +211,7 @@ public sealed class EventDrivenBackendTests
                     var invoice = Invoice.Issue(id, 13m);
                     invoice.Pay();
                     await scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>().SaveAsync(invoice, cancellationToken);
+                    await scope.ServiceProvider.GetRequiredService<IBillingUnitOfWork>().CommitAsync(cancellationToken);
                 }
 
                 await using (var scope = provider.CreateAsyncScope())

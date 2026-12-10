@@ -122,6 +122,7 @@ public sealed class StrictEventSourcedTests
                     var invoice = Invoice.Issue(id, InvoiceNumber.From("INV-1"), LineCount.From(3));
                     invoice.Renumber(InvoiceNumber.From("INV-2"));
                     await scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>().SaveAsync(invoice, cancellationToken);
+                    await scope.ServiceProvider.GetRequiredService<IBillingUnitOfWork>().CommitAsync(cancellationToken);
                 }
 
                 await using (var scope = provider.CreateAsyncScope())

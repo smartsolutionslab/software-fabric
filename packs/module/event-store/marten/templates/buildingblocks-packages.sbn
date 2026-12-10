@@ -1,2 +1,5 @@
     <PackageReference Include="Marten" />
+{{~ if project["backend.bus.transport"] != "none" ~}}
+    <PackageReference Include="WolverineFx.Marten" />
+{{~ end ~}}
     <ProjectReference Include="../BuildingBlocks.EventSourcing/BuildingBlocks.EventSourcing.csproj" />

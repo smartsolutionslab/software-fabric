@@ -1,1 +1,4 @@
     <PackageVersion Include="Marten" Version="9.59.0" />
+{{~ if project["backend.bus.transport"] != "none" ~}}
+    <PackageVersion Include="WolverineFx.Marten" Version="6.64.0" />
+{{~ end ~}}

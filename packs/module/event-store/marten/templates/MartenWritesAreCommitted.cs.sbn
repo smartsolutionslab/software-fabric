@@ -1,0 +1,79 @@
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// On Marten an aggregate store's <c>SaveAsync</c> and the unit of work's <c>PublishAsync</c> only stage: nothing is stored
+/// or sent until <c>I&lt;Module&gt;UnitOfWork.CommitAsync</c> commits both in one transaction. A use case that stages and
+/// never commits stores nothing in production, while an in-memory store in its tests keeps the save. Sources of the
+/// Application project of every module on Marten are parsed, not grepped: a comment that spells a call is prose.
+/// </summary>
+public sealed class MartenWritesAreCommitted : IArchitectureRule
+{
+    private static readonly string[] Staging = ["SaveAsync", "PublishAsync"];
+
+    public string Description => "On Marten, a type that calls SaveAsync or PublishAsync also calls CommitAsync.";
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        var root = RepositoryRoot();
+        List<string> violations = [];
+        foreach (var module in Directory.EnumerateDirectories(Path.Combine(root, "src", "Modules")).Order(StringComparer.Ordinal))
+        {
+            var name = Path.GetFileName(module);
+            var application = Path.Combine(module, $"{name}.Application");
+            if (!File.Exists(Path.Combine(module, $"{name}.Infrastructure", "EventStore", $"I{name}EventStore.cs")) || !Directory.Exists(application))
+            {
+                continue;
+            }
+
+            foreach (var path in Directory.EnumerateFiles(application, "*.cs", SearchOption.AllDirectories)
+                .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
+                .Where(path => !path.Contains("/bin/", StringComparison.Ordinal) && !path.Contains("/obj/", StringComparison.Ordinal))
+                .Order(StringComparer.Ordinal))
+            {
+                var source = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, path))).GetRoot();
+                foreach (var type in source.DescendantNodes().OfType<TypeDeclarationSyntax>())
+                {
+                    var called = Called(type);
+                    var staged = Staging.Where(called.Contains).ToList();
+                    if (staged.Count > 0 && !called.Contains("CommitAsync"))
+                    {
+                        violations.Add($"{path}: {type.Identifier.ValueText} calls {string.Join(" and ", staged)} but never CommitAsync. On Marten both only stage; end the use case with I{name}UnitOfWork.CommitAsync, which stores the events and sends the messages in one transaction.");
+                    }
+                }
+            }
+        }
+
+        return violations;
+    }
+
+    /// <summary>The names of the methods a type calls in its own members, not in the types nested in it.</summary>
+    private static HashSet<string> Called(TypeDeclarationSyntax type) =>
+        type.DescendantNodes()
+            .OfType<InvocationExpressionSyntax>()
+            .Where(invocation => invocation.Ancestors().OfType<TypeDeclarationSyntax>().First() == type)
+            .Select(invocation => invocation.Expression switch
+            {
+                MemberAccessExpressionSyntax access => access.Name.Identifier.ValueText,
+                SimpleNameSyntax simple => simple.Identifier.ValueText,
+                _ => null,
+            })
+            .OfType<string>()
+            .ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
+    private static string RepositoryRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "build.proj")))
+        {
+            directory = directory.Parent;
+        }
+
+        return directory?.FullName ?? throw new InvalidOperationException("build.proj not found above the test output directory.");
+    }
+}
