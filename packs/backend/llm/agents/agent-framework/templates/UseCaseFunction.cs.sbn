@@ -2,7 +2,8 @@
 #error A use case's tool answers with its handler's Result; backend.errors without one has no branch here yet (docs/adr/0006 of the generator).
 {{~ end ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
-{{~ if option ~}}
+{{~ union = object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union" ~}}
+{{~ if option || union ~}}
 using System.Reflection;
 {{~ end ~}}
 using System.Text;
@@ -147,6 +148,31 @@ internal sealed class UseCaseFunction : AIFunction
         return new JsonObject { ["type"] = type, ["minimum"] = 1, ["maximum"] = maximum };
     }
 
+{{~ if union ~}}
+    /// <summary>A Result's value as JSON, or its ApiError as text starting with the error's code.</summary>
+    private static object Answer(object outcome)
+    {
+        var type = outcome.GetType();
+        if (!type.IsGenericType || type.GetGenericTypeDefinition() != typeof(Result<>))
+        {
+            return JsonSerializer.SerializeToElement(outcome, type, Json);
+        }
+
+        return typeof(UseCaseFunction)
+            .GetMethod(nameof(Unwrapped), BindingFlags.NonPublic | BindingFlags.Static)!
+            .MakeGenericMethod(type.GetGenericArguments())
+            .Invoke(null, [outcome])!;
+    }
+
+    /// <remarks>The error is matched first: a value type such as <c>object</c> would match an error too.</remarks>
+    private static object Unwrapped<T>(Result<T> outcome)
+        where T : notnull =>
+        outcome switch
+        {
+            ApiError error => $"Failed: {error.Code}: {error.Message}",
+            T value => JsonSerializer.SerializeToElement(value, Json),
+        };
+{{~ else ~}}
     /// <summary>A Result's value as JSON, or its ApiError as text starting with the error's code.</summary>
     private static object Answer(object outcome)
     {
@@ -167,6 +193,7 @@ internal sealed class UseCaseFunction : AIFunction
             ? $"Failed: {apiError.Code}: {apiError.Message}"
             : $"Failed: {JsonSerializer.Serialize(error, error.GetType(), Json)}";
     }
+{{~ end ~}}
 
 {{~ if option ~}}
     /// <summary>
