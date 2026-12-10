@@ -32,7 +32,7 @@ export interface PageAddress {
 /**
  * The list's page and page size from the address, `?page=3&pageSize=50`, so a link, a reload and Back show the same
  * rows. A value the host would refuse reads as the default; the defaults stay out of the address, and the rest of the
- * address (a filter, a sort) is kept.
+ * address (a filter, a sort, the fragment) is kept.
  */
 export function usePageAddress(listPageSize = defaultPageSize): PageAddress {
   const route = useRoute();
@@ -50,7 +50,7 @@ export function usePageAddress(listPageSize = defaultPageSize): PageAddress {
     if (nextPageSize !== listPageSize) {
       query.pageSize = String(nextPageSize);
     }
-    return router.push({ query });
+    return router.push({ query, hash: route.hash });
   }
 
   return {
@@ -61,7 +61,7 @@ export function usePageAddress(listPageSize = defaultPageSize): PageAddress {
   };
 }
 {{~ else ~}}
-import { useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 
 /** The host's limits (src/Kernel's Page and PageSize): a page from 1, a page size from 1 to 100. */
 const maximumPage = 21_474_837;
@@ -93,28 +93,30 @@ export interface PageAddress {
 /**
  * The list's page and page size from the address, `?page=3&pageSize=50`, so a link, a reload and Back show the same
  * rows. A value the host would refuse reads as the default; the defaults stay out of the address, and the rest of the
- * address (a filter, a sort) is kept.
+ * address (a filter, a sort, the fragment) is kept.
  */
 export function usePageAddress(listPageSize = defaultPageSize): PageAddress {
-  const [search, setSearch] = useSearchParams();
+  const [search] = useSearchParams();
+  const { hash } = useLocation();
+  const navigate = useNavigate();
   const page = parse(search.get('page'), maximumPage) ?? 1;
   const pageSize = parse(search.get('pageSize'), maximumPageSize) ?? listPageSize;
 
-  const write = (nextPage: number, nextPageSize: number) =>
-    setSearch((current) => {
-      const next = new URLSearchParams(current);
-      if (nextPage === 1) {
-        next.delete('page');
-      } else {
-        next.set('page', String(nextPage));
-      }
-      if (nextPageSize === listPageSize) {
-        next.delete('pageSize');
-      } else {
-        next.set('pageSize', String(nextPageSize));
-      }
-      return next;
-    });
+  // Through navigate, not setSearchParams, which leaves the address's fragment behind.
+  const write = (nextPage: number, nextPageSize: number) => {
+    const next = new URLSearchParams(search);
+    if (nextPage === 1) {
+      next.delete('page');
+    } else {
+      next.set('page', String(nextPage));
+    }
+    if (nextPageSize === listPageSize) {
+      next.delete('pageSize');
+    } else {
+      next.set('pageSize', String(nextPageSize));
+    }
+    void navigate({ search: next.size === 0 ? '' : `?${next}`, hash });
+  };
 
   return {
     page,

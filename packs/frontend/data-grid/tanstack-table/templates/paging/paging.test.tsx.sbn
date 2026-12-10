@@ -12,7 +12,10 @@ function renderAddress(entry: string, pageSize?: number) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <MemoryRouter initialEntries={[entry]}>{children}</MemoryRouter>
   );
-  return renderHook(() => ({ address: usePageAddress(pageSize), search: useLocation().search }), { wrapper }).result;
+  return renderHook(
+    () => ({ address: usePageAddress(pageSize), search: useLocation().search, hash: useLocation().hash }),
+    { wrapper },
+  ).result;
 }
 
 test('without a page in the address the list shows its first page at the default size', () => {
@@ -63,4 +66,12 @@ test('choosing a page size starts again from the first page', () => {
   expect(result.current.search).toBe('?pageSize=50');
   expect(result.current.address.page).toBe(1);
   expect(result.current.address.pageSize).toBe(50);
+});
+
+test('paging keeps the fragment of the address', () => {
+  const result = renderAddress('/invoices?status=open#results');
+
+  act(() => result.current.address.goToPage(2));
+  expect(result.current.search).toBe('?status=open&page=2');
+  expect(result.current.hash).toBe('#results');
 });

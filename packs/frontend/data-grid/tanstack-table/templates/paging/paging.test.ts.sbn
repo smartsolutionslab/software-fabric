@@ -74,3 +74,10 @@ test('choosing a page size starts again from the first page', async () => {
   expect(address.page.value).toBe(1);
   expect(address.pageSize.value).toBe(50);
 });
+
+test('paging keeps the fragment of the address', async () => {
+  const { address, router } = await addressAt('/invoices?status=open#results');
+
+  await address.goToPage(2);
+  expect(router.currentRoute.value.fullPath).toBe('/invoices?status=open&page=2#results');
+});
