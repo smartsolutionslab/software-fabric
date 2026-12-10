@@ -36,6 +36,19 @@ const People = defineComponent({
   },
 });
 
+// A disabled button takes no focus, so the heading after it is the target focus lands on.
+const PastADisabledButton = defineComponent({
+  setup() {
+    const focusAfter = useFocusAfter();
+
+    return () => [
+      h('button', { id: 'archived', type: 'button', disabled: true }, 'Archived'),
+      h('h2', { id: 'people', tabindex: -1 }, 'People'),
+      h('button', { type: 'button', onClick: () => void focusAfter('archived', 'people') }, 'Move focus'),
+    ];
+  },
+});
+
 const Opener = defineComponent({
   setup() {
     const open = ref(false);
@@ -88,4 +101,12 @@ test('after a dialog closes focus returns to the button that opened it', async (
 
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole('button', { name: 'Edit' })).toHaveFocus());
+});
+
+test('a target that cannot take focus is passed over for the next one', async () => {
+  render(PastADisabledButton);
+
+  await userEvent.click(screen.getByRole('button', { name: 'Move focus' }));
+
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'People' })).toHaveFocus());
 });

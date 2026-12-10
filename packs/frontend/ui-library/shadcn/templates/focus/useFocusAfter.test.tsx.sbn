@@ -36,6 +36,25 @@ function People({ initial }: { initial: string[] }) {
   );
 }
 
+// A disabled button takes no focus, so the heading after it is the target focus lands on.
+function PastADisabledButton() {
+  const focusAfter = useFocusAfter();
+
+  return (
+    <>
+      <button id="archived" type="button" disabled>
+        Archived
+      </button>
+      <h2 id="people" tabIndex={-1}>
+        People
+      </h2>
+      <button type="button" onClick={() => focusAfter('archived', 'people')}>
+        Move focus
+      </button>
+    </>
+  );
+}
+
 function Opener() {
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
@@ -94,4 +113,12 @@ test('after a dialog closes focus returns to the button that opened it', async (
 
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole('button', { name: 'Edit' })).toHaveFocus());
+});
+
+test('a target that cannot take focus is passed over for the next one', async () => {
+  render(<PastADisabledButton />);
+
+  await userEvent.click(screen.getByRole('button', { name: 'Move focus' }));
+
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'People' })).toHaveFocus());
 });
