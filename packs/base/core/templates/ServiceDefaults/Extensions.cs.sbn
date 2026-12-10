@@ -90,11 +90,22 @@ public static class Extensions
     public static TBuilder AddPersonalDataRedaction<TBuilder>(this TBuilder builder)
         where TBuilder : IHostApplicationBuilder
     {
-        builder.Logging.EnableRedaction();
-        builder.Services.AddRedaction(redaction => redaction.SetRedactor<ErasingRedactor>(new DataClassificationSet(DataTaxonomy.PersonalData)));
+        AddPersonalDataRedaction(builder.Logging, builder.Services);
 
         return builder;
     }
+
+    // Not generic and without a lambda: code coverage, which instruments the host when the integration tests run it
+    // in-process (testcontainers), rewrote the generic method with the lambda into IL the runtime refused
+    // (InvalidProgramException), and the host did not start.
+    private static void AddPersonalDataRedaction(ILoggingBuilder logging, IServiceCollection services)
+    {
+        logging.EnableRedaction();
+        services.AddRedaction(ErasePersonalData);
+    }
+
+    private static void ErasePersonalData(IRedactionBuilder redaction) =>
+        redaction.SetRedactor<ErasingRedactor>(new DataClassificationSet(DataTaxonomy.PersonalData));
 
     public static TBuilder AddDefaultHealthChecks<TBuilder>(this TBuilder builder)
         where TBuilder : IHostApplicationBuilder
