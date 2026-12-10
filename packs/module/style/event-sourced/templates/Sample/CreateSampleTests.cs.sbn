@@ -1,3 +1,5 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ created = union ? (`created.Value` | should_be_of_type `Guid`) : `created.Value` ~}}
 {{~ handler = module.values["module.cqrs"] == "physical" ? "new CreateSampleHandler(samples, samples)" : "new CreateSampleHandler(samples, samples, samples)" ~}}
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.Commands.CreateSample;
 using {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples;
@@ -13,10 +15,10 @@ public class CreateSampleTests
 
         var created = await {{ handler }}.HandleAsync(new CreateSample(SampleName.From("Ada")), {{ test_cancellation_token }});
 
-        {{ `samples.Streams[created.Value]` | should_have_single_item }};
+        {{ ("samples.Streams[" + created + "]") | should_have_single_item }};
         var summary = {{ `samples.Summaries` | should_have_single_item }};
-        {{ `summary.Id` | should_be `created.Value` }};
+        {{ `summary.Id` | should_be created }};
         {{ `summary.Name` | should_be `"Ada"` }};
-        {{ `created.Value.Version` | should_be `7` }};
+        {{ (created + ".Version") | should_be `7` }};
     }
 }
