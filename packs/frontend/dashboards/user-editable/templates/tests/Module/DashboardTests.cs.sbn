@@ -1,3 +1,16 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ func value_of(result, type)
+  if union
+    ret (result + ".Value") | should_be_of_type type
+  end
+  ret result + ".Value"
+end ~}}
+{{~ func error_of(result)
+  if union
+    ret (result + ".Value") | should_be_assignable_to "ApiError"
+  end
+  ret result + ".Error"
+end ~}}
 using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
 
 namespace {{ namespace }}.Modules.Dashboards.Tests;
@@ -12,11 +25,11 @@ public class DashboardTests
             DashboardId.From(Guid.CreateVersion7()),
             DashboardOwner.From("owner"),
             DashboardName.From("Sales"),
-            [DashboardWidget.From("w-1", "dashboards.widget-counts", "pie", 2, 3, 4, 5), DashboardWidget.From("w-2", "dashboards.my-dashboards", "table", 0, 8, 12, 6)]).Value;
+            [DashboardWidget.From("w-1", "dashboards.widget-counts", "pie", 2, 3, 4, 5), DashboardWidget.From("w-2", "dashboards.my-dashboards", "table", 0, 8, 12, 6)]){{ if union }}{{ ".Value" | should_be_of_type "Dashboard" }}{{ else }}.Value{{ end }};
 
         var result = dashboard.Rearrange(DashboardName.From("Renamed"), dashboard.Widgets);
 
-        {{ `result.IsSuccess` | should_be_true }};
+        {{ if union }}{{ value_of "result" "Unit" }}{{ else }}{{ `result.IsSuccess` | should_be_true }}{{ end }};
         {{ `dashboard.Name.Value` | should_be `"Renamed"` }};
         {{ `dashboard.Widgets.Select(widget => $"{widget.Key} {widget.Source} {widget.Visual} {widget.X},{widget.Y} {widget.Width}x{widget.Height}")` | should_be `["w-1 dashboards.widget-counts pie 2,3 4x5", "w-2 dashboards.my-dashboards table 0,8 12x6"]` }};
     }

@@ -1,12 +1,20 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
 {{~ func ok(type, value)
+  if union
+    ret value
+  end
   if typed
     ret "Success(" + value + ")"
   end
   ret "Result<" + type + ", ApiError>.Success(" + value + ")"
 end ~}}
 {{~ func fail(type, error)
+  if union
+    ret error
+  end
   if typed
     ret "Failure(" + error + ")"
   end
@@ -19,9 +27,9 @@ using {{ namespace }}.Modules.Dashboards.Application.DTOs;
 namespace {{ namespace }}.Modules.Dashboards.Application.Queries.DescribeWidget;
 
 /// <summary>A widget is described to the callers it is listed and run for, and to no one else: anything else is not found.</summary>
-public sealed class DescribeWidgetHandler(WidgetCatalog catalog, IWidgetAccess access) : IQueryHandler<DescribeWidget, Result<WidgetDescriptionDto, ApiError>>
+public sealed class DescribeWidgetHandler(WidgetCatalog catalog, IWidgetAccess access) : IQueryHandler<DescribeWidget, Result<WidgetDescriptionDto{{ api_error }}>>
 {
-    public async Task<Result<WidgetDescriptionDto, ApiError>> HandleAsync(DescribeWidget query, CancellationToken cancellationToken)
+    public async Task<Result<WidgetDescriptionDto{{ api_error }}>> HandleAsync(DescribeWidget query, CancellationToken cancellationToken)
     {
         {{ not_null "query" }}
 
