@@ -1,16 +1,19 @@
+{{~ api_error = object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union" ? "" : ", ApiError" ~}}
 {{~ typed = object.has_key(project, "backend.result-style") && project["backend.result-style"] == "typed-outcomes" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
 
 namespace {{ namespace }}.Mcp.Server.Tests;
 
-public sealed class ApproveHandler(Approvals approvals) : ICommandHandler<Approve, Result<Approved, ApiError>>
+public sealed class ApproveHandler(Approvals approvals) : ICommandHandler<Approve, Result<Approved{{ api_error }}>>
 {
-    public Task<Result<Approved, ApiError>> HandleAsync(Approve command, CancellationToken cancellationToken)
+    public Task<Result<Approved{{ api_error }}>> HandleAsync(Approve command, CancellationToken cancellationToken)
     {
         {{ not_null "command" }}
 
         approvals.Numbers.Add(command.Number);
-{{~ if typed ~}}
+{{~ if api_error == "" ~}}
+        return Task.FromResult<Result<Approved>>(new Approved(command.Number));
+{{~ else if typed ~}}
         return Task.FromResult<Result<Approved, ApiError>>(Success(new Approved(command.Number)));
 {{~ else ~}}
         return Task.FromResult(Result<Approved, ApiError>.Success(new Approved(command.Number)));

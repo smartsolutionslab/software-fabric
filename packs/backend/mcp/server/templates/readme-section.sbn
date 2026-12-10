@@ -8,7 +8,7 @@ The host exposes MCP tools at `/mcp` (streamable HTTP){{ if project["backend.aut
 
 ```csharp
 [McpTool("Finds an invoice by its number.")]
-public sealed record FindInvoice(string Number) : IQuery<Result<InvoiceDto, ApiError>>;
+public sealed record FindInvoice(string Number) : IQuery<Result<InvoiceDto{{ if object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union" }}{{ else }}, ApiError{{ end }}>>;
 ```
 
 It is offered as `billing_find_invoice`, with the record as its input schema, and a call goes through `IDispatcher` like an endpoint's. {{ if project["backend.topology"] == "services" }}Each service's `tests/Services/<Module>/Mcp.Server.Tests` calls its host{{ else }}`tests/Mcp.Server.Tests` calls the host{{ end }} with the SDK's own client.
