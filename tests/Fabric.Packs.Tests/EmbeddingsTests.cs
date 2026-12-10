@@ -99,7 +99,8 @@ public sealed class EmbeddingsTests
             var files = Files(llm, embeddings);
 
             files["src/Host/Program.cs"].ShouldContain($"builder.Services.Add{type}EmbeddingGenerator(builder.Configuration);", Case.Sensitive, llm);
-            files[$"{Wiring}/{type}EmbeddingGenerator.cs"].ShouldContain($"Add{type}EmbeddingGenerator(this IServiceCollection services, IConfiguration configuration)");
+            files[$"{Wiring}/{type}EmbeddingGenerator.cs"].ShouldContain("extension(IServiceCollection services)");
+            files[$"{Wiring}/{type}EmbeddingGenerator.cs"].ShouldContain($"Add{type}EmbeddingGenerator(IConfiguration configuration)");
             files.Keys.ShouldContain($"tests/Architecture.Tests/Rules/{type}GeneratesTheProjectsEmbeddings.cs");
             files.Keys.Where(path => path.StartsWith("src/", StringComparison.Ordinal) && path.EndsWith("EmbeddingGenerator.cs", StringComparison.Ordinal)).ShouldBe([$"{Wiring}/{type}EmbeddingGenerator.cs"]);
         }
@@ -115,9 +116,9 @@ public sealed class EmbeddingsTests
         Duplicates(files["src/BuildingBlocks/BuildingBlocks.csproj"], "<PackageReference Include=\"([^\"]+)\"").ShouldBeEmpty();
         Duplicates(files["src/AppHost/AppHost.csproj"], "<PackageReference Include=\"([^\"]+)\"").ShouldBeEmpty();
         var appHost = files["src/AppHost/AppHost.cs"];
-        Duplicates(appHost, "AddParameter\\(\"([^\"]+)\"").ShouldBeEmpty();
+        Duplicates(appHost, "AddParameter\\(\\s*\"([^\"]+)\"").ShouldBeEmpty();
         Duplicates(appHost, "var (\\w+) =").ShouldBeEmpty();
-        Duplicates(appHost, "\\.WithEnvironment\\(\"(\\w+)\"").ShouldBeEmpty();
+        Duplicates(appHost, "\\.WithEnvironment\\(\\s*\"(\\w+)\"").ShouldBeEmpty();
         Duplicates(files["tests/Integration.Tests/AspireFixture.cs"], "Configuration\\[\"(Parameters:[^\"]+)\"\\]").ShouldBeEmpty();
     }
 
