@@ -1,6 +1,14 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ created = union ? (`created.Value` | should_be_of_type `Guid`) : `created.Value` ~}}
+{{~ found = union ? (`sample.Value` | should_be_of_type (module.namespace + "SampleDto")) : `sample.Value` ~}}
+{{~ unknown = union ? (`unknown.Value` | should_be_assignable_to `ApiError`) : `unknown.Error` ~}}
+{{~ empty = union ? (`empty.Value` | should_be_assignable_to `ApiError`) : `empty.Error` ~}}
 using System.Net;
 using {{ namespace }}.Modules.{{ module.namespace }}.Application;
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.Commands.CreateSample;
+{{~ if union ~}}
+using {{ namespace }}.Modules.{{ module.namespace }}.Application.DTOs;
+{{~ end ~}}
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.Queries.GetSample;
 using {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples;
 
@@ -14,10 +22,10 @@ public class GetSampleTests
         var store = new InMemorySampleStore();
         var created = await new CreateSampleHandler(store, store).HandleAsync(new CreateSample(SampleName.From("Ada")), {{ test_cancellation_token }});
 
-        var sample = await new GetSampleHandler(store).HandleAsync(new GetSample(created.Value), {{ test_cancellation_token }});
+        var sample = await new GetSampleHandler(store).HandleAsync(new GetSample({{ created }}), {{ test_cancellation_token }});
 
-        {{ `sample.Value.Id` | should_be `created.Value` }};
-        {{ `sample.Value.Name` | should_be `"Ada"` }};
+        {{ (found + ".Id") | should_be created }};
+        {{ (found + ".Name") | should_be `"Ada"` }};
     }
 
     {{ test_attribute }}
@@ -28,9 +36,9 @@ public class GetSampleTests
         var unknown = await handler.HandleAsync(new GetSample(Guid.CreateVersion7()), {{ test_cancellation_token }});
         var empty = await handler.HandleAsync(new GetSample(Guid.Empty), {{ test_cancellation_token }});
 
-        {{ `unknown.Error.Code` | should_be ('"' + module.name + '.sample-not-found"') }};
-        {{ `unknown.Error.Status` | should_be `HttpStatusCode.NotFound` }};
-        {{ `empty.Error.Code` | should_be ('"' + module.name + '.sample-not-found"') }};
+        {{ (unknown + ".Code") | should_be ('"' + module.name + '.sample-not-found"') }};
+        {{ (unknown + ".Status") | should_be `HttpStatusCode.NotFound` }};
+        {{ (empty + ".Code") | should_be ('"' + module.name + '.sample-not-found"') }};
     }
 
     {{ test_attribute }}

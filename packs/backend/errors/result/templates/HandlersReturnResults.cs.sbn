@@ -1,3 +1,4 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
 using System.Reflection;
 
 namespace {{ namespace }}.Architecture.Tests.Rules;
@@ -22,12 +23,28 @@ public sealed class HandlersReturnResults : IArchitectureRule
             {
                 if (!IsResult(method.ReturnType))
                 {
+{{~ if union ~}}
+                    yield return $"{handler.FullName}.{method.Name} returns {Unwrapped(method.ReturnType).Name}, not a Result<T>.";
+{{~ else ~}}
                     yield return $"{handler.FullName}.{method.Name} returns {method.ReturnType.Name}, not a Result.";
+{{~ end ~}}
                 }
             }
         }
     }
 
+{{~ if union ~}}
+    private static Type Unwrapped(Type type) =>
+        type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Task<>) ? type.GetGenericArguments()[0] : type;
+
+    // Result<T>, whose failure is an ApiError; the Domain's Result<T, TError> is mapped before a handler returns it.
+    private static bool IsResult(Type type)
+    {
+        type = Unwrapped(type);
+
+        return type.IsGenericType && type.GetGenericTypeDefinition().FullName == "{{ namespace }}.Kernel.Result`1";
+    }
+{{~ else ~}}
     private static bool IsResult(Type type)
     {
         if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Task<>))
@@ -37,4 +54,5 @@ public sealed class HandlersReturnResults : IArchitectureRule
 
         return type.IsGenericType && type.GetGenericTypeDefinition().FullName == "{{ namespace }}.Kernel.Result`2";
     }
+{{~ end ~}}
 }
