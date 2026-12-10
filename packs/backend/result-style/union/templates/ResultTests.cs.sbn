@@ -1,0 +1,81 @@
+using System.Globalization;
+using System.Net;
+
+namespace {{ namespace }}.Kernel.Tests;
+
+public class ResultTests
+{
+    private static readonly ApiError NotFound = new InvoiceNotFound();
+
+    {{ test_attribute }}
+    public void A_value_converts_into_a_result_that_holds_it()
+    {
+        Result<int> result = 42;
+
+        {{ (`result.Value` | should_be_of_type `int`) | should_be `42` }};
+    }
+
+    {{ test_attribute }}
+    public void An_error_converts_into_a_result_that_holds_it()
+    {
+        Result<int> result = NotFound;
+
+        {{ (`result.Value` | should_be_of_type `InvoiceNotFound`) | should_be `NotFound` }};
+    }
+
+    {{ test_attribute }}
+    public void A_switch_takes_the_case_the_result_holds()
+    {
+        {{ `Describe(42)` | should_be `"42"` }};
+        {{ `Describe(NotFound)` | should_be `"billing.invoice-not-found"` }};
+    }
+
+    {{ test_attribute }}
+    public void An_error_passes_on_into_another_result_type()
+    {
+        {{ (`Length(NotFound).Value` | should_be_of_type `InvoiceNotFound`) | should_be `NotFound` }};
+        {{ (`Length("INV-12").Value` | should_be_of_type `int`) | should_be `6` }};
+    }
+
+    {{ test_attribute }}
+    public void A_domain_result_holds_its_value_or_its_domain_error()
+    {
+        Result<Unit, DomainError> paid = Unit.Value;
+        Result<Unit, DomainError> overdue = new InvoiceOverdue();
+
+        {{ (`paid.Value` | should_be_of_type `Unit`) | should_be `Unit.Value` }};
+        {{ ((`overdue.Value` | should_be_of_type `InvoiceOverdue`) + `.Code`) | should_be `"billing.invoice-overdue"` }};
+    }
+
+    {{ test_attribute }}
+    public void A_domain_error_becomes_an_api_error_with_the_status_application_gives_it()
+    {
+        var overdue = new InvoiceOverdue();
+
+        var error = ApiError.From(overdue, HttpStatusCode.Conflict);
+
+        {{ `error.Code` | should_be `"billing.invoice-overdue"` }};
+        {{ `error.Message` | should_be `"The invoice is overdue."` }};
+        {{ `error.Status` | should_be `HttpStatusCode.Conflict` }};
+        {{ ((`error` | should_be_of_type `DomainFailure`) + `.Error`) | should_be `overdue` }};
+        {{ `Unit.Value` | should_be `default(Unit)` }};
+    }
+
+    private static string Describe(Result<int> result) =>
+        result switch
+        {
+            int value => value.ToString(CultureInfo.InvariantCulture),
+            ApiError error => error.Code,
+        };
+
+    private static Result<int> Length(Result<string> number) =>
+        number switch
+        {
+            string value => value.Length,
+            ApiError error => error,
+        };
+
+    private sealed record InvoiceNotFound() : ApiError("billing.invoice-not-found", "No such invoice.", HttpStatusCode.NotFound);
+
+    private sealed record InvoiceOverdue() : DomainError("billing.invoice-overdue", "The invoice is overdue.");
+}
