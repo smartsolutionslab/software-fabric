@@ -292,13 +292,19 @@ public static class FabricCli
             Description = "The generated project to change: the top of a git repository with a clean working tree. Defaults to the current directory.",
             DefaultValueFactory = _ => ".",
         };
+        var module = new Option<string>("--module")
+        {
+            Description = "Change this module's own choices instead of the project's, along the transitions the catalog lists (ADR-0016 C4).",
+        };
         var command = new Command(
             "change",
-            "Change a choice the catalog marks changeable in a project this fabric wrote: merge what it writes for the changed " +
-            "choices into the project, three-way against what it writes for the recorded ones (ADR-0016). Conflicts are left " +
-            "as git conflicts; nothing is committed.")
+            "Change a choice the catalog marks changeable in a project this fabric wrote, or with --module a module's style, " +
+            "depth or CQRS along the transitions it lists: merge what it writes for the changed choices into the project, " +
+            "three-way against what it writes for the recorded ones (ADR-0016). Conflicts are left as git conflicts; nothing " +
+            "is committed.")
         {
             set,
+            module,
             project,
             catalog,
             packs,
@@ -313,7 +319,7 @@ public static class FabricCli
                 return Fail(error, loaded.Errors);
             }
 
-            var change = ChoiceChanger.Change(result.GetValue(project)!, result.GetValue(set) ?? [], catalogModel, loaded.Packs);
+            var change = ChoiceChanger.Change(result.GetValue(project)!, result.GetValue(set) ?? [], catalogModel, loaded.Packs, result.GetValue(module));
             if (change.Summary is not { } summary)
             {
                 return Fail(error, change.Errors);
