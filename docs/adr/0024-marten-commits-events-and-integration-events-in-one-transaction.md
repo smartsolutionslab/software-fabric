@@ -48,10 +48,15 @@ only the module commit their events without a running host.
 ## Consequences
 
 - A request that fails before its commit stores neither its events nor its messages; a commit the event store refuses
-  (a duplicate stream, a lost update) keeps neither; a commit that succeeds sends each event once
-  (`EventStoreOutboxTests`, over every transport). A failed commit keeps the staged events and the queued messages,
-  and each attempt publishes through a Wolverine message context of its own, so calling `CommitAsync` again on the
-  same unit of work commits both, and sends each event once.
+  (a duplicate stream, a lost update) keeps neither; a commit that succeeds stores its events and each of its messages
+  once, in the same transaction (`EventStoreOutboxTests`, over every transport). A failed commit keeps the staged events
+  and the queued messages, and each attempt publishes through a Wolverine message context of its own, so calling
+  `CommitAsync` again on the same unit of work commits both, each message stored once. Every adapter over the module's
+  store that the request's scope created takes part in that commit, not only `I<Module>AggregateStore`.
+- Persistence is atomic; delivery stays at least once. A consumer can still receive a message twice: without a broker
+  the dispatcher invokes consumers before it records the delivery, so a crash between the two delivers again, and a
+  message with several consumers runs the earlier ones again when a later one fails. Consumers stay idempotent, as the
+  module-communication rules require; this decision does not make delivery exactly once.
 - The gate in a generated project is the architecture rule `MartenWritesAreCommitted`: a type in a Marten module's
   Application project that calls `SaveAsync` or `PublishAsync` without calling `CommitAsync` fails the build, since its
   tests' in-memory stores would keep a save production never commits.
