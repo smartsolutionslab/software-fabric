@@ -12,10 +12,11 @@ public static class SettingsRegistration
         /// <summary>
         /// Binds <typeparamref name="TSettings"/> to the configuration section and checks it against its data annotations
         /// (<c>[Range]</c>, <c>[Required]</c>, ...) when the host starts: a host whose section is missing or holds a value
-        /// out of range does not start, and says which. Every property the section binds must be in it, at every depth: a
-        /// nullable property or an initial value would otherwise stand in for a setting nobody made. A property the binder
-        /// reads from one value (a number, a duration, a string) needs that value; an object needs each of its own
-        /// properties, and a list or dictionary at least one element, each element complete. Take the settings as
+        /// out of range does not start, and says which. Every property the binder fills must be in it, at every depth: a
+        /// nullable property or an initial value would otherwise stand in for a setting nobody made. The binder fills a
+        /// property with a public setter or <c>init</c>, and one without that holds an object or a collection it can add
+        /// to; a value it reads from one string (a number, a duration) needs that value, an object each property it
+        /// fills, and a list or dictionary at least one element, each complete. Take the settings as
         /// <c>IOptions&lt;TSettings&gt;</c>.
         /// </summary>
         public OptionsBuilder<TSettings> AddValidatedSettings<TSettings>(
@@ -41,15 +42,16 @@ public static class SettingsRegistration
 
     private static IEnumerable<string> MissingProperties(
         IConfigurationSection value,
-        Type type,
+        object settings,
         string path,
         HashSet<Type> enclosing)
     {
-        foreach (var property in BoundProperties(type))
+        foreach (var property in BoundProperties(settings))
         {
             var key = property.GetCustomAttribute<ConfigurationKeyNameAttribute>()?.Name ?? property.Name;
             var child = value.GetSection(key);
-            foreach (var missing in MissingValues(child, property.PropertyType, $"{path}:{key}", enclosing))
+            var bound = property.GetValue(settings);
+            foreach (var missing in MissingValues(child, property.PropertyType, bound, $"{path}:{key}", enclosing))
             {
                 yield return missing;
             }
@@ -59,6 +61,7 @@ public static class SettingsRegistration
     private static IEnumerable<string> MissingValues(
         IConfigurationSection value,
         Type type,
+        object? bound,
         string path,
         HashSet<Type> enclosing)
     {
@@ -69,20 +72,67 @@ public static class SettingsRegistration
 
         if (ElementType(type) is { } element)
         {
-            return children.SelectMany(child => MissingValues(child, element, $"{path}:{child.Key}", enclosing));
+            return children.SelectMany(child => MissingValues(
+                child,
+                element,
+                Element(bound, child.Key, element),
+                $"{path}:{child.Key}",
+                enclosing));
         }
 
         // A settings class that holds itself would be checked without end: its own level is checked, and no deeper.
-        if (!enclosing.Add(type)) return [];
+        if (bound is null || !enclosing.Add(type)) return [];
 
-        List<string> missing = [.. MissingProperties(value, type, path, enclosing)];
+        List<string> missing = [.. MissingProperties(value, bound, path, enclosing)];
         enclosing.Remove(type);
         return missing;
     }
 
-    private static IEnumerable<PropertyInfo> BoundProperties(Type settings) =>
-        settings.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(property => property.SetMethod is { IsPublic: true } && property.GetIndexParameters().Length == 0);
+    // The properties the configuration binder fills, by its own rules: a public getter, and a public setter (init
+    // included) or, without one, a value it fills in place: an object, or a collection it can add to.
+    private static IEnumerable<PropertyInfo> BoundProperties(object settings) =>
+        settings.GetType()
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(property => property.GetMethod is { IsPublic: true } && property.GetIndexParameters().Length == 0)
+            .Where(property => property.SetMethod is { IsPublic: true } || FilledInPlace(property, settings));
+
+    private static bool FilledInPlace(
+        PropertyInfo property,
+        object settings)
+    {
+        var type = property.PropertyType;
+        if (type.IsValueType || ReadsOneValue(type)) return false;
+
+        var value = property.GetValue(settings);
+        if (value is null) return false;
+
+        return ElementType(type) is null || AddsTo(type, value);
+    }
+
+    // The binder adds to a collection without a setter only through a mutable collection type it was declared as (a
+    // list, a set, a dictionary or their interfaces), never an array or a read-only one.
+    private static bool AddsTo(
+        Type declared,
+        object collection)
+    {
+        if (declared.IsArray || !Implements(declared, typeof(ICollection<>))) return false;
+
+        var collectionType = collection.GetType()
+            .GetInterfaces()
+            .First(candidate => IsGeneric(candidate, typeof(ICollection<>)));
+        return collectionType.GetProperty(nameof(ICollection<object>.IsReadOnly))?.GetValue(collection) is false;
+    }
+
+    // What a child of a collection binds to: a dictionary's existing entry, or a new element, as the binder makes it.
+    private static object? Element(
+        object? collection,
+        string key,
+        Type element)
+    {
+        if (collection is System.Collections.IDictionary dictionary && dictionary.Contains(key)) return dictionary[key];
+        var creatable = element.IsValueType || element.GetConstructor(Type.EmptyTypes) is not null;
+        return creatable ? Activator.CreateInstance(element) : null;
+    }
 
     // The binder converts a type whose converter reads a string from the section's own value, and binds any other from
     // its children.
@@ -103,6 +153,11 @@ public static class SettingsRegistration
         return sequence?.GetGenericArguments()[0];
     }
 
+    private static bool Implements(
+        Type type,
+        Type definition) =>
+        IsGeneric(type, definition) || type.GetInterfaces().Any(candidate => IsGeneric(candidate, definition));
+
     private static bool IsGeneric(
         Type candidate,
         Type definition) =>
@@ -120,7 +175,7 @@ public static class SettingsRegistration
         {
             if (optionsName != name) return ValidateOptionsResult.Skip;
 
-            List<string> missing = [.. MissingProperties(bound, typeof(TSettings), section, [])];
+            List<string> missing = [.. MissingProperties(bound, options, section, [])];
             if (missing.Count == 0) return ValidateOptionsResult.Success;
 
             return ValidateOptionsResult.Fail(missing.Select(path => $"The setting {path} is missing."));
