@@ -9,7 +9,9 @@
 #   2. tests/Fabric.Packs.Tests/<Name>Tests.cs, directly in that directory: selects that class and every test class
 #      whose source names it, since classes call each other's helpers; those are followed in turn, to the last. A
 #      deleted file selects only the classes that name it. A file that holds no test ([Fact] or [Theory]) is a helper
-#      under a test's name, and selects everything.
+#      under a test's name, and selects everything. Any such path also selects the test classes that read the test
+#      sources themselves, the guards that scan them (PackUseOfTheGeneratorTests): those whose source holds the
+#      pattern they scan with, "*.cs" in double quotes.
 #   3. A file of an option's pack, one with a pack.yaml above it outside packs/base/ (as build/complete-profiles.sh
 #      finds it): selects the classes the pack record says asked for that option's pack, or read every pack (*), and
 #      every test class the record does not know. A pack asked for outside any test class (the record's * line)
@@ -154,6 +156,11 @@ while [ -s "$work/queue" ]; do
   cat "$work/next" >> "$work/namers"
   sort -u "$work/next" > "$work/queue"
 done
+
+# A guard that scans the test sources can be altered by any of them.
+if [ -s "$work/files" ]; then
+  named_like_tests -F -e '"*.cs"' >> "$work/namers"
+fi
 
 # What changed, for the reason: the options, then the test classes' files; the first ten, and how many more.
 reason="$(
