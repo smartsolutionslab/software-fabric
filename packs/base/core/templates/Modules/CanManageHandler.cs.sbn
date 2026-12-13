@@ -10,7 +10,9 @@ namespace {{ namespace }}.Modules.{{ module.namespace }}.Application.Queries.Can
 /// <summary>Names the permission the caller holds; the policy on the endpoint has already refused anyone else.</summary>
 public sealed class CanManageHandler : IQueryHandler<CanManage, Result<PermissionDto{{ api_error }}>>
 {
-    public Task<Result<PermissionDto{{ api_error }}>> HandleAsync(CanManage query, CancellationToken cancellationToken)
+    public Task<Result<PermissionDto{{ api_error }}>> HandleAsync(
+        CanManage query,
+        CancellationToken cancellationToken)
     {
         {{ not_null "query" }}
 

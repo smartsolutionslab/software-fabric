@@ -1,6 +1,7 @@
+{{~ api_error = object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union" ? "" : ", ApiError" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
 
 namespace {{ namespace }}.Mcp.Server.Tests;
 
 /// <summary>An unmarked query with a handler like any other: never offered as a tool.</summary>
-public sealed record Whisper(string Text) : IQuery<Result<Shouted, ApiError>>;
+public sealed record Whisper(string Text) : IQuery<Result<Shouted{{ api_error }}>>;

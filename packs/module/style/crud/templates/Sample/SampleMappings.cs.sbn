@@ -4,10 +4,13 @@ namespace {{ namespace }}.Modules.{{ module.namespace }}.Application.DTOs;
 
 public static class SampleMappings
 {
-    public static {{ module.namespace }}SampleDto ToDto(this Sample sample)
+    extension(Sample sample)
     {
-        {{ not_null "sample" }}
+        public {{ module.namespace }}SampleDto ToDto()
+        {
+            {{ not_null "sample" }}
 
-        return new {{ module.namespace }}SampleDto(sample.Id, sample.Name);
+            return new {{ module.namespace }}SampleDto(sample.Id, sample.Name);
+        }
     }
 }

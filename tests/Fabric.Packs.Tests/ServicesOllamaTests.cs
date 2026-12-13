@@ -128,7 +128,7 @@ public sealed class ServicesOllamaTests
 
         fixture.ShouldContain("builder.ServiceHosts()");
         fixture.ShouldNotContain("resource.Name == \"host\"");
-        fixture.ShouldContain(".WithEnvironment(\"OpenAI__EmbeddingEndpoint\", embeddings.Endpoint)");
+        fixture.ShouldContain(".WithEnvironment(\n                \"OpenAI__EmbeddingEndpoint\",\n                embeddings.Endpoint)");
     }
 
     [Fact]

@@ -2,4 +2,6 @@ using System.Net;
 
 namespace {{ namespace }}.Modules.Dashboards.Application;
 
-public sealed record InvalidWidget(string Key, string Reason) : ApiError("dashboards.invalid-widget", $"The widget {Key} {Reason}", HttpStatusCode.BadRequest);
+public sealed record InvalidWidget(
+    string Key,
+    string Reason) : ApiError("dashboards.invalid-widget", $"The widget {Key} {Reason}", HttpStatusCode.BadRequest);

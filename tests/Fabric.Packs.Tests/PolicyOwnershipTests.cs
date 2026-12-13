@@ -49,7 +49,9 @@ public sealed class PolicyOwnershipTests
 
         public sealed class ApproveHandler : ICommandHandler<Approve, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(Approve command, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> HandleAsync(
+                Approve command,
+                CancellationToken cancellationToken) =>
                 Task.FromResult<Result<int, ApiError>>(Success(command.Number));
         }
         """;

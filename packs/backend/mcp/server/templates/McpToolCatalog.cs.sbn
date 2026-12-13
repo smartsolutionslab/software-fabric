@@ -25,9 +25,14 @@ public static class McpToolCatalog
     /// <param name="application">The assembly holding the module's commands, queries and handlers.</param>
 {{~ if policies ~}}
     /// <param name="api">The assembly holding the module's <see cref="IModulePolicies"/>.</param>
-    public static McpToolScan Scan(string module, Assembly application, Assembly api)
+    public static McpToolScan Scan(
+        string module,
+        Assembly application,
+        Assembly api)
 {{~ else ~}}
-    public static McpToolScan Scan(string module, Assembly application)
+    public static McpToolScan Scan(
+        string module,
+        Assembly application)
 {{~ end ~}}
     {
         {{ not_blank "module" }}
@@ -42,7 +47,9 @@ public static class McpToolCatalog
 {{~ end ~}}
         List<McpToolDefinition> tools = [];
         List<string> problems = [];
-        foreach (var type in types.Where(type => type.IsDefined(typeof(McpToolAttribute), inherit: false)).OrderBy(type => type.FullName, StringComparer.Ordinal))
+        foreach (var type in types.Where(type => type.IsDefined(typeof(McpToolAttribute), inherit: false)).OrderBy(
+            type => type.FullName,
+            StringComparer.Ordinal))
         {
             var marker = type.GetCustomAttribute<McpToolAttribute>()!;
             var contracts = type.GetInterfaces().Where(contract => contract.IsGenericType && Requests.Contains(contract.GetGenericTypeDefinition())).ToList();
@@ -60,7 +67,9 @@ public static class McpToolCatalog
             var contract = contracts[0];
             var result = contract.GetGenericArguments()[0];
             var readsOnly = contract.GetGenericTypeDefinition() == typeof(IQuery<>);
-            var handler = (readsOnly ? typeof(IQueryHandler<,>) : typeof(ICommandHandler<,>)).MakeGenericType(type, result);
+            var handler = (readsOnly ? typeof(IQueryHandler<,>) : typeof(ICommandHandler<,>)).MakeGenericType(
+                type,
+                result);
             var handlers = types.Count(candidate => candidate is { IsClass: true, IsAbstract: false } && handler.IsAssignableFrom(candidate));
             if (handlers != 1)
             {
@@ -75,13 +84,30 @@ public static class McpToolCatalog
 
 {{~ if option ~}}
             var required = marker.Policy is { } named ? Option<string>.Some(named) : Option<string>.None;
-            tools.Add(new McpToolDefinition($"{SnakeCase(module)}_{SnakeCase(type.Name)}", marker.Description, type, result, readsOnly, required));
+            tools.Add(new McpToolDefinition(
+                $"{SnakeCase(module)}_{SnakeCase(type.Name)}",
+                marker.Description,
+                type,
+                result,
+                readsOnly,
+                required));
 {{~ else ~}}
-            tools.Add(new McpToolDefinition($"{SnakeCase(module)}_{SnakeCase(type.Name)}", marker.Description, type, result, readsOnly, marker.Policy));
+            tools.Add(new McpToolDefinition(
+                $"{SnakeCase(module)}_{SnakeCase(type.Name)}",
+                marker.Description,
+                type,
+                result,
+                readsOnly,
+                marker.Policy));
 {{~ end ~}}
 {{~ else ~}}
 
-            tools.Add(new McpToolDefinition($"{SnakeCase(module)}_{SnakeCase(type.Name)}", marker.Description, type, result, readsOnly));
+            tools.Add(new McpToolDefinition(
+                $"{SnakeCase(module)}_{SnakeCase(type.Name)}",
+                marker.Description,
+                type,
+                result,
+                readsOnly));
 {{~ end ~}}
         }
 

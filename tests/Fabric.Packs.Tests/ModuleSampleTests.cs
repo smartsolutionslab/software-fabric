@@ -34,12 +34,12 @@ public sealed class ModuleSampleTests
         files.Keys.ShouldContain(Domain + "Sample.cs");
         files[Application + "Commands/CreateSample/CreateSample.cs"].ShouldContain("public sealed record CreateSample(");
         files[Application + "Commands/CreateSample/CreateSampleHandler.cs"].ShouldContain("ICommandHandler<CreateSample, Result<Guid, ApiError>>");
-        files[Application + "Queries/ListSamples/ListSamples.cs"].ShouldContain("public sealed record ListSamples(Page Page, PageSize PageSize) : IQuery<Result<PagedResult<BillingSampleDto>, ApiError>>;");
+        files[Application + "Queries/ListSamples/ListSamples.cs"].ShouldContain("public sealed record ListSamples(\n    Page Page,\n    PageSize PageSize) : IQuery<Result<PagedResult<BillingSampleDto>, ApiError>>;");
         files[Application + "Queries/GetSample/GetSampleHandler.cs"].ShouldContain("SampleFailures.NotFound(");
-        files[Application + "DTOs/SampleMappings.cs"].ShouldContain("public static BillingSampleDto ToDto(this ");
-        files[Endpoints].ShouldContain("endpoints.MapPost(\"/samples\", ");
-        files[Endpoints].ShouldContain("endpoints.MapGet(\"/samples\", async (Page? page, PageSize? pageSize, ");
-        files[Endpoints].ShouldContain("endpoints.MapGet(\"/samples/{id:guid}\", ");
+        files[Application + "DTOs/SampleMappings.cs"].ShouldContain("public BillingSampleDto ToDto()");
+        files[Endpoints].ShouldContain("endpoints.MapPost(\n            \"/samples\",\n");
+        files[Endpoints].ShouldContain("endpoints.MapGet(\n            \"/samples\",\n            async (Page? page, PageSize? pageSize, ");
+        files[Endpoints].ShouldContain("endpoints.MapGet(\n            \"/samples/{id:guid}\",\n");
         files[Endpoints].ShouldContain(".ToCreatedHttpResult(Location)");
         files.Keys.ShouldContain("tests/Modules/Billing.Tests/Samples/CreateSampleTests.cs");
         files.Keys.ShouldContain("tests/Modules/Billing.Tests/Samples/ListSamplesTests.cs");

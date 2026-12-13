@@ -25,7 +25,9 @@ public sealed class ServicesAgentFrameworkTests
 
         public static class BillingAgent
         {
-            public static AIAgent Create(IChatClient model, IDispatcher dispatcher) =>
+            public static AIAgent Create(
+                IChatClient model,
+                IDispatcher dispatcher) =>
                 model.AsAIAgent(
                     instructions: "Answer questions about invoices with the tools.",
                     name: "billing",

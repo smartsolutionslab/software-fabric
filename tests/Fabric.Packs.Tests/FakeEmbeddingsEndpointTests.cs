@@ -134,7 +134,7 @@ public sealed class FakeEmbeddingsEndpointTests
     {
         var files = Files(Profile, $"backend.llm={provider}", Rag, $"backend.llm.embeddings={provider}", integration);
 
-        files[Server].ShouldContain("public IDisposable Answer(string word, FakeChatClient model)");
+        files[Server].ShouldContain("public IDisposable Answer(\n        string word,\n        FakeChatClient model)");
         files["tests/Integration.Tests/Integration.Tests.csproj"].ShouldContain("<Compile Include=\"../Fakes/FakeChatClient.cs\" Link=\"Fakes/FakeChatClient.cs\" />");
     }
 

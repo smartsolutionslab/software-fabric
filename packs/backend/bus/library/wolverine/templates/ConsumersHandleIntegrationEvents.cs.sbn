@@ -12,12 +12,16 @@ public sealed class ConsumersHandleIntegrationEvents : IArchitectureRule
 
         var consumers = model.ModuleAssemblies
             .SelectMany(assembly => assembly.GetTypes())
-            .Where(type => type is { IsClass: true, IsAbstract: false } && type.Name.EndsWith("Consumer", StringComparison.Ordinal));
+            .Where(type => type is { IsClass: true, IsAbstract: false } && type.Name.EndsWith(
+                "Consumer",
+                StringComparison.Ordinal));
 
         foreach (var consumer in consumers)
         {
             foreach (var method in consumer.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
-                .Where(method => method.Name.StartsWith("Handle", StringComparison.Ordinal) || method.Name.StartsWith("Consume", StringComparison.Ordinal)))
+                .Where(method => method.Name.StartsWith("Handle", StringComparison.Ordinal) || method.Name.StartsWith(
+                    "Consume",
+                    StringComparison.Ordinal)))
             {
                 var message = method.GetParameters().FirstOrDefault()?.ParameterType;
                 if (message is null || !message.GetInterfaces().Any(contract => contract.FullName == "{{ namespace }}.Contracts.IIntegrationEvent"))

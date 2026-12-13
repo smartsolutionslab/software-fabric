@@ -20,6 +20,20 @@ internal sealed partial class GeneratedProject : IDisposable
 
     /// <param name="replacements">Packs that take the place of the real pack or stand-in for their option.</param>
     public GeneratedProject(string profile, IReadOnlyList<Core.Packs.PackManifest> replacements, params string[] overrides)
+        : this(profile, replacements, "shop", null, overrides)
+    {
+    }
+
+    /// <summary>A project generated under a name and root namespace of its own, as <c>fabric new --name --namespace</c> does.</summary>
+    public static GeneratedProject Named(string profile, string name, string rootNamespace, params string[] overrides) =>
+        new(profile, [], name, rootNamespace, overrides);
+
+    private GeneratedProject(
+        string profile,
+        IReadOnlyList<Core.Packs.PackManifest> replacements,
+        string name,
+        string? rootNamespace,
+        string[] overrides)
     {
         // What a generated project uses is what the generator asks of its packs by key; finding the options that need a
         // stand-in reads all of them and is no use of every pack (#987).
@@ -30,9 +44,9 @@ internal sealed partial class GeneratedProject : IDisposable
         }
 
         packs = new RecordedPacks(completed, PackUse.Log, enumerationIsUse: false);
-        ProjectDirectory = Path.Combine(root, "shop");
+        ProjectDirectory = Path.Combine(root, name);
 
-        var generated = Generator.New(Repository.Catalog, packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, packs, name, profile, overrides, rootNamespace);
         generated.Errors.ShouldBeEmpty();
         ProjectWriter.Write(ProjectDirectory, generated.Files).ShouldBeNull();
     }

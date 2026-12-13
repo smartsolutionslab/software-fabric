@@ -4,9 +4,12 @@ namespace {{ namespace }}.Modules.Dashboards.Application.DTOs;
 
 public static class WidgetDefinitionMappings
 {
-    public static WidgetDescriptionDto ToDto(this WidgetDefinition widget)
+    extension(WidgetDefinition widget)
     {
-        {{ not_null "widget" }}
-        return new WidgetDescriptionDto(widget.Id, widget.Title, widget.Kind);
+        public WidgetDescriptionDto ToDto()
+        {
+            {{ not_null "widget" }}
+            return new WidgetDescriptionDto(widget.Id, widget.Title, widget.Kind);
+        }
     }
 }

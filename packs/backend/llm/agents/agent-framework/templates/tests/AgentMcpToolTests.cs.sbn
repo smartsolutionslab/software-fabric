@@ -29,10 +29,14 @@ public sealed class AgentMcpToolTests
             })
             .Build();
         await using var services = new ServiceCollection().AddLogging().AddMcpClients(declared).AddAgentMcpTools().BuildServiceProvider();
-        using var model = new ToolCallingChatClient("echo-server__echo", new Dictionary<string, object?> { ["text"] = "hello" });
+        using var model = new ToolCallingChatClient(
+            "echo-server__echo",
+            new Dictionary<string, object?> { ["text"] = "hello" });
         var tools = await services.GetRequiredService<IAgentMcpTools>().ToolsAsync(AllowEveryCall, cancellationToken);
 
-        var response = await model.AsAIAgent(instructions: "Echo what you are asked to.", tools: [.. tools]).RunAsync("Say hello through the echo tool.", cancellationToken: cancellationToken);
+        var response = await model.AsAIAgent(instructions: "Echo what you are asked to.", tools: [.. tools]).RunAsync(
+            "Say hello through the echo tool.",
+            cancellationToken: cancellationToken);
 
         {{ `model.Offered[0]` | should_contain `"echo-server__echo"` }};
         {{ `response.Text` | should_start_with `"The tool said:"` }};

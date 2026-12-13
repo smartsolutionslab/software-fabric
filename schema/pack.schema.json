@@ -116,7 +116,12 @@
       "properties": {
         "kind": { "enum": ["architecture-test", "analyzer", "lint-rule", "ci-step", "unit-test", "end-to-end-test"] },
         "describes": { "description": "The rule this gate enforces, in one sentence.", "type": "string" },
-        "file": { "description": "Template providing the gate, if it is a file.", "type": "string" }
+        "file": { "description": "Template providing the gate, if it is a file.", "type": "string" },
+        "enforced-from": {
+          "description": "ADR-0021: the minor release from which an architecture rule fails on its findings; before it the rule is report-only. Only on an architecture-test gate whose file the pack renders to a .cs file.",
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.0$"
+        }
       }
     }
   }
