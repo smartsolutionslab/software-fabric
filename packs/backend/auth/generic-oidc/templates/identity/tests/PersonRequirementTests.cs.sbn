@@ -57,7 +57,7 @@ public class PersonRequirementTests
 
         {{ `response.StatusCode` | should_be `HttpStatusCode.OK` }};
         var caller = await response.Content.ReadFromJsonAsync<Guid>(cancellationToken);
-        {{ `caller` | should_be `Guid.Parse("ebbe115e-9316-52ed-b7e6-453ec39f2796")` }};
+        {{ `caller` | should_be `Guid.Parse("4396339b-c7da-8e6e-b89c-59254f657c89")` }};
     }
 
     {{ test_attribute }}
