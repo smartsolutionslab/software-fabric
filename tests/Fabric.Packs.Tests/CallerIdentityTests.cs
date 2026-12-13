@@ -153,6 +153,24 @@ public sealed class CallerIdentityTests
         architectureOutput.ShouldContain("failed: 0");
     }
 
+    /// <summary>
+    /// A generic provider's subject may be opaque (Auth0's <c>auth0|...</c>, Google's numeric id): it names the
+    /// name-based UUID of the token's issuer and itself, and the generated <c>tests/Identity.Tests</c> prove it, as
+    /// they prove a Guid subject kept as it is and an opaque one without an issuer refused.
+    /// </summary>
+    [Fact]
+    public void A_generic_providers_opaque_subject_names_a_person_derived_from_its_issuer()
+    {
+        using var project = new GeneratedProject(Profile, "backend.auth=generic-oidc");
+        project.Build();
+
+        var (exitCode, output) = project.Test("tests/Identity.Tests/Identity.Tests.csproj");
+
+        exitCode.ShouldBe(0, output);
+        output.ShouldContain("failed: 0");
+        output.ShouldContain("succeeded: 18");
+    }
+
     private static Dictionary<string, string> Files(params string[] overrides)
     {
         var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, overrides);
