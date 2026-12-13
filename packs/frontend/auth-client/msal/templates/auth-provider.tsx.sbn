@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
 import { createMsal } from '@/auth/msal';
-import { reauthorizeThrough } from '@/auth/reauthorize';
+import { renewThrough } from '@/auth/reauthorize';
 import { SignedIn } from '@/auth/SignedIn';
 import { Started } from '@/auth/Started';
 
 const msal = createMsal();
 // The API client renews through it when the host refuses a token (src/auth/reauthorize.ts).
-reauthorizeThrough(msal);
+renewThrough(msal);
 
 export const withAuth = (children: ReactNode) => (
   <Started client={msal}>

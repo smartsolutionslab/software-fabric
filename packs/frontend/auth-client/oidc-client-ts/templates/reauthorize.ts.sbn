@@ -4,32 +4,28 @@ import type { UserManager } from 'oidc-client-ts';
 export interface Reauthorization {
   /** Renews the access token without leaving the page; true once a new one is kept. */
   renew: () => Promise<boolean>;
-  /** Sends the user to the identity provider to sign in again; true when that is under way. */
+  /** Asks the app's sign-in state to send the user to sign in again, which it does once; true when there is one to ask. */
   signIn: () => boolean;
 }
 
-/** How the identity provider renews an access token and signs the user in again. */
-export interface IdentityProvider {
-  renew: () => Promise<boolean>;
-  signIn: () => Promise<unknown>;
-}
-
 /**
- * Shares one renewal among the requests the host refused at once, and starts one redirect however many ask. Without
- * an identity provider nothing is renewed and nobody is sent away. A renewal that fails is an answer, not an error:
- * the user signs in again.
+ * Shares one renewal among the requests the host refused at once. A renewal that fails is an answer, not an error: the
+ * user signs in again. That sign-in is the app's sign-in state's, which starts one however many requests ask and shows
+ * a redirect that cannot start, as it does for the first sign-in. Without a way to renew nothing is renewed; without a
+ * sign-in state to ask, nobody is sent away and the 401 stays an error like any other.
  */
-export function createReauthorization(identityProvider: () => IdentityProvider | undefined): Reauthorization {
+export function createReauthorization(
+  renewer: () => (() => Promise<boolean>) | undefined,
+  signer: () => (() => void) | undefined,
+): Reauthorization {
   let renewal: Promise<boolean> | undefined;
-  let redirecting = false;
   return {
     renew: () => {
-      const provider = identityProvider();
-      if (provider === undefined) {
+      const renew = renewer();
+      if (renew === undefined) {
         return Promise.resolve(false);
       }
-      renewal ??= provider
-        .renew()
+      renewal ??= renew()
         .catch(() => false)
         .finally(() => {
           renewal = undefined;
@@ -37,39 +33,40 @@ export function createReauthorization(identityProvider: () => IdentityProvider |
       return renewal;
     },
     signIn: () => {
-      const provider = identityProvider();
-      if (provider === undefined) {
+      const signIn = signer();
+      if (signIn === undefined) {
         return false;
       }
-      if (!redirecting) {
-        redirecting = true;
-        // A redirect that cannot start rejects where it is seen, and the next 401 tries again.
-        void provider.signIn().catch((failure: unknown) => {
-          redirecting = false;
-          throw failure;
-        });
-      }
+      signIn();
       return true;
     },
   };
 }
 
-type Client = Pick<UserManager, 'signinSilent' | 'signinRedirect'>;
+let renewing: (() => Promise<boolean>) | undefined;
+let signingIn: (() => void) | undefined;
 
-let userManager: Client | undefined;
-
-/** Hands reauthorize the app's UserManager; src/providers/auth calls it where it makes that UserManager. */
-export function reauthorizeThrough(client: Client) {
-  userManager = client;
+/**
+ * Has the app's sign-in state send the user to sign in again when a renewal cannot cure a 401; it calls this where it
+ * starts the first sign-in, and the function it gets back withdraws it.
+ */
+export function signInAgainThrough(signIn: () => void): () => void {
+  signingIn = signIn;
+  return () => {
+    if (signingIn === signIn) {
+      signingIn = undefined;
+    }
+  };
 }
 
-/** The app's: renews with the refresh token (UserManager.signinSilent), and signs in again by redirect. */
-export const reauthorize = createReauthorization(() => {
-  const client = userManager;
-  return (
-    client && {
-      renew: async () => (await client.signinSilent()) !== null,
-      signIn: () => client.signinRedirect(),
-    }
-  );
-});
+/** Renews through the app's UserManager; src/providers/auth calls it where it makes that UserManager. */
+export function renewThrough(client: Pick<UserManager, 'signinSilent'>) {
+  // signinSilent stores the new user and raises userLoaded, which re-arms the expiry the sign-in state follows.
+  renewing = async () => (await client.signinSilent()) !== null;
+}
+
+/** The app's: renews with the refresh token (UserManager.signinSilent) and asks the sign-in state to sign in again. */
+export const reauthorize = createReauthorization(
+  () => renewing,
+  () => signingIn,
+);

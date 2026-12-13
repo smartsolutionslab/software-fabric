@@ -4,20 +4,23 @@ import { withReauthorization } from './baseApi';
 
 // The sign-in client's own reauthorization, over an identity provider each test answers for; asked counts the requests
 // that asked it for a renewal.
-// A redirect once started stays under way until the page leaves, so every test starts with a reauthorization of its own.
+// Every test starts with a reauthorization of its own, so no renewal carries over from the one before.
 const identity = vi.hoisted(() => ({
   asked: vi.fn(),
   renew: vi.fn<() => Promise<boolean>>(),
-  signIn: vi.fn(() => new Promise<never>(() => undefined)),
+  signIn: vi.fn(),
   startAgain: () => {},
 }));
 vi.mock('@/auth/reauthorize', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/auth/reauthorize')>();
   const started = () =>
-    real.createReauthorization(() => {
-      identity.asked();
-      return identity;
-    });
+    real.createReauthorization(
+      () => {
+        identity.asked();
+        return identity.renew;
+      },
+      () => identity.signIn,
+    );
   let reauthorization = started();
   identity.startAgain = () => {
     reauthorization = started();

@@ -2,7 +2,8 @@ namespace Fabric.Packs.Tests;
 
 /// <summary>
 /// A 401 to a token that still looked valid (owner decision on #954): the API client asks the sign-in client to renew the
-/// token, asks the host once more, and leaves a second 401 to the sign-in client, which sends the user to sign in again.
+/// token, asks the host once more, and leaves a second 401 to the sign-in client, whose sign-in state starts one sign-in
+/// however many requests ask, shows a redirect that fails, and starts none while the user signs out.
 /// The handoff is the slot <c>web.api-unauthorized</c>; without browser sign-in it stays empty and a 401 is an error
 /// like any other.
 /// </summary>
@@ -10,13 +11,17 @@ public sealed class ReauthorizationTests
 {
     private const string EntraId = "backend.auth=entra-id";
     private const string Msal = "frontend.auth-client=msal";
+    private const string OidcBinding =
+        "the app's renews with the UserManager's refresh token and asks the sign-in state while it is there";
+    private const string MsalBinding =
+        "the app's renews silently for the active account and asks the sign-in state while it is there";
 
     private static readonly string[] Reauthorize =
     [
         "src/auth/reauthorize.test.ts > a renewal the identity provider grants answers true",
         "src/auth/reauthorize.test.ts > a renewal that fails answers false, so the user signs in again",
         "src/auth/reauthorize.test.ts > requests the host refused at once share one renewal, and a later one renews again",
-        "src/auth/reauthorize.test.ts > however many requests ask, one redirect sends the user to sign in again",
+        "src/auth/reauthorize.test.ts > a request no renewal cured asks the sign-in state to sign the user in again",
         "src/auth/reauthorize.test.ts > without a sign-in client nothing is renewed and nobody is sent away",
     ];
 
@@ -28,18 +33,21 @@ public sealed class ReauthorizationTests
         "src/api/unauthorized.test.ts > requests the host refuses at once share one renewal",
     ];
 
+    private static readonly string[] SignInState =
+    [
+        "however many requests the renewal could not cure, one sign-in starts",
+        "a sign-in the API client asked for whose redirect fails is shown",
+        "a 401 while the user signs out starts no sign-in",
+    ];
+
     public static TheoryData<string, string[], string> SignedIn => new()
     {
-        { "lean-crud", [], "the app's renews with the UserManager's refresh token and signs in again by redirect" },
-        { "saas-standard-vue", [], "the app's renews with the UserManager's refresh token and signs in again by redirect" },
-        { "saas-standard-react", [], "the app's renews with the UserManager's refresh token and signs in again by redirect" },
-        {
-            "lean-crud",
-            ["frontend.api-client=openapi-fetch"],
-            "the app's renews with the UserManager's refresh token and signs in again by redirect"
-        },
-        { "saas-standard-react", [EntraId, Msal], "the app's renews silently for the active account and signs in again by redirect" },
-        { "saas-standard-vue", [EntraId, Msal], "the app's renews silently for the active account and signs in again by redirect" },
+        { "lean-crud", [], OidcBinding },
+        { "saas-standard-vue", [], OidcBinding },
+        { "saas-standard-react", [], OidcBinding },
+        { "lean-crud", ["frontend.api-client=openapi-fetch"], OidcBinding },
+        { "saas-standard-react", [EntraId, Msal], MsalBinding },
+        { "saas-standard-vue", [EntraId, Msal], MsalBinding },
     };
 
     [Theory]
@@ -55,6 +63,14 @@ public sealed class ReauthorizationTests
         foreach (var name in Reauthorize.Append($"src/auth/reauthorize.test.ts > {binding}").Concat(Unauthorized))
         {
             plain.ShouldContain($"✓ {name}");
+        }
+
+        var signedInTests = profile.EndsWith("-vue", StringComparison.Ordinal)
+            ? "src/auth/SignedIn.test.ts"
+            : "src/auth/SignedIn.test.tsx";
+        foreach (var name in SignInState)
+        {
+            plain.ShouldContain($"✓ {signedInTests} > {name}");
         }
     }
 

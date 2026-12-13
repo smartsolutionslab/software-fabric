@@ -131,6 +131,7 @@ public sealed class WebBuildingBlocksTests
                 onHook.mutate(name, { ...options }); // refused
                 onHook.mutate(name, chosen); // refused
                 onHook.mutate(name);
+                onHook.mutate(name, undefined);
                 onHook.mutate(name, quiet);
                 onHook.mutate(name, { ...quiet, onSettled: () => undefined });
               };
@@ -153,6 +154,56 @@ public sealed class WebBuildingBlocksTests
         lintExitCode.ShouldNotBe(0, lint);
         LintedLines(lint, "query-errors/on-error-on-the-hook").ShouldBe(refused, lint);
         lint.ShouldContain("Give the mutation's onError to its hook");
+    }
+
+    /// <summary>
+    /// A component's template calls the mutations its script declares, and lint judges those calls as it judges the
+    /// script's: an onError given to mutate in a click handler is refused there too (review of #954).
+    /// </summary>
+    [Theory]
+    [InlineData(Vue)]
+    [InlineData(Vue, "frontend.state=tanstack-query")]
+    public void With_notify_lint_refuses_an_onError_given_to_mutate_in_a_template(string profile, params string[] overrides)
+    {
+        using var project = new GeneratedProject(profile, overrides);
+        var web = Path.Combine(project.ProjectDirectory, "web");
+        var (installExitCode, install) = Shell.Run(web, "pnpm", "install");
+        installExitCode.ShouldBe(0, install);
+        // Each line that ends in "refused" must fail lint, and no other: a v-for variable that shadows a mutation and a
+        // function that is not a mutation's are not mutations.
+        var probe = """
+            <script setup lang="ts">
+            import { useMutation } from '@tanstack/vue-query';
+
+            const save = useMutation({ mutationFn: async (name: string) => name });
+            const { mutate } = useMutation({ mutationFn: async (name: string) => name });
+            const options = { onError: () => undefined };
+            const archive = (name: string, handlers: { onError: () => void }) => handlers.onError();
+            const others = [{ mutate: archive }];
+            </script>
+
+            <template>
+              <button type="button" @click="save.mutate('a', { onError: () => undefined })">One</button> <!-- refused -->
+              <button type="button" @click="mutate('a', { onError: () => undefined })">Two</button> <!-- refused -->
+              <button type="button" @click="save.mutate('a', options)">Three</button> <!-- refused -->
+              <button type="button" @click="() => save.mutate('a', { ...options })">Four</button> <!-- refused -->
+              <button type="button" @click="save.mutate('a', undefined)">Five</button>
+              <button type="button" @click="archive('a', { onError: () => undefined })">Six</button>
+              <template v-for="save in others" :key="save.mutate">
+                <button type="button" @click="save.mutate('a', { onError: () => undefined })">Seven</button>
+              </template>
+            </template>
+            """;
+        project.Write("web/app/src/lib/SaveTwice.vue", probe);
+        var refused = probe.Split('\n')
+            .Select((line, index) => (line, number: index + 1))
+            .Where(line => line.line.TrimEnd().EndsWith("<!-- refused -->", StringComparison.Ordinal))
+            .Select(line => line.number);
+
+        var (lintExitCode, lint) = Shell.Run(web, "pnpm", "lint");
+
+        lintExitCode.ShouldNotBe(0, lint);
+        LintedLines(lint, "query-errors/on-error-on-the-hook").ShouldBe(refused, lint);
     }
 
     /// <summary>Out of scope: the other UI libraries, form libraries and routers do not get them.</summary>

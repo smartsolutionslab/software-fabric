@@ -28,6 +28,28 @@
                 }
                 return undefined;
               };
+{{~ if vue ~}}
+              // In a component's template a name is a v-for or slot variable of an element around it, or else the
+              // script's.
+              const templateVariableOf = (identifier) => {
+                for (let node = identifier.parent; node; node = node.parent) {
+                  if (
+                    node.type === 'VElement' &&
+                    node.variables.some((variable) => variable.id.name === identifier.name)
+                  ) {
+                    return undefined;
+                  }
+                }
+                const { globalScope } = context.sourceCode.scopeManager;
+                for (const scope of [...globalScope.childScopes, globalScope]) {
+                  const variable = scope.set.get(identifier.name);
+                  if (variable) {
+                    return variable;
+                  }
+                }
+                return undefined;
+              };
+{{~ end ~}}
               const createsAMutation = (call) => {
                 const definition =
                   call?.type === 'CallExpression' && call.callee.type === 'Identifier'
@@ -49,12 +71,12 @@
                     ? property.key.name
                     : property.key.value;
               // Whether options may hold an onError: 'onError', 'unknown' when lint cannot read them, or undefined.
-              const onErrorIn = (options, seen) => {
+              const onErrorIn = (options, seen, resolve) => {
                 if (options.type === 'ObjectExpression') {
                   for (const property of options.properties) {
                     const found =
                       property.type === 'SpreadElement'
-                        ? onErrorIn(property.argument, seen)
+                        ? onErrorIn(property.argument, seen, resolve)
                         : property.computed
                           ? 'unknown'
                           : keyName(property) === 'onError'
@@ -67,8 +89,9 @@
                   return undefined;
                 }
                 if (options.type === 'Identifier') {
-                  const variable = variableOf(options);
-                  if (!variable && options.name === 'undefined') {
+                  const variable = resolve(options);
+                  // The built-in undefined (a global no declaration makes), unless something shadows it: no options.
+                  if (options.name === 'undefined' && (!variable || variable.defs.length === 0)) {
                     return undefined;
                   }
                   const definition = variable?.defs.length === 1 ? variable.defs[0] : undefined;
@@ -80,11 +103,38 @@
                   if (!constant || seen.has(variable)) {
                     return 'unknown';
                   }
-                  return onErrorIn(definition.node.init, new Set(seen).add(variable));
+                  return onErrorIn(definition.node.init, new Set(seen).add(variable), resolve);
                 }
                 return 'unknown';
               };
-              return {
+              const judge = (call, resolve) => {
+                const { callee } = call;
+                const isMutate =
+                  callee.type === 'Identifier'
+                    ? mutates.has(resolve(callee))
+                    : callee.type === 'MemberExpression' &&
+                      !callee.computed &&
+                      methods.has(callee.property.name) &&
+                      callee.object.type === 'Identifier' &&
+                      mutations.has(resolve(callee.object));
+                const found = isMutate ? onErrorIn(call.arguments[1], new Set(), resolve) : undefined;
+                if (found === 'onError') {
+                  context.report({
+                    node: call.arguments[1],
+                    message:
+                      "Give the mutation's onError to its hook ({ onError } in useMutation, { mutation: { onError } } in a " +
+                      'generated hook): the query client sees only that one, and reports this failure a second time.',
+                  });
+                } else if (found === 'unknown') {
+                  context.report({
+                    node: call.arguments[1],
+                    message:
+                      "Pass mutate's options as an object, or a const one, lint can read: an onError in them would be " +
+                      'reported a second time, since the query client sees only the one on the hook.',
+                  });
+                }
+              };
+              const visitor = {
                 VariableDeclarator: (declarator) => {
                   if (!createsAMutation(declarator.init)) {
                     return;
@@ -110,36 +160,22 @@
                   }
                 },
                 // Judged once every declaration is known, since a function may call a mutation declared below it.
-                'Program:exit': () => {
-                  for (const call of calls) {
-                    const { callee } = call;
-                    const isMutate =
-                      callee.type === 'Identifier'
-                        ? mutates.has(variableOf(callee))
-                        : callee.type === 'MemberExpression' &&
-                          !callee.computed &&
-                          methods.has(callee.property.name) &&
-                          callee.object.type === 'Identifier' &&
-                          mutations.has(variableOf(callee.object));
-                    const found = isMutate ? onErrorIn(call.arguments[1], new Set()) : undefined;
-                    if (found === 'onError') {
-                      context.report({
-                        node: call.arguments[1],
-                        message:
-                          "Give the mutation's onError to its hook ({ onError } in useMutation, { mutation: { onError } } in a " +
-                          'generated hook): the query client sees only that one, and reports this failure a second time.',
-                      });
-                    } else if (found === 'unknown') {
-                      context.report({
-                        node: call.arguments[1],
-                        message:
-                          "Pass mutate's options as an object, or a const one, lint can read: an onError in them would be " +
-                          'reported a second time, since the query client sees only the one on the hook.',
-                      });
-                    }
+                'Program:exit': () => calls.forEach((call) => judge(call, variableOf)),
+              };
+{{~ if vue ~}}
+              // A component's template is judged after its script, whose mutations it calls (vue-eslint-parser).
+              const templateBody = context.sourceCode.parserServices?.defineTemplateBodyVisitor;
+              const templateCalls = {
+                CallExpression: (call) => {
+                  if (call.arguments.length > 1) {
+                    judge(call, templateVariableOf);
                   }
                 },
               };
+              return templateBody ? templateBody(templateCalls, visitor) : visitor;
+{{~ else ~}}
+              return visitor;
+{{~ end ~}}
             },
           },
         },
