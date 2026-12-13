@@ -234,6 +234,303 @@ public sealed class ConversionMappingsTests
         }
         """;
 
+    private const string SelfBuildingDtos = """
+        namespace Shop.Modules.Billing.Application.DTOs;
+
+        public sealed record SourceRow(
+            string Number,
+            decimal Total);
+
+        public sealed record FactoryInvoiceDto(
+            string Number,
+            decimal Total)
+        {
+            public static FactoryInvoiceDto From(SourceRow row)
+            {
+                Ensure.That(row).IsNotNull();
+
+                return new FactoryInvoiceDto(row.Number, row.Total);
+            }
+        }
+
+        public sealed record LambdaInvoiceDto(
+            string Number,
+            decimal Total)
+        {
+            public static Func<SourceRow, LambdaInvoiceDto> Make { get; } = row => new LambdaInvoiceDto(row.Number, row.Total);
+        }
+
+        public record ChainedInvoiceDto(
+            string Number,
+            decimal Total)
+        {
+            public ChainedInvoiceDto(string number)
+                : this(number, 0m)
+            {
+            }
+        }
+
+        public sealed record ChainedDetailDto(
+            string Number,
+            string Note) : ChainedInvoiceDto(Number)
+        {
+            public static ChainedInvoiceDto Plain(string number) => new ChainedInvoiceDto(number);
+        }
+
+        public sealed class PlainInvoiceDto
+        {
+            public PlainInvoiceDto(string number)
+                : this(number, 0m)
+            {
+            }
+
+            public PlainInvoiceDto(
+                string number,
+                decimal total)
+            {
+                Number = number;
+                Total = total;
+            }
+
+            public string Number { get; }
+
+            public decimal Total { get; }
+        }
+
+        public sealed record PageOfDto<T>(IReadOnlyList<T> Items)
+            where T : notnull;
+
+        public sealed record IteratedInvoiceDto(string Number);
+
+        public sealed record AwaitedInvoiceDto(string Number);
+
+        public sealed record LocalInvoiceDto(string Number);
+
+        public sealed record GroupedInvoiceDto(string Number);
+
+        public sealed record CapturedInvoiceDto(string Number);
+
+        public static class RecordOperations
+        {
+            public static string Copies(
+                ChainedDetailDto detail,
+                PageOfDto<ChainedInvoiceDto> page)
+            {
+                Ensure.That(detail).IsNotNull();
+                Ensure.That(page).IsNotNull();
+
+                var renumbered = detail with { Number = "copy" };
+                var emptied = page with { Items = [] };
+                var (number, note) = renumbered;
+                return $"{renumbered} {emptied} {number} {note} {renumbered == detail}";
+            }
+        }
+
+        public static class InvoiceFeed
+        {
+            public static IEnumerable<IteratedInvoiceDto> Iterated(IEnumerable<SourceRow> rows)
+            {
+                foreach (var row in rows)
+                {
+                    yield return new IteratedInvoiceDto(row.Number);
+                }
+            }
+
+            public static async Task<AwaitedInvoiceDto> AwaitedAsync(SourceRow row)
+            {
+                await Task.Yield();
+                return new AwaitedInvoiceDto(row.Number);
+            }
+
+            public static LocalInvoiceDto Local(SourceRow row)
+            {
+                return Build();
+
+                LocalInvoiceDto Build() => new(row.Number);
+            }
+
+            public static IReadOnlyList<GroupedInvoiceDto> Grouped(IEnumerable<SourceRow> rows) => [.. rows.Select(Group)];
+
+            public static Func<CapturedInvoiceDto> Captured(SourceRow row) => () => new CapturedInvoiceDto(row.Number);
+
+            private static GroupedInvoiceDto Group(SourceRow row) => new(row.Number);
+        }
+        """;
+
+    private const string HiddenFactoryCalls = """
+        using System.Linq.Expressions;
+        using Microsoft.AspNetCore.Builder;
+        using Microsoft.AspNetCore.Routing;
+        using Shop.BuildingBlocks.Api;
+        using Shop.Modules.Billing.Domain.Samples;
+
+        namespace Shop.Modules.Billing.Api;
+
+        public static class Routes
+        {
+            public sealed class NestedSampleEndpoints : IEndpoint
+            {
+                public void Map(IEndpointRouteBuilder endpoints) =>
+                    endpoints.MapGet(
+                        "/probes/nested/{name}",
+                        (string name) => SampleName.From(name).Value).RequireAuthorization();
+            }
+        }
+
+        public sealed class ExpressionSampleEndpoints : IEndpoint
+        {
+            public void Map(IEndpointRouteBuilder endpoints) =>
+                endpoints.MapGet("/probes/expression/{name}", (string name) => Convert(name)).RequireAuthorization();
+
+            private static string Convert(string name)
+            {
+                Expression<Func<string, SampleName>> convert = value => SampleName.From(value);
+                return convert.Compile()(name).Value;
+            }
+        }
+
+        public sealed class OuterSampleEndpoints : IEndpoint
+        {
+            public void Map(IEndpointRouteBuilder endpoints) =>
+                endpoints.MapGet("/probes/outer/{name}", (string name) => name).RequireAuthorization();
+
+            public sealed class InnerSampleEndpoints : IEndpoint
+            {
+                public void Map(IEndpointRouteBuilder endpoints) =>
+                    endpoints.MapGet(
+                        "/probes/inner/{id:guid}",
+                        (Guid id) => SampleId.From(id).Value).RequireAuthorization();
+            }
+        }
+
+        public abstract class SampleEndpointBase
+        {
+            protected static string Named(string name) => SampleName.From(name).Value;
+        }
+
+        public sealed class DerivedSampleEndpoints : SampleEndpointBase, IEndpoint
+        {
+            public void Map(IEndpointRouteBuilder endpoints) =>
+                endpoints.MapGet("/probes/derived/{name}", (string name) => Named(name)).RequireAuthorization();
+        }
+
+        public static class StaticSampleRoutes
+        {
+            public static void Map(IEndpointRouteBuilder endpoints) =>
+                endpoints.MapGet(
+                    "/probes/static/{id:guid}",
+                    (Guid id) => SampleId.From(id).Value).RequireAuthorization();
+        }
+
+        public sealed class LocalFunctionSampleEndpoints : IEndpoint
+        {
+            public void Map(IEndpointRouteBuilder endpoints)
+            {
+                endpoints.MapGet("/probes/local/{name}", (string name) => Named(name)).RequireAuthorization();
+
+                static string Named(string name) => SampleName.From(name).Value;
+            }
+        }
+
+        public sealed class MethodGroupSampleEndpoints : IEndpoint
+        {
+            public void Map(IEndpointRouteBuilder endpoints) =>
+                endpoints.MapGet(
+                    "/probes/group",
+                    (string[] names) => names.Select(SampleName.From).Count()).RequireAuthorization();
+        }
+
+        public sealed class ClosureSampleEndpoints : IEndpoint
+        {
+            public void Map(IEndpointRouteBuilder endpoints) =>
+                endpoints.MapGet(
+                    "/probes/closure/{name}",
+                    (string name) =>
+                    {
+                        Func<string> named = () => SampleName.From(name).Value;
+                        return named();
+                    }).RequireAuthorization();
+        }
+
+        public sealed class IteratorSampleEndpoints : IEndpoint
+        {
+            public void Map(IEndpointRouteBuilder endpoints) =>
+                endpoints.MapGet("/probes/iterator", (string[] names) => Named(names).Count()).RequireAuthorization();
+
+            private static IEnumerable<SampleName> Named(string[] names)
+            {
+                foreach (var name in names)
+                {
+                    yield return SampleName.From(name);
+                }
+            }
+        }
+
+        public sealed class MappedProbeEndpoints : IEndpoint
+        {
+            public void Map(IEndpointRouteBuilder endpoints) =>
+                endpoints.MapGet("/probes/mapped/{name}", (string name) => name.ToSampleName().Value).RequireAuthorization();
+
+            public static class NameMappings
+            {
+                extension(string name)
+                {
+                    public SampleName ToSampleName() => SampleName.From(name);
+                }
+            }
+        }
+        """;
+
+    private const string GenericEndpointHelper = """
+        using Shop.Modules.Billing.Domain.Samples;
+
+        namespace Shop.Modules.Billing.Api.Endpoints;
+
+        public static class SampleReader<T>
+            where T : notnull
+        {
+            public static string Read(
+                T source,
+                string name)
+            {
+                Ensure.That(source).IsNotNull();
+
+                return $"{source}: {SampleName.From(name).Value}";
+            }
+        }
+        """;
+
+    private const string HiddenConsumers = """
+        using Shop.Contracts.Billing;
+        using Shop.Modules.Billing.Domain.Samples;
+
+        namespace Shop.Modules.Billing.Application;
+
+        public static class SampleReactions
+        {
+            public static class SampleRetitlingConsumer
+            {
+                public static void Handle(SampleRenamedV1 message)
+                {
+                    Ensure.That(message).IsNotNull();
+
+                    _ = SampleName.From(message.Name);
+                }
+            }
+        }
+
+        public sealed class SampleAwaitingConsumer
+        {
+            public static async Task HandleAsync(SampleRenamedV1 message)
+            {
+                Ensure.That(message).IsNotNull();
+
+                await Task.Yield();
+                _ = SampleName.TryFrom(message.Name, out _);
+            }
+        }
+        """;
+
     private const string SampleRenamed = """
         namespace Shop.Contracts.Billing;
 
@@ -425,6 +722,77 @@ public sealed class ConversionMappingsTests
         enforced.ShouldContain($"failed Shop.Architecture.Tests.ArchitectureRulesTests.Rule_holds(rule: \"{DtoRule}\")", customMessage: enforced);
         ShouldNameTheBuiltDtos(enforced);
         enforced.ShouldContain("failed: 1", customMessage: enforced);
+    }
+
+    [Fact]
+    public void A_dto_that_builds_itself_outside_what_the_compiler_writes_for_a_record_and_constructor_chaining_is_reported()
+    {
+        using var project = new GeneratedProject("saas-standard-react");
+        project.AddModule("billing");
+        project.WriteTypes("src/Modules/Billing/Billing.Application/DTOs", SelfBuildingDtos);
+        project.Build();
+
+        var (exitCode, reported) = project.Test(ArchitectureTests);
+
+        exitCode.ShouldBe(0, reported);
+        reported.ShouldContain($"skipped Shop.Architecture.Tests.ArchitectureRulesTests.Rule_holds(rule: \"{DtoRule}\")", customMessage: reported);
+        reported.ShouldContain("Shop.Modules.Billing.Application.DTOs.FactoryInvoiceDto builds FactoryInvoiceDto itself;", customMessage: reported);
+        reported.ShouldContain("Shop.Modules.Billing.Application.DTOs.LambdaInvoiceDto builds LambdaInvoiceDto itself;", customMessage: reported);
+        reported.ShouldContain("Shop.Modules.Billing.Application.DTOs.ChainedDetailDto builds ChainedInvoiceDto itself;", customMessage: reported);
+        foreach (var built in new[] { "Iterated", "Awaited", "Local", "Grouped", "Captured" })
+        {
+            reported.ShouldContain($"Shop.Modules.Billing.Application.DTOs.InvoiceFeed builds {built}InvoiceDto itself;", customMessage: reported);
+        }
+
+        reported.ShouldNotContain("ChainedInvoiceDto builds", customMessage: reported);
+        reported.ShouldNotContain("ChainedDetailDto builds ChainedDetailDto", customMessage: reported);
+        reported.ShouldNotContain("PlainInvoiceDto builds", customMessage: reported);
+        reported.ShouldNotContain("PageOfDto", customMessage: reported);
+        reported.ShouldNotContain("RecordOperations builds", customMessage: reported);
+    }
+
+    [Fact]
+    public void A_factory_call_in_a_nested_endpoint_or_consumer_a_base_class_or_an_expression_tree_is_reported_once()
+    {
+        using var project = new GeneratedProject("saas-standard-react");
+        project.AddModule("billing");
+        project.Write("src/Contracts/Billing/SampleRenamedV1.cs", SampleRenamed);
+        project.WriteTypes("src/Modules/Billing/Billing.Api", HiddenFactoryCalls);
+        project.Write("src/Modules/Billing/Billing.Api/Endpoints/SampleReader.cs", GenericEndpointHelper);
+        project.WriteTypes("src/Modules/Billing/Billing.Application", HiddenConsumers);
+        project.Build();
+
+        var (exitCode, reported) = project.Test(ArchitectureTests);
+
+        exitCode.ShouldBe(0, reported);
+        reported.ShouldContain($"skipped Shop.Architecture.Tests.ArchitectureRulesTests.Rule_holds(rule: \"{FactoryRule}\")", customMessage: reported);
+        string[] callers =
+        [
+            "Api.Routes+NestedSampleEndpoints calls SampleName.From;",
+            "Api.ExpressionSampleEndpoints calls SampleName.From;",
+            "Api.OuterSampleEndpoints+InnerSampleEndpoints calls SampleId.From;",
+            "Api.DerivedSampleEndpoints calls SampleName.From;",
+            "Api.StaticSampleRoutes calls SampleId.From;",
+            "Api.LocalFunctionSampleEndpoints calls SampleName.From;",
+            "Api.MethodGroupSampleEndpoints calls SampleName.From;",
+            "Api.ClosureSampleEndpoints calls SampleName.From;",
+            "Api.IteratorSampleEndpoints calls SampleName.From;",
+            "Api.Endpoints.SampleReader`1 calls SampleName.From;",
+            "Application.SampleReactions+SampleRetitlingConsumer calls SampleName.From;",
+            "Application.SampleAwaitingConsumer calls SampleName.TryFrom;",
+        ];
+        foreach (var caller in callers)
+        {
+            reported.ShouldContain($"Shop.Modules.Billing.{caller}", customMessage: reported);
+        }
+
+        reported.ShouldNotContain("Api.OuterSampleEndpoints calls", customMessage: reported);
+        reported.ShouldNotContain("Api.Routes calls", customMessage: reported);
+        reported.ShouldNotContain("Application.SampleReactions calls", customMessage: reported);
+        reported.ShouldNotContain("SampleEndpointBase calls", customMessage: reported);
+        reported.ShouldNotContain("MappedProbeEndpoints", customMessage: reported);
+        reported.ShouldNotContain("Mappings calls", customMessage: reported);
+        reported.ShouldNotContain("Handler calls", customMessage: reported);
     }
 
     private static void ShouldNameTheFactoryCalls(string output)
