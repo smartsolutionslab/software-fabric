@@ -68,6 +68,17 @@ public class ValidatedSettingsTests
         {{ `refused.Message` | should_not_contain `"Imports:MaxRows"` }};
     }
 
+    {{ test_attribute }}
+    public async Task A_duration_given_only_as_a_child_key_is_missing()
+    {
+        using var host = ImportsHost(new() { ["Imports:MaxRows"] = "100", ["Imports:Timeout:Unexpected"] = "x" });
+
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `refused.Message` | should_contain `"Imports:Timeout"` }};
+        {{ `refused.Message` | should_not_contain `"Imports:MaxRows"` }};
+    }
+
     private static IHost ImportsHost(Dictionary<string, string?> settings)
     {
         var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
