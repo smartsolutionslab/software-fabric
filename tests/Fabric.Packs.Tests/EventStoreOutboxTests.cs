@@ -54,7 +54,8 @@ public sealed class EventStoreOutboxTests
     /// with <c>?fail=true</c> it throws between the publish and the commit, as a handler that fails late would; with
     /// <c>?retry=true</c> its first commit fails (cancelled) and it commits again on the same unit of work; with
     /// <c>?publish=false</c> it publishes nothing; with <c>?ledger=true</c> it stages through <c>IInvoiceLedger</c>, another
-    /// Application interface the module's aggregate store implements.
+    /// Application interface the module's aggregate store implements; with <c>?archive=true</c> it stages through
+    /// <c>IInvoiceArchive</c>, which a second adapter over the module's store implements.
     /// </summary>
     private const string InvoiceEndpoints = """
         using Microsoft.AspNetCore.Builder;
@@ -71,12 +72,16 @@ public sealed class EventStoreOutboxTests
         {
             public void Map(IEndpointRouteBuilder endpoints)
             {
-                endpoints.MapPost("/invoices/{id}", async (Guid id, bool? fail, bool? retry, bool? publish, bool? ledger, IBillingAggregateStore invoices, IInvoiceLedger invoiceLedger, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
+                endpoints.MapPost("/invoices/{id}", async (Guid id, bool? fail, bool? retry, bool? publish, bool? ledger, bool? archive, IBillingAggregateStore invoices, IInvoiceLedger invoiceLedger, IInvoiceArchive invoiceArchive, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
                 {
                     var invoice = Invoice.Issue(new InvoiceId(id), 42m);
                     if (ledger == true)
                     {
                         await invoiceLedger.RecordAsync(invoice, cancellationToken);
+                    }
+                    else if (archive == true)
+                    {
+                        await invoiceArchive.ArchiveAsync(invoice, cancellationToken);
                     }
                     else
                     {
@@ -157,6 +162,32 @@ public sealed class EventStoreOutboxTests
         }
         """;
 
+    private const string InvoiceArchive = """
+        using Shop.Modules.Billing.Domain.Invoices;
+
+        namespace Shop.Modules.Billing.Application;
+
+        public interface IInvoiceArchive
+        {
+            Task ArchiveAsync(Invoice invoice, CancellationToken cancellationToken);
+        }
+        """;
+
+    /// <summary>A second adapter over the module's store, registered apart from the generated one: its own instance stages.</summary>
+    private const string InvoiceArchiveStore = """
+        using Shop.BuildingBlocks.EventStore;
+        using Shop.Modules.Billing.Application;
+        using Shop.Modules.Billing.Domain.Invoices;
+
+        namespace Shop.Modules.Billing.Infrastructure.EventStore;
+
+        public sealed class InvoiceArchiveStore(IBillingEventStore store)
+            : MartenAggregateStore<IBillingEventStore>(store), IInvoiceArchive
+        {
+            public Task ArchiveAsync(Invoice invoice, CancellationToken cancellationToken) => SaveAsync(invoice, cancellationToken);
+        }
+        """;
+
     /// <summary>The generated adapter, implementing a second Application interface over the same staged events.</summary>
     private const string AggregateStore = """
         using Shop.BuildingBlocks.EventStore;
@@ -198,6 +229,8 @@ public sealed class EventStoreOutboxTests
             """);
         project.Write("src/Modules/Billing/Billing.Application/IInvoiceLedger.cs", InvoiceLedger);
         project.Write("src/Modules/Billing/Billing.Infrastructure/EventStore/BillingAggregateStore.cs", AggregateStore);
+        project.Write("src/Modules/Billing/Billing.Application/IInvoiceArchive.cs", InvoiceArchive);
+        project.Write("src/Modules/Billing/Billing.Infrastructure/EventStore/InvoiceArchiveStore.cs", InvoiceArchiveStore);
         project.Write("src/Modules/Billing/Billing.Api/InvoiceEndpoints.cs", InvoiceEndpoints);
         project.Write("src/Modules/Shipping/Shipping.Application/InvoiceIssuedConsumer.cs", Consumer);
         project.Write("src/Modules/Shipping/Shipping.Api/Deliveries.cs", Deliveries);
@@ -303,6 +336,21 @@ public sealed class EventStoreOutboxTests
         {
             response.StatusCode.ShouldBe(HttpStatusCode.NoContent, "Events staged through another interface of the aggregate store were not committed.");
         }
+
+        // Staged through a second adapter over the module's store, its own scoped instance: the unit of work commits those too.
+        var archived = Guid.CreateVersion7();
+        using (var response = await host.PostAsync($"/billing/invoices/{archived}?archive=true"))
+        {
+            response.StatusCode.ShouldBe(HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        }
+
+        using (var response = await host.GetAsync($"/billing/invoices/{archived}"))
+        {
+            response.StatusCode.ShouldBe(HttpStatusCode.NoContent, "Events staged through a second adapter over the module's store were not committed.");
+        }
+
+        received = await ReceivedAsync(host, archived, attempts: 240);
+        received.ShouldContain(archived.ToString(), Case.Sensitive, "The event published beside a second adapter's staged events never arrived.");
 
         // Long enough for a message that should not exist to arrive: delivery took well under this above.
         await Task.Delay(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
