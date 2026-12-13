@@ -10,6 +10,12 @@ public interface IMartenAggregateStore
 {
     bool HasStagedEvents { get; }
 
+    /// <summary>
+    /// Every aggregate store over the same event store that <paramref name="services"/>' scope created, this one included:
+    /// a module may have adapters besides its generated one, each staging in its own instance.
+    /// </summary>
+    IReadOnlyList<IMartenAggregateStore> WritersInScope(IServiceProvider services);
+
     /// <summary>A session of the module's event store.</summary>
     IDocumentSession OpenSession();
 {{~ if project["backend.bus.transport"] != "none" ~}}

@@ -2,6 +2,7 @@ option: module.event-store.marten
 files:
   - { template: templates/MartenAggregateStore.cs.sbn, target: src/BuildingBlocks/EventStore/MartenAggregateStore.cs }
   - { template: templates/IMartenAggregateStore.cs.sbn, target: src/BuildingBlocks/EventStore/IMartenAggregateStore.cs }
+  - { template: templates/MartenWriters.cs.sbn, target: src/BuildingBlocks/EventStore/MartenWriters.cs }
   # The module's unit of work commits its staged events and its integration events in one transaction (#924, docs/adr).
   - { template: templates/MartenUnitOfWork.cs.sbn, target: src/BuildingBlocks/EventStore/MartenUnitOfWork.cs }
   - { template: templates/EventStoreRegistration.cs.sbn, target: src/BuildingBlocks/EventStore/Wiring/EventStoreRegistration.cs }

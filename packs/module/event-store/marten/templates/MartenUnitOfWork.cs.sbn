@@ -11,7 +11,7 @@ using Wolverine.Runtime;
 namespace {{ namespace }}.BuildingBlocks.EventStore;
 
 /// <summary>
-/// The unit of work of an event-sourced module on Marten. The events its aggregate store staged and the integration
+/// The unit of work of an event-sourced module on Marten. The events its aggregate stores staged and the integration
 /// events it published commit in one transaction of the module's event store{{ if wolverine }}, through Wolverine's outbox
 /// (IntegrateWithWolverine), which sends them once that transaction commits{{ else }}, which writes them to the module's outbox
 /// table; the host's dispatcher delivers them once it commits{{ end }}. What the module recorded through its DbContext (a
@@ -33,15 +33,17 @@ public abstract class MartenUnitOfWork<TContext>(TContext context, IAggregateSto
     {
         var events = aggregates as IMartenAggregateStore
             ?? throw new InvalidOperationException($"{aggregates.GetType().Name} is not a Marten aggregate store; {GetType().Name} commits only what one staged.");
-        if (events.HasStagedEvents || queued.Count > 0)
+        // Every adapter over the module's store that the scope created stages in its own instance; all of them commit here.
+        var writers = events.WritersInScope(services);
+        if (writers.Any(writer => writer.HasStagedEvents) || queued.Count > 0)
         {
 {{~ if wolverine ~}}
             // A message context of this attempt's own, as Wolverine's EF Core outbox has: what a failed attempt published
-            // is dropped with it, so a retry sends each event once.
+            // is dropped with it, so a retry does not store the failed attempt's messages a second time.
             var messages = queued.Count > 0 ? new MessageContext(services.GetRequiredService<IWolverineRuntime>()) : null;
             await using (var session = messages is null ? events.OpenSession() : events.OpenSession(services, messages))
             {
-                events.AppendStagedEvents(session);
+                AppendStagedEvents(writers, session);
                 if (messages is not null)
                 {
                     foreach (var integrationEvent in queued)
@@ -52,7 +54,7 @@ public abstract class MartenUnitOfWork<TContext>(TContext context, IAggregateSto
 {{~ else ~}}
             await using (var session = events.OpenSession())
             {
-                events.AppendStagedEvents(session);
+                AppendStagedEvents(writers, session);
                 var insert = $"insert into \"{Schema}\".outbox_messages (id, type, payload) values (?, ?, ?)";
                 foreach (var integrationEvent in queued)
                 {
@@ -65,7 +67,11 @@ public abstract class MartenUnitOfWork<TContext>(TContext context, IAggregateSto
             }
 
             // Only once the transaction committed: a failed commit keeps both, so a retry commits them together.
-            events.ClearStagedEvents();
+            foreach (var writer in writers)
+            {
+                writer.ClearStagedEvents();
+            }
+
             queued.Clear();
 {{~ if !wolverine ~}}
             services.GetService<OutboxSignal>()?.Notify();
@@ -73,6 +79,14 @@ public abstract class MartenUnitOfWork<TContext>(TContext context, IAggregateSto
         }
 
         await context.SaveChangesAsync(cancellationToken);
+    }
+
+    private static void AppendStagedEvents(IReadOnlyList<IMartenAggregateStore> writers, Marten.IDocumentSession session)
+    {
+        foreach (var writer in writers)
+        {
+            writer.AppendStagedEvents(session);
+        }
     }
 {{~ if !wolverine ~}}
 

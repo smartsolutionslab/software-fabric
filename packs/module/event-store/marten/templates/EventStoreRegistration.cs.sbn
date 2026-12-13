@@ -47,26 +47,34 @@ public static class EventStoreRegistration
         typeof(EventStoreRegistration)
             .GetMethod(nameof(AddStore), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
             .MakeGenericMethod(module.Store)
-            .Invoke(null, [services, module, connectionString]);
+            .Invoke(null, [services, module, connectionString, ModuleAssemblies.Of<TModule>("Application")]);
 
-        var application = ModuleAssemblies.Of<TModule>("Application");
+        return services;
+    }
+
+    private static void AddStore<TStore>(IServiceCollection services, ModuleEventStore module, string connectionString, System.Reflection.Assembly application)
+        where TStore : class, IDocumentStore
+    {
+        services.AddMartenStore<TStore>(options => module.Configure(options, connectionString, AutoCreate.None));
+        services.AddScoped<MartenWriters<TStore>>();
         foreach (var adapter in module.Adapters)
         {
-            // One instance per scope behind all of its interfaces: the events it stages are the ones the unit of work commits.
-            services.AddScoped(adapter, provider => ActivatorUtilities.CreateInstance(provider, adapter, provider.GetRequiredService(module.Store)));
+            // One instance per scope behind all of its interfaces, enlisted so the unit of work commits what it stages.
+            services.AddScoped(adapter, provider =>
+            {
+                var instance = ActivatorUtilities.CreateInstance(provider, adapter, provider.GetRequiredService<TStore>());
+                if (instance is IMartenAggregateStore writer)
+                {
+                    provider.GetRequiredService<MartenWriters<TStore>>().Enlist(writer);
+                }
+
+                return instance;
+            });
             foreach (var contract in adapter.GetInterfaces().Where(contract => contract.Assembly == application))
             {
                 services.AddScoped(contract, provider => provider.GetRequiredService(adapter));
             }
         }
-
-        return services;
-    }
-
-    private static void AddStore<TStore>(IServiceCollection services, ModuleEventStore module, string connectionString)
-        where TStore : class, IDocumentStore
-    {
-        services.AddMartenStore<TStore>(options => module.Configure(options, connectionString, AutoCreate.None));
     }
 {{~ if project["backend.bus.transport"] != "none" ~}}
 

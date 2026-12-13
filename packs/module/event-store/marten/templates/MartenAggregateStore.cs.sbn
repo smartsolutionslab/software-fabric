@@ -1,8 +1,8 @@
 {{~ wolverine = project["backend.bus.transport"] != "none" ~}}
 using {{ namespace }}.BuildingBlocks.EventSourcing;
 using Marten;
-{{~ if wolverine ~}}
 using Microsoft.Extensions.DependencyInjection;
+{{~ if wolverine ~}}
 using Wolverine.Marten.Publishing;
 using Wolverine.Runtime;
 {{~ end ~}}
@@ -20,6 +20,15 @@ public abstract class MartenAggregateStore<TStore>(TStore store) : IAggregateSto
     private readonly List<Action<IDocumentSession>> staged = [];
 
     public bool HasStagedEvents => staged.Count > 0;
+
+    public IReadOnlyList<IMartenAggregateStore> WritersInScope(IServiceProvider services)
+    {
+        {{ not_null "services" }}
+
+        // A store the container did not create (a test's own) is enlisted nowhere, yet its unit of work commits it.
+        var enlisted = services.GetService<MartenWriters<TStore>>()?.All ?? [];
+        return enlisted.Contains(this) ? enlisted : [this, .. enlisted];
+    }
 
 {{~ if project["backend.absence"] == "option" ~}}
     public async Task<Option<TAggregate>> LoadAsync<TAggregate>(IAggregateId id, CancellationToken cancellationToken)
