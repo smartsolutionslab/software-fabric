@@ -27,7 +27,9 @@ namespace {{ namespace }}.Integration.Tests;
 {{~ integration_fixture_attributes ~}}
 public class {{ module.namespace }}SamplesTests({{ integration_fixture }})
 {
-    private static readonly Uri Samples = new("/{{ module.name }}/samples", UriKind.Relative);
+    private static readonly Uri Samples = new(
+        "/{{ module.name }}/samples",
+        UriKind.Relative);
 
     {{ test_attribute }}
     public async Task A_created_sample_is_read_back_and_listed()
@@ -40,11 +42,16 @@ public class {{ module.namespace }}SamplesTests({{ integration_fixture }})
 
         {{ status "created" "Created" }}
         var id = await created.Content.ReadFromJsonAsync<Guid>(cancellationToken);
-        {{ should_be `created.Headers.Location` (`new Uri($"/` + module.name + `/samples/{id}", UriKind.Relative)`) }};
+        var location = new Uri(
+            $"/{{ module.name }}/samples/{id}",
+            UriKind.Relative);
+        {{ should_be `created.Headers.Location` `location` }};
         var sample = await client.GetFromJsonAsync<Sample>(created.Headers.Location, cancellationToken);
         {{ `sample` | should_be `new Sample(id, name)` }};
         var page = await client.GetFromJsonAsync<SamplePage>(
-            new Uri("/{{ module.name }}/samples?page=1&pageSize=100", UriKind.Relative),
+            new Uri(
+                "/{{ module.name }}/samples?page=1&pageSize=100",
+                UriKind.Relative),
             cancellationToken);
         {{ `page!.Items` | should_contain `new Sample(id, name)` }};
         {{ `page.TotalCount` | should_be_greater_than `0` }};
@@ -92,7 +99,9 @@ public class {{ module.namespace }}SamplesTests({{ integration_fixture }})
         using var client = {{ client "developer" }};
 
         using var response = await client.GetAsync(
-            new Uri("/{{ module.name }}/samples?pageSize=101", UriKind.Relative),
+            new Uri(
+                "/{{ module.name }}/samples?pageSize=101",
+                UriKind.Relative),
             {{ test_cancellation_token }});
 
         {{ status "response" "BadRequest" }}
@@ -144,7 +153,9 @@ public class {{ module.namespace }}SamplesTests({{ integration_fixture }})
 
         using var read = await otherTenant.GetAsync(created.Headers.Location, cancellationToken);
         var page = await otherTenant.GetFromJsonAsync<SamplePage>(
-            new Uri("/{{ module.name }}/samples?pageSize=100", UriKind.Relative),
+            new Uri(
+                "/{{ module.name }}/samples?pageSize=100",
+                UriKind.Relative),
             cancellationToken);
 
         {{ status "read" "NotFound" }}

@@ -67,6 +67,39 @@ public sealed class StyleRulesTests
         output.ShouldContain("failed: 0");
     }
 
+    /// <summary>
+    /// No call's length may depend on a generated name (#994): a call that holds the project's name, its namespace or a
+    /// module's name puts its arguments on lines of their own whatever their length. The module's name here is as long as a
+    /// module's name may be (<see cref="Core.Generation.Names.MaxModuleLength"/> characters, and as many in its namespace,
+    /// having no hyphen); a project's name has no upper bound, so the project's is longer than pharma-training's and its
+    /// namespace long enough to put every line that holds it past 120 characters. The rows choose, between them, each
+    /// module style, each test framework, both event stores, the services, roles and claims, no broker and a schema per
+    /// tenant: every option whose templates hold such a call.
+    /// </summary>
+    [Theory]
+    [InlineData("lean-crud", "backend.authorization=roles,claims")]
+    [InlineData("saas-services-vue", "backend.authorization=roles backend.test.framework=nunit")]
+    [InlineData(
+        "industrial-event-driven-mfe",
+        "backend.authorization=roles backend.test.framework=tunit module.event-store=kurrentdb module.cqrs=logical")]
+    [InlineData("saas-standard-react", "backend.authorization=roles,claims backend.tenancy=schema-per-tenant")]
+    public void A_project_whose_names_outgrow_a_line_follows_the_style_rules(string profile, string overrides)
+    {
+        var module = new string('m', Core.Generation.Names.MaxModuleLength);
+        using var project = GeneratedProject.Named(
+            profile,
+            "pharma-training-and-certification",
+            "SmartSolutionsLab.PharmaceuticalTrainingAndCertification",
+            overrides.Split(' '));
+        project.AddModule(module);
+        project.Build();
+
+        var (exitCode, output) = project.Test(ArchitectureTests);
+
+        exitCode.ShouldBe(0, output);
+        output.ShouldContain("failed: 0");
+    }
+
     [Fact]
     public void Each_style_rule_fails_on_a_probe_that_breaks_it_naming_the_line()
     {
