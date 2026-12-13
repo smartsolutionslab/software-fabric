@@ -42,7 +42,7 @@ public sealed class CountWidgetsHandler(
     {
         {{ not_null "query" }}
 
-{{~ if typed ~}}
+{{~ if typed || union ~}}
         if (user.Subject is not { } owner) return {{ fail "ChartSeries" "DashboardsFailures.NotSignedIn()" }};
 {{~ else ~}}
         if (user.Subject is not { } owner)

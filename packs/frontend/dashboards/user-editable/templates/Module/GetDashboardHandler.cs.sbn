@@ -48,7 +48,7 @@ public sealed class GetDashboardHandler(
     {
         {{ not_null "query" }}
 
-{{~ if typed ~}}
+{{~ if typed || union ~}}
         if (user.Subject is not { } owner) return {{ fail "DashboardDto" "DashboardsFailures.NotSignedIn()" }};
 {{~ else ~}}
         if (user.Subject is not { } owner)
@@ -59,7 +59,7 @@ public sealed class GetDashboardHandler(
 {{~ if ddd ~}}
 
         // The empty Guid is no one's dashboard, and no dashboard's id can be made of it.
-{{~ if typed ~}}
+{{~ if typed || union ~}}
         if (query.Id == Guid.Empty) return {{ fail "DashboardDto" "DashboardsFailures.NotFound(query.Id)" }};
 {{~ else ~}}
         if (query.Id == Guid.Empty)

@@ -234,10 +234,7 @@ public sealed class SaveDashboardHandler(
         if (dashboard is not null)
         {
 {{~ if union ~}}
-            if (dashboard.Rearrange(command.Name, widgets) is DomainError error)
-            {
-                return DashboardsFailures.From(error);
-            }
+            if (dashboard.Rearrange(command.Name, widgets) is DomainError error) return DashboardsFailures.From(error);
 {{~ else ~}}
             var rearranged = dashboard.Rearrange(command.Name, widgets);
             if (!rearranged.IsSuccess) return {{ fail "Guid" "DashboardsFailures.From(rearranged.Error)" }};
@@ -271,7 +268,9 @@ public sealed class SaveDashboardHandler(
     /// Adds a new dashboard and commits it. Another user's dashboard with this id was not found above; inserting it then fails
     /// on the primary key and answers 409 already-exists, so no one replaces another user's dashboard.
     /// </summary>
-    private async Task<Guid> AddedAsync(Dashboard dashboard, CancellationToken cancellationToken)
+    private async Task<Guid> AddedAsync(
+        Dashboard dashboard,
+        CancellationToken cancellationToken)
     {
         dashboards.Add(dashboard);
         await unitOfWork.CommitAsync(cancellationToken);
@@ -388,7 +387,7 @@ public sealed class SaveDashboardHandler(
         {
 {{~ end ~}}
             // The stream keeps its owner, removed or not: no one saves over someone else's dashboard.
-{{~ if typed ~}}
+{{~ if typed || union ~}}
             if (dashboard.Owner != owner) return {{ fail "Guid" "DashboardsFailures.AlreadyExists(command.Id.Value)" }};
 {{~ else ~}}
             if (dashboard.Owner != owner)
@@ -398,10 +397,7 @@ public sealed class SaveDashboardHandler(
 {{~ end ~}}
 
 {{~ if union ~}}
-            if (dashboard.Rearrange(command.Name, widgets) is DomainError error)
-            {
-                return DashboardsFailures.From(error);
-            }
+            if (dashboard.Rearrange(command.Name, widgets) is DomainError error) return DashboardsFailures.From(error);
 {{~ else ~}}
             var rearranged = dashboard.Rearrange(command.Name, widgets);
             if (!rearranged.IsSuccess) return {{ fail "Guid" "DashboardsFailures.From(rearranged.Error)" }};
@@ -436,7 +432,9 @@ public sealed class SaveDashboardHandler(
 
 {{~ if union ~}}
     /// <summary>The events are the dashboard; its row follows them, in a transaction of its own.</summary>
-    private async Task<Guid> SavedAsync(Dashboard dashboard, CancellationToken cancellationToken)
+    private async Task<Guid> SavedAsync(
+        Dashboard dashboard,
+        CancellationToken cancellationToken)
     {
         await aggregates.SaveAsync(dashboard, cancellationToken);
         await dashboards.RecordAsync(dashboard, cancellationToken);

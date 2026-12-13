@@ -291,10 +291,7 @@ public sealed class Dashboard : AggregateRoot<DashboardId>
 
         var dashboard = new Dashboard(id, owner, name);
 {{~ if union ~}}
-        if (dashboard.Rearrange(name, widgets) is DomainError error)
-        {
-            return error;
-        }
+        if (dashboard.Rearrange(name, widgets) is DomainError error) return error;
 {{~ else ~}}
         var arranged = dashboard.Rearrange(name, widgets);
         if (!arranged.IsSuccess) return {{ fail "Dashboard" "arranged.Error" }};
@@ -317,7 +314,7 @@ public sealed class Dashboard : AggregateRoot<DashboardId>
             return {{ fail "Unit" "DashboardErrors.InvalidName(MaximumNameLength)" }};
         }
 
-{{~ if typed ~}}
+{{~ if typed || union ~}}
         if (widgets.Count > MaximumWidgets) return {{ fail "Unit" "DashboardErrors.TooManyWidgets(MaximumWidgets)" }};
 {{~ else ~}}
         if (widgets.Count > MaximumWidgets)
