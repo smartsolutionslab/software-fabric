@@ -173,7 +173,9 @@ public sealed class WolverineGeneratedCodeTests
         exitCode.ShouldBe(0, output);
         var generated = string.Join('\n', Directory.EnumerateFiles(Path.Combine(project.ProjectDirectory, GeneratedCode), "*.cs", SearchOption.AllDirectories).Select(File.ReadAllText));
         generated.ShouldContain("YellHandler");
-        generated.ShouldNotContain("ShoutHandler");
+
+        // Wolverine names its generated class after the message, Shout, so only the old handler's full name is stale.
+        generated.ShouldNotContain("Commands.Shout.ShoutHandler");
         project.Build();
     }
 }
