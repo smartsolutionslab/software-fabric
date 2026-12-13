@@ -32,7 +32,9 @@ namespace {{ namespace }}.Integration.Tests;
 {{~ integration_fixture_attributes ~}}
 public class {{ module.namespace }}ClaimTests({{ integration_fixture }})
 {
-    private static readonly Uri ManagePermission = new("/{{ module.name }}/permissions/manage", UriKind.Relative);
+    private static readonly Uri ManagePermission = new(
+        "/{{ module.name }}/permissions/manage",
+        UriKind.Relative);
 {{~ if roles ~}}
 {{~ request "A_user_with_the_manager_role_in_the_finance_department_is_allowed" "developer" "OK" ~}}
 {{~ request "A_user_with_only_the_manager_role_is_forbidden" "clerk" "Forbidden" ~}}

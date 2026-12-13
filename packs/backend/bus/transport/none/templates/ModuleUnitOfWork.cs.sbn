@@ -7,4 +7,6 @@ namespace {{ namespace }}.Modules.{{ module.namespace }}.Infrastructure;
 public sealed class {{ module.namespace }}UnitOfWork(
     {{ module.namespace }}DbContext context,
     IServiceProvider services)
-    : ModuleUnitOfWork<{{ module.namespace }}DbContext>(context, services), I{{ module.namespace }}UnitOfWork;
+    : ModuleUnitOfWork<{{ module.namespace }}DbContext>(
+        context,
+        services), I{{ module.namespace }}UnitOfWork;
