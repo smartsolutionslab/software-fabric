@@ -11,7 +11,9 @@ public readonly struct EnsuredGuid
     private readonly Guid value;
     private readonly string parameter;
 
-    internal EnsuredGuid(Guid value, string parameter)
+    internal EnsuredGuid(
+        Guid value,
+        string parameter)
     {
         this.value = value;
         this.parameter = parameter;

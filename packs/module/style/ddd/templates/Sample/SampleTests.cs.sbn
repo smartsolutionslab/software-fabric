@@ -10,10 +10,14 @@ public class SampleTests
     {
         var id = SampleId.New();
 
-        var sample = Sample.Create(id, SampleName.From("Ada"));
+        var sample = Sample.Create(
+            id,
+            SampleName.From("Ada"));
 
         {{ `sample.Id` | should_be `id` }};
         {{ `sample.Name` | should_be `SampleName.From("Ada")` }};
-        {{ `sample.DomainEvents` | should_have_single_item | should_be `new SampleCreated(id, SampleName.From("Ada"))` }};
+        {{ `sample.DomainEvents` | should_have_single_item | should_be `new SampleCreated(
+            id,
+            SampleName.From("Ada"))` }};
     }
 }

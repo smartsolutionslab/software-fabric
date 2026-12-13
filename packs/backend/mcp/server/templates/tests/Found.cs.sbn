@@ -1,3 +1,5 @@
 namespace {{ namespace }}.Mcp.Server.Tests;
 
-public sealed record Found(string Text, Option<string> Note);
+public sealed record Found(
+    string Text,
+    Option<string> Note);

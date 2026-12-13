@@ -11,7 +11,9 @@ public readonly struct EnsuredObject<T>
     private readonly T value;
     private readonly string parameter;
 
-    internal EnsuredObject(T value, string parameter)
+    internal EnsuredObject(
+        T value,
+        string parameter)
     {
         this.value = value;
         this.parameter = parameter;
@@ -19,10 +21,7 @@ public readonly struct EnsuredObject<T>
 
     public EnsuredObject<T> IsNotNull()
     {
-        if (value is null)
-        {
-            throw new GuardException($"{parameter} must not be null.", parameter);
-        }
+        if (value is null) throw new GuardException($"{parameter} must not be null.", parameter);
         return this;
     }
 }

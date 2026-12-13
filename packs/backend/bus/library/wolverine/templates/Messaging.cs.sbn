@@ -28,147 +28,156 @@ namespace Microsoft.Extensions.DependencyInjection;
 
 public static class Messaging
 {
-    /// <summary>Wolverine with a durable outbox and inbox in the project's database, the broker as transport, and every module's consumers.</summary>
-    public static IServiceCollection AddMessaging(this IServiceCollection services, IConfiguration configuration, IReadOnlyList<IModule> modules)
+    extension(IServiceCollection services)
     {
-        {{ not_null "configuration" }}
-        {{ not_null "modules" }}
+        /// <summary>Wolverine with a durable outbox and inbox in the project's database, the broker as transport, and every module's consumers.</summary>
+        public IServiceCollection AddMessaging(
+            IConfiguration configuration,
+            IReadOnlyList<IModule> modules)
+        {
+            {{ not_null "configuration" }}
+            {{ not_null "modules" }}
 
-        var database = configuration.GetConnectionString("database")
-            ?? throw new InvalidOperationException("Connection string 'database' is missing; Aspire provides it.");
-        var broker = configuration.GetConnectionString("messaging")
-            ?? throw new InvalidOperationException("Connection string 'messaging' is missing; Aspire provides it.");
+            var database = configuration.GetConnectionString("database")
+                ?? throw new InvalidOperationException("Connection string 'database' is missing; Aspire provides it.");
+            var broker = configuration.GetConnectionString("messaging")
+                ?? throw new InvalidOperationException("Connection string 'messaging' is missing; Aspire provides it.");
 {{~ if project["backend.bus.transport"] == "azure-service-bus" ~}}
 
-        // Azure Service Bus answers management requests, through which Wolverine creates its queues, at the address it
-        // takes messages on; the emulator answers them on a port of its own, which the AppHost passes as this.
-        var management = configuration.GetConnectionString("messaging-management") ?? broker;
+            // Azure Service Bus answers management requests, through which Wolverine creates its queues, at the address it
+            // takes messages on; the emulator answers them on a port of its own, which the AppHost passes as this.
+            var management = configuration.GetConnectionString("messaging-management") ?? broker;
 {{~ end ~}}
 {{~ if project["backend.bus.transport"] == "rabbitmq" && project["backend.topology"] == "services" ~}}
 
-        // Every service listens on a queue of its own, which the AppHost names after its module and binds to the exchange of
-        // each event the service consumes: services that shared the queue named after the event would compete for it, and
-        // an event would reach only one of them (see docs/adr).
-        var queue = configuration["Messaging:Queue"]
-            ?? throw new InvalidOperationException("Messaging:Queue is missing; the AppHost names the service's queue after its module.");
+            // Every service listens on a queue of its own, which the AppHost names after its module and binds to the exchange of
+            // each event the service consumes: services that shared the queue named after the event would compete for it, and
+            // an event would reach only one of them (see docs/adr).
+            var queue = configuration["Messaging:Queue"]
+                ?? throw new InvalidOperationException("Messaging:Queue is missing; the AppHost names the service's queue after its module.");
 {{~ else if project["backend.bus.transport"] == "azure-service-bus" && project["backend.topology"] == "services" ~}}
 
-        // Every service subscribes to the topic of each event it consumes, under a subscription the AppHost names after its
-        // module: services that shared the queue named after the event would compete for it, and an event would reach only
-        // one of them (see docs/adr).
-        var subscription = configuration["Messaging:Subscription"]
-            ?? throw new InvalidOperationException("Messaging:Subscription is missing; the AppHost names the service's subscription after its module.");
+            // Every service subscribes to the topic of each event it consumes, under a subscription the AppHost names after its
+            // module: services that shared the queue named after the event would compete for it, and an event would reach only
+            // one of them (see docs/adr).
+            var subscription = configuration["Messaging:Subscription"]
+                ?? throw new InvalidOperationException("Messaging:Subscription is missing; the AppHost names the service's subscription after its module.");
 {{~ end ~}}
 {{~ if project["backend.bus.transport"] == "kafka" && project["backend.topology"] == "services" ~}}
 
-        // Every service consumes in a consumer group of its own, which the AppHost names after its module: services that
-        // shared one group would split each topic between them, and an event would reach only one of them (see docs/adr).
-        var consumerGroup = configuration["Messaging:ConsumerGroup"]
-            ?? throw new InvalidOperationException("Messaging:ConsumerGroup is missing; the AppHost names the service's consumer group after its module.");
+            // Every service consumes in a consumer group of its own, which the AppHost names after its module: services that
+            // shared one group would split each topic between them, and an event would reach only one of them (see docs/adr).
+            var consumerGroup = configuration["Messaging:ConsumerGroup"]
+                ?? throw new InvalidOperationException("Messaging:ConsumerGroup is missing; the AppHost names the service's consumer group after its module.");
 {{~ end ~}}
 
-        services.AddWolverine(options =>
-        {
-            // Handler code is generated at startup. For production, pre-generate it (see docs/adr).
-            options.UseRuntimeCompilation();
+            services.AddWolverine(options =>
+            {
+                // Handler code is generated at startup. For production, pre-generate it (see docs/adr).
+                options.UseRuntimeCompilation();
 {{~ if project["backend.database"] == "postgres" ~}}
-            // The host's one data source, the pool EF Core and the rest share.
-            options.PersistMessagesWithPostgresql(DatabaseDataSource.For(database), "wolverine");
+                // The host's one data source, the pool EF Core and the rest share.
+                options.PersistMessagesWithPostgresql(DatabaseDataSource.For(database), "wolverine");
 {{~ else ~}}
-            options.PersistMessagesWithSqlServer(database, "wolverine");
+                options.PersistMessagesWithSqlServer(database, "wolverine");
 {{~ end ~}}
-            options.UseEntityFrameworkCoreTransactions();
-            options.Policies.UseDurableOutboxOnAllSendingEndpoints();
-            options.Policies.UseDurableInboxOnAllListeners();
+                options.UseEntityFrameworkCoreTransactions();
+                options.Policies.UseDurableOutboxOnAllSendingEndpoints();
+                options.Policies.UseDurableInboxOnAllListeners();
 {{~ if project["backend.bus.transport"] == "rabbitmq" || project["backend.bus.transport"] == "azure-service-bus" ~}}
-            // An event a module of this host consumes goes to a local queue, not the broker (see docs/adr); durable, it is
-            // stored with the publishing module's changes and its retries are scheduled in the inbox, so a restart keeps it.
-            options.Policies.UseDurableLocalQueues();
+                // An event a module of this host consumes goes to a local queue, not the broker (see docs/adr); durable, it is
+                // stored with the publishing module's changes and its retries are scheduled in the inbox, so a restart keeps it.
+                options.Policies.UseDurableLocalQueues();
 {{~ end ~}}
-            // A consumer that throws is tried again, the wait doubling from 1 second, before its message is dead-lettered
-            // (seven attempts, about a minute; see docs/adr). The retry is scheduled in the durable inbox, so the
-            // listener delivers other messages meanwhile.
-            options.OnAnyException().ScheduleRetry(
-                TimeSpan.FromSeconds(1),
-                TimeSpan.FromSeconds(2),
-                TimeSpan.FromSeconds(4),
-                TimeSpan.FromSeconds(8),
-                TimeSpan.FromSeconds(16),
-                TimeSpan.FromSeconds(32));
+                // A consumer that throws is tried again, the wait doubling from 1 second, before its message is dead-lettered
+                // (seven attempts, about a minute; see docs/adr). The retry is scheduled in the durable inbox, so the
+                // listener delivers other messages meanwhile.
+                options.OnAnyException().ScheduleRetry(
+                    TimeSpan.FromSeconds(1),
+                    TimeSpan.FromSeconds(2),
+                    TimeSpan.FromSeconds(4),
+                    TimeSpan.FromSeconds(8),
+                    TimeSpan.FromSeconds(16),
+                    TimeSpan.FromSeconds(32));
 {{~ if project["backend.bus.transport"] == "rabbitmq" ~}}
-            // A message given up on is dead-lettered in the wolverine_dead_letters table, where it is replayed from,
-            // and not in a dead-letter queue of the broker's (see docs/adr).
+                // A message given up on is dead-lettered in the wolverine_dead_letters table, where it is replayed from,
+                // and not in a dead-letter queue of the broker's (see docs/adr).
 {{~ if project["backend.mediator"] == "wolverine" ~}}
-            // Commands and queries are Wolverine messages too, invoked in process by the mediator; only integration
-            // events follow the broker's conventions, and of those only the ones no module of this host consumes are
-            // sent to it.
+                // Commands and queries are Wolverine messages too, invoked in process by the mediator; only integration
+                // events follow the broker's conventions, and of those only the ones no module of this host consumes are
+                // sent to it.
 {{~ if project["backend.topology"] == "services" ~}}
-            options.UseRabbitMq(new Uri(broker)).AutoProvision().DisableDeadLetterQueueing().UseConventionalRouting(convention => convention.IncludeTypes(IsIntegrationEvent).QueueNameForListener(_ => queue));
+                options.UseRabbitMq(new Uri(broker)).AutoProvision().DisableDeadLetterQueueing().UseConventionalRouting(convention => convention.IncludeTypes(IsIntegrationEvent).QueueNameForListener(_ => queue));
 {{~ else ~}}
-            options.UseRabbitMq(new Uri(broker)).AutoProvision().DisableDeadLetterQueueing().UseConventionalRouting(convention => convention.IncludeTypes(IsIntegrationEvent));
+                options.UseRabbitMq(new Uri(broker)).AutoProvision().DisableDeadLetterQueueing().UseConventionalRouting(convention => convention.IncludeTypes(IsIntegrationEvent));
 {{~ end ~}}
 {{~ else if project["backend.topology"] == "services" ~}}
-            options.UseRabbitMq(new Uri(broker)).AutoProvision().DisableDeadLetterQueueing().UseConventionalRouting(convention => convention.QueueNameForListener(_ => queue));
+                options.UseRabbitMq(new Uri(broker)).AutoProvision().DisableDeadLetterQueueing().UseConventionalRouting(convention => convention.QueueNameForListener(_ => queue));
 {{~ else ~}}
-            options.UseRabbitMq(new Uri(broker)).AutoProvision().DisableDeadLetterQueueing().UseConventionalRouting();
+                options.UseRabbitMq(new Uri(broker)).AutoProvision().DisableDeadLetterQueueing().UseConventionalRouting();
 {{~ end ~}}
 {{~ else if project["backend.bus.transport"] == "azure-service-bus" ~}}
-            // A message given up on is dead-lettered in the wolverine_dead_letters table, where it is replayed from,
-            // and not in a dead-letter queue of the broker's (see docs/adr).
+                // A message given up on is dead-lettered in the wolverine_dead_letters table, where it is replayed from,
+                // and not in a dead-letter queue of the broker's (see docs/adr).
 {{~ if project["backend.mediator"] == "wolverine" ~}}
-            // Commands and queries are Wolverine messages too, invoked in process by the mediator; only integration
-            // events follow the broker's conventions, and of those only the ones no module of this host consumes are
-            // sent to it.
+                // Commands and queries are Wolverine messages too, invoked in process by the mediator; only integration
+                // events follow the broker's conventions, and of those only the ones no module of this host consumes are
+                // sent to it.
 {{~ if project["backend.topology"] == "services" ~}}
-            options.UseAzureServiceBus(broker).AutoProvision().ConfigureListeners(listener => listener.DisableDeadLetterQueueing())
-                .UseTopicAndSubscriptionConventionalRouting(convention => convention.IncludeTypes(IsIntegrationEvent).SubscriptionNameForListener(_ => subscription));
+                options.UseAzureServiceBus(broker).AutoProvision().ConfigureListeners(listener => listener.DisableDeadLetterQueueing())
+                    .UseTopicAndSubscriptionConventionalRouting(convention => convention.IncludeTypes(IsIntegrationEvent).SubscriptionNameForListener(_ => subscription));
 {{~ else ~}}
-            options.UseAzureServiceBus(broker).AutoProvision().ConfigureListeners(listener => listener.DisableDeadLetterQueueing())
-                .UseConventionalRouting(convention => convention.IncludeTypes(IsIntegrationEvent));
+                options.UseAzureServiceBus(broker).AutoProvision().ConfigureListeners(listener => listener.DisableDeadLetterQueueing())
+                    .UseConventionalRouting(convention => convention.IncludeTypes(IsIntegrationEvent));
 {{~ end ~}}
 {{~ else if project["backend.topology"] == "services" ~}}
-            options.UseAzureServiceBus(broker).AutoProvision().ConfigureListeners(listener => listener.DisableDeadLetterQueueing())
-                .UseTopicAndSubscriptionConventionalRouting(convention => convention.SubscriptionNameForListener(_ => subscription));
+                options.UseAzureServiceBus(broker).AutoProvision().ConfigureListeners(listener => listener.DisableDeadLetterQueueing())
+                    .UseTopicAndSubscriptionConventionalRouting(convention => convention.SubscriptionNameForListener(_ => subscription));
 {{~ else ~}}
-            options.UseAzureServiceBus(broker).AutoProvision().ConfigureListeners(listener => listener.DisableDeadLetterQueueing())
-                .UseConventionalRouting();
+                options.UseAzureServiceBus(broker).AutoProvision().ConfigureListeners(listener => listener.DisableDeadLetterQueueing())
+                    .UseConventionalRouting();
 {{~ end ~}}
-            options.Transports.GetOrCreate<AzureServiceBusTransport>().ManagementConnectionString = management;
+                options.Transports.GetOrCreate<AzureServiceBusTransport>().ManagementConnectionString = management;
 {{~ else if project["backend.bus.transport"] == "kafka" ~}}
-            // Kafka has no conventional routing: every integration event has a topic named after its type, and the
-            // host listens to the topics of the events its modules consume.
-            options.UseKafka(broker).AutoProvision().ConfigureConsumers(consumer =>
-            {
+                // Kafka has no conventional routing: every integration event has a topic named after its type, and the
+                // host listens to the topics of the events its modules consume.
+                options.UseKafka(broker).AutoProvision().ConfigureConsumers(consumer =>
+                {
 {{~ if project["backend.topology"] == "services" ~}}
-                consumer.GroupId = consumerGroup;
+                    consumer.GroupId = consumerGroup;
 {{~ else ~}}
-                consumer.GroupId = "{{ name }}";
+                    consumer.GroupId = "{{ name }}";
 {{~ end ~}}
-                consumer.AutoOffsetReset = AutoOffsetReset.Earliest;
-            });
-            foreach (var integrationEvent in typeof(IIntegrationEvent).Assembly.GetTypes().Where(IsIntegrationEvent))
-            {
-                options.PublishMessage(integrationEvent).ToKafkaTopic(integrationEvent.FullName!);
-            }
+                    consumer.AutoOffsetReset = AutoOffsetReset.Earliest;
+                });
+                foreach (var integrationEvent in typeof(IIntegrationEvent).Assembly.GetTypes().Where(IsIntegrationEvent))
+                {
+                    options.PublishMessage(integrationEvent).ToKafkaTopic(integrationEvent.FullName!);
+                }
 
-            foreach (var consumed in modules.SelectMany(module => ConsumedEvents(ModuleAssemblies.Of(module, "Application"))).Distinct())
-            {
-                options.ListenToKafkaTopic(consumed.FullName!);
-            }
+                foreach (var consumed in modules.SelectMany(module => ConsumedEvents(ModuleAssemblies.Of(
+                    module,
+                    "Application"))).Distinct())
+                {
+                    options.ListenToKafkaTopic(consumed.FullName!);
+                }
 {{~ end ~}}
 
-            options.Discovery.DisableConventionalDiscovery();
-            options.Discovery.CustomizeHandlerDiscovery(query => query.Includes.WithNameSuffix("Consumer"));
-            foreach (var module in modules)
-            {
-                options.Discovery.IncludeAssembly(ModuleAssemblies.Of(module, "Application"));
-            }
+                options.Discovery.DisableConventionalDiscovery();
+                options.Discovery.CustomizeHandlerDiscovery(query => query.Includes.WithNameSuffix("Consumer"));
+                foreach (var module in modules)
+                {
+                    options.Discovery.IncludeAssembly(ModuleAssemblies.Of(
+                        module,
+                        "Application"));
+                }
 {{~ if slots["messaging.wolverine-options"] != "" ~}}
-{{ slots["messaging.wolverine-options"] }}
+{{ slots["messaging.wolverine-options"] | regex.replace "(?m)^(?=.)" "    " }}
 {{~ end ~}}
-        });
+            });
 
-        return services;
+            return services;
+        }
     }
 {{~ if project["backend.bus.transport"] == "kafka" || project["backend.mediator"] == "wolverine" ~}}
 
@@ -180,9 +189,13 @@ public static class Messaging
     /// <summary>The integration events the consumers (<c>*Consumer</c>) of one Application assembly handle.</summary>
     private static IEnumerable<Type> ConsumedEvents(Assembly application) =>
         application.GetTypes()
-            .Where(type => type is { IsClass: true, IsAbstract: false } && type.Name.EndsWith("Consumer", StringComparison.Ordinal))
+            .Where(type => type is { IsClass: true, IsAbstract: false } && type.Name.EndsWith(
+                "Consumer",
+                StringComparison.Ordinal))
             .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
-            .Where(method => method.Name.StartsWith("Handle", StringComparison.Ordinal) || method.Name.StartsWith("Consume", StringComparison.Ordinal))
+            .Where(method => method.Name.StartsWith("Handle", StringComparison.Ordinal) || method.Name.StartsWith(
+                "Consume",
+                StringComparison.Ordinal))
             .Select(method => method.GetParameters().FirstOrDefault()?.ParameterType)
             .OfType<Type>()
             .Where(IsIntegrationEvent);

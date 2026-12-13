@@ -28,7 +28,9 @@ public sealed class EveryMcpToolIsValid : IArchitectureRule
         List<McpToolDefinition> tools = [];
 {{~ end ~}}
         List<string> problems = [];
-        foreach (var application in model.ModuleAssemblies.Where(assembly => assembly.GetName().Name!.EndsWith(ApplicationSuffix, StringComparison.Ordinal)))
+        foreach (var application in model.ModuleAssemblies.Where(assembly => assembly.GetName().Name!.EndsWith(
+            ApplicationSuffix,
+            StringComparison.Ordinal)))
         {
             var name = application.GetName().Name!;
             var module = name[ModulePrefix.Length..^ApplicationSuffix.Length];

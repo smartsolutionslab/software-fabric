@@ -15,16 +15,26 @@ namespace {{ namespace }}.Modules.{{ module.namespace }}.Application.Queries.Get
 public sealed class GetSampleHandler({{ if physical }}I{{ module.namespace }}ReadModels samples{{ else }}ISampleSummaries samples{{ end }})
     : IQueryHandler<GetSample, Result<{{ module.namespace }}SampleDto{{ api_error }}>>
 {
-    public async Task<Result<{{ module.namespace }}SampleDto{{ api_error }}>> HandleAsync(GetSample query, CancellationToken cancellationToken)
+    public async Task<Result<{{ module.namespace }}SampleDto{{ api_error }}>> HandleAsync(
+        GetSample query,
+        CancellationToken cancellationToken)
     {
         {{ not_null "query" }}
 
 {{~ if option ~}}
         var sample = await {{ find }};
+{{~ if typed ~}}
+        if (!sample.HasValue) return Failure(SampleFailures.NotFound(query.Id));
+{{~ else if union ~}}
+        if (!sample.HasValue) return SampleFailures.NotFound(query.Id);
+{{~ else if (string.size module.namespace) <= 12 ~}}
+        if (!sample.HasValue) return Result<{{ module.namespace }}SampleDto, ApiError>.Failure(SampleFailures.NotFound(query.Id));
+{{~ else ~}}
         if (!sample.HasValue)
         {
-            return {{ if union }}SampleFailures.NotFound(query.Id){{ else if typed }}Failure(SampleFailures.NotFound(query.Id)){{ else }}Result<{{ module.namespace }}SampleDto, ApiError>.Failure(SampleFailures.NotFound(query.Id)){{ end }};
+            return Result<{{ module.namespace }}SampleDto, ApiError>.Failure(SampleFailures.NotFound(query.Id));
         }
+{{~ end ~}}
 
         return {{ if union }}sample.Value.ToDto(){{ else if typed }}Success(sample.Value.ToDto()){{ else }}Result<{{ module.namespace }}SampleDto, ApiError>.Success(sample.Value.ToDto()){{ end }};
 {{~ else ~}}

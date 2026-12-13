@@ -86,7 +86,9 @@ public sealed class DomainEventTests
 
         public sealed class InvoicePaidReaction(IServiceProvider services) : IDomainEventReaction<InvoicePaid>
         {
-            public Task ReactAsync(InvoicePaid domainEvent, CancellationToken cancellationToken)
+            public Task ReactAsync(
+                InvoicePaid domainEvent,
+                CancellationToken cancellationToken)
             {
                 Recorded.Paid.Add((domainEvent, services));
                 return Task.CompletedTask;
@@ -95,20 +97,26 @@ public sealed class DomainEventTests
 
         public sealed class InvoiceVoidedReaction : IDomainEventReaction<InvoiceVoided>
         {
-            public Task ReactAsync(InvoiceVoided domainEvent, CancellationToken cancellationToken) =>
+            public Task ReactAsync(
+                InvoiceVoided domainEvent,
+                CancellationToken cancellationToken) =>
                 throw new InvalidOperationException("The voided reaction failed.");
         }
 
         public sealed class InvoiceVoidedCleanupReaction : IDomainEventReaction<InvoiceVoided>, IAsyncDisposable
         {
-            public Task ReactAsync(InvoiceVoided domainEvent, CancellationToken cancellationToken) => Task.CompletedTask;
+            public Task ReactAsync(
+                InvoiceVoided domainEvent,
+                CancellationToken cancellationToken) => Task.CompletedTask;
 
             public ValueTask DisposeAsync() => ValueTask.FromException(new InvalidOperationException("The cleanup reaction's disposal failed."));
         }
 
         public sealed class InvoiceVoidedAuditReaction : IDomainEventReaction<InvoiceVoided>
         {
-            public Task ReactAsync(InvoiceVoided domainEvent, CancellationToken cancellationToken)
+            public Task ReactAsync(
+                InvoiceVoided domainEvent,
+                CancellationToken cancellationToken)
             {
                 Recorded.Voided.Add(domainEvent);
                 return Task.CompletedTask;
@@ -118,11 +126,15 @@ public sealed class DomainEventTests
         /// <summary>Saves another aggregate through the module's context, which the Application cannot name; a real reaction goes through a port.</summary>
         public sealed class InvoiceSettledReaction(IServiceProvider services) : IDomainEventReaction<InvoiceSettled>
         {
-            public async Task ReactAsync(InvoiceSettled domainEvent, CancellationToken cancellationToken)
+            public async Task ReactAsync(
+                InvoiceSettled domainEvent,
+                CancellationToken cancellationToken)
             {
                 Ensure.That(domainEvent).IsNotNull();
 
-                var contextType = Type.GetType("Shop.Modules.Billing.Infrastructure.Persistence.BillingDbContext, Shop.Modules.Billing.Infrastructure", throwOnError: true)!;
+                var contextType = Type.GetType(
+                    "Shop.Modules.Billing.Infrastructure.Persistence.BillingDbContext, Shop.Modules.Billing.Infrastructure",
+                    throwOnError: true)!;
                 var context = (DbContext)services.GetRequiredService(contextType);
                 var receipt = new Invoice(new InvoiceId(Guid.CreateVersion7()));
                 context.Add(receipt);
@@ -158,7 +170,12 @@ public sealed class DomainEventTests
 
                 public bool IsEnabled(LogLevel logLevel) => true;
 
-                public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+                public void Log<TState>(
+                    LogLevel logLevel,
+                    EventId eventId,
+                    TState state,
+                    Exception? exception,
+                    Func<TState, Exception?, string> formatter)
                 {
                     Ensure.That(formatter).IsNotNull();
                     provider.Entries.Add((logLevel, formatter(state, exception), exception));
@@ -350,7 +367,9 @@ public sealed class DomainEventTests
                     && entry.Message.Contains("InvoiceVoidedCleanupReaction", StringComparison.Ordinal)
                     && entry.Exception != null && entry.Exception.Message == "The cleanup reaction's disposal failed.");
                 await using var check = provider.CreateAsyncScope();
-                (await check.ServiceProvider.GetRequiredService<BillingDbContext>().Set<Invoice>().SingleAsync(row => row.Id == invoice.Id, cancellationToken))
+                (await check.ServiceProvider.GetRequiredService<BillingDbContext>().Set<Invoice>().SingleAsync(
+                    row => row.Id == invoice.Id,
+                    cancellationToken))
                     .IsVoided.ShouldBeTrue();
             }
 
@@ -396,13 +415,21 @@ public sealed class DomainEventTests
 
             private static int Delivered(Invoice invoice) => Recorded.Paid.Count(paid => paid.Event.Invoice == invoice.Id);
 
-            private static async Task<int> CountAsync(ServiceProvider provider, Invoice invoice, CancellationToken cancellationToken) =>
+            private static async Task<int> CountAsync(
+                ServiceProvider provider,
+                Invoice invoice,
+                CancellationToken cancellationToken) =>
                 await CountAsync(provider, invoice.Id, cancellationToken);
 
-            private static async Task<int> CountAsync(ServiceProvider provider, InvoiceId invoice, CancellationToken cancellationToken)
+            private static async Task<int> CountAsync(
+                ServiceProvider provider,
+                InvoiceId invoice,
+                CancellationToken cancellationToken)
             {
                 await using var scope = provider.CreateAsyncScope();
-                return await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Set<Invoice>().CountAsync(row => row.Id == invoice, cancellationToken);
+                return await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Set<Invoice>().CountAsync(
+                    row => row.Id == invoice,
+                    cancellationToken);
             }
         }
         """;
@@ -541,22 +568,30 @@ public sealed class DomainEventTests
 
             public sealed class InvoicePaidReaction : IDomainEventReaction<InvoicePaid>
             {
-                public Task ReactAsync(InvoicePaid domainEvent, CancellationToken cancellationToken) => Task.CompletedTask;
+                public Task ReactAsync(
+                    InvoicePaid domainEvent,
+                    CancellationToken cancellationToken) => Task.CompletedTask;
             }
 
             public sealed class InvoiceDisputedReaction : IDomainEventReaction<InvoiceDisputed>
             {
-                public Task ReactAsync(InvoiceDisputed domainEvent, CancellationToken cancellationToken) => Task.CompletedTask;
+                public Task ReactAsync(
+                    InvoiceDisputed domainEvent,
+                    CancellationToken cancellationToken) => Task.CompletedTask;
             }
 
             public sealed class InvoiceCorrectedReaction : IDomainEventReaction<InvoiceCorrected>
             {
-                public Task ReactAsync(InvoiceCorrected domainEvent, CancellationToken cancellationToken) => Task.CompletedTask;
+                public Task ReactAsync(
+                    InvoiceCorrected domainEvent,
+                    CancellationToken cancellationToken) => Task.CompletedTask;
             }
 
             public sealed class EveryEventReaction : IDomainEventReaction<IDomainEvent>
             {
-                public Task ReactAsync(IDomainEvent domainEvent, CancellationToken cancellationToken) => Task.CompletedTask;
+                public Task ReactAsync(
+                    IDomainEvent domainEvent,
+                    CancellationToken cancellationToken) => Task.CompletedTask;
             }
             """);
         project.Write("src/Modules/Billing/Billing.Infrastructure/InvoiceRemindedReaction.cs", """
@@ -567,7 +602,9 @@ public sealed class DomainEventTests
 
             public sealed class InvoiceRemindedReaction : IDomainEventReaction<InvoiceReminded>
             {
-                public Task ReactAsync(InvoiceReminded domainEvent, CancellationToken cancellationToken) => Task.CompletedTask;
+                public Task ReactAsync(
+                    InvoiceReminded domainEvent,
+                    CancellationToken cancellationToken) => Task.CompletedTask;
             }
             """);
         project.Build();
@@ -611,7 +648,9 @@ public sealed class DomainEventTests
 
             public sealed class InvoicePaidReaction : IDomainEventReaction<InvoicePaid>
             {
-                public Task ReactAsync(InvoicePaid domainEvent, CancellationToken cancellationToken) => Task.CompletedTask;
+                public Task ReactAsync(
+                    InvoicePaid domainEvent,
+                    CancellationToken cancellationToken) => Task.CompletedTask;
             }
             """);
         project.Build();

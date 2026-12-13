@@ -7,7 +7,9 @@
         string[] embeddingHosts = [.. builder.ServiceHosts().Select(service => service.Module)];
         foreach (var embeddingHost in embeddingHosts.Select(name => builder.Resources.OfType<DotnetProjectResource>().Single(resource => resource.Name == name)).ToList())
         {
-            builder.CreateResourceBuilder(embeddingHost).WithEnvironment("OpenAI__EmbeddingEndpoint", embeddings.Endpoint);
+            builder.CreateResourceBuilder(embeddingHost).WithEnvironment(
+                "OpenAI__EmbeddingEndpoint",
+                embeddings.Endpoint);
         }
 {{- else ~}}
         builder.CreateResourceBuilder(builder.Resources.OfType<DotnetProjectResource>().Single(resource => resource.Name == "host"))

@@ -18,10 +18,14 @@ using {{ namespace }}.Modules.Dashboards.Application.DTOs;
 
 namespace {{ namespace }}.Modules.Dashboards.Application.Queries.ListWidgets;
 
-public sealed class ListWidgetsHandler(WidgetCatalog catalog, IWidgetAccess access)
+public sealed class ListWidgetsHandler(
+    WidgetCatalog catalog,
+    IWidgetAccess access)
     : IQueryHandler<ListWidgets, Result<PagedResult<WidgetDescriptionDto>, ApiError>>
 {
-    public async Task<Result<PagedResult<WidgetDescriptionDto>, ApiError>> HandleAsync(ListWidgets query, CancellationToken cancellationToken)
+    public async Task<Result<PagedResult<WidgetDescriptionDto>, ApiError>> HandleAsync(
+        ListWidgets query,
+        CancellationToken cancellationToken)
     {
         {{ not_null "query" }}
 
@@ -35,6 +39,10 @@ public sealed class ListWidgetsHandler(WidgetCatalog catalog, IWidgetAccess acce
         }
 
         List<WidgetDescriptionDto> items = [.. visible.Skip(query.Page.Skip(query.PageSize)).Take(query.PageSize.Value).Select(widget => widget.ToDto())];
-        return {{ ok "PagedResult<WidgetDescriptionDto>" "new PagedResult<WidgetDescriptionDto>(items, visible.Count, query.Page.Value, query.PageSize.Value)" }};
+        return {{ ok "PagedResult<WidgetDescriptionDto>" "new PagedResult<WidgetDescriptionDto>(
+            items,
+            visible.Count,
+            query.Page.Value,
+            query.PageSize.Value)" }};
     }
 }

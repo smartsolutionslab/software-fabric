@@ -35,19 +35,25 @@ public sealed class AgentCaller : IDisposable
 
     private readonly ServiceProvider services;
 
-    private AgentCaller(ClaimsPrincipal user, IReadOnlyList<Endpoint> endpoints)
+    private AgentCaller(
+        ClaimsPrincipal user,
+        IReadOnlyList<Endpoint> endpoints)
     {
 {{~ if policies ~}}
         var collection = new ServiceCollection()
             .AddLogging()
-            .AddAuthorizationCore(options => options.AddPolicy(ManagePolicy, policy => policy.RequireUserName("manager")))
+            .AddAuthorizationCore(options => options.AddPolicy(
+                ManagePolicy,
+                policy => policy.RequireUserName("manager")))
             .AddSingleton<EndpointDataSource>(new DefaultEndpointDataSource(endpoints));
         AddModulePolicies(collection);
         services = collection.BuildServiceProvider();
 {{~ else ~}}
         services = new ServiceCollection()
             .AddLogging()
-            .AddAuthorizationCore(options => options.AddPolicy(ManagePolicy, policy => policy.RequireUserName("manager")))
+            .AddAuthorizationCore(options => options.AddPolicy(
+                ManagePolicy,
+                policy => policy.RequireUserName("manager")))
             .AddSingleton<EndpointDataSource>(new DefaultEndpointDataSource(endpoints))
             .BuildServiceProvider();
 {{~ end ~}}
@@ -55,11 +61,15 @@ public sealed class AgentCaller : IDisposable
     }
 
     /// <summary>A request of the signed-in user <paramref name="name"/> to a host with these endpoints.</summary>
-    public static AgentCaller SignedIn(string name, params Endpoint[] endpoints) =>
+    public static AgentCaller SignedIn(
+        string name,
+        params Endpoint[] endpoints) =>
         new(new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, name)], "Test")), endpoints);
 
     /// <summary>A request of no one signed in to a host with these endpoints.</summary>
-    public static AgentCaller Anonymous(params Endpoint[] endpoints) => new(new ClaimsPrincipal(new ClaimsIdentity()), endpoints);
+    public static AgentCaller Anonymous(params Endpoint[] endpoints) => new(
+        new ClaimsPrincipal(new ClaimsIdentity()),
+        endpoints);
 
     /// <summary>
     /// An endpoint that sends <typeparamref name="TRequest"/>, as <c>.Sends&lt;TRequest&gt;()</c> marks it: it requires
@@ -106,22 +116,24 @@ public sealed class AgentCaller : IDisposable
     {
         var owners = new ModulePolicyOwners();
         List<string> conflicts = [];
-        foreach (var file in Directory.EnumerateFiles(AppContext.BaseDirectory, ModuleApis).Order(StringComparer.Ordinal))
+        foreach (var file in Directory.EnumerateFiles(
+            AppContext.BaseDirectory,
+            ModuleApis).Order(StringComparer.Ordinal))
         {
             var api = Assembly.Load(new AssemblyName(Path.GetFileNameWithoutExtension(file)));
             conflicts.AddRange(owners.Register(api, collection));
         }
 
-        if (conflicts.Count > 0)
-        {
-            throw new InvalidOperationException(string.Join(Environment.NewLine, conflicts));
-        }
+        if (conflicts.Count > 0) throw new InvalidOperationException(string.Join(Environment.NewLine, conflicts));
     }
 
 {{~ end ~}}
     private static RouteEndpointBuilder Endpoint<TRequest>()
     {
-        var endpoint = new RouteEndpointBuilder(_ => Task.CompletedTask, RoutePatternFactory.Parse("/" + typeof(TRequest).Name), 0)
+        var endpoint = new RouteEndpointBuilder(
+            _ => Task.CompletedTask,
+            RoutePatternFactory.Parse("/" + typeof(TRequest).Name),
+            0)
         {
             DisplayName = typeof(TRequest).Name,
         };

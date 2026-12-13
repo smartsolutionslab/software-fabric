@@ -46,7 +46,7 @@ public sealed class CrossTenantReadsTests
         Read(project, "src/Modules/Billing/Billing.Application/BillingPolicyNames.cs")
             .ShouldContain("public const string ReadAllTenants = \"billing.read-all-tenants\";");
         Read(project, "src/Modules/Billing/Billing.Api/BillingPolicies.cs")
-            .ShouldContain("policies.AddPolicy(BillingPolicyNames.ReadAllTenants, policy => policy.RequireRole(CrossTenantRole.Name));");
+            .ShouldContain("policies.AddPolicy(\n            BillingPolicyNames.ReadAllTenants,\n            policy => policy.RequireRole(CrossTenantRole.Name));");
         Read(project, "src/BuildingBlocks/Tenancy/TenantScope.cs").ShouldContain("AllTenants()");
     }
 
@@ -236,7 +236,9 @@ public sealed class CrossTenantReadsTests
 
         namespace Shop.Modules.Billing.Domain;
 
-        public sealed class Note(Guid id, string text) : Entity<Guid>(id)
+        public sealed class Note(
+            Guid id,
+            string text) : Entity<Guid>(id)
         {
             public string Text { get; private set; } = text;
         }
@@ -340,7 +342,10 @@ public sealed class CrossTenantReadsTests
                 var cancellationToken = TestContext.Current.CancellationToken;
                 using var staff = await aspire.CreateHostClientAsync("staff");
 
-                using var response = await staff.PostAsJsonAsync(AllTenants, new { Text = "a note of no tenant" }, cancellationToken);
+                using var response = await staff.PostAsJsonAsync(
+                    AllTenants,
+                    new { Text = "a note of no tenant" },
+                    cancellationToken);
 
                 response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
                 var notes = await staff.GetFromJsonAsync<string[]>(AllTenants, cancellationToken);
@@ -363,7 +368,10 @@ public sealed class CrossTenantReadsTests
                 notes.ShouldContain("a note bulk deletes must not reach");
             }
 
-            private async Task AddAsync(string user, string text, CancellationToken cancellationToken)
+            private async Task AddAsync(
+                string user,
+                string text,
+                CancellationToken cancellationToken)
             {
                 using var client = await aspire.CreateHostClientAsync(user);
                 using var response = await client.PostAsJsonAsync(Notes, new { Text = text }, cancellationToken);
@@ -430,7 +438,10 @@ public sealed class CrossTenantReadsTests
                 response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
             }
 
-            private async Task AddAsync(string user, string text, CancellationToken cancellationToken)
+            private async Task AddAsync(
+                string user,
+                string text,
+                CancellationToken cancellationToken)
             {
                 using var client = await aspire.CreateHostClientAsync(user);
                 using var response = await client.PostAsJsonAsync(Notes, new { Text = text }, cancellationToken);

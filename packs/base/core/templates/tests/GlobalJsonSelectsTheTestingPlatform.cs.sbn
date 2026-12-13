@@ -21,15 +21,14 @@ public sealed class GlobalJsonSelectsTheTestingPlatform : IArchitectureRule
         {{ not_null "model" }}
 
         var path = Path.Combine(RepositoryRoot(), "global.json");
-        if (!File.Exists(path))
-        {
-            return [$"global.json is missing; it pins the SDK and sets test.runner to {Runner}."];
-        }
+        if (!File.Exists(path)) return [$"global.json is missing; it pins the SDK and sets test.runner to {Runner}."];
 
         JsonElement root;
         try
         {
-            using var document = JsonDocument.Parse(File.ReadAllText(path), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+            using var document = JsonDocument.Parse(
+                File.ReadAllText(path),
+                new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
             root = document.RootElement.Clone();
         }
         catch (JsonException exception)

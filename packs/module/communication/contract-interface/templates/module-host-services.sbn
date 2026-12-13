@@ -3,5 +3,7 @@
         services.AddDispatcher();
         foreach (var api in System.Reflection.Assembly.Load("Contracts").GetExportedTypes().Where({{ namespace }}.BuildingBlocks.Modules.ModuleApis.IsModuleApi))
         {
-            services.AddScoped(api, _ => throw new InvalidOperationException($"{api.Name} belongs to a module this test does not start."));
+            services.AddScoped(
+                api,
+                _ => throw new InvalidOperationException($"{api.Name} belongs to a module this test does not start."));
         }

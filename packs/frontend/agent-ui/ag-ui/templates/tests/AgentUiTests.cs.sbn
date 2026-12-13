@@ -61,9 +61,10 @@ public class AgentUiTests({{ integration_fixture }})
 
         using var response = await PostAsync(caller, "/agents/assistant", Run, cancellationToken);
 
-        {{ `response.StatusCode` | should_be `HttpStatusCode.OK` `await response.Content.ReadAsStringAsync(cancellationToken)` }};
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        {{ `response.StatusCode` | should_be `HttpStatusCode.OK` `body` }};
         {{ `response.Content.Headers.ContentType?.MediaType` | should_be `"text/event-stream"` }};
-        var events = Events(await response.Content.ReadAsStringAsync(cancellationToken));
+        var events = Events(body);
         {{ `Types(events).First()` | should_be `"RUN_STARTED"` }};
         {{ `Types(events).Last()` | should_be `"RUN_FINISHED"` }};
 
@@ -108,7 +109,11 @@ public class AgentUiTests({{ integration_fixture }})
     {
         using var anonymous = {{ host_client }};
 
-        using var response = await PostAsync(anonymous, "/agents/assistant", Run, {{ test_cancellation_token }});
+        using var response = await PostAsync(
+            anonymous,
+            "/agents/assistant",
+            Run,
+            {{ test_cancellation_token }});
 
         {{ `response.StatusCode` | should_be `HttpStatusCode.Unauthorized` }};
     }
@@ -130,7 +135,11 @@ public class AgentUiTests({{ integration_fixture }})
         {{ `(await response.Content.ReadAsStringAsync(cancellationToken))` | should_contain `"agents.not-found"` }};
     }
 
-    private static async Task<HttpResponseMessage> PostAsync(HttpClient caller, string path, string run, CancellationToken cancellationToken)
+    private static async Task<HttpResponseMessage> PostAsync(
+        HttpClient caller,
+        string path,
+        string run,
+        CancellationToken cancellationToken)
     {
         using var content = new StringContent(run, Encoding.UTF8, "application/json");
         return await caller.PostAsync(new Uri(path, UriKind.Relative), content, cancellationToken);

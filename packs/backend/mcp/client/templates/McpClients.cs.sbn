@@ -9,15 +9,24 @@ namespace {{ namespace }}.BuildingBlocks.Mcp;
 /// The one place MCP clients are created: one per declared server, connected on first use and kept for the host's
 /// lifetime. Its tools reach code through <see cref="IMcpTools"/>, and a chat client through <c>UseMcpTools</c>.
 /// </summary>
-internal sealed class McpClients(IReadOnlyList<McpServerDeclaration> servers, ILoggerFactory loggerFactory) : IMcpTools, IAsyncDisposable
+internal sealed class McpClients(
+    IReadOnlyList<McpServerDeclaration> servers,
+    ILoggerFactory loggerFactory) : IMcpTools, IAsyncDisposable
 {
     private readonly SemaphoreSlim connecting = new(1, 1);
     private readonly Dictionary<string, McpClient> connected = [with(StringComparer.Ordinal)];
 
     public async Task<IReadOnlyList<McpToolDescription>> ListAsync(CancellationToken cancellationToken) =>
-        [.. (await ToolsByServerAsync(cancellationToken)).Select(entry => new McpToolDescription(entry.Server, entry.Tool.Name, entry.Tool.Description))];
+        [.. (await ToolsByServerAsync(cancellationToken)).Select(entry => new McpToolDescription(
+            entry.Server,
+            entry.Tool.Name,
+            entry.Tool.Description))];
 
-    public async Task<McpToolResult> CallAsync(string server, string tool, IReadOnlyDictionary<string, object?> arguments, CancellationToken cancellationToken)
+    public async Task<McpToolResult> CallAsync(
+        string server,
+        string tool,
+        IReadOnlyDictionary<string, object?> arguments,
+        CancellationToken cancellationToken)
     {
         {{ not_blank "server" }}
         {{ not_blank "tool" }}
@@ -33,8 +42,13 @@ internal sealed class McpClients(IReadOnlyList<McpServerDeclaration> servers, IL
     /// Every declared server's tools as functions a chat client can call (Microsoft.Extensions.AI), named after their
     /// server, each call run only when <paramref name="allow"/> allows it.
     /// </summary>
-    public async Task<IReadOnlyList<AITool>> ChatToolsAsync(Func<McpToolCall, bool> allow, CancellationToken cancellationToken) =>
-        [.. (await ToolsByServerAsync(cancellationToken)).Select(entry => new CheckedMcpTool(entry.Server, entry.Tool, allow))];
+    public async Task<IReadOnlyList<AITool>> ChatToolsAsync(
+        Func<McpToolCall, bool> allow,
+        CancellationToken cancellationToken) =>
+        [.. (await ToolsByServerAsync(cancellationToken)).Select(entry => new CheckedMcpTool(
+            entry.Server,
+            entry.Tool,
+            allow))];
 
     public async ValueTask DisposeAsync()
     {
@@ -65,14 +79,19 @@ internal sealed class McpClients(IReadOnlyList<McpServerDeclaration> servers, IL
         servers.FirstOrDefault(declaration => declaration.Name == server)
             ?? throw new InvalidOperationException($"No MCP server '{server}' is declared in the AppHost.");
 
-    private async Task<McpClient> ConnectAsync(McpServerDeclaration server, CancellationToken cancellationToken)
+    private async Task<McpClient> ConnectAsync(
+        McpServerDeclaration server,
+        CancellationToken cancellationToken)
     {
         await connecting.WaitAsync(cancellationToken);
         try
         {
             if (!connected.TryGetValue(server.Name, out var client))
             {
-                client = await McpClient.CreateAsync(server.CreateTransport(loggerFactory), loggerFactory: loggerFactory, cancellationToken: cancellationToken);
+                client = await McpClient.CreateAsync(
+                    server.CreateTransport(loggerFactory),
+                    loggerFactory: loggerFactory,
+                    cancellationToken: cancellationToken);
                 connected[server.Name] = client;
             }
 

@@ -64,7 +64,9 @@ public sealed class OpenAIIsTheProjectsModel : IArchitectureRule
                 services.GetRequiredService<IChatClient>();
                 violations.Add("Without OpenAI:ApiKey the IChatClient still resolved; it must fail, naming the parameter openai-api-key.");
             }
-            catch (InvalidOperationException exception) when (exception.Message.Contains("openai-api-key", StringComparison.Ordinal))
+            catch (InvalidOperationException exception) when (exception.Message.Contains(
+                "openai-api-key",
+                StringComparison.Ordinal))
             {
             }
         }
@@ -78,10 +80,7 @@ public sealed class OpenAIIsTheProjectsModel : IArchitectureRule
     {
         var root = RepositoryRoot();
         var services = Path.Combine(root, ServiceHosts);
-        if (!Directory.Exists(services))
-        {
-            return [];
-        }
+        if (!Directory.Exists(services)) return [];
 
         return [.. Directory.EnumerateDirectories(services)
             .Where(service => File.Exists(Path.Combine(service, "Host", "Host.csproj")))
