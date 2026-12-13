@@ -66,8 +66,13 @@ This repo runs the protocol its packs generate (ADR-0004), copied into
 - **Work only on the `agent/<issue>` branch you claimed**, push at
   least every two hours, and end every commit with
   `Agent-Executor: <family>-<runtime>/<detail>`.
-- **Open the pull request against `main`** with `## Spec and plan` and
-  `## Tests observed failing`; a reviewer of the other model family runs on it.
+- **Open the pull request against `main` as a draft** (`gh pr create --draft`)
+  with `## Spec and plan` and `## Tests observed failing`; a reviewer of the
+  other model family runs on it. On a draft, CI runs the fast stage only (the
+  build and the generator's tests), and `build` is red by design: watch `fast`.
+- **Mark it ready** (`gh pr ready`) after verify. From then on every push runs
+  the tests and profiles the change can alter (ADR-0003, amendment of
+  2026-12-10).
 - **Escalate instead of guessing** with `escalate.sh <issue> needs:decision
   "<question>"` (or `agent:blocked` with the verbatim failure). A decision
   this repo's ADRs do not settle is always a `needs:decision`: agents
