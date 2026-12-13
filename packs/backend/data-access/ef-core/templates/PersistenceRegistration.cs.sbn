@@ -12,11 +12,13 @@ public static class PersistenceRegistration
 
     extension(IServiceCollection services)
     {
-        /// <summary>Registers the module's DbContext, if its Infrastructure project has one, with a health check.</summary>
-        public IServiceCollection AddModuleDbContext<TModule>(IConfiguration configuration)
-            where TModule : IModule
+        /// <summary>Registers the DbContext of the module <paramref name="module"/> is in, if its Infrastructure project has one, with a health check.</summary>
+        public IServiceCollection AddModuleDbContextOf(
+            Type module,
+            IConfiguration configuration)
         {
-            var context = ModuleAssemblies.Of<TModule>("Infrastructure").GetTypes()
+            {{ not_null "module" }}
+            var context = ModuleAssemblies.Of(module, "Infrastructure").GetTypes()
                 .SingleOrDefault(type => type is { IsClass: true, IsAbstract: false } && typeof(ModuleDbContext).IsAssignableFrom(type));
 
             return context is null ? services : services.AddModuleDbContext(context, configuration);
