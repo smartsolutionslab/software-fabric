@@ -34,7 +34,9 @@ BuildingBlocks' registration code).
   ```csharp
   public static partial class BillingInfrastructureModule
   {
-      static partial void AddOwnServices(IServiceCollection services, IConfiguration configuration) =>
+      static partial void AddOwnServices(
+          IServiceCollection services,
+          IConfiguration configuration) =>
           services
               .AddOptions<PaymentOptions>().Bind(configuration.GetSection("Payments")).ValidateOnStart().Services
               .AddSingleton<IPaymentGateway, PaymentGateway>();

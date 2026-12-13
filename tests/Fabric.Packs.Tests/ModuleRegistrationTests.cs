@@ -33,7 +33,11 @@ public sealed class ModuleRegistrationTests
         files[Application].ShouldContain("static partial void AddOwnServices(IServiceCollection services);");
         files[Infrastructure].ShouldContain("public static partial class BillingInfrastructureModule");
         files[Infrastructure].ShouldContain("public IServiceCollection AddBillingInfrastructure(IConfiguration configuration)");
-        files[Infrastructure].ShouldContain("static partial void AddOwnServices(IServiceCollection services, IConfiguration configuration);");
+        files[Infrastructure].ShouldContain("""
+                static partial void AddOwnServices(
+                    IServiceCollection services,
+                    IConfiguration configuration);
+            """);
         files[Api].ShouldContain("public static partial class BillingApiModule");
         files[Api].ShouldContain("public IServiceCollection AddBillingApi()");
         files[Api].ShouldContain("static partial void AddOwnServices(IServiceCollection services);");
@@ -117,7 +121,9 @@ public sealed class ModuleRegistrationTests
 
             public static partial class BillingInfrastructureModule
             {
-                static partial void AddOwnServices(IServiceCollection services, IConfiguration configuration) =>
+                static partial void AddOwnServices(
+                    IServiceCollection services,
+                    IConfiguration configuration) =>
                     services
                         .AddKeyedSingleton("billing-region", configuration["Billing:Region"] ?? "none");
             }

@@ -44,7 +44,9 @@ public sealed class AdapterRegistrationTests
 
             public static partial class BillingInfrastructureModule
             {
-                static partial void AddOwnServices(IServiceCollection services, IConfiguration configuration) =>
+                static partial void AddOwnServices(
+                    IServiceCollection services,
+                    IConfiguration configuration) =>
                     services
                         .AddTransient<ISampleStore, SampleStore>();
             }

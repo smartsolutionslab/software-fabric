@@ -28,5 +28,7 @@ public static partial class {{ module.namespace }}InfrastructureModule
         }
     }
 
-    static partial void AddOwnServices(IServiceCollection services, IConfiguration configuration);
+    static partial void AddOwnServices(
+        IServiceCollection services,
+        IConfiguration configuration);
 }
