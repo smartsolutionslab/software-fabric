@@ -63,7 +63,10 @@ public sealed class CallerIdentityTests
                 var builder = WebApplication.CreateSlimBuilder();
                 builder.WebHost.UseUrls("http://127.0.0.1:0");
                 builder.Logging.ClearProviders();
-                builder.Services.AddAuthentication("test").AddScheme<AuthenticationSchemeOptions, SignedInWithoutASubject>("test", null);
+                builder.Services.AddAuthentication("test")
+                    .AddScheme<AuthenticationSchemeOptions, SignedInWithoutASubject>(
+                        "test",
+                        null);
                 builder.Services.AddAuthorization().AddPersonRequirement();
                 builder.Services.AddSingleton(Substitute.For<IDispatcher>());
                 var app = builder.Build();
@@ -75,13 +78,19 @@ public sealed class CallerIdentityTests
             }
 
             /// <summary>Signs in a request with the header X-Signed-In as a user with a name and no subject.</summary>
-            private sealed class SignedInWithoutASubject(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
+            private sealed class SignedInWithoutASubject(
+                IOptionsMonitor<AuthenticationSchemeOptions> options,
+                ILoggerFactory logger,
+                UrlEncoder encoder)
                 : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
             {
-                protected override Task<AuthenticateResult> HandleAuthenticateAsync() =>
-                    Task.FromResult(Request.Headers.ContainsKey("X-Signed-In")
-                        ? AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity([new Claim("name", "developer")], "test")), "test"))
-                        : AuthenticateResult.NoResult());
+                protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+                {
+                    if (!Request.Headers.ContainsKey("X-Signed-In")) return Task.FromResult(AuthenticateResult.NoResult());
+
+                    var user = new ClaimsPrincipal(new ClaimsIdentity([new Claim("name", "developer")], "test"));
+                    return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(user, "test")));
+                }
             }
         }
         """;
