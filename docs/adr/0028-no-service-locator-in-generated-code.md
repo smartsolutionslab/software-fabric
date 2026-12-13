@@ -78,8 +78,11 @@ together, and by the few types that cannot know the service's type before they r
 - The hand-rolled `Dispatcher` takes the way to a handler of its own scope, a `Func<Type, object>` its registration
   hands it, since a marked type holds no provider and a handler must come from the scope of whoever sent the request.
   Code that created one by hand passes `provider.GetRequiredService`.
-- Wolverine's `Dispatcher` takes `IMessageBus? bus = null`: the container leaves the bus out where Wolverine is not
-  registered, and sending then fails with a message that says so.
+- Wolverine's `Dispatcher` takes `IMessageBus bus`, required (the owner's answer on #1002): a container that registers
+  the dispatcher and no Wolverine fails when it is validated, at start-up, not when the first request is sent. The
+  Wolverine mediator needs the Wolverine messaging library, so every host that has the dispatcher has the bus, and a
+  module's own test gets Wolverine from `tests.module-host-services`. A test that creates the dispatcher by hand
+  passes it a started Wolverine's bus, or stands in for `IDispatcher` when it sends nothing.
 - On Marten with a broker, the aggregate store opens its outboxed session through a function the event store's
   registration hands it, beside the staged-events log; the store names no provider.
 - `TenantSchemas.Of` takes the tenant source and the configuration; `ModuleVectorIndex` under a schema per tenant takes

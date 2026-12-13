@@ -3,7 +3,7 @@
 {{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ said = union ? (`answer.Value` | should_be_of_type `string`) : `answer.Value` ~}}
 {{~ wolverine = project["backend.mediator"] == "wolverine" ~}}
-{{~ no_handlers = wolverine ? "new Dispatcher()" : "new Dispatcher(new ServiceCollection().BuildServiceProvider().GetRequiredService)" ~}}
+{{~ no_handlers = wolverine ? "new NoHandlers()" : "new Dispatcher(new ServiceCollection().BuildServiceProvider().GetRequiredService)" ~}}
 {{~ if option ~}}
 using System.Text.Json;
 {{~ end ~}}
@@ -587,7 +587,7 @@ public sealed class AgentTests
     {
         var services = new ServiceCollection()
             .AddSingleton(model)
-            .AddSingleton<RecordingDispatcher>(provider => new RecordingDispatcher(new Dispatcher(provider.GetService<IMessageBus>())))
+            .AddSingleton<RecordingDispatcher>(provider => new RecordingDispatcher(new Dispatcher(provider.GetRequiredService<IMessageBus>())))
             .AddSingleton<IDispatcher>(provider => provider.GetRequiredService<RecordingDispatcher>())
             .AddWolverine(options =>
             {
@@ -601,6 +601,20 @@ public sealed class AgentTests
         // Wolverine's runtime is the hosted service a host would start.
         ((IHostedService)services.GetRequiredService<IWolverineRuntime>()).StartAsync(CancellationToken.None).GetAwaiter().GetResult();
         return services;
+    }
+
+    /// <summary>The dispatcher of a test that sends nothing: Wolverine's takes a bus, which such a test has not started.</summary>
+    private sealed class NoHandlers : IDispatcher
+    {
+        public Task<TResult> SendAsync<TResult>(
+            ICommand<TResult> command,
+            CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("This test starts no Wolverine, so it sends no request.");
+
+        public Task<TResult> QueryAsync<TResult>(
+            IQuery<TResult> query,
+            CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("This test starts no Wolverine, so it sends no request.");
     }
 {{~ else ~}}
     /// <summary>What the host provides, with the stand-in model and a dispatcher that keeps what it sends.</summary>
