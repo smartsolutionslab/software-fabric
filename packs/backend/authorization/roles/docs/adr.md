@@ -7,7 +7,7 @@
 
 Being signed in is not enough for every endpoint: access can depend on the user's roles in the identity provider. Roles are checked in exactly one place, a module's authorization policies.
 
-**A module registers its own policies.** Its Api project has one `IModulePolicies` (`<Module>Policies`), found by assembly scan like `IModule`, which adds policies under the names its Application project declares in `<Module>PolicyNames`, `<module>.<permission>` (`billing.approve-invoices`), each requiring one or more roles with `RequireRole`. `AddModuleInfrastructure` registers them. An endpoint names a policy with `RequireAuthorization(BillingPolicyNames.ApproveInvoices)`; handlers never check roles themselves.
+**A module registers its own policies.** Its Api project has one `IModulePolicies` (`<Module>Policies`), found by assembly scan like `IModule`, which adds policies under the names its Application project declares in `<Module>PolicyNames`, `<module>.<permission>` (`billing.approve-invoices`), each requiring one or more roles with `RequireRole`. The module's `<Module>ApiModule` registers them (`AddModulePolicies`). An endpoint names a policy with `RequireAuthorization(BillingPolicyNames.ApproveInvoices)`; handlers never check roles themselves.
 
 {{ role_mapping_adr }} The roles live in the identity provider, not in the application: there is no role table and no role-management screen.
 

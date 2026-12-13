@@ -43,10 +43,8 @@ public sealed class DashboardEndpoints : IEndpoint
 using {{ namespace }}.BuildingBlocks.Api;
 using {{ namespace }}.BuildingBlocks.Messaging;
 using {{ namespace }}.Modules.Dashboards.Application;
-using {{ namespace }}.Modules.Dashboards.Application.Commands.RemoveDashboard;
 using {{ namespace }}.Modules.Dashboards.Application.Queries.GetDashboard;
 using {{ namespace }}.Modules.Dashboards.Application.Queries.ListDashboards;
-using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -76,7 +74,7 @@ public sealed class DashboardEndpoints : IEndpoint
             {
                 if (id == Guid.Empty) return Refused<Guid>(DashboardsFailures.InvalidId());
 
-                return (await dispatcher.SendAsync(request.ToCommand(id), cancellationToken)).ToHttpResult();
+                return (await dispatcher.SendAsync(request.ToSaveDashboard(id), cancellationToken)).ToHttpResult();
             });
         endpoints.MapDelete(
             "/{id:guid}",
@@ -84,9 +82,7 @@ public sealed class DashboardEndpoints : IEndpoint
             {
                 if (id == Guid.Empty) return Refused<Unit>(DashboardsFailures.NotFound(id));
 
-                return (await dispatcher.SendAsync(
-                new RemoveDashboard(DashboardId.From(id)),
-                cancellationToken)).ToHttpResult();
+                return (await dispatcher.SendAsync(id.ToRemoveDashboard(), cancellationToken)).ToHttpResult();
             });
     }
 

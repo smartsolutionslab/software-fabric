@@ -1,0 +1,19 @@
+namespace {{ namespace }}.Architecture.Tests;
+
+/// <summary>
+/// The folders whose C# a tool writes, not people: EF Core's migrations, and those the chosen packs add. The style rules
+/// leave their files as the tool wrote them.
+/// </summary>
+public static class GeneratedCode
+{
+    private static readonly string[] Folders =
+    [
+        "/Migrations/",
+{{~ if slots["tests.architecture.generated-folders"] != "" ~}}
+{{ slots["tests.architecture.generated-folders"] }}
+{{~ end ~}}
+    ];
+
+    /// <summary>Whether the file, by its path relative to the project root, lies in one of those folders.</summary>
+    public static bool Holds(string path) => Folders.Any(folder => path.Contains(folder, StringComparison.Ordinal));
+}
