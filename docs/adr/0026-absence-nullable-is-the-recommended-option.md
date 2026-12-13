@@ -63,7 +63,7 @@ absence at all.
   - `NoSentinelStandsForAbsence` (D4), for the two sentinels the proposal names: `Guid.Empty`, `string.Empty` or `""`
     as what a null check falls back to (`name ?? ""`, and the same written as `??=` or as `?:` on a null check),
     which turns "none" into a value the next reader cannot tell from one; and `Guid.Empty` used as a value at all,
-    that is anywhere but compared with `==`, `!=` or `Equals`, which is how code refuses it. Parentheses, a cast or
+    that is anywhere but compared with `==`, `!=`, `Equals` or `CompareTo`, which is how code refuses it. Parentheses, a cast or
     `checked` around either change nothing. It cannot see another sentinel (`-1`, `"none"`, `DateTime.MinValue`), nor an empty string that is
     returned, assigned or passed: an empty string is also an honest value, where `Guid.Empty` never is.
 - **The last two ship report-only for one minor release** (ADR-0021, which names this rule): a project generated with
