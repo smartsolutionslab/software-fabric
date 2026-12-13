@@ -28,10 +28,10 @@ internal static class Repository
     public static CatalogModel Catalog => LoadedCatalog;
 
     /// <summary>
-    /// The packs. Each option asked for is recorded for the test class that is running, and reading all of them as a use
-    /// of every pack (#987).
+    /// The packs. Each option asked for is recorded for the test class that is running, and reading all of them, or the
+    /// errors of loading them, as a use of every pack (#987).
     /// </summary>
-    public static PackLoadResult Packs { get; } = Loaded with { Packs = new RecordedPacks(Loaded.Packs, PackUse.Log, enumerationIsUse: true) };
+    public static RepositoryPacks Packs { get; } = new(Loaded, PackUse.Log);
 
     /// <summary>
     /// The same packs for the generator, and for nothing else: the packs argument of Generator.New, AddModule and
