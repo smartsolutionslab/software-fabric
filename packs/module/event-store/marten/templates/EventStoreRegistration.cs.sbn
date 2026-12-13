@@ -38,7 +38,10 @@ public static class EventStoreRegistration
             var key = infrastructure.GetName().Name!;
             services.AddKeyedSingleton<IDocumentStore>(
                 key,
-                (_, _) => DocumentStore.For(options => eventStore.Configure(options, connectionString, AutoCreate.None)));
+                (_, _) => DocumentStore.For(options => eventStore.Configure(
+                    options,
+                    connectionString,
+                    AutoCreate.None)));
 
             var application = ModuleAssemblies.Of(module, "Application");
             foreach (var adapter in eventStore.Adapters)
