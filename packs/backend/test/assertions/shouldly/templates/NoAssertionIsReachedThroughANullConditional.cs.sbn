@@ -5,10 +5,10 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace {{ namespace }}.Architecture.Tests.Rules;
 
 /// <summary>
-/// No assertion in a test project is reached through <c>?.</c> or <c>?[</c>: <c>me?.Name.ShouldBe("developer")</c> runs no
-/// assertion when <c>me</c> is null, so the test passes without having checked anything. Assert the value is not null
-/// first, <c>me.ShouldNotBeNull().Name.ShouldBe("developer")</c>, or put what is read through <c>?.</c> in parentheses,
-/// <c>(me?.Name).ShouldBe("developer")</c>, so the assertion gets the null. An assertion is a call of a method
+/// No assertion in a test project is reached through <c>?.</c> or <c>?[</c>: an assertion called on <c>me?.Name</c>
+/// runs nothing when <c>me</c> is null, so the test passes without having checked anything. Assert the value is not
+/// null first, <c>me.ShouldNotBeNull().Name.ShouldBe("developer")</c>, or put what is read through the
+/// conditional in parentheses, so the assertion gets the null. An assertion is a call of a method
 /// whose name starts with <c>Should</c>, as every assertion of Shouldly does. Sources under <c>tests/</c> are parsed.
 /// </summary>
 public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureRule
@@ -42,8 +42,7 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
 
             var line = text.Lines.GetLineFromPosition(assertion.SpanStart).LineNumber + 1;
             yield return $"{path}:{line}: {assertion.Identifier.Text} is reached through ?. and is skipped when the value before " +
-                "the ?. is null. Assert that value is not null first (me.ShouldNotBeNull().Name.ShouldBe(\"developer\")), or put what is read " +
-                "through ?. in parentheses ((me?.Name).ShouldBe(\"developer\")).";
+                "it is null. Assert that value is not null first, or put what is read through ?. in parentheses.";
         }
     }
 

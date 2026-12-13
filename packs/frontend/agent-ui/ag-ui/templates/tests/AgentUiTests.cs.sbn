@@ -63,7 +63,7 @@ public class AgentUiTests({{ integration_fixture }})
 
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
         {{ `response.StatusCode` | should_be `HttpStatusCode.OK` `body` }};
-        {{ `(response.Content.Headers.ContentType?.MediaType)` | should_be `"text/event-stream"` }};
+        {{ ((`response.Content.Headers.ContentType` | should_not_be_null_as `System.Net.Http.Headers.MediaTypeHeaderValue`) + `.MediaType`) | should_be `"text/event-stream"` }};
         var events = Events(body);
         {{ `Types(events).First()` | should_be `"RUN_STARTED"` }};
         {{ `Types(events).Last()` | should_be `"RUN_FINISHED"` }};
