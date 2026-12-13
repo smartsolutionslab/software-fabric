@@ -56,6 +56,85 @@ public sealed partial class NullConditionalAssertionTests
 
         """;
 
+    private const string SkippedProbe = "tests/Architecture.Tests/SkippedAssertionProbe.cs";
+
+    /// <summary>
+    /// Assertions a <c>?.</c> or <c>?[</c> skips without being called on it: as an argument, an index, in an interpolated
+    /// string, an initialiser or a collection expression of the skipped part, levels below the conditional. A line the rule
+    /// must name ends in <c>// skipped</c>; no other line may be named.
+    /// </summary>
+    private const string ShouldlySkippedProbe = """
+        namespace Shop.Architecture.Tests;
+
+        public static class SkippedAssertionProbe
+        {
+            public static void Check(
+                string? actual,
+                Action<string>? consume,
+                Dictionary<string, int>? counts,
+                List<string>? names)
+            {
+                consume?.Invoke(actual.ShouldNotBeNull()); // skipped
+                counts?[actual.ShouldNotBeNull()].ShouldBe(1); // skipped
+                names?.Take(2).ToList().Add(actual.ShouldNotBeNull()); // skipped
+                consume?.Invoke($"{actual.ShouldNotBeNull()}!"); // skipped
+                names?.AddRange([actual.ShouldNotBeNull()]); // skipped
+                consume?.Invoke(new UriBuilder { Host = actual.ShouldNotBeNull() }.Host); // skipped
+                names?.Find(name => name.Length > 1)?.ToList().Add(actual.ShouldNotBeNull()[0]); // skipped
+                consume?.Invoke(Should.Throw<InvalidOperationException>(Fail).Message); // skipped
+                names!.ForEach(name => consume?.Invoke(name.ShouldNotBeNull())); // skipped
+                consume?.Invoke((actual.ShouldNotBeNull())); // skipped
+                consume?.Invoke(actual ?? "none");
+                names?.ForEach(name => name.ShouldNotBeNull());
+                names?.ForEach(Local);
+                consume!.Invoke(actual.ShouldNotBeNull());
+                Should.NotThrow(() => consume?.Invoke("a"));
+                (names?.Count).ShouldBe(1);
+
+                static void Local(string name) => name.ShouldNotBeNull();
+
+                static void Fail() => throw new InvalidOperationException("probe");
+            }
+        }
+
+        """;
+
+    private const string AwesomeAssertionsSkippedProbe = """
+        namespace Shop.Architecture.Tests;
+
+        public static class SkippedAssertionProbe
+        {
+            public static void Check(
+                string? actual,
+                Action<string>? consume,
+                Dictionary<string, int>? counts,
+                List<string>? names)
+            {
+                consume?.Invoke(actual.Should().NotBeNull().And.Value()); // skipped
+                counts?[actual.Should().NotBeNull().And.Value()].Should().Be(1); // skipped
+                names?.Take(2).ToList().Add(actual.Should().NotBeNull().And.Value()); // skipped
+                consume?.Invoke($"{actual.Should().NotBeNull().And.Value()}!"); // skipped
+                names?.AddRange([actual.Should().NotBeNull().And.Value()]); // skipped
+                consume?.Invoke(new UriBuilder { Host = actual.Should().NotBeNull().And.Value() }.Host); // skipped
+                names?.Find(name => name.Length > 1)?.ToList().Add(actual.Should().NotBeNull().And.Value()[0]); // skipped
+                consume?.Invoke(FluentActions.Invoking(Fail).Should().Throw<InvalidOperationException>().Value().Message); // skipped
+                names!.ForEach(name => consume?.Invoke(name.Should().NotBeNull().And.Value())); // skipped
+                consume?.Invoke((actual.Should().NotBeNull().And.Value())); // skipped
+                consume?.Invoke(actual ?? "none");
+                names?.ForEach(name => name.Should().NotBeNull());
+                names?.ForEach(Local);
+                consume!.Invoke(actual.Should().NotBeNull().And.Value());
+                FluentActions.Invoking(() => consume?.Invoke("a")).Should().NotThrow();
+                (names?.Count).Should().Be(1);
+
+                static void Local(string name) => name.Should().NotBeNull();
+
+                static void Fail() => throw new InvalidOperationException("probe");
+            }
+        }
+
+        """;
+
     private const string PathsProbeTests = """
         using System.Text.Json.Nodes;
 
@@ -176,6 +255,38 @@ public sealed partial class NullConditionalAssertionTests
         // The failure names the first finding with either library; AwesomeAssertions' BeEmpty quotes no more than that.
         enforced.ShouldContain($"{Probe}:9: {assertion} is reached through ?.", Case.Sensitive, enforced);
         enforced.ShouldContain("failed: 1", Case.Sensitive, enforced);
+    }
+
+    /// <summary>
+    /// The review of #996: the rule read only what an assertion is called on, so an assertion evaluated as an argument of
+    /// a call a <c>?.</c> skips went unnamed. Every line of the probe marked <c>// skipped</c> is named, and no other: not
+    /// an assertion in a lambda or local function passed to the skipped call, which is deferred either way, nor one that
+    /// stands outside the conditional.
+    /// </summary>
+    [Theory]
+    [InlineData("backend.test.assertions=shouldly", ShouldlySkippedProbe)]
+    [InlineData("backend.test.assertions=awesome-assertions", AwesomeAssertionsSkippedProbe)]
+    public void The_rule_names_every_assertion_a_null_conditional_skips_and_no_other(
+        string assertions,
+        string probe)
+    {
+        using var project = new GeneratedProject("lean-crud", assertions);
+        project.Write(SkippedProbe, probe);
+        project.Build();
+
+        var (exitCode, output) = project.Test(ArchitectureTests);
+
+        exitCode.ShouldBe(0, output);
+        output.ShouldContain($"skipped Shop.Architecture.Tests.ArchitectureRulesTests.Rule_holds(rule: \"{Rule}\")", customMessage: output);
+        var lines = probe.Split('\n');
+        var expected = Enumerable.Range(1, lines.Length)
+            .Where(line => lines[line - 1].EndsWith("// skipped", StringComparison.Ordinal))
+            .ToList();
+        expected.Count.ShouldBe(10);
+        var named = Enumerable.Range(1, lines.Length)
+            .Where(line => output.Contains($"{SkippedProbe}:{line}: ", StringComparison.Ordinal))
+            .ToList();
+        named.ShouldBe(expected, output);
     }
 
     /// <summary>
