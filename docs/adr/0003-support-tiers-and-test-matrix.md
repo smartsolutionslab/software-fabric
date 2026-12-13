@@ -101,9 +101,10 @@ tests and profiles its change can alter.
 generator's own tests (`Fabric.Core.Tests`, `Fabric.Cli.Tests`) and the
 Release build run on every push, first, as the fast stage. Of
 `Fabric.Packs.Tests`, a change to an option's pack runs the classes that
-asked for that pack, by a record a full run on `main` keeps of the packs
-each class asked for; a change to a test class runs it and the classes that
-name it; documentation runs none; anything else, the generator, the catalog,
+asked for that pack, by a record of the packs each class asked for that a
+full run on `main` uploads as an artifact of its run; a change to a test
+class runs it, the classes that name it and the classes that read the test
+sources; documentation runs none; anything else, the generator, the catalog,
 a base pack, the build scripts and the workflows among them, runs every
 class, and so does a record that is missing or of another state of the
 repository. The profile jobs already ran only the profiles a change affects
@@ -114,11 +115,19 @@ the check is on the same commit as the ready run's, and a skipped or passing
 check on a draft would let the commit merge untested. Marking the pull
 request ready for review starts the run that owes the rest.
 
-**An unchanged diff keeps its result.** When a pull request's diff against
-its base is byte for byte the one a run already passed, and that run owed
-the same tests and profiles, the test shards and profile jobs are not run
-again; `build` passes, naming that run. Merging `main` into a branch whose
-files `main` did not touch is the usual case.
+**An unchanged diff keeps its result.** When a pull request's own diff, its
+head against the commit it shares with its base, is byte for byte the one an
+earlier run of the pull request already passed, and that run owed the same
+tests and profiles, the test shards and profile jobs are not run again;
+`build` passes, naming that run. Merging `main` into a branch whose files
+`main` did not touch is the usual case.
+
+**What is skipped is decided by what a pull request cannot write.** The
+earlier run is found in GitHub's record of runs: a successful run of the
+workflow for this pull request, of a commit whose diff is recomputed from
+git, that left an artifact naming what it owed. The pack record is an
+artifact of a run on `main`. No cache entry decides either: any job of an
+earlier commit of a pull request can write one.
 
 **Every push to `main` runs everything**, so "nothing is supported that the
 matrix does not build" holds on `main` and in the nightly matrix as before:

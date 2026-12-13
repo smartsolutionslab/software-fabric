@@ -53,8 +53,8 @@ dotnet run --project src/Fabric.Cli -- matrix --catalog catalog/catalog.yaml --p
   --extra build/matrix-extra.yaml --output build/matrix.json
 ```
 
-- Every pull request generates every combination of the file
-  (`build/matrix-generate.sh`, the `matrix-generation` job of
+- Every pull request that is not a draft generates every combination of the
+  file (`build/matrix-generate.sh`, the `matrix-generation` job of
   `.github/workflows/ci.yml`); a combination that fails to generate fails
   the PR. The nightly run (`.github/workflows/matrix.yml`) builds each one
   and runs its unit, architecture and integration tests and its frontend's
@@ -196,7 +196,8 @@ this pack.
   `IntegrationVocabularyTests.No_pack_refuses_its_tests_to_an_integration_option_or_test_framework_other_than_aspire_fixture_and_xunit`,
   `IdentityVocabularyTests.No_pack_refuses_another_identity_provider_or_auth_client`).
 - The matrix covers the branches: the pack's option meets each option of
-  the dimension it reads in some combination, every PR generates them all
+  the dimension it reads in some combination, every PR that is not a draft
+  generates them all
   (`build/matrix-generate.sh`), and the nightly run builds and tests them
   (`.github/workflows/matrix.yml`).
 
