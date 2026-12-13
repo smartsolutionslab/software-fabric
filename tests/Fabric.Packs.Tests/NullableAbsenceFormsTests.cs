@@ -27,6 +27,10 @@ public sealed class NullableAbsenceFormsTests
 
     private static readonly int[] SentinelsStandingForAbsence = [23, 25, 27, 29, 31, 33, 35, 37, 39, 41, 43, 45, 47, 49];
 
+    private static readonly int[] EmptyComparedByAMethod = [5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27];
+
+    private static readonly int[] EmptyHandedOn = [29, 31];
+
     private static readonly int[] Forgiven = [5, 7, 9, 11, 13, 15, 17];
 
     private static readonly int[] NotForgiven = [19, 21, 23, 25, 27];
@@ -91,6 +95,40 @@ public sealed class NullableAbsenceFormsTests
                 public static Guid Returned() => (Guid.Empty);
             }
             """);
+        project.Write($"{Probes}/EqualsForms.cs", """
+            namespace Shop.Probes;
+
+            public static class EqualsForms
+            {
+                public static bool Receiver(Guid id) => Guid.Empty.Equals(id);
+
+                public static bool ParenthesisedReceiver(Guid id) => (Guid.Empty).Equals(id);
+
+                public static bool CastReceiver(Guid id) => ((Guid)Guid.Empty).Equals(id);
+
+                public static bool ObjectEquals(Guid id) => object.Equals(Guid.Empty, id);
+
+                public static bool BareEquals(Guid id) => Equals(id, Guid.Empty);
+
+                public static bool Comparer(Guid id) => EqualityComparer<Guid>.Default.Equals(id, Guid.Empty);
+
+                public static bool Compared(Guid id) => id.CompareTo(Guid.Empty) == 0;
+
+                public static bool ComparedFrom(Guid id) => Guid.Empty.CompareTo(id) != 0;
+
+                public static bool EmptyString(string name) => string.Empty.Equals(name);
+
+                public static bool Quotes(string name) => "".Equals(name);
+
+                public static bool StringEquals(string name) => string.Equals(name, string.Empty);
+
+                public static bool Ordinal(string name) => string.Equals(name, string.Empty, StringComparison.Ordinal);
+
+                public static string Written() => Guid.Empty.ToString();
+
+                public static Guid Passed() => Guid.Parse(Guid.Empty.ToString()) == Guid.NewGuid() ? Find(Guid.Empty) : Find((Guid.Empty));
+            }
+            """);
         project.Write($"{Probes}/ForgivenForms.cs", """
             namespace Shop.Probes;
 
@@ -153,6 +191,16 @@ public sealed class NullableAbsenceFormsTests
         foreach (var line in SentinelsStandingForAbsence)
         {
             Occurrences(output, $"{Probes}/SentinelForms.cs:{line}:").ShouldBe(1, $"line {line} is one finding.\n{output}");
+        }
+
+        foreach (var line in EmptyComparedByAMethod)
+        {
+            output.ShouldNotContain($"{Probes}/EqualsForms.cs:{line}:", Case.Sensitive, output);
+        }
+
+        foreach (var line in EmptyHandedOn)
+        {
+            output.ShouldContain($"{Probes}/EqualsForms.cs:{line}:", customMessage: output);
         }
 
         foreach (var line in Forgiven)
