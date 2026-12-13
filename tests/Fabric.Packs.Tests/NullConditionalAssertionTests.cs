@@ -190,6 +190,33 @@ public sealed partial class NullConditionalAssertionTests
                 static string Describe(string? value) => value ?? "none";
         """ + ProbeTail;
 
+    /// <summary>
+    /// Shouldly's assertions that are not named after <c>Should</c>: the static class <c>DynamicShould</c> and the
+    /// extension <c>AssertAwesomely</c> its own assertions are built on, each by qualified name, alias and static import.
+    /// The file lies under <c>tests/</c> in no project, where the rule reads it all the same.
+    /// </summary>
+    private const string ShouldlyOtherClassesProbe = """
+        using static Shouldly.DynamicShould;
+        using D = Shouldly.DynamicShould;
+        using C = Shouldly.ShouldlyCoreExtensions;
+
+        """ + ProbeHead + """
+                consume?.Invoke(Shouldly.DynamicShould.Throw<InvalidOperationException>(Fail).Message); // skipped
+                consume?.Invoke(global::Shouldly.DynamicShould.Throw<InvalidOperationException>(Fail).Message); // skipped
+                consume?.Invoke(D.Throw<InvalidOperationException>(Fail).Message); // skipped
+                consume?.Invoke(Described(() => HaveProperty(actual, "Length"))()); // deferred
+                consume?.Invoke(Now(HaveProperty(actual, "Length"))); // skipped
+                consume?.Invoke(Now(actual.AssertAwesomely(IsSome, actual, "some"))); // skipped
+                consume?.Invoke(Now(C.AssertAwesomely(actual, IsSome, actual, "some"))); // skipped
+                consume?.Invoke(Now(Shouldly.ShouldlyCoreExtensions.AssertAwesomely( // skipped
+                    actual,
+                    IsSome,
+                    actual,
+                    "some")));
+                consume!.Invoke(D.Throw<InvalidOperationException>(Fail).Message);
+                consume?.Invoke(Now(D.ToString()));
+        """ + ProbeTail;
+
     /// <summary>AwesomeAssertions' actions through a static import; the assertion is still <c>Should()</c>.</summary>
     private const string AwesomeAssertionsStaticImportProbe = """
         using static AwesomeAssertions.FluentActions;
@@ -218,6 +245,22 @@ public sealed partial class NullConditionalAssertionTests
                 consume?.Invoke(Aw.AssertionExtensions.Should(actual).NotBeNull().And.Subject); // skipped
                 consume?.Invoke(Aw::AssertionExtensions.Should(actual).NotBeNull().And.Subject); // skipped
                 consume!.Invoke(Should(actual).NotBeNull().And.Subject);
+        """ + ProbeTail;
+
+    /// <summary>
+    /// A failure raised without <c>Should()</c>, through the assertion chain custom assertions are written with. In no
+    /// project, as above.
+    /// </summary>
+    private const string AwesomeAssertionsChainProbe = """
+        using AwesomeAssertions.Execution;
+
+        """ + ProbeHead + """
+                var chain = AssertionChain.GetOrCreate();
+                consume?.Invoke(Now(chain.ForCondition(actual is not null).FailWith("none"))); // skipped
+                consume?.Invoke(Now(AssertionChain.GetOrCreate().ForCondition(actual is not null).FailWith("none"))); // skipped
+                consume?.Invoke(Now(global::AwesomeAssertions.Execution.AssertionChain.GetOrCreate().FailWith("none"))); // skipped
+                consume!.Invoke(Now(chain.ForCondition(actual is not null).FailWith("none")));
+                consume?.Invoke(Now(chain.ForCondition(actual is not null)));
         """ + ProbeTail;
 
     private const string PathsProbeTests = """
@@ -397,6 +440,7 @@ public sealed partial class NullConditionalAssertionTests
         [
             ("tests/Architecture.Tests/QualifiedProbe.cs", ProbeNamed(ShouldlyQualifiedProbe, "QualifiedProbe")),
             ("tests/Architecture.Tests/StaticImportProbe.cs", ProbeNamed(ShouldlyStaticImportProbe, "StaticImportProbe")),
+            ("tests/Probes/OtherClassesProbe.cs", ProbeNamed(ShouldlyOtherClassesProbe, "OtherClassesProbe")),
         ];
 
         NamedLinesShouldBeTheSkippedOnes(project, probes);
@@ -410,6 +454,7 @@ public sealed partial class NullConditionalAssertionTests
         [
             ("tests/Architecture.Tests/StaticImportProbe.cs", ProbeNamed(AwesomeAssertionsStaticImportProbe, "StaticImportProbe")),
             ("tests/Probes/StaticCallProbe.cs", ProbeNamed(AwesomeAssertionsStaticCallProbe, "StaticCallProbe")),
+            ("tests/Probes/ChainProbe.cs", ProbeNamed(AwesomeAssertionsChainProbe, "ChainProbe")),
         ];
 
         NamedLinesShouldBeTheSkippedOnes(project, probes);
