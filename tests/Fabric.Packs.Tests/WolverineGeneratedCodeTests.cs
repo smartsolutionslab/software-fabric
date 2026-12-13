@@ -178,4 +178,20 @@ public sealed class WolverineGeneratedCodeTests
         generated.ShouldNotContain("Commands.Shout.ShoutHandler");
         project.Build();
     }
+
+    [Fact]
+    public void When_a_host_does_not_compile_the_script_fails_with_the_compilers_errors()
+    {
+        using var project = new GeneratedProject(Profile, "backend.mediator=wolverine");
+        project.AddModule("billing");
+        project.Write(
+            "src/Modules/Billing/Billing.Application/Broken.cs",
+            "namespace Shop.Modules.Billing.Application;\n\npublic sealed class Broken\n{\n    public int Value => ;\n}\n");
+
+        var (exitCode, output) = Shell.Run(project.ProjectDirectory, "bash", ".github/scripts/codegen.sh");
+
+        exitCode.ShouldNotBe(0, output);
+        output.ShouldContain("Broken.cs", Case.Sensitive, output);
+        output.ShouldContain("error CS", Case.Sensitive, output);
+    }
 }
