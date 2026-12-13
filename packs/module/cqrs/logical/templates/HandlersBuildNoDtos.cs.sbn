@@ -72,7 +72,10 @@ public sealed class {{ module.namespace }}HandlersBuildNoDtos : IArchitectureRul
             position += twoBytes ? 2 : 1;
 
             if ((code == OpCodes.Newobj || code == OpCodes.Call || code == OpCodes.Ldtoken)
-                && method.Module.ResolveMember(BitConverter.ToInt32(il, position), typeArguments, methodArguments) is ConstructorInfo constructor)
+                && method.Module.ResolveMember(
+                    BitConverter.ToInt32(il, position),
+                    typeArguments,
+                    methodArguments) is ConstructorInfo constructor)
             {
                 yield return constructor;
             }
@@ -81,13 +84,16 @@ public sealed class {{ module.namespace }}HandlersBuildNoDtos : IArchitectureRul
         }
     }
 
-    private static int OperandSize(OpCode code, byte[] il, int position) => code.OperandType switch
-    {
-        OperandType.InlineNone => 0,
-        OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
-        OperandType.InlineVar => 2,
-        OperandType.InlineI8 or OperandType.InlineR => 8,
-        OperandType.InlineSwitch => 4 + (4 * BitConverter.ToInt32(il, position)),
-        _ => 4,
-    };
+    private static int OperandSize(
+        OpCode code,
+        byte[] il,
+        int position) => code.OperandType switch
+        {
+            OperandType.InlineNone => 0,
+            OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+            OperandType.InlineVar => 2,
+            OperandType.InlineI8 or OperandType.InlineR => 8,
+            OperandType.InlineSwitch => 4 + (4 * BitConverter.ToInt32(il, position)),
+            _ => 4,
+        };
 }

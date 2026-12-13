@@ -5,7 +5,9 @@ An agent lives in a module's Application project and a command or query runs it;
 ```csharp
 public static class BillingAgent
 {
-    public static AIAgent Create(IChatClient model, IDispatcher dispatcher) =>
+    public static AIAgent Create(
+        IChatClient model,
+        IDispatcher dispatcher) =>
         model.AsAIAgent(
             instructions: "Answer questions about invoices. Look every invoice up; never guess.",
             name: "billing",

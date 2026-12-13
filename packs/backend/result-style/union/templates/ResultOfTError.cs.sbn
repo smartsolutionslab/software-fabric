@@ -5,6 +5,8 @@ namespace {{ namespace }}.Kernel;
 /// them, never an <see cref="ApiError"/>. Application passes the error on as an <see cref="ApiError"/> with the status it
 /// chooses: <c>if (paid is DomainError error) return ApiError.From(error, HttpStatusCode.Conflict);</c>.
 /// </summary>
-public union Result<T, TError>(T, TError)
+public union Result<T, TError>(
+    T,
+    TError)
     where T : notnull
     where TError : notnull;

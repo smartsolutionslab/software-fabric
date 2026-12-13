@@ -6,17 +6,26 @@ namespace {{ namespace }}.Modules.Dashboards.Application.DTOs;
 
 public static class DashboardMappings
 {
-    public static DashboardDto ToDashboardDto(this Dashboard dashboard)
+    extension(Dashboard dashboard)
     {
-        {{ not_null "dashboard" }}
-        return new DashboardDto(dashboard.Id{{ if ddd }}.Value{{ end }}, dashboard.Name{{ if ddd }}.Value{{ end }}, [.. dashboard.Widgets.Select(widget => widget.ToDto())]);
+        public DashboardDto ToDashboardDto()
+        {
+            {{ not_null "dashboard" }}
+            return new DashboardDto(
+                dashboard.Id{{ if ddd }}.Value{{ end }},
+                dashboard.Name{{ if ddd }}.Value{{ end }},
+                [.. dashboard.Widgets.Select(widget => widget.ToDto())]);
+        }
     }
 {{~ if module.values["module.style"] != "event-sourced" ~}}
 
-    public static DashboardSummaryDto ToDashboardSummaryDto(this Dashboard dashboard)
+    extension(Dashboard dashboard)
     {
-        {{ not_null "dashboard" }}
-        return new DashboardSummaryDto(dashboard.Id{{ if ddd }}.Value{{ end }}, dashboard.Name{{ if ddd }}.Value{{ end }}, dashboard.Widgets.Count);
+        public DashboardSummaryDto ToDashboardSummaryDto()
+        {
+            {{ not_null "dashboard" }}
+            return new DashboardSummaryDto(dashboard.Id{{ if ddd }}.Value{{ end }}, dashboard.Name{{ if ddd }}.Value{{ end }}, dashboard.Widgets.Count);
+        }
     }
 {{~ end ~}}
 }

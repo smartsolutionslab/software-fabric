@@ -10,26 +10,32 @@ namespace Microsoft.Extensions.DependencyInjection;
 public static class ServerEventsRegistration
 {
 {{~ if project["backend.auth"] == "none" ~}}
-    /// <summary>
-    /// SignalR on the edge, for its hub at /hubs/events. The services' browser events reach it over the broker, through
-    /// <c>BrowserEventConsumer</c>; the edge itself sends nothing else.
-    /// </summary>
-    public static IServiceCollection AddServerEvents(this IServiceCollection services)
+    extension(IServiceCollection services)
     {
-        services.AddSignalR();
-        return services;
+        /// <summary>
+        /// SignalR on the edge, for its hub at /hubs/events. The services' browser events reach it over the broker, through
+        /// <c>BrowserEventConsumer</c>; the edge itself sends nothing else.
+        /// </summary>
+        public IServiceCollection AddServerEvents()
+        {
+            services.AddSignalR();
+            return services;
+        }
     }
 {{~ else ~}}
-    /// <summary>
-    /// SignalR on the edge, for its hub at /hubs/events. The services' browser events reach it over the broker, through
-    /// <c>BrowserEventConsumer</c>; the edge itself sends nothing else. A browser cannot put a header on a WebSocket or an
-    /// EventSource, so SignalR's client sends the access token as the access_token query parameter there; the bearer
-    /// handler reads it for the hub's path only.
-    /// </summary>
-    public static IServiceCollection AddServerEvents(this IServiceCollection services)
+    extension(IServiceCollection services)
     {
-        services.AddSignalR();
-        return {{ accept_query_token "services" `"/hubs/events"` | string.replace "\n" "\n        " }};
+        /// <summary>
+        /// SignalR on the edge, for its hub at /hubs/events. The services' browser events reach it over the broker, through
+        /// <c>BrowserEventConsumer</c>; the edge itself sends nothing else. A browser cannot put a header on a WebSocket or an
+        /// EventSource, so SignalR's client sends the access token as the access_token query parameter there; the bearer
+        /// handler reads it for the hub's path only.
+        /// </summary>
+        public IServiceCollection AddServerEvents()
+        {
+            services.AddSignalR();
+            return {{ accept_query_token "services" `"/hubs/events"` | string.replace "\n" "\n        " }};
+        }
     }
 {{~ end ~}}
 }
@@ -47,23 +53,29 @@ namespace Microsoft.Extensions.DependencyInjection;
 public static class ServerEventsRegistration
 {
 {{~ if project["backend.auth"] == "none" ~}}
-    /// <summary>SignalR and <see cref="IBrowserEvents"/>, which sends through the hub at /hubs/events.</summary>
-    public static IServiceCollection AddServerEvents(this IServiceCollection services)
+    extension(IServiceCollection services)
     {
-        services.AddSignalR();
-        return services.AddScoped<IBrowserEvents, HubBrowserEvents>();
+        /// <summary>SignalR and <see cref="IBrowserEvents"/>, which sends through the hub at /hubs/events.</summary>
+        public IServiceCollection AddServerEvents()
+        {
+            services.AddSignalR();
+            return services.AddScoped<IBrowserEvents, HubBrowserEvents>();
+        }
     }
 {{~ else ~}}
-    /// <summary>
-    /// SignalR and <see cref="IBrowserEvents"/>, which sends through the hub at /hubs/events. A browser cannot put a
-    /// header on a WebSocket or an EventSource, so SignalR's client sends the access token as the access_token query
-    /// parameter there; the bearer handler reads it for the hub's path only.
-    /// </summary>
-    public static IServiceCollection AddServerEvents(this IServiceCollection services)
+    extension(IServiceCollection services)
     {
-        services.AddSignalR();
-        services.AddScoped<IBrowserEvents, HubBrowserEvents>();
-        return {{ accept_query_token "services" `"/hubs/events"` | string.replace "\n" "\n        " }};
+        /// <summary>
+        /// SignalR and <see cref="IBrowserEvents"/>, which sends through the hub at /hubs/events. A browser cannot put a
+        /// header on a WebSocket or an EventSource, so SignalR's client sends the access token as the access_token query
+        /// parameter there; the bearer handler reads it for the hub's path only.
+        /// </summary>
+        public IServiceCollection AddServerEvents()
+        {
+            services.AddSignalR();
+            services.AddScoped<IBrowserEvents, HubBrowserEvents>();
+            return {{ accept_query_token "services" `"/hubs/events"` | string.replace "\n" "\n        " }};
+        }
     }
 {{~ end ~}}
 }

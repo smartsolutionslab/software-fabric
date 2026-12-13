@@ -28,7 +28,10 @@ public sealed class McpHost : WebApplicationFactory<Program>
 {
 {{~ if auth ~}}
     /// <summary>An MCP client of the host, signed in as the user with the permissions, or anonymous for none.</summary>
-    public async Task<McpClient> ConnectAsync(string? user, IReadOnlyList<string> permissions, CancellationToken cancellationToken)
+    public async Task<McpClient> ConnectAsync(
+        string? user,
+        IReadOnlyList<string> permissions,
+        CancellationToken cancellationToken)
     {
         {{ not_null "permissions" }}
 
@@ -49,8 +52,9 @@ public sealed class McpHost : WebApplicationFactory<Program>
     {
         var http = CreateClient();
 {{~ end ~}}
+        var endpoint = new Uri(http.BaseAddress!, McpServerEndpoint.Route);
         var transport = new HttpClientTransport(
-            new HttpClientTransportOptions { Endpoint = new Uri(http.BaseAddress!, McpServerEndpoint.Route), TransportMode = HttpTransportMode.StreamableHttp },
+            new HttpClientTransportOptions { Endpoint = endpoint, TransportMode = HttpTransportMode.StreamableHttp },
             http,
             ownsHttpClient: true);
         return await McpClient.CreateAsync(transport, cancellationToken: cancellationToken);

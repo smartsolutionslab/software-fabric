@@ -11,10 +11,17 @@ namespace {{ namespace }}.Modules.{{ module.namespace }}.Application;
 public interface ISampleSummaries
 {
     /// <summary>Writes the sample's row as its stored events leave it. Call it right after saving the sample's events; committing the module's unit of work saves the row.</summary>
-    Task RecordAsync(Sample sample, CancellationToken cancellationToken);
+    Task RecordAsync(
+        Sample sample,
+        CancellationToken cancellationToken);
 
-    Task<{{ if option }}Option<SampleSummary>{{ else }}SampleSummary?{{ end }}> FindAsync(Guid id, CancellationToken cancellationToken);
+    Task<{{ if option }}Option<SampleSummary>{{ else }}SampleSummary?{{ end }}> FindAsync(
+        Guid id,
+        CancellationToken cancellationToken);
 
     /// <summary>One page of the samples, by name.</summary>
-    Task<PagedResult<SampleSummary>> ListAsync(Page page, PageSize pageSize, CancellationToken cancellationToken);
+    Task<PagedResult<SampleSummary>> ListAsync(
+        Page page,
+        PageSize pageSize,
+        CancellationToken cancellationToken);
 }

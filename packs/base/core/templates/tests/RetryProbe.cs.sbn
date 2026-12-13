@@ -37,7 +37,10 @@ internal static class RetryProbe
     }
 
     /// <param name="client">Configures the probed client beyond the defaults (an opt-in), or returns it unchanged.</param>
-    public static int Attempts(HttpMethod method, Failure failure, Func<IHttpClientBuilder, IHttpClientBuilder> client)
+    public static int Attempts(
+        HttpMethod method,
+        Failure failure,
+        Func<IHttpClientBuilder, IHttpClientBuilder> client)
     {
         lock (OneAtATime)
         {
@@ -45,7 +48,10 @@ internal static class RetryProbe
         }
     }
 
-    private static int Probe(HttpMethod method, Failure failure, Func<IHttpClientBuilder, IHttpClientBuilder> client)
+    private static int Probe(
+        HttpMethod method,
+        Failure failure,
+        Func<IHttpClientBuilder, IHttpClientBuilder> client)
     {
         // Qualified: once a rule references the host project, a bare Host names the {{ namespace }}.Host namespace.
         var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(settings: null);
@@ -86,7 +92,9 @@ internal static class RetryProbe
     {
         public int Attempts { get; private set; }
 
-        protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override HttpResponseMessage Send(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
         {
             Attempts++;
             if (failure == Failure.TransportThrows)
@@ -98,7 +106,9 @@ internal static class RetryProbe
             return new HttpResponseMessage(status) { RequestMessage = request };
         }
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken) =>
             Task.FromResult(Send(request, cancellationToken));
     }
 }

@@ -20,7 +20,9 @@ public sealed class GrpcServicesOnlyDispatch : IArchitectureRule
         foreach (var assembly in model.ModuleAssemblies)
         {
             var api = assembly.GetName().Name!.EndsWith(".Api", StringComparison.Ordinal);
-            foreach (var service in assembly.GetTypes().Where(IsGrpcService).OrderBy(type => type.FullName, StringComparer.Ordinal))
+            foreach (var service in assembly.GetTypes().Where(IsGrpcService).OrderBy(
+                type => type.FullName,
+                StringComparer.Ordinal))
             {
                 if (!api)
                 {

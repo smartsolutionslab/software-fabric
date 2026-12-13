@@ -21,14 +21,22 @@ public sealed class DashboardEndpoints : IEndpoint
     {
         {{ not_null "endpoints" }}
 
-        endpoints.MapGet("/", async (Page page, PageSize pageSize, IDispatcher dispatcher, CancellationToken cancellationToken) =>
-            (await dispatcher.QueryAsync(new ListDashboards(page, pageSize), cancellationToken)).ToHttpResult());
+        endpoints.MapGet(
+            "/",
+            async (Page page, PageSize pageSize, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+                (await dispatcher.QueryAsync(new ListDashboards(page, pageSize), cancellationToken)).ToHttpResult());
         endpoints.MapGet("/{id:guid}", async (Guid id, IDispatcher dispatcher, CancellationToken cancellationToken) =>
             (await dispatcher.QueryAsync(new GetDashboard(id), cancellationToken)).ToHttpResult());
-        endpoints.MapPut("/{id:guid}", async (Guid id, SaveDashboardRequest request, IDispatcher dispatcher, CancellationToken cancellationToken) =>
-            (await dispatcher.SendAsync(new SaveDashboard(id, request.Name, request.Widgets ?? []), cancellationToken)).ToHttpResult());
-        endpoints.MapDelete("/{id:guid}", async (Guid id, IDispatcher dispatcher, CancellationToken cancellationToken) =>
-            (await dispatcher.SendAsync(new RemoveDashboard(id), cancellationToken)).ToHttpResult());
+        endpoints.MapPut(
+            "/{id:guid}",
+            async (Guid id, SaveDashboardRequest request, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+                (await dispatcher.SendAsync(
+                new SaveDashboard(id, request.Name, request.Widgets ?? []),
+                cancellationToken)).ToHttpResult());
+        endpoints.MapDelete(
+            "/{id:guid}",
+            async (Guid id, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+                (await dispatcher.SendAsync(new RemoveDashboard(id), cancellationToken)).ToHttpResult());
     }
 }
 {{ else ~}}
@@ -56,28 +64,30 @@ public sealed class DashboardEndpoints : IEndpoint
     {
         {{ not_null "endpoints" }}
 
-        endpoints.MapGet("/", async (Page page, PageSize pageSize, IDispatcher dispatcher, CancellationToken cancellationToken) =>
-            (await dispatcher.QueryAsync(new ListDashboards(page, pageSize), cancellationToken)).ToHttpResult());
+        endpoints.MapGet(
+            "/",
+            async (Page page, PageSize pageSize, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+                (await dispatcher.QueryAsync(new ListDashboards(page, pageSize), cancellationToken)).ToHttpResult());
         endpoints.MapGet("/{id:guid}", async (Guid id, IDispatcher dispatcher, CancellationToken cancellationToken) =>
             (await dispatcher.QueryAsync(new GetDashboard(id), cancellationToken)).ToHttpResult());
-        endpoints.MapPut("/{id:guid}", async (Guid id, SaveDashboardRequest request, IDispatcher dispatcher, CancellationToken cancellationToken) =>
-        {
-            if (id == Guid.Empty)
+        endpoints.MapPut(
+            "/{id:guid}",
+            async (Guid id, SaveDashboardRequest request, IDispatcher dispatcher, CancellationToken cancellationToken) =>
             {
-                return Refused<Guid>(DashboardsFailures.InvalidId());
-            }
+                if (id == Guid.Empty) return Refused<Guid>(DashboardsFailures.InvalidId());
 
-            return (await dispatcher.SendAsync(request.ToCommand(id), cancellationToken)).ToHttpResult();
-        });
-        endpoints.MapDelete("/{id:guid}", async (Guid id, IDispatcher dispatcher, CancellationToken cancellationToken) =>
-        {
-            if (id == Guid.Empty)
+                return (await dispatcher.SendAsync(request.ToCommand(id), cancellationToken)).ToHttpResult();
+            });
+        endpoints.MapDelete(
+            "/{id:guid}",
+            async (Guid id, IDispatcher dispatcher, CancellationToken cancellationToken) =>
             {
-                return Refused<Unit>(DashboardsFailures.NotFound(id));
-            }
+                if (id == Guid.Empty) return Refused<Unit>(DashboardsFailures.NotFound(id));
 
-            return (await dispatcher.SendAsync(new RemoveDashboard(DashboardId.From(id)), cancellationToken)).ToHttpResult();
-        });
+                return (await dispatcher.SendAsync(
+                new RemoveDashboard(DashboardId.From(id)),
+                cancellationToken)).ToHttpResult();
+            });
     }
 
     // The empty Guid is refused before a dashboard's id is made of it: the id's factory would throw on it, and with the

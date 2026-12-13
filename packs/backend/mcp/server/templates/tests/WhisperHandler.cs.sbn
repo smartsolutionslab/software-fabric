@@ -5,7 +5,9 @@ namespace {{ namespace }}.Mcp.Server.Tests;
 
 public sealed class WhisperHandler : IQueryHandler<Whisper, Result<Shouted, ApiError>>
 {
-    public Task<Result<Shouted, ApiError>> HandleAsync(Whisper query, CancellationToken cancellationToken)
+    public Task<Result<Shouted, ApiError>> HandleAsync(
+        Whisper query,
+        CancellationToken cancellationToken)
     {
         {{ not_null "query" }}
 

@@ -44,7 +44,9 @@ public sealed class {{ module.namespace }}TypeParametersExcludeNull : IArchitect
         var metadata = image.GetMetadataReader();
 
         return [.. assembly.GetTypes()
-            .Where(type => type.IsGenericTypeDefinition && !type.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false))
+            .Where(type => type.IsGenericTypeDefinition && !type.IsDefined(
+                typeof(CompilerGeneratedAttribute),
+                inherit: false))
             .SelectMany(type => DeclaredTypeParameters(type)
                 .Where(parameter => !ExcludesNull(parameter, metadata))
                 .Select(parameter => $"{type.FullName} does not constrain its type parameter {parameter.Name} to exclude null; add where {parameter.Name} : notnull (or class, struct, unmanaged, or a base type or interface that is not nullable), so the rules read a value object it stands for as not nullable."))];
@@ -54,7 +56,9 @@ public sealed class {{ module.namespace }}TypeParametersExcludeNull : IArchitect
     private static IEnumerable<Type> DeclaredTypeParameters(Type type) =>
         type.GetGenericArguments().Skip(type.DeclaringType?.GetGenericArguments().Length ?? 0);
 
-    private static bool ExcludesNull(Type parameter, MetadataReader metadata)
+    private static bool ExcludesNull(
+        Type parameter,
+        MetadataReader metadata)
     {
         // struct and unmanaged.
         if (parameter.GenericParameterAttributes.HasFlag(GenericParameterAttributes.NotNullableValueTypeConstraint))
@@ -65,10 +69,7 @@ public sealed class {{ module.namespace }}TypeParametersExcludeNull : IArchitect
         // notnull, and class where nullability is enabled; class? and no constraint there are nullable, and anything
         // where it is disabled is oblivious.
         var context = Context(parameter.DeclaringType);
-        if ((Annotation(parameter.GetCustomAttributesData()) ?? context) == NotAnnotated)
-        {
-            return true;
-        }
+        if ((Annotation(parameter.GetCustomAttributesData()) ?? context) == NotAnnotated) return true;
 
         var definition = metadata.GetGenericParameter((GenericParameterHandle)MetadataTokens.EntityHandle(parameter.MetadataToken));
         return definition.GetConstraints()
@@ -82,10 +83,7 @@ public sealed class {{ module.namespace }}TypeParametersExcludeNull : IArchitect
         for (; type is not null; type = type.DeclaringType)
         {
             var context = type.GetCustomAttributesData().FirstOrDefault(attribute => attribute.AttributeType.FullName == NullableContextAttribute);
-            if (context is not null)
-            {
-                return (byte)context.ConstructorArguments[0].Value!;
-            }
+            if (context is not null) return (byte)context.ConstructorArguments[0].Value!;
         }
 
         return 0;
@@ -103,16 +101,15 @@ public sealed class {{ module.namespace }}TypeParametersExcludeNull : IArchitect
             })
             .FirstOrDefault();
 
-    private static byte? Annotation(MetadataReader metadata, CustomAttributeHandleCollection attributes)
+    private static byte? Annotation(
+        MetadataReader metadata,
+        CustomAttributeHandleCollection attributes)
     {
         foreach (var handle in attributes)
         {
             var attribute = metadata.GetCustomAttribute(handle);
             var (name, signature) = Constructor(metadata, attribute.Constructor);
-            if (name != NullableAttribute)
-            {
-                continue;
-            }
+            if (name != NullableAttribute) continue;
 
             var parameters = metadata.GetBlobReader(signature);
             parameters.ReadSignatureHeader();
@@ -123,10 +120,7 @@ public sealed class {{ module.namespace }}TypeParametersExcludeNull : IArchitect
             // A custom attribute's value starts with the prolog 0x0001; an array argument, with its length.
             var value = metadata.GetBlobReader(attribute.Value);
             value.ReadUInt16();
-            if (array && value.ReadInt32() < 1)
-            {
-                return null;
-            }
+            if (array && value.ReadInt32() < 1) return null;
 
             return value.ReadByte();
         }
@@ -135,7 +129,9 @@ public sealed class {{ module.namespace }}TypeParametersExcludeNull : IArchitect
     }
 
     /// <summary>The full name of the attribute a constructor belongs to, and the constructor's signature.</summary>
-    private static (string Name, BlobHandle Signature) Constructor(MetadataReader metadata, EntityHandle constructor)
+    private static (string Name, BlobHandle Signature) Constructor(
+        MetadataReader metadata,
+        EntityHandle constructor)
     {
         if (constructor.Kind == HandleKind.MethodDefinition)
         {
@@ -145,10 +141,7 @@ public sealed class {{ module.namespace }}TypeParametersExcludeNull : IArchitect
         }
 
         var reference = metadata.GetMemberReference((MemberReferenceHandle)constructor);
-        if (reference.Parent.Kind != HandleKind.TypeReference)
-        {
-            return (string.Empty, reference.Signature);
-        }
+        if (reference.Parent.Kind != HandleKind.TypeReference) return (string.Empty, reference.Signature);
 
         var parent = metadata.GetTypeReference((TypeReferenceHandle)reference.Parent);
         return ($"{metadata.GetString(parent.Namespace)}.{metadata.GetString(parent.Name)}", reference.Signature);

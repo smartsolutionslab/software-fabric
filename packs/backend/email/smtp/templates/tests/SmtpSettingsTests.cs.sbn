@@ -9,7 +9,11 @@ public class SmtpSettingsTests
     {{ test_cases_attribute }}
     {{ test_case_attribute `"smtp://relay.example.com:587", "relay.example.com", 587, SecureSocketOptions.StartTls` }}
     {{ test_case_attribute `"smtps://relay.example.com:465", "relay.example.com", 465, SecureSocketOptions.SslOnConnect` }}
-    public void A_mail_server_is_reached_over_tls_whatever_it_advertises(string connection, string host, int port, SecureSocketOptions security)
+    public void A_mail_server_is_reached_over_tls_whatever_it_advertises(
+        string connection,
+        string host,
+        int port,
+        SecureSocketOptions security)
     {
         var settings = SmtpSettings.From(Configuration(connection));
 
@@ -19,7 +23,9 @@ public class SmtpSettingsTests
     {{ test_attribute }}
     public void Only_a_configuration_that_says_so_sends_unencrypted()
     {
-        var settings = SmtpSettings.From(Configuration("smtp://localhost:1025", ("Email:AllowUnencryptedSmtp", "true")));
+        var settings = SmtpSettings.From(Configuration(
+            "smtp://localhost:1025",
+            ("Email:AllowUnencryptedSmtp", "true")));
 
         {{ `settings.Security` | should_be `SecureSocketOptions.None` }};
     }
@@ -60,9 +66,13 @@ public class SmtpSettingsTests
     {{ test_cases_attribute }}
     {{ test_case_attribute `"Email:SmtpUserName", "portal"` }}
     {{ test_case_attribute `"Email:SmtpPassword", "correct-horse"` }}
-    public void A_user_name_without_a_password_or_a_password_without_a_user_name_is_refused(string key, string value)
+    public void A_user_name_without_a_password_or_a_password_without_a_user_name_is_refused(
+        string key,
+        string value)
     {
-        {{ should_throw "InvalidOperationException" "() => SmtpSettings.From(Configuration(\"smtps://relay.example.com:465\", (key, value)))" }};
+        var configuration = Configuration("smtps://relay.example.com:465", (key, value));
+
+        {{ should_throw "InvalidOperationException" "() => SmtpSettings.From(configuration)" }};
     }
 
     {{ test_attribute }}
@@ -79,7 +89,9 @@ public class SmtpSettingsTests
         {{ `text` | should_not_contain `"correct-horse"` }};
     }
 
-    private static IConfiguration Configuration(string connection, params (string Key, string Value)[] more)
+    private static IConfiguration Configuration(
+        string connection,
+        params (string Key, string Value)[] more)
     {
         Dictionary<string, string?> values = new()
         {

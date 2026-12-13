@@ -64,7 +64,10 @@ public sealed class McpServerTests : IDisposable
         var cancellationToken = {{ test_cancellation_token }};
         await using var client = await ConnectAsync(cancellationToken);
 
-        var result = await client.CallToolAsync("samples_shout", new Dictionary<string, object?> { ["text"] = "hello" }, cancellationToken: cancellationToken);
+        var result = await client.CallToolAsync(
+            "samples_shout",
+            new Dictionary<string, object?> { ["text"] = "hello" },
+            cancellationToken: cancellationToken);
 
         {{ `(result.IsError ?? false)` | should_be_false }};
         {{ `Text(result)` | should_be `"{\"text\":\"HELLO\"}"` }};
@@ -76,7 +79,10 @@ public sealed class McpServerTests : IDisposable
         var cancellationToken = {{ test_cancellation_token }};
         await using var client = await ConnectAsync(cancellationToken);
 
-        var result = await client.CallToolAsync("samples_shout", new Dictionary<string, object?> { ["text"] = string.Empty }, cancellationToken: cancellationToken);
+        var result = await client.CallToolAsync(
+            "samples_shout",
+            new Dictionary<string, object?> { ["text"] = string.Empty },
+            cancellationToken: cancellationToken);
 
         {{ `(result.IsError ?? false)` | should_be_true }};
         {{ `Text(result)` | should_be `"samples.nothing-to-shout: There is nothing to shout."` }};
@@ -91,7 +97,10 @@ public sealed class McpServerTests : IDisposable
         var cancellationToken = {{ test_cancellation_token }};
         await using var client = await ConnectAsync(cancellationToken);
 
-        var result = await client.CallToolAsync("samples_shout", JsonSerializer.Deserialize<Dictionary<string, object?>>(arguments), cancellationToken: cancellationToken);
+        var result = await client.CallToolAsync(
+            "samples_shout",
+            JsonSerializer.Deserialize<Dictionary<string, object?>>(arguments),
+            cancellationToken: cancellationToken);
 
         {{ `(result.IsError ?? false)` | should_be_true }};
         {{ `Text(result)` | should_start_with `"The arguments are not a Shout:"` }};
@@ -102,11 +111,17 @@ public sealed class McpServerTests : IDisposable
     {
         // Tools built at once, as hosts are when tests run in parallel, must not each finish options the other is
         // finishing. A fresh copy of the host's assembly holds options that no tool has touched yet.
-        var fresh = new AssemblyLoadContext(nameof(A_tools_serializer_options_are_finished_before_any_tool_is_built), isCollectible: true);
+        var fresh = new AssemblyLoadContext(
+            nameof(A_tools_serializer_options_are_finished_before_any_tool_is_built),
+            isCollectible: true);
         try
         {
-            var tool = fresh.LoadFromAssemblyPath(typeof(RequestTool).Assembly.Location).GetType(typeof(RequestTool).FullName!, throwOnError: true)!;
-            var options = (JsonSerializerOptions)tool.GetField("Json", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
+            var tool = fresh.LoadFromAssemblyPath(typeof(RequestTool).Assembly.Location).GetType(
+                typeof(RequestTool).FullName!,
+                throwOnError: true)!;
+            var options = (JsonSerializerOptions)tool.GetField(
+                "Json",
+                BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
 
             {{ `options.IsReadOnly` | should_be_true }};
         }
@@ -121,12 +136,17 @@ public sealed class McpServerTests : IDisposable
     {{ test_case_attribute `"", "null"` }}
     {{ test_case_attribute `"plain", "{\"text\":\"plain\",\"note\":null}"` }}
     {{ test_case_attribute `"rare", "{\"text\":\"rare\",\"note\":\"noted\"}"` }}
-    public async Task An_absent_option_is_null_in_the_answer_at_the_top_and_nested(string text, string answer)
+    public async Task An_absent_option_is_null_in_the_answer_at_the_top_and_nested(
+        string text,
+        string answer)
     {
         var cancellationToken = {{ test_cancellation_token }};
         await using var client = await ConnectAsync(cancellationToken);
 
-        var result = await client.CallToolAsync("samples_lookup", new Dictionary<string, object?> { ["text"] = text }, cancellationToken: cancellationToken);
+        var result = await client.CallToolAsync(
+            "samples_lookup",
+            new Dictionary<string, object?> { ["text"] = text },
+            cancellationToken: cancellationToken);
 
         {{ `(result.IsError ?? false)` | should_be_false `Text(result)` }};
         {{ `Text(result)` | should_be `answer` }};
@@ -139,7 +159,10 @@ public sealed class McpServerTests : IDisposable
     {
         var cancellationToken = {{ test_cancellation_token }};
 
-        var refused = await {{ should_throw_async `HttpRequestException` `() => host.ConnectAsync(null, NoPermissions, cancellationToken)` }};
+        var refused = await {{ should_throw_async `HttpRequestException` `() => host.ConnectAsync(
+            null,
+            NoPermissions,
+            cancellationToken)` }};
 
         {{ `refused.StatusCode` | should_be `HttpStatusCode.Unauthorized` }};
     }
@@ -151,7 +174,10 @@ public sealed class McpServerTests : IDisposable
         var cancellationToken = {{ test_cancellation_token }};
         await using var client = await host.ConnectAsync(cancellationToken);
 
-        var result = await client.CallToolAsync("samples_shout", new Dictionary<string, object?> { ["text"] = "hi" }, cancellationToken: cancellationToken);
+        var result = await client.CallToolAsync(
+            "samples_shout",
+            new Dictionary<string, object?> { ["text"] = "hi" },
+            cancellationToken: cancellationToken);
 
         {{ `Text(result)` | should_be `"{\"text\":\"HI\"}"` }};
     }
@@ -166,7 +192,10 @@ public sealed class McpServerTests : IDisposable
 
         var tools = await client.ListToolsAsync(cancellationToken: cancellationToken);
         var refused = await {{ should_throw_async `McpException` `async () =>
-            await client.CallToolAsync("samples_approve", new Dictionary<string, object?> { ["number"] = 7 }, cancellationToken: cancellationToken)` }};
+            await client.CallToolAsync(
+                "samples_approve",
+                new Dictionary<string, object?> { ["number"] = 7 },
+                cancellationToken: cancellationToken)` }};
 
         {{ `tools.Select(tool => tool.Name)` | should_not_contain `"samples_approve"` }};
         {{ `refused.Message` | should_contain `"Access forbidden"` }};
@@ -179,7 +208,10 @@ public sealed class McpServerTests : IDisposable
         var cancellationToken = {{ test_cancellation_token }};
         await using var client = await host.ConnectAsync("developer", Manage, cancellationToken);
 
-        var result = await client.CallToolAsync("samples_approve", new Dictionary<string, object?> { ["number"] = 7 }, cancellationToken: cancellationToken);
+        var result = await client.CallToolAsync(
+            "samples_approve",
+            new Dictionary<string, object?> { ["number"] = 7 },
+            cancellationToken: cancellationToken);
 
         {{ `Text(result)` | should_be `"{\"number\":7}"` }};
         {{ `host.Services.GetRequiredService<Approvals>().Numbers` | should_be `[7]` }};
@@ -191,7 +223,10 @@ public sealed class McpServerTests : IDisposable
     private static string Text(CallToolResult result) => result.Content.OfType<TextContentBlock>().Single().Text;
 
 {{~ if auth ~}}
-    private Task<McpClient> ConnectAsync(CancellationToken cancellationToken) => host.ConnectAsync("developer", NoPermissions, cancellationToken);
+    private Task<McpClient> ConnectAsync(CancellationToken cancellationToken) => host.ConnectAsync(
+        "developer",
+        NoPermissions,
+        cancellationToken);
 {{~ else ~}}
     private Task<McpClient> ConnectAsync(CancellationToken cancellationToken) => host.ConnectAsync(cancellationToken);
 {{~ end ~}}

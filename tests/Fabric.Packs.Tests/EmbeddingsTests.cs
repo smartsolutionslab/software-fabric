@@ -66,7 +66,9 @@ public sealed class EmbeddingsTests
             {
                 using var client = aspire.CreateHostClient();
 
-                var probe = await client.GetStringAsync(new Uri("/billing/embeddings-probe", UriKind.Relative), TestContext.Current.CancellationToken);
+                var probe = await client.GetStringAsync(
+                    new Uri("/billing/embeddings-probe", UriKind.Relative),
+                    TestContext.Current.CancellationToken);
 
                 probe.ShouldBe($"\"ollama nomic-embed-text {aspire.Embeddings.Endpoint}/\"");
             }
@@ -97,7 +99,8 @@ public sealed class EmbeddingsTests
             var files = Files(llm, embeddings);
 
             files["src/Host/Program.cs"].ShouldContain($"builder.Services.Add{type}EmbeddingGenerator(builder.Configuration);", Case.Sensitive, llm);
-            files[$"{Wiring}/{type}EmbeddingGenerator.cs"].ShouldContain($"Add{type}EmbeddingGenerator(this IServiceCollection services, IConfiguration configuration)");
+            files[$"{Wiring}/{type}EmbeddingGenerator.cs"].ShouldContain("extension(IServiceCollection services)");
+            files[$"{Wiring}/{type}EmbeddingGenerator.cs"].ShouldContain($"Add{type}EmbeddingGenerator(IConfiguration configuration)");
             files.Keys.ShouldContain($"tests/Architecture.Tests/Rules/{type}GeneratesTheProjectsEmbeddings.cs");
             files.Keys.Where(path => path.StartsWith("src/", StringComparison.Ordinal) && path.EndsWith("EmbeddingGenerator.cs", StringComparison.Ordinal)).ShouldBe([$"{Wiring}/{type}EmbeddingGenerator.cs"]);
         }
@@ -113,9 +116,9 @@ public sealed class EmbeddingsTests
         Duplicates(files["src/BuildingBlocks/BuildingBlocks.csproj"], "<PackageReference Include=\"([^\"]+)\"").ShouldBeEmpty();
         Duplicates(files["src/AppHost/AppHost.csproj"], "<PackageReference Include=\"([^\"]+)\"").ShouldBeEmpty();
         var appHost = files["src/AppHost/AppHost.cs"];
-        Duplicates(appHost, "AddParameter\\(\"([^\"]+)\"").ShouldBeEmpty();
+        Duplicates(appHost, "AddParameter\\(\\s*\"([^\"]+)\"").ShouldBeEmpty();
         Duplicates(appHost, "var (\\w+) =").ShouldBeEmpty();
-        Duplicates(appHost, "\\.WithEnvironment\\(\"(\\w+)\"").ShouldBeEmpty();
+        Duplicates(appHost, "\\.WithEnvironment\\(\\s*\"(\\w+)\"").ShouldBeEmpty();
         Duplicates(files["tests/Integration.Tests/AspireFixture.cs"], "Configuration\\[\"(Parameters:[^\"]+)\"\\]").ShouldBeEmpty();
     }
 
@@ -129,7 +132,7 @@ public sealed class EmbeddingsTests
         var files = Files(llm, "openai");
 
         var appHost = files["src/AppHost/AppHost.cs"];
-        appHost.ShouldContain("var openAIEmbeddingModel = builder.AddParameter(\"openai-embedding-model\", \"text-embedding-3-small\", publishValueAsDefault: true);");
+        appHost.ShouldContain("var openAIEmbeddingModel = builder.AddParameter(\n    \"openai-embedding-model\",\n    \"text-embedding-3-small\",\n    publishValueAsDefault: true);");
         appHost.ShouldContain(".WithEnvironment(\"OpenAI__EmbeddingModel\", openAIEmbeddingModel)");
         appHost.ShouldContain("builder.AddParameter(\"openai-api-key\", secret: true)");
         appHost.ShouldContain(".WithEnvironment(\"OpenAI__ApiKey\", openAIApiKey)");
@@ -150,7 +153,7 @@ public sealed class EmbeddingsTests
         var files = Files(llm, "azure-openai");
 
         var appHost = files["src/AppHost/AppHost.cs"];
-        appHost.ShouldContain("var azureOpenAIEmbeddingDeployment = builder.AddParameter(\"azure-openai-embedding-deployment\", \"text-embedding-3-small\", publishValueAsDefault: true);");
+        appHost.ShouldContain("var azureOpenAIEmbeddingDeployment = builder.AddParameter(\n    \"azure-openai-embedding-deployment\",\n    \"text-embedding-3-small\",\n    publishValueAsDefault: true);");
         appHost.ShouldContain(".WithEnvironment(\"AzureOpenAI__EmbeddingDeployment\", azureOpenAIEmbeddingDeployment)");
         appHost.ShouldContain("builder.AddParameter(\"azure-openai-endpoint\")");
         appHost.ShouldContain("builder.AddParameter(\"azure-openai-api-key\", secret: true)");

@@ -30,12 +30,14 @@ public sealed class EventDrivenBackendTests
         public sealed class PayInvoice : IEndpoint
         {
             public void Map(IEndpointRouteBuilder endpoints) =>
-                endpoints.MapPost("/invoices/{id}/pay", async (Guid id, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
-                {
-                    await unitOfWork.PublishAsync(new InvoicePaidV1(id));
-                    await unitOfWork.CommitAsync(cancellationToken);
-                    return Results.Accepted();
-                }).AllowAnonymous();
+                endpoints.MapPost(
+                    "/invoices/{id}/pay",
+                    async (Guid id, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
+                    {
+                        await unitOfWork.PublishAsync(new InvoicePaidV1(id));
+                        await unitOfWork.CommitAsync(cancellationToken);
+                        return Results.Accepted();
+                    }).AllowAnonymous();
         }
         """;
 
@@ -46,7 +48,9 @@ public sealed class EventDrivenBackendTests
 
         public sealed record InvoiceId(Guid Value) : IAggregateId;
 
-        public sealed record InvoiceIssued(Guid Invoice, decimal Amount) : IDomainEvent;
+        public sealed record InvoiceIssued(
+            Guid Invoice,
+            decimal Amount) : IDomainEvent;
 
         public sealed record InvoicePaid(Guid Invoice) : IDomainEvent;
 
@@ -60,7 +64,9 @@ public sealed class EventDrivenBackendTests
 
             public bool IsPaid { get; private set; }
 
-            public static Invoice Issue(InvoiceId id, decimal amount)
+            public static Invoice Issue(
+                InvoiceId id,
+                decimal amount)
             {
                 Ensure.That(id).IsNotNull();
 
@@ -109,7 +115,9 @@ public sealed class EventDrivenBackendTests
                 return new() { Id = issued.Invoice, Amount = issued.Amount };
             }
 
-            public static void Apply(InvoicePaid paid, InvoiceSummary summary)
+            public static void Apply(
+                InvoicePaid paid,
+                InvoiceSummary summary)
             {
                 Ensure.That(paid).IsNotNull();
                 Ensure.That(summary).IsNotNull();
@@ -141,12 +149,16 @@ public sealed class EventDrivenBackendTests
                 {
                     var invoice = Invoice.Issue(id, 42m);
                     invoice.Pay();
-                    await scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>().SaveAsync(invoice, cancellationToken);
+                    await scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>().SaveAsync(
+                        invoice,
+                        cancellationToken);
                 }
 
                 await using (var scope = provider.CreateAsyncScope())
                 {
-                    var loaded = await scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>().LoadAsync<Invoice>(id, cancellationToken);
+                    var loaded = await scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>().LoadAsync<Invoice>(
+                        id,
+                        cancellationToken);
 
                     loaded.HasValue.ShouldBeTrue();
                     loaded.Value.Id.ShouldBe(id);
@@ -165,7 +177,9 @@ public sealed class EventDrivenBackendTests
 
                 await using (var scope = provider.CreateAsyncScope())
                 {
-                    await scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>().SaveAsync(Invoice.Issue(id, 7m), cancellationToken);
+                    await scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>().SaveAsync(
+                        Invoice.Issue(id, 7m),
+                        cancellationToken);
                 }
 
                 await using (var scope = provider.CreateAsyncScope())
@@ -178,7 +192,9 @@ public sealed class EventDrivenBackendTests
 
                 await using (var scope = provider.CreateAsyncScope())
                 {
-                    var loaded = (await scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>().LoadAsync<Invoice>(id, cancellationToken)).Value;
+                    var loaded = (await scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>().LoadAsync<Invoice>(
+                        id,
+                        cancellationToken)).Value;
                     loaded.IsPaid.ShouldBeTrue();
                     loaded.Version.ShouldBe(2);
                 }
@@ -207,12 +223,16 @@ public sealed class EventDrivenBackendTests
                 {
                     var invoice = Invoice.Issue(id, 13m);
                     invoice.Pay();
-                    await scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>().SaveAsync(invoice, cancellationToken);
+                    await scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>().SaveAsync(
+                        invoice,
+                        cancellationToken);
                 }
 
                 await using (var scope = provider.CreateAsyncScope())
                 {
-                    var summary = await scope.ServiceProvider.GetRequiredService<IBillingReadModels>().FindAsync<InvoiceSummary>(id.Value, cancellationToken);
+                    var summary = await scope.ServiceProvider.GetRequiredService<IBillingReadModels>().FindAsync<InvoiceSummary>(
+                        id.Value,
+                        cancellationToken);
 
                     summary.HasValue.ShouldBeTrue();
                     summary.Value.Amount.ShouldBe(13m);
@@ -454,7 +474,9 @@ public sealed class EventDrivenBackendTests
 
             namespace Shop.Modules.Billing.Infrastructure.EventStore;
 
-            public sealed class BillingAuditTrail(IDocumentStore store, ILogger<BillingAuditTrail> logger) : IBillingAuditTrail
+            public sealed class BillingAuditTrail(
+                IDocumentStore store,
+                ILogger<BillingAuditTrail> logger) : IBillingAuditTrail
             {
                 public IDocumentStore Store { get; } = store;
 
