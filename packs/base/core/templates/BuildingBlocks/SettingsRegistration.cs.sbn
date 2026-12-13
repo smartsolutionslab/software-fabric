@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Reflection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
@@ -10,14 +11,14 @@ public static class SettingsRegistration
     extension(IServiceCollection services)
     {
         /// <summary>
-        /// Binds <typeparamref name="TSettings"/> to the configuration section and checks it against its data annotations
-        /// (<c>[Range]</c>, <c>[Required]</c>, ...) when the host starts: a host whose section is missing or holds a value
-        /// out of range does not start, and says which. Every property the binder fills must be in it, at every depth: a
-        /// nullable property or an initial value would otherwise stand in for a setting nobody made. The binder fills a
-        /// property with a public setter or <c>init</c>, and one without that holds an object or a collection it can add
-        /// to; a value it reads from one string (a number, a duration) needs that value, an object each property it
-        /// fills, and a list or dictionary at least one element, each complete. Take the settings as
-        /// <c>IOptions&lt;TSettings&gt;</c>.
+        /// Binds <typeparamref name="TSettings"/> to the configuration section and checks it against its data
+        /// annotations (<c>[Range]</c>, <c>[Required]</c>, ...) when the host starts: a host whose section is missing
+        /// or holds a value out of range does not start, and says which. Every value the binder fills must be in it, at
+        /// every depth: a nullable property or an initial value would otherwise stand in for a setting nobody made. The
+        /// check walks the bound settings together with the configuration: each constructor parameter and property the
+        /// binder filled, a value read from one string needs that value, an object each of its own, and a list or
+        /// dictionary at least one element, each complete. A node of a type that encloses it may be left out, where a
+        /// tree of settings ends. Take the settings as <c>IOptions&lt;TSettings&gt;</c>.
         /// </summary>
         public OptionsBuilder<TSettings> AddValidatedSettings<TSettings>(
             IConfiguration configuration,
@@ -40,20 +41,48 @@ public static class SettingsRegistration
         }
     }
 
-    private static IEnumerable<string> MissingProperties(
+    private static IEnumerable<string> MissingMembers(
         IConfigurationSection value,
         object settings,
+        object? prior,
         string path,
-        HashSet<Type> enclosing)
+        IReadOnlyList<Type> enclosing)
     {
-        foreach (var property in BoundProperties(settings))
+        // An object the binder had none for it builds, through its constructor when it has no parameterless one, and
+        // then binds no property a parameter names; one that was there before binding it binds property by property.
+        var constructor = prior is null ? Constructor(settings.GetType()) : null;
+        var parameters = constructor?.GetParameters() ?? [];
+        foreach (var parameter in parameters)
+        {
+            var key = parameter.Name ?? string.Empty;
+            var missing = MissingValues(
+                value.GetSection(key),
+                parameter.ParameterType,
+                Named(settings, key),
+                null,
+                $"{path}:{key}",
+                enclosing);
+            foreach (var name in missing)
+            {
+                yield return name;
+            }
+        }
+
+        foreach (var property in BoundProperties(settings).Where(property => !Names(parameters, property.Name)))
         {
             var key = property.GetCustomAttribute<ConfigurationKeyNameAttribute>()?.Name ?? property.Name;
-            var child = value.GetSection(key);
             var bound = property.GetValue(settings);
-            foreach (var missing in MissingValues(child, property.PropertyType, bound, $"{path}:{key}", enclosing))
+            var before = property.SetMethod is { IsPublic: true } ? Value(prior, property) : bound;
+            var missing = MissingValues(
+                value.GetSection(key),
+                property.PropertyType,
+                bound,
+                before,
+                $"{path}:{key}",
+                enclosing);
+            foreach (var name in missing)
             {
-                yield return missing;
+                yield return name;
             }
         }
     }
@@ -62,31 +91,103 @@ public static class SettingsRegistration
         IConfigurationSection value,
         Type type,
         object? bound,
+        object? prior,
         string path,
-        HashSet<Type> enclosing)
+        IReadOnlyList<Type> enclosing)
     {
         if (ReadsOneValue(type)) return string.IsNullOrWhiteSpace(value.Value) ? [path] : [];
 
         List<IConfigurationSection> children = [.. value.GetChildren()];
-        if (children.Count == 0) return [path];
+        var element = ElementType(type);
 
-        if (ElementType(type) is { } element)
+        // A tree ends where its configuration ends: a node of a type that encloses it may be left out.
+        if (children.Count == 0) return enclosing.Contains(Underlying(element ?? type)) ? [] : [path];
+
+        if (element is not null)
         {
-            return children.SelectMany(child => MissingValues(
+            var keyed = DictionaryType(type) is not null;
+            return children.SelectMany((child, index) => MissingValues(
                 child,
                 element,
-                Element(bound, child.Key, element),
+                keyed ? Entry(bound, child.Key) : Item(bound, children, index, element),
+                keyed ? Entry(prior, child.Key) : null,
                 $"{path}:{child.Key}",
                 enclosing));
         }
 
-        // A settings class that holds itself would be checked without end: its own level is checked, and no deeper.
-        if (bound is null || !enclosing.Add(type)) return [];
+        if (bound is null) return [];
 
-        List<string> missing = [.. MissingProperties(value, bound, path, enclosing)];
-        enclosing.Remove(type);
-        return missing;
+        return MissingMembers(value, bound, prior, path, [.. enclosing, Underlying(type)]);
     }
+
+    // The binder builds a type through its constructor when it has no parameterless one: its one public constructor.
+    private static ConstructorInfo? Constructor(Type type)
+    {
+        const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+        var parameterless = type.GetConstructors(Declared).Any(constructor => constructor.GetParameters().Length == 0);
+        if (type.IsValueType || parameterless) return null;
+
+        var constructors = type.GetConstructors(BindingFlags.Public | BindingFlags.Instance);
+        return constructors.Length == 1 ? constructors[0] : null;
+    }
+
+    private static object? Value(
+        object? settings,
+        PropertyInfo property) =>
+        settings is null ? null : property.GetValue(settings);
+
+    private static bool Names(
+        ParameterInfo[] parameters,
+        string name) =>
+        parameters.Any(parameter => string.Equals(parameter.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    private static object? Named(
+        object settings,
+        string name)
+    {
+        var property = settings.GetType()
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase)
+                && candidate.GetMethod is { IsPublic: true }
+                && candidate.GetIndexParameters().Length == 0);
+        return property?.GetValue(settings);
+    }
+
+    private static object? Entry(
+        object? dictionary,
+        string key)
+    {
+        if (dictionary is not System.Collections.IEnumerable entries) return null;
+
+        foreach (var entry in entries)
+        {
+            var type = entry?.GetType();
+            if (type is null || !IsGeneric(type, typeof(KeyValuePair<,>))) return null;
+
+            var entryKey = Convert.ToString(type.GetProperty("Key")?.GetValue(entry), CultureInfo.InvariantCulture);
+            var value = type.GetProperty("Value")?.GetValue(entry);
+            if (string.Equals(entryKey, key, StringComparison.OrdinalIgnoreCase)) return value;
+        }
+
+        return null;
+    }
+
+    // The binder appends one element per child, in the children's order, after the elements the collection held; a set
+    // that merged equal elements is bound again from the child, as the binder bound it.
+    private static object? Item(
+        object? collection,
+        List<IConfigurationSection> children,
+        int index,
+        Type element)
+    {
+        if (collection is not System.Collections.IEnumerable items) return null;
+
+        List<object?> elements = [.. items.Cast<object?>()];
+        var first = elements.Count - children.Count;
+        return first >= 0 ? elements[first + index] : children[index].Get(element);
+    }
+
+    private static Type Underlying(Type type) => Nullable.GetUnderlyingType(type) ?? type;
 
     // The properties the configuration binder fills, by its own rules: a public getter, and a public setter (init
     // included) or, without one, a value it fills in place: an object, or a collection it can add to.
@@ -123,17 +224,6 @@ public static class SettingsRegistration
         return collectionType.GetProperty(nameof(ICollection<object>.IsReadOnly))?.GetValue(collection) is false;
     }
 
-    // What a child of a collection binds to: a dictionary's existing entry, or a new element, as the binder makes it.
-    private static object? Element(
-        object? collection,
-        string key,
-        Type element)
-    {
-        if (collection is System.Collections.IDictionary dictionary && dictionary.Contains(key)) return dictionary[key];
-        var creatable = element.IsValueType || element.GetConstructor(Type.EmptyTypes) is not null;
-        return creatable ? Activator.CreateInstance(element) : null;
-    }
-
     // The binder converts a type whose converter reads a string from the section's own value, and binds any other from
     // its children.
     private static bool ReadsOneValue(Type type) =>
@@ -143,14 +233,18 @@ public static class SettingsRegistration
     private static Type? ElementType(Type type)
     {
         if (type.IsArray) return type.GetElementType();
+        if (DictionaryType(type) is { } dictionary) return dictionary.GetGenericArguments()[1];
 
         Type[] candidates = [type, .. type.GetInterfaces()];
-        var dictionary = candidates.FirstOrDefault(candidate => IsGeneric(candidate, typeof(IDictionary<,>)))
-            ?? candidates.FirstOrDefault(candidate => IsGeneric(candidate, typeof(IReadOnlyDictionary<,>)));
-        if (dictionary is not null) return dictionary.GetGenericArguments()[1];
-
         var sequence = candidates.FirstOrDefault(candidate => IsGeneric(candidate, typeof(IEnumerable<>)));
         return sequence?.GetGenericArguments()[0];
+    }
+
+    private static Type? DictionaryType(Type type)
+    {
+        Type[] candidates = [type, .. type.GetInterfaces()];
+        return candidates.FirstOrDefault(candidate => IsGeneric(candidate, typeof(IDictionary<,>)))
+            ?? candidates.FirstOrDefault(candidate => IsGeneric(candidate, typeof(IReadOnlyDictionary<,>)));
     }
 
     private static bool Implements(
@@ -175,7 +269,9 @@ public static class SettingsRegistration
         {
             if (optionsName != name) return ValidateOptionsResult.Skip;
 
-            List<string> missing = [.. MissingProperties(bound, options, section, [])];
+            // The options factory makes the settings with their parameterless constructor before binding them.
+            var prior = Activator.CreateInstance(options.GetType());
+            List<string> missing = [.. MissingMembers(bound, options, prior, section, [options.GetType()])];
             if (missing.Count == 0) return ValidateOptionsResult.Success;
 
             return ValidateOptionsResult.Fail(missing.Select(path => $"The setting {path} is missing."));
