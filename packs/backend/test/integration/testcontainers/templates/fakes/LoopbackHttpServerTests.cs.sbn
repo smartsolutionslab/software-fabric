@@ -15,7 +15,11 @@ public class LoopbackHttpServerTests
     public async Task The_server_answers_through_its_handler_on_a_loopback_address()
     {
         var cancellationToken = {{ test_cancellation_token }};
-        await using var server = await LoopbackHttpServer.StartAsync(context => context.Response.WriteAsync($"{context.Request.Method} {context.Request.Path}", cancellationToken), cancellationToken);
+        await using var server = await LoopbackHttpServer.StartAsync(
+            context => context.Response.WriteAsync(
+                $"{context.Request.Method} {context.Request.Path}",
+                cancellationToken),
+            cancellationToken);
         using var client = new HttpClient();
 
         var answer = await client.GetStringAsync(new Uri(server.Address, "/ping"), cancellationToken);
@@ -29,7 +33,9 @@ public class LoopbackHttpServerTests
     public async Task Servers_started_at_the_same_time_each_bind_a_port_of_their_own()
     {
         var cancellationToken = {{ test_cancellation_token }};
-        var servers = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => LoopbackHttpServer.StartAsync(context => context.Response.WriteAsync("up", cancellationToken), cancellationToken)));
+        var servers = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => LoopbackHttpServer.StartAsync(
+            context => context.Response.WriteAsync("up", cancellationToken),
+            cancellationToken)));
         try
         {
             {{ `servers.Select(server => server.Address.Port).Distinct().Count()` | should_be `20` }};
@@ -52,7 +58,9 @@ public class LoopbackHttpServerTests
     public async Task A_handler_that_throws_answers_500_and_disposing_the_server_reports_the_exception()
     {
         var cancellationToken = {{ test_cancellation_token }};
-        var server = await LoopbackHttpServer.StartAsync(_ => throw new InvalidOperationException("the stand-in broke"), cancellationToken);
+        var server = await LoopbackHttpServer.StartAsync(
+            _ => throw new InvalidOperationException("the stand-in broke"),
+            cancellationToken);
         using var client = new HttpClient();
 
         using var response = await client.GetAsync(server.Address, cancellationToken);
@@ -146,7 +154,9 @@ public class LoopbackHttpServerTests
     public async Task A_failure_the_test_took_is_not_reported_again()
     {
         var cancellationToken = {{ test_cancellation_token }};
-        var server = await LoopbackHttpServer.StartAsync(_ => throw new InvalidOperationException("expected"), cancellationToken);
+        var server = await LoopbackHttpServer.StartAsync(
+            _ => throw new InvalidOperationException("expected"),
+            cancellationToken);
         using var client = new HttpClient();
         using var response = await client.GetAsync(server.Address, cancellationToken);
 

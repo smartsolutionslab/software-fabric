@@ -4,13 +4,16 @@ namespace Microsoft.AspNetCore.Builder;
 
 public static class PersonEndpoints
 {
-    /// <summary>
-    /// Requires the caller's token to name a person (<see cref="SubjectClaims.SubjectId"/>), checked by authorization
-    /// before the endpoint binds its parameters. Every module's group requires it.
-    /// </summary>
-    public static TBuilder RequireAPerson<TBuilder>(this TBuilder builder)
+    extension<TBuilder>(TBuilder builder)
         where TBuilder : IEndpointConventionBuilder
     {
-        return builder.RequireAuthorization(policy => policy.AddRequirements(TokenNamesAPerson.Instance));
+        /// <summary>
+        /// Requires the caller's token to name a person (<see cref="SubjectClaims.SubjectId"/>), checked by authorization
+        /// before the endpoint binds its parameters. Every module's group requires it.
+        /// </summary>
+        public TBuilder RequireAPerson()
+        {
+            return builder.RequireAuthorization(policy => policy.AddRequirements(TokenNamesAPerson.Instance));
+        }
     }
 }

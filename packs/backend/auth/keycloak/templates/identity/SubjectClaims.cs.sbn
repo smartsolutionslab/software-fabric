@@ -20,10 +20,7 @@ public static class SubjectClaims
             var subject = Types
                 .Select(type => user.FindFirst(type)?.Value)
                 .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
-            if (Guid.TryParse(subject, out var person) && person != Guid.Empty)
-            {
-                return person;
-            }
+            if (Guid.TryParse(subject, out var person) && person != Guid.Empty) return person;
 
             return null;
         }

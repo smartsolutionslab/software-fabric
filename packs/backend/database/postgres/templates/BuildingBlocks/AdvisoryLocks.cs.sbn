@@ -43,9 +43,15 @@ public static class AdvisoryLocks
             var previous = await database
                 .SqlQuery<string>($"SELECT current_setting('lock_timeout') AS \"Value\"")
                 .SingleAsync(cancellationToken);
-            await database.ExecuteSqlAsync($"SELECT set_config('lock_timeout', {lockTimeout}, true)", cancellationToken);
-            await database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", cancellationToken);
-            await database.ExecuteSqlAsync($"SELECT set_config('lock_timeout', {previous}, true)", cancellationToken);
+            await database.ExecuteSqlAsync(
+                $"SELECT set_config('lock_timeout', {lockTimeout}, true)",
+                cancellationToken);
+            await database.ExecuteSqlAsync(
+                $"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))",
+                cancellationToken);
+            await database.ExecuteSqlAsync(
+                $"SELECT set_config('lock_timeout', {previous}, true)",
+                cancellationToken);
         }
     }
 }

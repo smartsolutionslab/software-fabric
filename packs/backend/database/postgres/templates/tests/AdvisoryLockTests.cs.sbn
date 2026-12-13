@@ -26,7 +26,7 @@ public sealed class AdvisoryLockTests({{ database_fixture }})
         await first.Database.HoldAdvisoryLockAsync(key, Long, cancellationToken);
         await using var waiting = await second.Database.BeginTransactionAsync(cancellationToken);
 
-        var refused = await {{ should_throw_async "PostgresException" ("() => second.Database.HoldAdvisoryLockAsync(key, Short, cancellationToken)") }};
+        var refused = await {{ should_throw_async "PostgresException" ("() => second.Database.HoldAdvisoryLockAsync(\n            key,\n            Short,\n            cancellationToken)") }};
 
         {{ `refused.SqlState` | should_be `PostgresErrorCodes.LockNotAvailable` }};
     }
@@ -91,7 +91,7 @@ public sealed class AdvisoryLockTests({{ database_fixture }})
         await first.Database.HoldAdvisoryLockAsync(key, Long, cancellationToken);
         await using var waiting = await second.Database.BeginTransactionAsync(cancellationToken);
 
-        var refused = await {{ should_throw_async "PostgresException" ("() => second.Database.HoldAdvisoryLockAsync(key, Short, cancellationToken)") }};
+        var refused = await {{ should_throw_async "PostgresException" ("() => second.Database.HoldAdvisoryLockAsync(\n            key,\n            Short,\n            cancellationToken)") }};
 
         {{ `refused.SqlState` | should_be `PostgresErrorCodes.LockNotAvailable` }};
     }
@@ -115,7 +115,7 @@ public sealed class AdvisoryLockTests({{ database_fixture }})
         var cancellationToken = {{ test_cancellation_token }};
         await using var context = Context();
 
-        await {{ should_throw_async "InvalidOperationException" ("() => context.Database.HoldAdvisoryLockAsync(Key(), Short, cancellationToken)") }};
+        await {{ should_throw_async "InvalidOperationException" ("() => context.Database.HoldAdvisoryLockAsync(\n            Key(),\n            Short,\n            cancellationToken)") }};
     }
 
     {{ test_attribute }}
@@ -125,7 +125,7 @@ public sealed class AdvisoryLockTests({{ database_fixture }})
         await using var context = Context();
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
 
-        await {{ should_throw_async (project["backend.guards"] == "ensure-that" ? "GuardException" : "ArgumentOutOfRangeException") ("() => context.Database.HoldAdvisoryLockAsync(Key(), TimeSpan.Zero, cancellationToken)") }};
+        await {{ should_throw_async (project["backend.guards"] == "ensure-that" ? "GuardException" : "ArgumentOutOfRangeException") ("() => context.Database.HoldAdvisoryLockAsync(\n            Key(),\n            TimeSpan.Zero,\n            cancellationToken)") }};
     }
 
     private static string Key() => $"advisory-lock-tests:{Guid.CreateVersion7()}";

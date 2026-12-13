@@ -21,10 +21,7 @@ public sealed class HeaderAuthentication(
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        if (!Request.Headers.TryGetValue(Header, out var header))
-        {
-            return Task.FromResult(AuthenticateResult.NoResult());
-        }
+        if (!Request.Headers.TryGetValue(Header, out var header)) return Task.FromResult(AuthenticateResult.NoResult());
 
         var claims = header.ToString()
             .Split(';', StringSplitOptions.RemoveEmptyEntries)

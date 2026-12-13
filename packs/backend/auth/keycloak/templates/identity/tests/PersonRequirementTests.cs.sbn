@@ -96,7 +96,8 @@ public class PersonRequirementTests
         app.UseAuthorization();
         var orders = app.MapGroup("/orders").RequireAuthorization().RequireAPerson();
         orders.MapGet("/mine", (Caller caller) => TypedResults.Ok(caller.Person));
-        orders.MapGet("/managed", () => TypedResults.Ok()).RequireAuthorization(policy => policy.RequireAssertion(_ => false));
+        orders.MapGet("/managed", () => TypedResults.Ok())
+            .RequireAuthorization(policy => policy.RequireAssertion(_ => false));
         await app.StartAsync(cancellationToken);
         return app;
     }

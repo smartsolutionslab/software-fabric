@@ -97,7 +97,9 @@ public sealed class LoopbackHttpServer : IAsyncDisposable
         var unreported = TakeFailures();
         if (unreported.Count > 0)
         {
-            throw new AggregateException($"The loopback server's handler threw {unreported.Count} time(s); a test that expects it takes them with TakeFailures().", unreported);
+            throw new AggregateException(
+                $"The loopback server's handler threw {unreported.Count} time(s); a test that expects it takes them with TakeFailures().",
+                unreported);
         }
     }
 }
