@@ -4,13 +4,15 @@ namespace Fabric.Packs.Tests;
 /// A pull request runs the tests its change can alter (#987, rule 5). build/test-select.sh places each changed path:
 /// documentation selects nothing, a test class's file selects that class and every class whose source names it, an
 /// option's pack selects the classes the pack record says used it, and anything else, or anything the record cannot
-/// answer, selects everything. Each case runs the script on a small tree of its own.
+/// answer, selects everything. A changed test class also selects the classes that read the test sources themselves.
+/// Each case runs the script on a small tree of its own.
 /// </summary>
 public sealed class TestSelectTests : IDisposable
 {
     private const string A = "Fabric.Packs.Tests.ATests";
     private const string B = "Fabric.Packs.Tests.BTests";
     private const string C = "Fabric.Packs.Tests.CTests";
+    private const string Scan = "Fabric.Packs.Tests.ScanTests";
     private const string Inputs = "1111111111111111111111111111111111111111111111111111111111111111";
     private const string StaleRecord = "everything the pack record is missing or of another state of the repository";
 
@@ -75,6 +77,70 @@ public sealed class TestSelectTests : IDisposable
 
         exitCode.ShouldBe(0, errors);
         lines[1..].ShouldBe([A, B]);
+    }
+
+    [Fact]
+    public void A_changed_test_class_also_selects_the_classes_that_read_the_test_sources()
+    {
+        // A guard that scans every source of the project can be altered by any of them; it is known by the pattern it
+        // scans with, the string *.cs in double quotes. A class that only mentions the pattern outside a string is not one.
+        WriteScanner();
+        WriteTree("tests/Fabric.Packs.Tests/GlobTests.cs", "public sealed class GlobTests\n{\n    // Reads *.cs files of '*.cs' kind.\n    [Fact]\n    public void It_runs() => Helper.Help();\n}\n");
+        WriteTree("tests/Fabric.Packs.Tests/Scanner.cs", "internal static class Scanner\n{\n    public const string Pattern = \"*.cs\";\n}\n");
+
+        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/ATests.cs"), Record(Inputs), "--inputs", Inputs);
+
+        exitCode.ShouldBe(0, errors);
+        lines[0].ShouldStartWith("selected ", Case.Sensitive, errors);
+        lines[1..].ShouldBe([A, B, Scan]);
+    }
+
+    [Fact]
+    public void A_deleted_test_class_also_selects_the_classes_that_read_the_test_sources()
+    {
+        WriteScanner();
+        File.Delete(Path.Combine(tree, "tests", "Fabric.Packs.Tests", "ATests.cs"));
+
+        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/ATests.cs"), Record(Inputs), "--inputs", Inputs);
+
+        exitCode.ShouldBe(0, errors);
+        lines[1..].ShouldBe([B, Scan]);
+    }
+
+    [Fact]
+    public void A_changed_test_class_no_other_names_still_selects_the_classes_that_read_the_test_sources()
+    {
+        WriteScanner();
+
+        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/CTests.cs", "docs/a.md"), Record(Inputs), "--inputs", Inputs);
+
+        exitCode.ShouldBe(0, errors);
+        lines[1..].ShouldBe([C, Scan]);
+    }
+
+    [Fact]
+    public void A_change_to_documentation_alone_does_not_select_the_classes_that_read_the_test_sources()
+    {
+        WriteScanner();
+
+        var (exitCode, lines, errors) = Select(Changed("docs/a.md", "README.md"), Record(Inputs), "--inputs", Inputs);
+
+        exitCode.ShouldBe(0, errors);
+        lines.Length.ShouldBe(1, string.Join('\n', lines));
+        lines[0].ShouldStartWith("nothing ", Case.Sensitive, errors);
+    }
+
+    [Fact]
+    public void A_changed_pack_alone_does_not_select_the_classes_that_read_the_test_sources()
+    {
+        WriteScanner();
+        var record = Record(Inputs, $"{A}\tbackend.x", $"{B}\t*", $"{C}\t", $"{Scan}\tbackend.y");
+
+        var (exitCode, lines, errors) = Select(Changed("packs/backend/x/t", "docs/a.md"), record, "--inputs", Inputs);
+
+        exitCode.ShouldBe(0, errors);
+        lines[0].ShouldStartWith("selected ", Case.Sensitive, errors);
+        lines[1..].ShouldBe([A, B], "no test source changed, so a class that reads them is selected only by the packs it used.");
     }
 
     [Fact]
@@ -256,6 +322,12 @@ public sealed class TestSelectTests : IDisposable
         File.WriteAllLines(path, [$"# inputs {inputs}", .. lines]);
         return path;
     }
+
+    /// <summary>A test class that reads the project's sources, as the guards of the real project do.</summary>
+    private void WriteScanner() =>
+        WriteTree(
+            "tests/Fabric.Packs.Tests/ScanTests.cs",
+            "public sealed class ScanTests\n{\n    [Fact]\n    public void It_runs() => Directory.EnumerateFiles(Sources, \"*.cs\", SearchOption.AllDirectories).ShouldNotBeEmpty();\n}\n");
 
     private void WriteTree(string relativePath, string content)
     {

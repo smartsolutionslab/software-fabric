@@ -83,7 +83,7 @@ public sealed class CiPlanTests : IDisposable
         var first = Plan(noHistory, call);
         first["heavy"].ShouldBe("run");
         first["digest"].ShouldMatch("^[0-9a-f]{64}$");
-        var passed = Write("ci-passed/passed", first["digest"], KeptRun);
+        var passed = Write("ci-passed/passed", $"{first["digest"]} {KeptRun}");
 
         var second = Plan(noHistory, [.. call, "--passed", passed]);
 
@@ -94,10 +94,39 @@ public sealed class CiPlanTests : IDisposable
     }
 
     [Fact]
+    public void Of_several_runs_that_passed_the_first_that_owed_the_same_is_the_one_kept()
+    {
+        // The lines are build/ci-passed.sh's: digest and run, newest run first.
+        string[] call = ["--changed", Changed("src/x"), "--fingerprint", Fingerprint, "--affected", Affected];
+        var digest = Plan(noHistory, call)["digest"];
+        var other = Plan(noHistory, "--changed", Changed("src/x"), "--fingerprint", OtherFingerprint, "--affected", Affected)["digest"];
+        var passed = Write("ci-passed/passed", $"{other} {KeptRun}1", $"{digest} {KeptRun}2", $"{digest} {KeptRun}3");
+
+        var plan = Plan(noHistory, [.. call, "--passed", passed]);
+
+        other.ShouldNotBe(digest);
+        plan["heavy"].ShouldBe("kept");
+        plan["kept-run"].ShouldBe($"{KeptRun}2");
+    }
+
+    [Fact]
+    public void A_line_that_is_not_this_digest_and_its_run_keeps_nothing()
+    {
+        string[] call = ["--changed", Changed("src/x"), "--fingerprint", Fingerprint, "--affected", Affected];
+        var digest = Plan(noHistory, call)["digest"];
+
+        var twoLines = Plan(noHistory, [.. call, "--passed", Write("ci-passed/two-lines", digest, KeptRun)]);
+        var prefixed = Plan(noHistory, [.. call, "--passed", Write("ci-passed/prefixed", $"x{digest} {KeptRun}", $"{digest}0 {KeptRun}")]);
+
+        twoLines["heavy"].ShouldBe("run", "a line is a digest and the run it is of.");
+        prefixed["heavy"].ShouldBe("run", "a digest is matched whole.");
+    }
+
+    [Fact]
     public void A_draft_keeps_no_result()
     {
         string[] call = ["--changed", Changed("src/x"), "--fingerprint", Fingerprint, "--affected", Affected];
-        var passed = Write("ci-passed/passed", Plan(noHistory, call)["digest"], KeptRun);
+        var passed = Write("ci-passed/passed", $"{Plan(noHistory, call)["digest"]} {KeptRun}");
 
         var plan = Plan(noHistory, [.. call, "--passed", passed, "--draft"]);
 
@@ -110,7 +139,7 @@ public sealed class CiPlanTests : IDisposable
     [InlineData("fingerprint")]
     public void A_diff_that_passed_owing_something_else_runs_again(string difference)
     {
-        var passed = Write("ci-passed/passed", Plan(noHistory, "--changed", Changed("src/x"), "--fingerprint", Fingerprint, "--affected", Affected)["digest"], KeptRun);
+        var passed = Write("ci-passed/passed", $"{Plan(noHistory, "--changed", Changed("src/x"), "--fingerprint", Fingerprint, "--affected", Affected)["digest"]} {KeptRun}");
 
         var plan = Plan(
             noHistory,
@@ -124,7 +153,7 @@ public sealed class CiPlanTests : IDisposable
             passed);
 
         plan["heavy"].ShouldBe("run", $"the {difference} differs from the run that passed.");
-        plan["digest"].ShouldNotBe(File.ReadAllLines(passed)[0]);
+        plan["digest"].ShouldNotBe(File.ReadAllLines(passed)[0].Split(' ')[0]);
         plan.GetValueOrDefault("kept-run", string.Empty).ShouldBeEmpty();
     }
 
