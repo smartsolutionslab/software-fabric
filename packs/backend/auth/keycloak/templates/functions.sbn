@@ -5,10 +5,10 @@ func role_mapping_source
   ret "src/Host/KeycloakRoleClaims.cs"
 end
 func unstarted_host_settings
-  ret `builder.UseSetting("Authentication:Authority", "http://localhost/realms/unused");`
+  ret `builder.UseSetting("Authentication:Authority", "https://localhost/realms/unused");`
 end
 func unstarted_host_environment
-  ret `export Authentication__Authority="http://localhost/realms/unused"`
+  ret `export Authentication__Authority="https://localhost/realms/unused"`
 end
 func test_user_token(app, user)
   ret `using var identity = new HttpClient { BaseAddress = ` + app + `.GetEndpoint("keycloak", "http") };

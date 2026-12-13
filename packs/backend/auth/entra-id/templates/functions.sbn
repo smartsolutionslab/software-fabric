@@ -5,12 +5,12 @@ func role_mapping_source
   ret "src/Host/EntraRoleClaims.cs"
 end
 func unstarted_host_settings
-  ret `builder.UseSetting("AzureAd:Instance", "http://localhost/unused");
+  ret `builder.UseSetting("AzureAd:Instance", "https://localhost/unused");
 builder.UseSetting("AzureAd:Audience", "unused");
 builder.UseSetting("AzureAd:Tenants:unused", "00000000-0000-0000-0000-000000000000");`
 end
 func unstarted_host_environment
-  ret `export AzureAd__Instance="http://localhost/unused" AzureAd__Audience="unused" AzureAd__Tenants__unused="00000000-0000-0000-0000-000000000000"`
+  ret `export AzureAd__Instance="https://localhost/unused" AzureAd__Audience="unused" AzureAd__Tenants__unused="00000000-0000-0000-0000-000000000000"`
 end
 func test_user_token(app, user)
   ret `using var identity = new HttpClient();

@@ -5,11 +5,11 @@ func role_mapping_source
   ret "src/Host/OidcRoleClaims.cs"
 end
 func unstarted_host_settings
-  ret `builder.UseSetting("Authentication:Authority", "http://localhost/unused");
+  ret `builder.UseSetting("Authentication:Authority", "https://localhost/unused");
 builder.UseSetting("Authentication:Audience", "unused");`
 end
 func unstarted_host_environment
-  ret `export Authentication__Authority="http://localhost/unused" Authentication__Audience="unused"`
+  ret `export Authentication__Authority="https://localhost/unused" Authentication__Audience="unused"`
 end
 func test_user_token(app, user)
   ret `using var identity = new HttpClient();
