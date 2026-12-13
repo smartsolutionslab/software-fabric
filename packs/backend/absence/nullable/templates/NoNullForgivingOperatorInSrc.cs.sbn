@@ -32,7 +32,11 @@ public sealed class NoNullForgivingOperatorInSrc : IArchitectureRule
         string source)
     {
         var syntax = CSharpSyntaxTree.ParseText(source, ParseOptions).GetRoot();
-        if (IsGenerated(syntax)) yield break;
+        if (IsGenerated(syntax))
+        {
+            yield break;
+        }
+
         foreach (var forgiven in syntax.DescendantNodes().OfType<PostfixUnaryExpressionSyntax>())
         {
             if (!forgiven.IsKind(SyntaxKind.SuppressNullableWarningExpression)) continue;

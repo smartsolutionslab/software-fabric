@@ -95,7 +95,9 @@ public sealed class RequestTool : McpServerTool
         var dispatcher = services.GetRequiredService<IDispatcher>();
         var dispatch = typeof(IDispatcher).GetMethod(definition.ReadsOnly ? nameof(IDispatcher.QueryAsync) : nameof(IDispatcher.SendAsync))
             ?? throw new InvalidOperationException("The dispatcher has no method to send the request with.");
-        var handled = dispatch.MakeGenericMethod(definition.Result).Invoke(dispatcher, [message, cancellationToken]) as Task
+        var handled = dispatch.MakeGenericMethod(definition.Result).Invoke(
+            dispatcher,
+            [message, cancellationToken]) as Task
             ?? throw new InvalidOperationException("The dispatcher returned no task.");
         await handled;
         return Answer(Read(handled, nameof(Task<object>.Result)));

@@ -62,16 +62,27 @@ absence at all.
     `!` in a comment or a string, a logical not and `!=` are not findings.
   - `NoSentinelStandsForAbsence` (D4), for the two sentinels the proposal names: `Guid.Empty`, `string.Empty` or `""`
     as what `??` falls back to (`name ?? ""`), which turns "none" into a value the next reader cannot tell from one;
-    and `Guid.Empty` used as a value at all, that is anywhere but compared (`==`, `!=`, `is`, `is not`), which is how
-    code refuses it. It cannot see another sentinel (`-1`, `"none"`, `DateTime.MinValue`), nor an empty string that is
+    and `Guid.Empty` used as a value at all, that is anywhere but compared with `==` or `!=`, which is how code
+    refuses it. It cannot see another sentinel (`-1`, `"none"`, `DateTime.MinValue`), nor an empty string that is
     returned, assigned or passed: an empty string is also an honest value, where `Guid.Empty` never is.
 - **The last two ship report-only for one minor release** (ADR-0021, which names this rule): a project generated with
   `nullable` by an earlier release may hold either in many places. Their gates carry `enforced-from`.
 - **What the generator writes meets them** (ADR-0021 R3), with either option, since the two share most templates: no
   template that writes under `src/` uses `!`, falls back to an empty string or an empty Guid, or passes `Guid.Empty` on.
   What reflection may return as null (`Activator.CreateInstance`, `GetMethod`, `Assembly.GetName().Name`) is checked
-  with `?? throw new InvalidOperationException(...)`, saying what was expected; a property EF Core or a serializer
-  fills is `required` or assigned in a constructor.
+  with `?? throw new InvalidOperationException(...)`, saying what was expected. A field a framework fills after a
+  private constructor (EF Core, the event store when it loads an aggregate) or that only one case of a result holds is
+  a private field marked `[AllowNull]` behind its property, where `= null!` or `default!` stood: the attribute says
+  the same to the compiler without the operator, and it is the one place the generator still vouches for a value the
+  compiler cannot follow.
+- **Two answers of generated code changed with it,** because a sentinel carried them. A declared MCP server whose
+  command, argument or environment value is missing in the configuration now fails at startup naming the key, where
+  an empty string was passed on. With the user-editable dashboards under `ddd` or `event-sourced`,
+  `PUT /dashboards/{id}` without a `name` is refused by `DashboardName.From`'s guard (`400`, `invalid-argument`), where
+  an empty name went on to be refused as `dashboards.invalid-name`; with `event-sourced` and strict depth, the same
+  holds for a widget without a key, source or visual, whose value objects guard them. The errors that name a widget
+  (`InvalidWidget`, `UnknownWidget`, `MisplacedWidget`) hold a `string?` for a key or source that was not given; their
+  messages read as before.
 - **D2 and D5 are stated, not checked.** The `nullable` section of a project's `AGENTS.md` holds D2's table, and its
   ADR the reasons. No rule can tell an optional attribute from a lifecycle written as nullable fields; review does.
   Nothing generates the "small type of its own" of the third row: a project writes it where it needs the distinction.

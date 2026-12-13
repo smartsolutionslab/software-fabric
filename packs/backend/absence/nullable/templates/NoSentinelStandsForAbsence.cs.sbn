@@ -33,7 +33,11 @@ public sealed class NoSentinelStandsForAbsence : IArchitectureRule
         string source)
     {
         var syntax = CSharpSyntaxTree.ParseText(source, ParseOptions).GetRoot();
-        if (IsGenerated(syntax)) yield break;
+        if (IsGenerated(syntax))
+        {
+            yield break;
+        }
+
         foreach (var node in syntax.DescendantNodes().OfType<ExpressionSyntax>())
         {
             var line = node.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
@@ -57,13 +61,17 @@ public sealed class NoSentinelStandsForAbsence : IArchitectureRule
             return "\"\"";
         }
 
-        return expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Empty" } empty && IsNamed(empty.Expression, "string", "String")
-            ? "string.Empty"
-            : null;
+        var isEmptyString = expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Empty" } empty && IsNamed(
+            empty.Expression,
+            "string",
+            "String");
+        return isEmptyString ? "string.Empty" : null;
     }
 
     private static bool IsEmptyGuid(ExpressionSyntax expression) =>
-        expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Empty" } empty && IsNamed(empty.Expression, "Guid");
+        expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Empty" } empty && IsNamed(
+            empty.Expression,
+            "Guid");
 
     /// <summary>Whether the expression names one of the types, written plainly (<c>Guid</c>) or qualified (<c>System.Guid</c>).</summary>
     private static bool IsNamed(

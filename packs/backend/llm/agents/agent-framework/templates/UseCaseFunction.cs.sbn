@@ -165,7 +165,9 @@ internal sealed class UseCaseFunction : AIFunction
             return JsonSerializer.SerializeToElement(outcome, type, Json);
         }
 
-        var unwrapped = typeof(UseCaseFunction).GetMethod(nameof(Unwrapped), BindingFlags.NonPublic | BindingFlags.Static)
+        var unwrapped = typeof(UseCaseFunction).GetMethod(
+            nameof(Unwrapped),
+            BindingFlags.NonPublic | BindingFlags.Static)
             ?? throw new InvalidOperationException($"{nameof(UseCaseFunction)} has no {nameof(Unwrapped)}.");
         return unwrapped.MakeGenericMethod(type.GetGenericArguments()).Invoke(null, [outcome])
             ?? throw new InvalidOperationException("A result was unwrapped to nothing.");
