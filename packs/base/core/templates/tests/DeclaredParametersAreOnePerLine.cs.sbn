@@ -10,7 +10,7 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// parenthesis: a method, constructor, operator, local function, delegate, indexer, a class's primary constructor and a
 /// positional record alike, whatever the length of the line. One parameter stays on the declaration's line; a lambda's
 /// parameters are not a declaration's and stay as written. Sources under <c>src/</c> and <c>tests/</c> are parsed;
-/// EF Core migrations are generated and exempt.
+/// code a tool writes (<see cref="GeneratedCode"/>) is exempt.
 /// </summary>
 public sealed class DeclaredParametersAreOnePerLine : IArchitectureRule
 {
@@ -94,7 +94,7 @@ public sealed class DeclaredParametersAreOnePerLine : IArchitectureRule
             .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
             .Where(path => !path.Contains("/bin/", StringComparison.Ordinal)
                 && !path.Contains("/obj/", StringComparison.Ordinal)
-                && !path.Contains("/Migrations/", StringComparison.Ordinal))
+                && !GeneratedCode.Holds(path))
             .Order(StringComparer.Ordinal);
 
     /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
