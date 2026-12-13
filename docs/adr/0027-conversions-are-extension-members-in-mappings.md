@@ -55,20 +55,30 @@ Decided by the owner on the escalation of 2026-12-13:
   `SaveDashboardRequestMappings.ToSaveDashboard(id)`, and the DELETE's id becomes its command in
   `DashboardRouteMappings.ToRemoveDashboard()` (D9). Its endpoints still refuse the empty Guid before either is called.
 - **D6 is `EndpointsAndConsumersMakeNoValueObjects`**, a rule of the base, one for the project. It reads the compiled
-  code, lambdas, closures and async state machines included, of:
+  code, lambdas, closures, local functions, iterators and async state machines included, of:
   - every class implementing `IEndpoint`, wherever it is, and every other type of an Api project's `Endpoints` folder
     (a request record with a conversion of its own is the same mistake);
+  - every type with a method that takes the `IEndpointRouteBuilder`: routes mapped without an `IEndpoint`;
   - every class named `*Consumer` or in a `Consumers` folder.
 
-  A `*Mappings` class is exempt wherever it is. A value object's factory is recognised by its shape, since light ddd
+  A nested endpoint or consumer (`Routes.InvoiceEndpoints`) is read for itself and named as itself, not with the type
+  around it, so a call is reported once. A type is also read with the project's base classes it derives from: a helper
+  an endpoint inherits is the endpoint's code. The rule does not follow calls further: a helper class of another name
+  that an endpoint calls is not read, since a handler or a domain service makes value objects rightly and the rule
+  cannot tell the two apart; review does.
+
+  A top-level `*Mappings` class is exempt wherever it is; a class nested in an endpoint is not, whatever its name, since
+  extension members need a top-level class. A value object's factory is recognised by its shape, since light ddd
   has no marker interface: a static `From` that returns its own type, or a static `TryFrom` with an `out` parameter of
   its own type, declared by one of the project's types. `ApiError.From` and `DomainError`s have that shape and are
-  excepted by their type: they map an error and make no value object. A call and a method group (`Select(SampleName.From)`)
-  both count.
+  excepted by their type: they map an error and make no value object. A call, a method group (`Select(SampleName.From)`)
+  and a call inside an expression tree (`Expression<Func<string, SampleName>>`, which holds the method's token) all
+  count. A factory reached through reflection does not: nothing in the code names it.
 - **D1 is `<Module>OnlyMappingsBuildDtos`**, a rule of logical CQRS, one per module that chose it, beside
   `<Module>HandlersBuildNoDtos`. It reads every top-level type of the module's projects that is not named `*Mappings`,
-  the same way the handlers' rule reads handlers. A DTO's own constructors are not building one: a record copies itself
-  for `with` and calls the constructor of the record it derives from.
+  the same way the handlers' rule reads handlers. A DTO builds itself in two places only: a constructor that chains to
+  another of its own or of the DTO it derives from, and the copy the compiler writes for a record's `with`. A factory
+  of its own (`InvoiceDto.From(invoice)`) is a conversion that left its `*Mappings` class, and is named like any other.
 - **Both rules are report-only until 0.13.0** (ADR-0021, `enforced-from` on their gates). A project of the previous
   release cannot meet D6 unedited (its sample endpoints call `SampleName.TryFrom`), and a project's own endpoints,
   consumers and adapters may build DTOs today. The handlers' rule is not held back with them: it stays as it was,
