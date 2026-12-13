@@ -162,7 +162,7 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardId>
             if (widget is null || string.IsNullOrWhiteSpace(widget.Key{{ value }}) || widget.Key{{ value }}.Length > MaximumKeyLength || !keys.Add(widget.Key{{ value }}))
             {
                 return DashboardErrors.MisplacedWidget(
-                    widget?.Key{{ value }} ?? string.Empty,
+                    widget?.Key{{ value }},
                     $"needs a key of 1 to {MaximumKeyLength} characters that no other widget on the dashboard has.");
             }
 
@@ -332,7 +332,7 @@ public sealed class Dashboard : AggregateRoot<DashboardId>
         {
             if (widget is null || string.IsNullOrWhiteSpace(widget.Key) || widget.Key.Length > MaximumKeyLength || !keys.Add(widget.Key))
             {
-                return {{ fail "Unit" "DashboardErrors.MisplacedWidget(\n                    widget?.Key ?? string.Empty,\n                    $\"needs a key of 1 to {MaximumKeyLength} characters that no other widget on the dashboard has.\")" }};
+                return {{ fail "Unit" "DashboardErrors.MisplacedWidget(\n                    widget?.Key,\n                    $\"needs a key of 1 to {MaximumKeyLength} characters that no other widget on the dashboard has.\")" }};
             }
 
             if (!Visuals.Contains(widget.Visual, StringComparer.Ordinal))

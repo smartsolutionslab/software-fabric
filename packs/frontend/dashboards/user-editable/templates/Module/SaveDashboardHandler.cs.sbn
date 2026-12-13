@@ -115,7 +115,7 @@ public sealed class SaveDashboardHandler(
             if (placement is null || string.IsNullOrWhiteSpace(placement.Key) || placement.Key.Length > 64 || !keys.Add(placement.Key))
             {
                 return DashboardsFailures.InvalidWidget(
-                    placement?.Key ?? string.Empty,
+                    placement?.Key,
                     "needs a key of 1 to 64 characters that no other widget on the dashboard has.");
             }
 
@@ -123,7 +123,7 @@ public sealed class SaveDashboardHandler(
                 placement.Source,
                 out var widget) || !await access.AllowsAsync(widget, cancellationToken))
             {
-                return DashboardsFailures.UnknownWidget(placement.Source ?? string.Empty);
+                return DashboardsFailures.UnknownWidget(placement.Source);
             }
 
             var fits = widget.Kind == WidgetKind.Chart ? ChartVisuals.Contains(
@@ -290,7 +290,7 @@ public sealed class SaveDashboardHandler(
                 placed.Source,
                 out var widget) || !await access.AllowsAsync(widget, cancellationToken))
             {
-                return DashboardsFailures.UnknownWidget(placed.Source ?? string.Empty);
+                return DashboardsFailures.UnknownWidget(placed.Source);
             }
 
             var fits = widget.Kind == WidgetKind.Chart ? ChartVisuals.Contains(
@@ -455,7 +455,7 @@ public sealed class SaveDashboardHandler(
                 placed.Source{{ value }},
                 out var widget) || !await access.AllowsAsync(widget, cancellationToken))
             {
-                return DashboardsFailures.UnknownWidget(placed.Source{{ value }} ?? string.Empty);
+                return DashboardsFailures.UnknownWidget(placed.Source{{ value }});
             }
 
             var fits = widget.Kind == WidgetKind.Chart ? ChartVisuals.Contains(

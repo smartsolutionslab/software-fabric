@@ -205,6 +205,20 @@ public class SaveDashboardTests
     }
 {{~ if ddd ~}}
 
+{{~ if style == "event-sourced" && module.values["module.ddd-depth"] == "strict" ~}}
+{{~ guard_exception = project["backend.guards"] == "ensure-that" ? "GuardException" : "ArgumentException" ~}}
+    {{ test_attribute }}
+    public void A_widget_without_a_source_a_key_or_a_visual_is_refused_before_it_is_a_command()
+    {
+        var noSource = new WidgetPlacement("w-1", null!, "bar", 0, 0, 1, 1);
+        var noKey = new WidgetPlacement(null!, "dashboards.widget-counts", "bar", 0, 0, 1, 1);
+        var noVisual = new WidgetPlacement("w-1", "dashboards.widget-counts", null!, 0, 0, 1, 1);
+
+        {{ should_throw guard_exception `() => Save("Sales", noSource)` }};
+        {{ should_throw guard_exception `() => Save("Sales", noKey)` }};
+        {{ should_throw guard_exception `() => Save("Sales", noVisual)` }};
+    }
+{{~ else ~}}
     {{ test_attribute }}
     public async Task A_widget_without_a_source_is_refused_as_unknown_and_one_without_a_key_or_visual_as_invalid()
     {
@@ -225,6 +239,7 @@ public class SaveDashboardTests
         {{ (error_of("noVisual") + `.Code`) | should_be `"dashboards.invalid-widget"` }};
         {{ `module.Store.Saves` | should_be `0` }};
     }
+{{~ end ~}}
 
     {{ test_attribute }}
     public async Task A_request_without_a_widget_list_is_refused_and_keeps_the_saved_widgets()

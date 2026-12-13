@@ -30,7 +30,7 @@ public sealed class SampleEndpoints : IEndpoint
             "/samples",
             async (Create{{ module.namespace }}SampleRequest request, IDispatcher dispatcher, CancellationToken cancellationToken) =>
                 (await dispatcher.SendAsync(
-                new CreateSample(request.Name ?? string.Empty),
+                new CreateSample(request.Name),
                 cancellationToken)).ToCreatedHttpResult(Location)){{ if authorization }}.RequireAuthorization({{ module.namespace }}PolicyNames.Manage){{ end }};
         endpoints.MapGet(
             "/samples",
