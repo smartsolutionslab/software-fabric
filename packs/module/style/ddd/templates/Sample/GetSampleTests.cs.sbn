@@ -48,13 +48,4 @@ public class GetSampleTests
         {{ (unknown + ".Status") | should_be `HttpStatusCode.NotFound` }};
         {{ (empty + ".Code") | should_be ('"' + module.name + '.sample-not-found"') }};
     }
-
-    {{ test_attribute }}
-    public void A_name_the_caller_got_wrong_is_a_bad_request_with_its_own_code()
-    {
-        var error = SampleFailures.InvalidName();
-
-        {{ `error.Code` | should_be ('"' + module.name + '.invalid-sample-name"') }};
-        {{ `error.Status` | should_be `HttpStatusCode.BadRequest` }};
-    }
 }

@@ -1,0 +1,139 @@
+using System.Reflection;
+using System.Reflection.Emit;
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+public sealed class EndpointsAndConsumersMakeNoValueObjects : IArchitectureRule
+{
+    private const string Project = "{{ namespace }}.";
+
+    private const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+
+    private static readonly string[] Factories = ["From", "TryFrom"];
+
+    private static readonly string[] Errors = ["ApiError", "DomainError"];
+
+    private static readonly Dictionary<short, OpCode> OpCodesByValue = typeof(OpCodes)
+        .GetFields(BindingFlags.Public | BindingFlags.Static)
+        .Select(field => (OpCode)field.GetValue(null)!)
+        .ToDictionary(code => code.Value);
+
+    public string Description => "No endpoint and no consumer calls a value object's factory (From, TryFrom) itself; a request, a route value or an integration event becomes a command, query or model through the To<Target>() extensions of a *Mappings class.";
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        var callers = model.ModuleAssemblies
+            .SelectMany(assembly => assembly.GetTypes())
+            .Where(type => !type.IsNested && !IsMappings(type) && (IsEndpoint(type) || IsConsumer(type)));
+
+        foreach (var caller in callers.OrderBy(type => type.FullName, StringComparer.Ordinal))
+        {
+            foreach (var factory in FactoriesCalled(caller).Select(Name).Distinct().Order(StringComparer.Ordinal))
+            {
+                yield return $"{caller.FullName} calls {factory}; make the value object in a To<Target>() extension of a *Mappings class instead.";
+            }
+        }
+    }
+
+    /// <summary>A mappings class is where conversions live, in an Endpoints folder too.</summary>
+    private static bool IsMappings(Type type) => type.Name.EndsWith("Mappings", StringComparison.Ordinal);
+
+    /// <summary>An endpoint class wherever it is, and every other type of an Api project's Endpoints folder, requests included.</summary>
+    private static bool IsEndpoint(Type type) =>
+        type.GetInterfaces().Any(contract => contract.Name == "IEndpoint")
+        || (type.Assembly.GetName().Name!.EndsWith(".Api", StringComparison.Ordinal) && IsIn(type, "Endpoints"));
+
+    private static bool IsConsumer(Type type) =>
+        type.IsClass && (type.Name.EndsWith("Consumer", StringComparison.Ordinal) || IsIn(type, "Consumers"));
+
+    /// <summary>Whether the type's namespace has the folder's name as one of its parts.</summary>
+    private static bool IsIn(
+        Type type,
+        string folder) => $".{type.Namespace}.".Contains($".{folder}.", StringComparison.Ordinal);
+
+    /// <summary>SampleName.From rather than the method's full signature.</summary>
+    private static string Name(MethodInfo factory) => $"{factory.DeclaringType!.Name.Split('`')[0]}.{factory.Name}";
+
+    /// <summary>
+    /// The factories the type's code calls or takes as a method group, including the code the compiler moves into
+    /// nested types: lambdas, closures and async state machines.
+    /// </summary>
+    private static IEnumerable<MethodInfo> FactoriesCalled(Type type) =>
+        WithNested(type)
+            .SelectMany(nested => nested.GetMethods(Declared).Cast<MethodBase>().Concat(nested.GetConstructors(Declared)))
+            .SelectMany(MethodsUsed)
+            .Where(IsValueObjectFactory);
+
+    /// <summary>
+    /// A static From that returns its own type, or a static TryFrom that hands its own type out, of one of the
+    /// project's types. An error's From (ApiError.From) maps an error and makes no value object.
+    /// </summary>
+    private static bool IsValueObjectFactory(MethodInfo method)
+    {
+        if (!method.IsStatic || !Factories.Contains(method.Name) || method.DeclaringType is not { } owner) return false;
+        if (!IsOfTheProject(owner) || IsError(owner)) return false;
+        if (method.Name == "From") return Same(method.ReturnType, owner);
+
+        return method.GetParameters().Any(parameter => parameter.IsOut && HandsOut(parameter, owner));
+    }
+
+    private static bool IsOfTheProject(Type type) =>
+        type.Assembly.GetName().Name!.StartsWith(Project, StringComparison.Ordinal);
+
+    private static bool HandsOut(
+        ParameterInfo parameter,
+        Type owner) => Same(parameter.ParameterType.GetElementType()!, owner);
+
+    private static bool IsError(Type? type) => type is not null && (Errors.Contains(type.Name) || IsError(type.BaseType));
+
+    private static bool Same(
+        Type type,
+        Type owner) => Definition(type) == Definition(owner);
+
+    private static Type Definition(Type type) => type.IsGenericType ? type.GetGenericTypeDefinition() : type;
+
+    private static IEnumerable<Type> WithNested(Type type) =>
+        type.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic).SelectMany(WithNested).Prepend(type);
+
+    /// <summary>The methods a method body names with call, callvirt or ldftn (a method group).</summary>
+    private static IEnumerable<MethodInfo> MethodsUsed(MethodBase method)
+    {
+        var il = method.GetMethodBody()?.GetILAsByteArray() ?? [];
+        var typeArguments = method.DeclaringType is { IsGenericType: true } declaring ? declaring.GetGenericArguments() : null;
+        var methodArguments = method is MethodInfo { IsGenericMethod: true } ? method.GetGenericArguments() : null;
+
+        var position = 0;
+        while (position < il.Length)
+        {
+            var twoBytes = il[position] == 0xFE;
+            var code = OpCodesByValue[twoBytes ? unchecked((short)(0xFE00 | il[position + 1])) : il[position]];
+            position += twoBytes ? 2 : 1;
+
+            if ((code == OpCodes.Call || code == OpCodes.Callvirt || code == OpCodes.Ldftn)
+                && method.Module.ResolveMember(
+                    BitConverter.ToInt32(il, position),
+                    typeArguments,
+                    methodArguments) is MethodInfo used)
+            {
+                yield return used;
+            }
+
+            position += OperandSize(code, il, position);
+        }
+    }
+
+    private static int OperandSize(
+        OpCode code,
+        byte[] il,
+        int position) => code.OperandType switch
+        {
+            OperandType.InlineNone => 0,
+            OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+            OperandType.InlineVar => 2,
+            OperandType.InlineI8 or OperandType.InlineR => 8,
+            OperandType.InlineSwitch => 4 + (4 * BitConverter.ToInt32(il, position)),
+            _ => 4,
+        };
+}

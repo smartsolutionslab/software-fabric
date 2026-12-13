@@ -1,6 +1,11 @@
 {{~ signed_in = project["backend.auth"] != "none" ~}}
 {{~ authorization = object.has_key(project, "backend.authorization") && array.size(project["backend.authorization"]) > 0 ~}}
 {{~ tenancy = project["backend.tenancy"] != "none" ~}}
+{{~ ## A CRUD sample's use case checks the name and refuses it with its own code; any other style's request mapping makes
+   the name through its factory, whose guard the host answers with 400 (Ensure.That) or, as any failed BCL guard, 500. ## ~}}
+{{~ checked_by_the_use_case = module.values["module.style"] == "crud" ~}}
+{{~ name_is_the_hosts_error = !checked_by_the_use_case && project["backend.guards"] != "ensure-that" ~}}
+{{~ invalid_name_code = checked_by_the_use_case ? ('"' + module.name + '.invalid-sample-name"') : '"invalid-argument"' ~}}
 {{~ func status(response, code)
   ret (should_be (response + ".StatusCode") ("HttpStatusCode." + code)) + ";"
 end ~}}
@@ -46,6 +51,22 @@ public class {{ module.namespace }}SamplesTests({{ integration_fixture }})
         {{ `page.PageSize` | should_be `100` }};
     }
 
+{{~ if name_is_the_hosts_error ~}}
+    /// <summary>
+    /// The name's factory refuses it in the request's mapping, and with the BCL guards that is a plain ArgumentException:
+    /// the host cannot tell it from a bug's, so it answers 500 (docs/adr/fabric, errors and guards).
+    /// </summary>
+    {{ test_attribute }}
+    public async Task A_blank_name_is_refused_by_the_names_guard_as_an_error_of_the_host()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        using var client = {{ client "developer" }};
+
+        using var refused = await client.PostAsJsonAsync(Samples, new { name = "  " }, cancellationToken);
+
+        {{ status "refused" "InternalServerError" }}
+    }
+{{~ else ~}}
     {{ test_attribute }}
     public async Task A_blank_name_is_refused_as_the_callers_mistake()
     {
@@ -55,8 +76,9 @@ public class {{ module.namespace }}SamplesTests({{ integration_fixture }})
         using var refused = await client.PostAsJsonAsync(Samples, new { name = "  " }, cancellationToken);
 
         {{ status "refused" "BadRequest" }}
-        {{ `(await refused.Content.ReadFromJsonAsync<Problem>(cancellationToken))!.Code` | should_be ('"' + module.name + '.invalid-sample-name"') }};
+        {{ `(await refused.Content.ReadFromJsonAsync<Problem>(cancellationToken))!.Code` | should_be invalid_name_code }};
     }
+{{~ end ~}}
 
     {{ test_attribute }}
     public async Task A_page_size_above_the_maximum_is_refused()
@@ -133,6 +155,8 @@ public class {{ module.namespace }}SamplesTests({{ integration_fixture }})
         int TotalCount,
         int Page,
         int PageSize);
+{{~ if !name_is_the_hosts_error ~}}
 
     private sealed record Problem(string Code);
+{{~ end ~}}
 }
