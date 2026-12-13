@@ -550,6 +550,28 @@ public sealed class TestSplitTests : IDisposable
     }
 
     [Fact]
+    public void Nearly_every_class_listed_is_split_in_well_under_a_minute()
+    {
+        // A pack that most classes use selects most classes: 210 of the 220 of a history. The search for the shard count
+        // starts where the estimated work says it can end, not at one shard (R8); from one it took minutes.
+        string[] classes = [.. Directory.GetFiles(Path.Combine(Repository.Root, "tests", Packs), "*Tests.cs").Select(Path.GetFileNameWithoutExtension).Order(StringComparer.Ordinal).Take(220).Select(name => $"{Packs}.{name}")];
+        classes.Length.ShouldBe(220, "the project has fewer test classes than this case names.");
+        var history = Write("history.tsv", [.. classes.Select((name, index) => $"{Packs}\t{name}\t{(index % 3 == 0 ? "serial" : "parallel")}\t{20 + (index * 37 % 580)}.0\t{(index % 4 == 0 ? "0.00" : "1.50")}\t1")]);
+        string[] listed = [.. classes.Where((_, index) => index % 22 != 21)];
+        listed.Length.ShouldBe(210);
+        var full = File.ReadAllLines(Path.Combine(Repository.Root, "build", "test-shards.txt")).Count(line => line.Length > 0 && !line.StartsWith('#')) + 1;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        var (exitCode, output, estimates) = Split(history, Path.Combine(Repository.Root, "build", "test-shards.txt"), "--only", Write("only.txt", listed));
+
+        watch.Stop();
+        exitCode.ShouldBe(0, estimates);
+        Shards(output).SelectMany(line => line.Split(' ')).ShouldBe(listed, ignoreOrder: true);
+        Shards(output).Length.ShouldBeInRange(2, full);
+        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(60), "the plan job waits for the split.");
+    }
+
+    [Fact]
     public void The_workflow_runs_for_a_pull_request_that_is_opened_pushed_to_reopened_or_marked_ready()
     {
         var pullRequest = ((YamlMappingNode)Workflow()["on"])["pull_request"] as YamlMappingNode;
@@ -560,7 +582,7 @@ public sealed class TestSplitTests : IDisposable
     }
 
     [Fact]
-    public void The_workflow_plans_once_for_every_shard_from_the_changed_paths_the_diff_s_fingerprint_and_the_caches()
+    public void The_workflow_plans_once_for_every_shard_from_the_changed_paths_the_diff_s_fingerprint_and_GitHub_s_record_of_runs()
     {
         var jobs = (YamlMappingNode)Workflow()["jobs"];
         jobs.Children.ShouldNotContainKey(new YamlScalarNode("split"), "the plan job splits.");
@@ -572,25 +594,46 @@ public sealed class TestSplitTests : IDisposable
         Needs(jobs, "plan").ShouldBe(["profiles"]);
         Scalar((YamlMappingNode)jobs["plan"], "if").ShouldNotBeNull().ShouldContain("!cancelled()", Case.Sensitive, "a failed profiles job does not skip the plan.");
         var checkout = plan.First(step => Scalar(step, "uses")?.StartsWith("actions/checkout@", StringComparison.Ordinal) == true);
-        Scalar((YamlMappingNode)checkout["with"], "fetch-depth").ShouldBe("2", "the changed paths and the fingerprint are the merge commit's against its first parent.");
+        Scalar((YamlMappingNode)checkout["with"], "fetch-depth").ShouldBe("0", "the fingerprint is the head's diff against the commit it shares with the base, and of earlier heads too.");
         string[] restored = [.. plan.Where(step => Scalar(step, "uses")?.StartsWith("actions/cache/restore@", StringComparison.Ordinal) == true)
             .Select(step => Scalar((YamlMappingNode)step["with"], "restore-keys")!)];
-        restored.Length.ShouldBe(3);
-        restored.ShouldContain("test-times-v2-");
-        restored.ShouldContain("test-packs-v1-");
-        restored.ShouldContain(key => key.StartsWith("ci-passed-v1-", StringComparison.Ordinal) && key.Length > "ci-passed-v1-".Length && key.EndsWith('-'), "a result is kept by the diff's fingerprint.");
-        text.ShouldContain("git diff --name-only HEAD^1 HEAD");
-        text.ShouldContain("git diff --no-color --no-ext-diff HEAD^1 HEAD | sha256sum");
+        restored.ShouldBe(["test-times-v2-"], "a cache entry decides nothing that is skipped: only the test times come from the cache.");
+        text.ShouldContain("build/diff-fingerprint.sh HEAD^1 HEAD^2");
+        text.ShouldNotContain("| sha256sum", Case.Sensitive, "the fingerprint is build/diff-fingerprint.sh's.");
         text.ShouldContain("build/test-inputs.sh HEAD^1");
         text.ShouldContain("build/ci-plan.sh");
         text.ShouldContain("--changed");
         text.ShouldContain("--inputs");
         text.ShouldContain("--fingerprint");
         text.ShouldContain("--passed");
-        text.ShouldContain("--affected '${{ needs.profiles.outputs.affected || 'unknown' }}'");
         text.ShouldContain("--draft");
         text.ShouldContain("github.event.pull_request.draft");
         text.ShouldContain("build/test-shards.txt");
+
+        // The two lookups in GitHub's record of runs, on a pull request, before the plan is made.
+        var planning = plan.FindIndex(step => Scalar(step, "id") == "plan");
+        var passed = plan.FindIndex(step => Scalar(step, "run") is { } run && run.Contains("build/ci-passed.sh", StringComparison.Ordinal));
+        var packs = plan.FindIndex(step => Scalar(step, "run") is { } run && run.Contains("build/test-packs-fetch.sh", StringComparison.Ordinal));
+        planning.ShouldBeGreaterThan(-1);
+        Scalar(plan[planning], "run").ShouldNotBeNull().ShouldContain("build/ci-plan.sh");
+        passed.ShouldBeInRange(0, planning - 1);
+        packs.ShouldBeInRange(0, planning - 1);
+        foreach (var lookup in (int[])[passed, packs])
+        {
+            Scalar(plan[lookup], "if").ShouldNotBeNull($"a push to main keeps and selects nothing: {plan[lookup]}").ShouldContain("github.event_name == 'pull_request'");
+        }
+
+        Text(plan[passed]).ShouldContain("github.event.pull_request.number");
+        Text(plan[passed]).ShouldContain("HEAD^1");
+        Text(plan[passed]).ShouldContain("HEAD^2");
+
+        // What the profiles job answered reaches the script as a value, never as script (R5).
+        var script = Scalar(plan[planning], "run")!;
+        script.ShouldNotContain("${{", Case.Sensitive, "an expression in the script's text is spliced into it before bash reads it.");
+        script.ShouldContain("--affected \"$AFFECTED\"");
+        plan[planning].Children.ShouldContainKey(new YamlScalarNode("env"));
+        Scalar((YamlMappingNode)plan[planning]["env"], "AFFECTED").ShouldBe("${{ needs.profiles.outputs.affected || 'unknown' }}", "a failed profiles job does not fail the plan.");
+
         var outputs = (YamlMappingNode)((YamlMappingNode)jobs["plan"])["outputs"];
         foreach (var output in (string[])["selection", "reason", "shards", "matrix", "digest", "heavy"])
         {
@@ -601,6 +644,50 @@ public sealed class TestSplitTests : IDisposable
         condition.ShouldContain("needs.plan.outputs.heavy == 'run'");
         condition.ShouldContain("needs.plan.outputs.matrix != '[]'");
         Steps(jobs, "tests").ShouldContain(step => Scalar(step, "run") != null && Scalar(step, "run")!.Contains("build/test-shard.sh \"${{ matrix.shard }}\" \"$RUNNER_TEMP/test-results\" \"$RUNNER_TEMP/test-shards.txt\"", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_workflow_s_token_reads_the_repository_and_only_the_plan_job_s_two_lookups_read_the_runs()
+    {
+        var workflow = Workflow();
+        var jobs = (YamlMappingNode)workflow["jobs"];
+
+        workflow.Children.ShouldContainKey(new YamlScalarNode("permissions"), "without it the token has the repository's default rights.");
+        Mapping(workflow["permissions"]).ShouldBe(new Dictionary<string, string> { ["contents"] = "read" });
+        ((YamlMappingNode)jobs["plan"]).Children.ShouldContainKey(new YamlScalarNode("permissions"));
+        Mapping(((YamlMappingNode)jobs["plan"])["permissions"]).ShouldBe(new Dictionary<string, string> { ["contents"] = "read", ["actions"] = "read" }, ignoreOrder: true);
+
+        Environment(workflow).ShouldNotContainKey("GH_TOKEN");
+        List<(string Job, YamlMappingNode Step)> withToken = [];
+        foreach (var (name, job) in jobs.Children)
+        {
+            Environment((YamlMappingNode)job).ShouldNotContainKey("GH_TOKEN", $"the {name} job hands the token to every step.");
+            withToken.AddRange(Steps(jobs, ((YamlScalarNode)name).Value!).Where(step => Environment(step).ContainsKey("GH_TOKEN")).Select(step => (((YamlScalarNode)name).Value!, step)));
+        }
+
+        withToken.Select(entry => entry.Job).ShouldBe(["plan", "plan"]);
+        withToken.ShouldAllBe(entry => Environment(entry.Step)["GH_TOKEN"] == "${{ github.token }}");
+        withToken.Count(entry => Scalar(entry.Step, "run") is { } run && run.Contains("build/ci-passed.sh", StringComparison.Ordinal)).ShouldBe(1);
+        withToken.Count(entry => Scalar(entry.Step, "run") is { } run && run.Contains("build/test-packs-fetch.sh", StringComparison.Ordinal)).ShouldBe(1);
+        withToken.ShouldAllBe(entry => Scalar(entry.Step, "run") != null && !Scalar(entry.Step, "run")!.Contains("build/ci-plan.sh", StringComparison.Ordinal), "the plan itself asks GitHub nothing.");
+    }
+
+    [Fact]
+    public void The_workflow_lists_changed_paths_without_rename_detection()
+    {
+        // A moved file lists the path it left and the one it reached; with rename detection only the latter (R4).
+        var jobs = (YamlMappingNode)Workflow()["jobs"];
+        List<(string Job, string Line)> listings = [];
+        foreach (var (name, _) in jobs.Children)
+        {
+            var job = ((YamlScalarNode)name).Value!;
+            listings.AddRange(Steps(jobs, job).Select(step => Scalar(step, "run") ?? string.Empty).SelectMany(run => run.Split('\n'))
+                .Where(line => line.Contains("git diff", StringComparison.Ordinal) && line.Contains("--name-only", StringComparison.Ordinal))
+                .Select(line => (job, line.Trim())));
+        }
+
+        listings.Select(listing => listing.Job).ShouldBe(["plan", "profiles"], ignoreOrder: true);
+        listings.ShouldAllBe(listing => listing.Line.Contains(" --no-renames", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -625,12 +712,12 @@ public sealed class TestSplitTests : IDisposable
         var record = build.FindIndex(step => Scalar(step, "run") is { } run && run.Contains("build/test-history.sh", StringComparison.Ordinal));
         var save = build.FindIndex(step => Scalar(step, "uses") is { } uses && uses.StartsWith("actions/cache/save@", StringComparison.Ordinal) && Key(step).StartsWith("test-times-v2-", StringComparison.Ordinal));
         var packs = build.FindIndex(step => Scalar(step, "run") is { } run && run.Contains("build/test-packs.sh \"$(build/test-inputs.sh HEAD)\"", StringComparison.Ordinal));
-        var savePacks = build.FindIndex(step => Scalar(step, "uses") is { } uses && uses.StartsWith("actions/cache/save@", StringComparison.Ordinal) && Key(step).StartsWith("test-packs-v1-", StringComparison.Ordinal));
+        var uploadPacks = build.FindIndex(step => Scalar(step, "uses") is { } uses && uses.StartsWith("actions/upload-artifact@", StringComparison.Ordinal) && Scalar((YamlMappingNode)step["with"], "name") == "test-packs");
         check.ShouldBeGreaterThan(verdict);
         record.ShouldBeGreaterThan(check);
         save.ShouldBeGreaterThan(record);
         packs.ShouldBeGreaterThan(check);
-        savePacks.ShouldBeGreaterThan(packs);
+        uploadPacks.ShouldBeGreaterThan(packs, "main's pack record is an artifact of its run, which no pull request's job can write (R2).");
         foreach (var step in build.Skip(verdict + 1))
         {
             Scalar(step, "if").ShouldNotBeNull($"a step after the verdict runs only when the reports are to be checked: {step}").ShouldContain("check == 'true'");
@@ -638,17 +725,20 @@ public sealed class TestSplitTests : IDisposable
 
         text.ShouldContain("--times");
         text.ShouldContain("--selected Fabric.Packs.Tests");
-        foreach (var index in (int[])[record, save, packs, savePacks])
+        foreach (var index in (int[])[record, save, packs, uploadPacks])
         {
             Scalar(build[index], "if")!.ShouldContain("needs.plan.outputs.selection == 'everything'", Case.Sensitive, "only a full run adds to the times and the pack record.");
         }
 
-        Scalar(build[savePacks], "if")!.ShouldContain("github.event_name == 'push'", Case.Sensitive, "only main writes the pack record.");
+        Scalar(build[uploadPacks], "if")!.ShouldContain("github.event_name == 'push'", Case.Sensitive, "only main writes the pack record.");
         Scalar(build[save], "if")!.ShouldNotContain("github.event_name == 'push'");
+        var upload = (YamlMappingNode)build[uploadPacks]["with"];
+        Scalar(upload, "path").ShouldNotBeNull().ShouldEndWith("record.tsv");
+        Scalar(upload, "retention-days").ShouldBe("30");
     }
 
     [Fact]
-    public void The_record_job_keeps_a_passed_run_by_its_diff_s_fingerprint_and_every_cache_key_is_of_a_known_kind()
+    public void The_record_job_leaves_a_passed_run_s_digest_as_an_artifact_and_no_cache_entry_decides_what_is_skipped()
     {
         var jobs = (YamlMappingNode)Workflow()["jobs"];
         jobs.Children.ShouldContainKey(new YamlScalarNode("record"));
@@ -659,25 +749,28 @@ public sealed class TestSplitTests : IDisposable
         condition.ShouldContain("needs.plan.outputs.digest != ''");
         condition.ShouldNotContain("always()", Case.Sensitive, "a record means the owed tests ran and passed.");
         condition.ShouldNotContain("cancelled()", Case.Sensitive, "a record means the owed tests ran and passed.");
-        var text = string.Join('\n', record.Select(Text));
-        text.ShouldContain("needs.plan.outputs.digest");
-        text.ShouldContain("/actions/runs/");
-        var saved = record.Single(step => Scalar(step, "uses")?.StartsWith("actions/cache/save@", StringComparison.Ordinal) == true);
-        Key(saved).ShouldStartWith("ci-passed-v1-");
-        Key(saved).ShouldEndWith("-${{ github.run_id }}-${{ github.run_attempt }}");
+        string.Join('\n', record.Select(Text)).ShouldContain("needs.plan.outputs.digest", Case.Sensitive, "the artifact's one file holds the digest.");
+        record.ShouldNotContain(step => Scalar(step, "uses") != null && Scalar(step, "uses")!.StartsWith("actions/cache/", StringComparison.Ordinal), "a cache entry can be written by any job of an earlier commit of the pull request (R1).");
+        var uploaded = record.SingleOrDefault(step => Scalar(step, "uses")?.StartsWith("actions/upload-artifact@", StringComparison.Ordinal) == true);
+        uploaded.ShouldNotBeNull("the digest is kept with the run, in GitHub's record of it.");
+        Scalar((YamlMappingNode)uploaded["with"], "name").ShouldBe("ci-passed-${{ needs.plan.outputs.digest }}");
+        Scalar((YamlMappingNode)uploaded["with"], "retention-days").ShouldBe("7");
 
-        string[] keys = [.. Steps(jobs, "plan").Concat(Steps(jobs, "build")).Concat(record).Where(step => Scalar(step, "uses") is { } uses && uses.StartsWith("actions/cache/", StringComparison.Ordinal))
-            .SelectMany(step => ((YamlMappingNode)step["with"]).Children.Where(entry => ((YamlScalarNode)entry.Key).Value is "key" or "restore-keys"))
-            .Select(entry => ((YamlScalarNode)entry.Value).Value!)];
-        string[] prefixes = ["test-times-v2-", "test-packs-v1-", "ci-passed-v1-"];
-        keys.ShouldAllBe(key => prefixes.Any(prefix => key.StartsWith(prefix, StringComparison.Ordinal)), "a history without loads and parts is not read, nor a record of another format.");
-        foreach (var prefix in prefixes)
+        List<string> keys = [];
+        foreach (var (name, _) in jobs.Children)
         {
-            keys.Count(key => key.StartsWith(prefix, StringComparison.Ordinal)).ShouldBeGreaterThanOrEqualTo(2, $"{prefix} is restored by the plan job and saved after a run.");
+            keys.AddRange(Steps(jobs, ((YamlScalarNode)name).Value!).Where(step => Scalar(step, "uses") is { } uses && uses.StartsWith("actions/cache", StringComparison.Ordinal))
+                .SelectMany(step => ((YamlMappingNode)step["with"]).Children.Where(entry => ((YamlScalarNode)entry.Key).Value is "key" or "restore-keys"))
+                .Select(entry => ((YamlScalarNode)entry.Value).Value!));
         }
 
         keys.ShouldContain("test-times-v2-${{ github.run_id }}-${{ github.run_attempt }}");
-        keys.ShouldContain("test-packs-v1-${{ github.run_id }}-${{ github.run_attempt }}");
+        keys.ShouldNotContain(key => key.Contains("test-packs-v1-", StringComparison.Ordinal) || key.Contains("ci-passed-v1-", StringComparison.Ordinal), "the pack record and the kept results are GitHub's artifacts and runs, not cache entries.");
+        string[] ofThePlan = [.. Steps(jobs, "plan").Concat(Steps(jobs, "build")).Where(step => Scalar(step, "uses") is { } uses && uses.StartsWith("actions/cache/", StringComparison.Ordinal))
+            .SelectMany(step => ((YamlMappingNode)step["with"]).Children.Where(entry => ((YamlScalarNode)entry.Key).Value is "key" or "restore-keys"))
+            .Select(entry => ((YamlScalarNode)entry.Value).Value!)];
+        ofThePlan.Length.ShouldBe(5);
+        ofThePlan.ShouldAllBe(key => key.StartsWith("test-times-v2-", StringComparison.Ordinal), "a history without loads and parts is not read.");
     }
 
     private static string[] Methods()
@@ -740,6 +833,14 @@ public sealed class TestSplitTests : IDisposable
     private static string Text(YamlMappingNode step) =>
         string.Join('\n', new[] { Scalar(step, "run"), Scalar(step, "if") }
             .Concat(step.Children.TryGetValue(new YamlScalarNode("env"), out var env) ? ((YamlMappingNode)env).Children.Values.Select(value => ((YamlScalarNode)value).Value) : []));
+
+    /// <summary>A mapping of plain values, such as <c>permissions</c>.</summary>
+    private static Dictionary<string, string> Mapping(YamlNode node) =>
+        ((YamlMappingNode)node).Children.ToDictionary(entry => ((YamlScalarNode)entry.Key).Value!, entry => ((YamlScalarNode)entry.Value).Value!, StringComparer.Ordinal);
+
+    /// <summary>The <c>env</c> of a workflow, a job or a step; empty where it has none.</summary>
+    private static Dictionary<string, string> Environment(YamlMappingNode node) =>
+        node.Children.TryGetValue(new YamlScalarNode("env"), out var env) ? Mapping(env) : [];
 
     /// <summary>The key a cache step saves or restores under.</summary>
     private static string Key(YamlMappingNode step) => Scalar((YamlMappingNode)step["with"], "key") ?? string.Empty;
