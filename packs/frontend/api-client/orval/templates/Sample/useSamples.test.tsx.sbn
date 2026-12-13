@@ -79,6 +79,37 @@ test('a created sample is in the list before the server answers and stays once i
   await waitFor(() => expect(samples.current.list.samples?.map((sample) => sample.id)).toEqual([ada.id, bea.id]));
 });
 
+test('a sample created while the first list is on its way is in the list once both have answered', async () => {
+  let answerList: (response: Response) => void = () => undefined;
+  let lists = 0;
+  host.mockImplementation(async (_input, init) => {
+    if (init?.method === 'POST') {
+      return Response.json(bea.id, { status: 201 });
+    }
+    lists += 1;
+    if (lists === 1) {
+      return new Promise<Response>((resolve) => {
+        answerList = resolve;
+      });
+    }
+    return page([ada, bea]);
+  });
+  const samples = renderSamples();
+  await waitFor(() => expect(lists).toBe(1));
+
+  let creating: Promise<boolean> = Promise.resolve(false);
+  act(() => {
+    creating = samples.current.creation.create('Bea');
+  });
+  await expect(creating).resolves.toBe(true);
+  // The first list was read before the sample was created, and answers after it.
+  const first = page([ada]);
+  answerList(first);
+  await waitFor(() => expect(first.bodyUsed).toBe(true));
+
+  await waitFor(() => expect(names(samples.current.list.samples)).toEqual(['Ada', 'Bea']));
+});
+
 test('a sample the server refuses is taken out of the list again', async () => {
   host.mockImplementation(async (_input, init) =>
     init?.method === 'POST' ? Response.json({ title: 'No.' }, { status: 500 }) : page([ada]),
