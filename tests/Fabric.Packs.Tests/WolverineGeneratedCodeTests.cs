@@ -23,7 +23,9 @@ public sealed class WolverineGeneratedCodeTests
 
         public sealed class ShoutHandler : ICommandHandler<Shout, Result<string, ApiError>>
         {
-            public Task<Result<string, ApiError>> HandleAsync(Shout command, CancellationToken cancellationToken)
+            public Task<Result<string, ApiError>> HandleAsync(
+                Shout command,
+                CancellationToken cancellationToken)
             {
                 Ensure.That(command).IsNotNull();
                 return Task.FromResult(Result<string, ApiError>.Success(command.Text.ToUpperInvariant()));
@@ -119,7 +121,9 @@ public sealed class WolverineGeneratedCodeTests
 
             public sealed class WhisperHandler : ICommandHandler<Whisper, Result<string, ApiError>>
             {
-                public Task<Result<string, ApiError>> HandleAsync(Whisper command, CancellationToken cancellationToken)
+                public Task<Result<string, ApiError>> HandleAsync(
+                    Whisper command,
+                    CancellationToken cancellationToken)
                 {
                     Ensure.That(command).IsNotNull();
                     return Task.FromResult(Result<string, ApiError>.Success(command.Text.ToLowerInvariant()));

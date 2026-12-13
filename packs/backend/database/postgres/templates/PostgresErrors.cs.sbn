@@ -17,18 +17,21 @@ public static class PostgresErrors
     /// and changed nothing, so sending it again may succeed.
     /// </summary>
     public static bool IsConcurrencyConflict(Exception exception) =>
-        Has(exception, PostgresErrorCodes.SerializationFailure, PostgresErrorCodes.DeadlockDetected, PostgresErrorCodes.LockNotAvailable);
+        Has(
+            exception,
+            PostgresErrorCodes.SerializationFailure,
+            PostgresErrorCodes.DeadlockDetected,
+            PostgresErrorCodes.LockNotAvailable);
 
-    private static bool Has(Exception exception, params string[] states)
+    private static bool Has(
+        Exception exception,
+        params string[] states)
     {
         {{ not_null "exception" }}
 
         for (var current = exception; current is not null; current = current.InnerException)
         {
-            if (current is PostgresException postgres && states.Contains(postgres.SqlState))
-            {
-                return true;
-            }
+            if (current is PostgresException postgres && states.Contains(postgres.SqlState)) return true;
         }
 
         return false;

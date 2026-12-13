@@ -7,19 +7,24 @@ namespace Microsoft.Extensions.DependencyInjection;
 
 public static partial class ConcurrencyConflictResponses
 {
-    /// <summary>
-    /// A write PostgreSQL refused because a concurrent one won (40001, 40P01, 55P03) answers <c>409</c> problem details
-    /// with the code <see cref="ConcurrencyConflictExceptionHandler.Code"/>, wherever it was wrapped.
-    /// </summary>
-    public static IServiceCollection AddConcurrencyConflictResponses(this IServiceCollection services) =>
-        services.AddProblemDetails()
-            .AddExceptionHandler<ConcurrencyConflictExceptionHandler>();
+    extension(IServiceCollection services)
+    {
+        /// <summary>
+        /// A write PostgreSQL refused because a concurrent one won (40001, 40P01, 55P03) answers <c>409</c> problem details
+        /// with the code <see cref="ConcurrencyConflictExceptionHandler.Code"/>, wherever it was wrapped.
+        /// </summary>
+        public IServiceCollection AddConcurrencyConflictResponses() =>
+            services.AddProblemDetails()
+                .AddExceptionHandler<ConcurrencyConflictExceptionHandler>();
+    }
 
     /// <summary>
     /// A serialization failure, a deadlock or a lock not available is the database refusing one of two concurrent writes,
     /// not a bug: the refused one changed nothing, and sending it again may succeed. Unlike <c>already-exists</c>.
     /// </summary>
-    private sealed partial class ConcurrencyConflictExceptionHandler(IProblemDetailsService problemDetails, ILogger<ConcurrencyConflictExceptionHandler> logger)
+    private sealed partial class ConcurrencyConflictExceptionHandler(
+        IProblemDetailsService problemDetails,
+        ILogger<ConcurrencyConflictExceptionHandler> logger)
         : ProblemExceptionHandler(problemDetails)
     {
         /// <summary>The <c>code</c> of every problem a lost concurrent write answers.</summary>

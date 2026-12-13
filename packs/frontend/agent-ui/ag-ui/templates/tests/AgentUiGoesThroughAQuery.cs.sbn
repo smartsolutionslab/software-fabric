@@ -123,10 +123,7 @@ public sealed class AgentUiGoesThroughAQuery : IArchitectureRule
     private static bool RegistersAgents(Assembly edge)
     {
         var entryPoint = edge.GetType("Program", throwOnError: true)!;
-        if (edge.GetType(Conversations, throwOnError: false) is not { } conversations)
-        {
-            return false;
-        }
+        if (edge.GetType(Conversations, throwOnError: false) is not { } conversations) return false;
 
         using var host = (IBuiltHost)Activator.CreateInstance(typeof(BuiltEdge<>).MakeGenericType(entryPoint))!;
         return host.Services.GetService(conversations) is not null;
