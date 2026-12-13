@@ -87,6 +87,7 @@ files:
   - { template: templates/tests/GlobalJsonSelectsTheTestingPlatform.cs.sbn, target: tests/Architecture.Tests/Rules/GlobalJsonSelectsTheTestingPlatform.cs }
   - { template: templates/tests/NoSecretInSettings.cs.sbn, target: tests/Architecture.Tests/Rules/NoSecretInSettings.cs }
   - { template: templates/tests/ExtensionMembersAreDeclaredInExtensionBlocks.cs.sbn, target: tests/Architecture.Tests/Rules/ExtensionMembersAreDeclaredInExtensionBlocks.cs }
+  - { template: templates/tests/EndpointsAndConsumersMakeNoValueObjects.cs.sbn, target: tests/Architecture.Tests/Rules/EndpointsAndConsumersMakeNoValueObjects.cs }
   - { template: templates/tests/DeclaredParametersAreOnePerLine.cs.sbn, target: tests/Architecture.Tests/Rules/DeclaredParametersAreOnePerLine.cs }
   - { template: templates/tests/ArgumentsOfALongCallAreOnePerLine.cs.sbn, target: tests/Architecture.Tests/Rules/ArgumentsOfALongCallAreOnePerLine.cs }
   - { template: templates/tests/GuardClausesStandOnOneLine.cs.sbn, target: tests/Architecture.Tests/Rules/GuardClausesStandOnOneLine.cs }
@@ -192,6 +193,7 @@ agents:
   agents-md: docs/agents.md
 adr: docs/adr.md
 gates:
+  - { kind: architecture-test, describes: "No endpoint (a class implementing IEndpoint, or any type of an Api project's Endpoints folder) and no consumer (a class named *Consumer or in a Consumers folder) calls a value object's factory: a static From that returns its own type or a static TryFrom that hands it out, of one of the project's types, an error's From excepted. *Mappings classes are where it is called. It reads each type's compiled code, nested lambdas and state machines included.", file: templates/tests/EndpointsAndConsumersMakeNoValueObjects.cs.sbn, enforced-from: 0.13.0 }
   - { kind: architecture-test, describes: "Every module's Api assembly has exactly one IModule (ADR-0005).", file: templates/tests/EveryModuleHasOneIModule.cs.sbn }
   - { kind: unit-test, describes: "AddValidatedSettings binds a settings class to its section and checks its data annotations when the host starts: a host with values in range starts and reads them; one without the section, or with a duration out of range, does not start and names the value; a value missing from the section is refused, naming it, even where the annotations would accept its default (a nullable property, an initial value in range), and so is a value given only as a child key where the property reads one value; the same holds at every depth, inside a nested settings object and in each element of a list or dictionary of them, also behind a property without a setter that the binder fills in place, naming the value's path; what the binder cannot fill (a null object, a value or an array without a setter, a read-only collection) needs no value.", file: templates/tests/Settings/ValidatedSettingsTests.cs.sbn }
   - { kind: architecture-test, describes: "HttpClients from AddServiceDefaults() retry only idempotent methods; a POST or PATCH gets one attempt.", file: templates/tests/HttpClientsRetryOnlyIdempotentMethods.cs.sbn }
