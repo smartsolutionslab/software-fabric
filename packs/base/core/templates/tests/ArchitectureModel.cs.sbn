@@ -16,7 +16,9 @@ public sealed class ArchitectureModel
             .Select(type => (IArchitectureRule)Activator.CreateInstance(type)!)];
 
     public static ArchitectureModel Load() =>
-        new([.. Directory.EnumerateFiles(AppContext.BaseDirectory, "{{ namespace }}.Modules.*.dll")
+        new([.. Directory.EnumerateFiles(
+                AppContext.BaseDirectory,
+                "{{ namespace }}.Modules.*.dll")
             .Order(StringComparer.Ordinal)
             .Select(Assembly.LoadFrom)]);
 }
