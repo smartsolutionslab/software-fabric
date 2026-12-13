@@ -466,17 +466,16 @@ public sealed class ConversionMappingsTests
             }
         }
 
-        public sealed class MappedProbeEndpoints : IEndpoint
+        public sealed class NestedMappingsSampleEndpoints : IEndpoint
         {
             public void Map(IEndpointRouteBuilder endpoints) =>
-                endpoints.MapGet("/probes/mapped/{name}", (string name) => name.ToSampleName().Value).RequireAuthorization();
+                endpoints.MapGet(
+                    "/probes/mapped/{name}",
+                    (string name) => NameMappings.ToSampleName(name).Value).RequireAuthorization();
 
             public static class NameMappings
             {
-                extension(string name)
-                {
-                    public SampleName ToSampleName() => SampleName.From(name);
-                }
+                public static SampleName ToSampleName(string name) => SampleName.From(name);
             }
         }
         """;
@@ -486,17 +485,10 @@ public sealed class ConversionMappingsTests
 
         namespace Shop.Modules.Billing.Api.Endpoints;
 
-        public static class SampleReader<T>
-            where T : notnull
+        public sealed class SampleReader<T>(T source)
+            where T : class
         {
-            public static string Read(
-                T source,
-                string name)
-            {
-                Ensure.That(source).IsNotNull();
-
-                return $"{source}: {SampleName.From(name).Value}";
-            }
+            public string Read(string name) => $"{source}: {SampleName.From(name).Value}";
         }
         """;
 
@@ -777,6 +769,7 @@ public sealed class ConversionMappingsTests
             "Api.MethodGroupSampleEndpoints calls SampleName.From;",
             "Api.ClosureSampleEndpoints calls SampleName.From;",
             "Api.IteratorSampleEndpoints calls SampleName.From;",
+            "Api.NestedMappingsSampleEndpoints calls SampleName.From;",
             "Api.Endpoints.SampleReader`1 calls SampleName.From;",
             "Application.SampleReactions+SampleRetitlingConsumer calls SampleName.From;",
             "Application.SampleAwaitingConsumer calls SampleName.TryFrom;",
@@ -790,7 +783,6 @@ public sealed class ConversionMappingsTests
         reported.ShouldNotContain("Api.Routes calls", customMessage: reported);
         reported.ShouldNotContain("Application.SampleReactions calls", customMessage: reported);
         reported.ShouldNotContain("SampleEndpointBase calls", customMessage: reported);
-        reported.ShouldNotContain("MappedProbeEndpoints", customMessage: reported);
         reported.ShouldNotContain("Mappings calls", customMessage: reported);
         reported.ShouldNotContain("Handler calls", customMessage: reported);
     }
