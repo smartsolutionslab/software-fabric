@@ -24,23 +24,28 @@ namespace {{ namespace }}.Modules.Dashboards.Application.Queries.TalkToTheDashbo
 /// state, goes before the conversation as one message, with each declared widget's title from the catalogue; a widget
 /// the caller may not see is left out. Nothing here saves: the agent's tools are queries.
 /// </summary>
-public sealed class TalkToTheDashboardsHandler(IChatClient model, IDispatcher dispatcher, WidgetCatalog catalog, IWidgetAccess access)
+public sealed class TalkToTheDashboardsHandler(
+    IChatClient model,
+    IDispatcher dispatcher,
+    WidgetCatalog catalog,
+    IWidgetAccess access)
     : IQueryHandler<TalkToTheDashboards, Result<IAsyncEnumerable<ChatResponseUpdate>, ApiError>>
 {
-    public async Task<Result<IAsyncEnumerable<ChatResponseUpdate>, ApiError>> HandleAsync(TalkToTheDashboards query, CancellationToken cancellationToken)
+    public async Task<Result<IAsyncEnumerable<ChatResponseUpdate>, ApiError>> HandleAsync(
+        TalkToTheDashboards query,
+        CancellationToken cancellationToken)
     {
         {{ not_null "query" }}
 
         var draft = DashboardDraft.Read(query.State);
-        if (!draft.IsSuccess)
-        {
-            return {{ fail "IAsyncEnumerable<ChatResponseUpdate>" "draft.Error" }};
-        }
+        if (!draft.IsSuccess) return {{ fail "IAsyncEnumerable<ChatResponseUpdate>" "draft.Error" }};
 
         List<DraftWidget> described = [];
         foreach (var widget in draft.Value)
         {
-            if (catalog.TryFind(widget.Source, out var declared) && await access.AllowsAsync(declared, cancellationToken))
+            if (catalog.TryFind(
+                widget.Source,
+                out var declared) && await access.AllowsAsync(declared, cancellationToken))
             {
                 described.Add(widget with { Title = declared.Title });
             }
@@ -52,7 +57,9 @@ public sealed class TalkToTheDashboardsHandler(IChatClient model, IDispatcher di
             messages.Insert(0, new ChatMessage(ChatRole.User, DashboardDraft.Describe(described)));
         }
 
-        var updates = DashboardAgent.Create(model, dispatcher).RunStreamingAsync(messages, cancellationToken: cancellationToken).AsChatResponseUpdatesAsync();
+        var updates = DashboardAgent.Create(model, dispatcher).RunStreamingAsync(
+            messages,
+            cancellationToken: cancellationToken).AsChatResponseUpdatesAsync();
         return {{ ok "IAsyncEnumerable<ChatResponseUpdate>" "updates" }};
     }
 }

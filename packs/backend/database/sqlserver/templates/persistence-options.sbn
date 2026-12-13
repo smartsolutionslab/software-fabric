@@ -1,1 +1,3 @@
-            options.UseSqlServer(connectionString, sqlServer => sqlServer.MigrationsHistoryTable("__EFMigrationsHistory", schema));
+            options.UseSqlServer(
+                connectionString,
+                sqlServer => sqlServer.MigrationsHistoryTable("__EFMigrationsHistory", schema));

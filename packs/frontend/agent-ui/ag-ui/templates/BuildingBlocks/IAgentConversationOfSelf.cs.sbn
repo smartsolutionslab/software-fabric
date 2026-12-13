@@ -15,5 +15,7 @@ public interface IAgentConversation<TSelf> : IAgentConversation
     static abstract string AgentName { get; }
 
     /// <summary>The query for one run of the conversation.</summary>
-    static abstract TSelf Start(IReadOnlyList<ChatMessage> messages, JsonElement? state);
+    static abstract TSelf Start(
+        IReadOnlyList<ChatMessage> messages,
+        JsonElement? state);
 }

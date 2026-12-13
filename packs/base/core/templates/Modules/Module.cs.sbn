@@ -8,7 +8,9 @@ namespace {{ namespace }}.Modules.{{ module.namespace }}.Api;
 
 public sealed class {{ module.namespace }}Module : IModule
 {
-    public void AddServices(IServiceCollection services, IConfiguration configuration) =>
+    public void AddServices(
+        IServiceCollection services,
+        IConfiguration configuration) =>
         services.AddModuleInfrastructure<{{ module.namespace }}Module>(configuration);
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints) =>

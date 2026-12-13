@@ -20,9 +20,13 @@ public class GetSampleTests
     public async Task A_created_sample_is_read_back_by_its_id()
     {
         var store = new InMemorySampleStore();
-        var created = await new CreateSampleHandler(store, store).HandleAsync(new CreateSample(SampleName.From("Ada")), {{ test_cancellation_token }});
+        var created = await new CreateSampleHandler(store, store).HandleAsync(
+            new CreateSample(SampleName.From("Ada")),
+            {{ test_cancellation_token }});
 
-        var sample = await new GetSampleHandler(store).HandleAsync(new GetSample({{ created }}), {{ test_cancellation_token }});
+        var sample = await new GetSampleHandler(store).HandleAsync(
+            new GetSample({{ created }}),
+            {{ test_cancellation_token }});
 
         {{ (found + ".Id") | should_be created }};
         {{ (found + ".Name") | should_be `"Ada"` }};
@@ -33,8 +37,12 @@ public class GetSampleTests
     {
         var handler = new GetSampleHandler(new InMemorySampleStore());
 
-        var unknown = await handler.HandleAsync(new GetSample(Guid.CreateVersion7()), {{ test_cancellation_token }});
-        var empty = await handler.HandleAsync(new GetSample(Guid.Empty), {{ test_cancellation_token }});
+        var unknown = await handler.HandleAsync(
+            new GetSample(Guid.CreateVersion7()),
+            {{ test_cancellation_token }});
+        var empty = await handler.HandleAsync(
+            new GetSample(Guid.Empty),
+            {{ test_cancellation_token }});
 
         {{ (unknown + ".Code") | should_be ('"' + module.name + '.sample-not-found"') }};
         {{ (unknown + ".Status") | should_be `HttpStatusCode.NotFound` }};

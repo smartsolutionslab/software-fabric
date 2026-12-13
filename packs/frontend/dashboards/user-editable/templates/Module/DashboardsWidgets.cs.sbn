@@ -16,7 +16,10 @@ public sealed class DashboardsWidgets : IModuleWidgets
         {{ not_null "widgets" }}
 
         widgets
-            .Table<ListDashboards, DashboardSummaryDto>("my-dashboards", "My dashboards", (page, pageSize) => new ListDashboards(page, pageSize))
+            .Table<ListDashboards, DashboardSummaryDto>(
+                "my-dashboards",
+                "My dashboards",
+                (page, pageSize) => new ListDashboards(page, pageSize))
             .Chart("widget-counts", "Widgets per dashboard", () => new CountWidgets());
     }
 }

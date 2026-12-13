@@ -24,19 +24,30 @@ using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
 
 namespace {{ namespace }}.Modules.Dashboards.Application.Queries.CountWidgets;
 
-public sealed class CountWidgetsHandler(IDashboardStore dashboards, ICurrentUser user) : IQueryHandler<CountWidgets, Result<ChartSeries, ApiError>>
+public sealed class CountWidgetsHandler(
+    IDashboardStore dashboards,
+    ICurrentUser user) : IQueryHandler<CountWidgets, Result<ChartSeries, ApiError>>
 {
-    public async Task<Result<ChartSeries, ApiError>> HandleAsync(CountWidgets query, CancellationToken cancellationToken)
+    public async Task<Result<ChartSeries, ApiError>> HandleAsync(
+        CountWidgets query,
+        CancellationToken cancellationToken)
     {
         {{ not_null "query" }}
 
+{{~ if typed ~}}
+        if (user.Subject is not { } owner) return {{ fail "ChartSeries" "DashboardsFailures.NotSignedIn()" }};
+{{~ else ~}}
         if (user.Subject is not { } owner)
         {
             return {{ fail "ChartSeries" "DashboardsFailures.NotSignedIn()" }};
         }
+{{~ end ~}}
 
         // All of them: a chart's query takes no page, so a chart that showed only the first would hide the rest for good.
         var owned = await dashboards.AllAsync({{ if ddd }}DashboardOwner.From(owner){{ else }}owner{{ end }}, cancellationToken);
-        return {{ ok "ChartSeries" ("new ChartSeries([.. owned.Select(dashboard => dashboard.Name" + (aggregates ? ".Value" : "") + ")], [new ChartValues(\"Widgets\", [.. owned.Select(dashboard => (decimal)dashboard.Widgets.Count)])])") }};
+        var series = new ChartSeries(
+            [.. owned.Select(dashboard => dashboard.Name{{ if aggregates }}.Value{{ end }})],
+            [new ChartValues("Widgets", [.. owned.Select(dashboard => (decimal)dashboard.Widgets.Count)])]);
+        return {{ ok "ChartSeries" "series" }};
     }
 }
