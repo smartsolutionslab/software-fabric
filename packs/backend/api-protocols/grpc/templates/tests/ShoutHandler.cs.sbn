@@ -1,17 +1,20 @@
+{{~ api_error = object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union" ? "" : ", ApiError" ~}}
 {{~ typed = object.has_key(project, "backend.result-style") && project["backend.result-style"] == "typed-outcomes" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
 
 namespace {{ namespace }}.GrpcServices.Tests;
 
-public sealed class ShoutHandler : IQueryHandler<Shout, Result<Shouted, ApiError>>
+public sealed class ShoutHandler : IQueryHandler<Shout, Result<Shouted{{ api_error }}>>
 {
-    public Task<Result<Shouted, ApiError>> HandleAsync(
+    public Task<Result<Shouted{{ api_error }}>> HandleAsync(
         Shout query,
         CancellationToken cancellationToken)
     {
         {{ not_null "query" }}
 
-{{~ if typed ~}}
+{{~ if api_error == "" ~}}
+        if (query.Text.Length == 0) return Task.FromResult<Result<Shouted>>(new NothingToShout());
+{{~ else if typed ~}}
         if (query.Text.Length == 0)
         {
             return Task.FromResult<Result<Shouted, ApiError>>(Failure<ApiError>(new NothingToShout()));
@@ -20,7 +23,9 @@ public sealed class ShoutHandler : IQueryHandler<Shout, Result<Shouted, ApiError
         if (query.Text.Length == 0) return Task.FromResult(Result<Shouted, ApiError>.Failure(new NothingToShout()));
 {{~ end ~}}
 
-{{~ if typed ~}}
+{{~ if api_error == "" ~}}
+        return Task.FromResult<Result<Shouted>>(new Shouted(query.Text.ToUpperInvariant()));
+{{~ else if typed ~}}
         return Task.FromResult<Result<Shouted, ApiError>>(Success(new Shouted(query.Text.ToUpperInvariant())));
 {{~ else ~}}
         return Task.FromResult(Result<Shouted, ApiError>.Success(new Shouted(query.Text.ToUpperInvariant())));
