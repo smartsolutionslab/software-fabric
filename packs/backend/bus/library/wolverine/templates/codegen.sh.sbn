@@ -15,7 +15,14 @@ if [[ "${1:-}" == --verify-no-changes ]]; then
 fi
 
 {{~ if services ~}}
+# Before the first module there is no service host: with nullglob the pattern then names nothing, not itself.
+shopt -s nullglob
 hosts=(src/Services/*/Host{{ if edge }} src/Edge{{ end }})
+shopt -u nullglob
+if [[ ${#hosts[@]} -eq 0 ]]; then
+  echo "No host runs Wolverine yet; add a module first (fabric add-module <name>)."
+  exit 0
+fi
 {{~ else ~}}
 hosts=(src/Host)
 {{~ end ~}}
