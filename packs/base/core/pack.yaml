@@ -75,6 +75,7 @@ files:
   - { template: templates/tests/GlobalJsonSelectsTheTestingPlatform.cs.sbn, target: tests/Architecture.Tests/Rules/GlobalJsonSelectsTheTestingPlatform.cs }
   - { template: templates/tests/NoSecretInSettings.cs.sbn, target: tests/Architecture.Tests/Rules/NoSecretInSettings.cs }
   - { template: templates/tests/ExtensionMembersAreDeclaredInExtensionBlocks.cs.sbn, target: tests/Architecture.Tests/Rules/ExtensionMembersAreDeclaredInExtensionBlocks.cs }
+  - { template: templates/tests/EndpointsAndConsumersMakeNoValueObjects.cs.sbn, target: tests/Architecture.Tests/Rules/EndpointsAndConsumersMakeNoValueObjects.cs }
   - { template: templates/tests/DeclaredParametersAreOnePerLine.cs.sbn, target: tests/Architecture.Tests/Rules/DeclaredParametersAreOnePerLine.cs }
   - { template: templates/tests/ArgumentsOfALongCallAreOnePerLine.cs.sbn, target: tests/Architecture.Tests/Rules/ArgumentsOfALongCallAreOnePerLine.cs }
   - { template: templates/tests/GuardClausesStandOnOneLine.cs.sbn, target: tests/Architecture.Tests/Rules/GuardClausesStandOnOneLine.cs }
@@ -180,6 +181,7 @@ agents:
   agents-md: docs/agents.md
 adr: docs/adr.md
 gates:
+  - { kind: architecture-test, describes: "No endpoint (a class implementing IEndpoint, or any type of an Api project's Endpoints folder) and no consumer (a class named *Consumer or in a Consumers folder) calls a value object's factory: a static From that returns its own type or a static TryFrom that hands it out, of one of the project's types, an error's From excepted. *Mappings classes are where it is called. It reads each type's compiled code, nested lambdas and state machines included.", file: templates/tests/EndpointsAndConsumersMakeNoValueObjects.cs.sbn, enforced-from: 0.13.0 }
   - { kind: architecture-test, describes: "Every module's Api assembly has exactly one IModule (ADR-0005).", file: templates/tests/EveryModuleHasOneIModule.cs.sbn }
   - { kind: architecture-test, describes: "HttpClients from AddServiceDefaults() retry only idempotent methods; a POST or PATCH gets one attempt.", file: templates/tests/HttpClientsRetryOnlyIdempotentMethods.cs.sbn }
   - { kind: architecture-test, describes: "RetryEveryMethod() opts one HttpClient back into retrying POST and PATCH on transient failures.", file: templates/tests/RetryEveryMethodOptsAClientBackIn.cs.sbn }
