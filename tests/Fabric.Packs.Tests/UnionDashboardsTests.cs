@@ -23,18 +23,28 @@ public sealed partial class UnionDashboardsTests
 
         public sealed class RevenueHandler : IQueryHandler<Revenue, Result<ChartSeries>>
         {
-            public Task<Result<ChartSeries>> HandleAsync(Revenue query, CancellationToken cancellationToken) =>
+            public Task<Result<ChartSeries>> HandleAsync(
+                Revenue query,
+                CancellationToken cancellationToken) =>
                 Task.FromResult<Result<ChartSeries>>(new ChartSeries(["January"], [new ChartValues("Revenue", [42m])]));
         }
 
         public sealed record OpenInvoiceRow(string Number);
 
-        public sealed record OpenInvoices(Page Page, PageSize PageSize) : IQuery<Result<PagedResult<OpenInvoiceRow>>>;
+        public sealed record OpenInvoices(
+            Page Page,
+            PageSize PageSize) : IQuery<Result<PagedResult<OpenInvoiceRow>>>;
 
         public sealed class OpenInvoicesHandler : IQueryHandler<OpenInvoices, Result<PagedResult<OpenInvoiceRow>>>
         {
-            public Task<Result<PagedResult<OpenInvoiceRow>>> HandleAsync(OpenInvoices query, CancellationToken cancellationToken) =>
-                Task.FromResult<Result<PagedResult<OpenInvoiceRow>>>(new PagedResult<OpenInvoiceRow>([new OpenInvoiceRow("INV-1")], 1, query.Page.Value, query.PageSize.Value));
+            public Task<Result<PagedResult<OpenInvoiceRow>>> HandleAsync(
+                OpenInvoices query,
+                CancellationToken cancellationToken) =>
+                Task.FromResult<Result<PagedResult<OpenInvoiceRow>>>(new PagedResult<OpenInvoiceRow>(
+                    [new OpenInvoiceRow("INV-1")],
+                    1,
+                    query.Page.Value,
+                    query.PageSize.Value));
         }
 
         public sealed class BillingWidgets : IModuleWidgets
@@ -42,7 +52,10 @@ public sealed partial class UnionDashboardsTests
             public void Declare(WidgetCatalogBuilder widgets) =>
                 widgets
                     .Chart("revenue", "Revenue", () => new Revenue())
-                    .Table<OpenInvoices, OpenInvoiceRow>("open-invoices", "Open invoices", (page, pageSize) => new OpenInvoices(page, pageSize));
+                    .Table<OpenInvoices, OpenInvoiceRow>(
+                        "open-invoices",
+                        "Open invoices",
+                        (page, pageSize) => new OpenInvoices(page, pageSize));
         }
         """;
 
