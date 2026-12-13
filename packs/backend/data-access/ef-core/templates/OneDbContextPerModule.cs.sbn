@@ -28,10 +28,7 @@ public sealed class OneDbContextPerModule : IArchitectureRule
     {
         for (var current = type.BaseType; current is not null; current = current.BaseType)
         {
-            if (current.FullName == "Microsoft.EntityFrameworkCore.DbContext")
-            {
-                return !type.IsAbstract;
-            }
+            if (current.FullName == "Microsoft.EntityFrameworkCore.DbContext") return !type.IsAbstract;
         }
 
         return false;

@@ -34,7 +34,9 @@ public static class Outbox
     public static readonly TimeSpan MaximumRetryDelay = TimeSpan.FromMinutes(5);
 
     /// <summary>Creates the outbox table in the context's schema. The MigrationRunner runs it for every module; the host never does.</summary>
-    public static Task CreateTableAsync(DbContext context, CancellationToken cancellationToken)
+    public static Task CreateTableAsync(
+        DbContext context,
+        CancellationToken cancellationToken)
     {
         {{ not_null "context" }}
 
@@ -72,7 +74,10 @@ public static class Outbox
     }
 
     /// <summary>Adds the events to the outbox in the context's current transaction.</summary>
-    public static async Task AddAsync(DbContext context, IEnumerable<IIntegrationEvent> integrationEvents, CancellationToken cancellationToken)
+    public static async Task AddAsync(
+        DbContext context,
+        IEnumerable<IIntegrationEvent> integrationEvents,
+        CancellationToken cancellationToken)
     {
         {{ not_null "context" }}
         {{ not_null "integrationEvents" }}
@@ -86,13 +91,20 @@ public static class Outbox
 {{~ end ~}}
 
 {{~ if project["backend.database"] == "postgres" ~}}
-        var insert = Sql(SchemaOf(context), """insert into "$schema$".outbox_messages (id, type, payload) values ({0}, {1}, {2})""");
+        var insert = Sql(
+            SchemaOf(context),
+            """insert into "$schema$".outbox_messages (id, type, payload) values ({0}, {1}, {2})""");
 {{~ else ~}}
-        var insert = Sql(SchemaOf(context), """insert into [$schema$].outbox_messages (id, type, payload) values ({0}, {1}, {2})""");
+        var insert = Sql(
+            SchemaOf(context),
+            """insert into [$schema$].outbox_messages (id, type, payload) values ({0}, {1}, {2})""");
 {{~ end ~}}
         foreach (var message in integrationEvents.Select(Message))
         {
-            await context.Database.ExecuteSqlRawAsync(insert, [message.Id, message.Type, message.Payload], cancellationToken);
+            await context.Database.ExecuteSqlRawAsync(
+                insert,
+                [message.Id, message.Type, message.Payload],
+                cancellationToken);
         }
     }
 
@@ -102,11 +114,17 @@ public static class Outbox
         {{ not_null "integrationEvent" }}
 
         var type = integrationEvent.GetType();
-        return new OutboxMessage(Guid.CreateVersion7(), $"{type.FullName}, {type.Assembly.GetName().Name}", JsonSerializer.Serialize(integrationEvent, type));
+        return new OutboxMessage(
+            Guid.CreateVersion7(),
+            $"{type.FullName}, {type.Assembly.GetName().Name}",
+            JsonSerializer.Serialize(integrationEvent, type));
     }
 
     /// <summary>The oldest undelivered messages, locked for this transaction; another instance skips them.</summary>
-    public static Task<List<OutboxMessage>> LockPendingAsync(DbContext context, int count, CancellationToken cancellationToken)
+    public static Task<List<OutboxMessage>> LockPendingAsync(
+        DbContext context,
+        int count,
+        CancellationToken cancellationToken)
     {
         {{ not_null "context" }}
 
@@ -130,22 +148,33 @@ public static class Outbox
             .ToListAsync(cancellationToken);
     }
 
-    public static Task MarkDeliveredAsync(DbContext context, Guid id, CancellationToken cancellationToken)
+    public static Task MarkDeliveredAsync(
+        DbContext context,
+        Guid id,
+        CancellationToken cancellationToken)
     {
         {{ not_null "context" }}
 
         return context.Database.ExecuteSqlRawAsync(
 {{~ if project["backend.database"] == "postgres" ~}}
-            Sql(SchemaOf(context), """update "$schema$".outbox_messages set delivered_at = now(), attempts = attempts + 1, last_error = null where id = {0}"""),
+            Sql(
+                SchemaOf(context),
+                """update "$schema$".outbox_messages set delivered_at = now(), attempts = attempts + 1, last_error = null where id = {0}"""),
 {{~ else ~}}
-            Sql(SchemaOf(context), """update [$schema$].outbox_messages set delivered_at = sysdatetimeoffset(), attempts = attempts + 1, last_error = null where id = {0}"""),
+            Sql(
+                SchemaOf(context),
+                """update [$schema$].outbox_messages set delivered_at = sysdatetimeoffset(), attempts = attempts + 1, last_error = null where id = {0}"""),
 {{~ end ~}}
             [id],
             cancellationToken);
     }
 
     /// <summary>Records the failure and holds the message back: 1 s after the first failure, doubling, at most 5 minutes.</summary>
-    public static Task MarkFailedAsync(DbContext context, Guid id, string error, CancellationToken cancellationToken)
+    public static Task MarkFailedAsync(
+        DbContext context,
+        Guid id,
+        string error,
+        CancellationToken cancellationToken)
     {
         {{ not_null "context" }}
 
@@ -177,7 +206,9 @@ public static class Outbox
     }
 
     // The schema is the module's own constant, never input; only values go in as parameters.
-    private static string Sql(string schema, string statement) => statement.Replace("$schema$", schema, StringComparison.Ordinal);
+    private static string Sql(
+        string schema,
+        string statement) => statement.Replace("$schema$", schema, StringComparison.Ordinal);
 
     private static string SchemaOf(DbContext context) =>
         context.Model.GetDefaultSchema()

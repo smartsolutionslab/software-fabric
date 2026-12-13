@@ -1,3 +1,5 @@
 
     .WaitFor(keycloak)
-    .WithEnvironment("VITE_OIDC_AUTHORITY", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/{{ name }}"))
+    .WithEnvironment(
+        "VITE_OIDC_AUTHORITY",
+        ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/{{ name }}"))

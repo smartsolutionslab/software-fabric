@@ -31,9 +31,13 @@ public abstract class MartenAggregateStore<TStore>(TStore store) : IAggregateSto
     }
 
 {{~ if project["backend.absence"] == "option" ~}}
-    public async Task<Option<TAggregate>> LoadAsync<TAggregate>(IAggregateId id, CancellationToken cancellationToken)
+    public async Task<Option<TAggregate>> LoadAsync<TAggregate>(
+        IAggregateId id,
+        CancellationToken cancellationToken)
 {{~ else ~}}
-    public async Task<TAggregate?> LoadAsync<TAggregate>(IAggregateId id, CancellationToken cancellationToken)
+    public async Task<TAggregate?> LoadAsync<TAggregate>(
+        IAggregateId id,
+        CancellationToken cancellationToken)
 {{~ end ~}}
         where TAggregate : class, IEventSourced
     {
@@ -41,14 +45,11 @@ public abstract class MartenAggregateStore<TStore>(TStore store) : IAggregateSto
 
         await using var session = store.QuerySession();
         var events = await session.Events.FetchStreamAsync(id.Value, token: cancellationToken);
-        if (events.Count == 0)
-        {
 {{~ if project["backend.absence"] == "option" ~}}
-            return Option<TAggregate>.None;
+        if (events.Count == 0) return Option<TAggregate>.None;
 {{~ else ~}}
-            return null;
+        if (events.Count == 0) return null;
 {{~ end ~}}
-        }
 
         // Aggregates keep their parameterless constructor private: only loading may create an empty one.
         var aggregate = (TAggregate)Activator.CreateInstance(typeof(TAggregate), nonPublic: true)!;
@@ -61,15 +62,14 @@ public abstract class MartenAggregateStore<TStore>(TStore store) : IAggregateSto
     }
 
     /// <summary>Stages the aggregate's pending events; nothing is stored until the module's unit of work commits.</summary>
-    public Task SaveAsync(IEventSourced aggregate, CancellationToken cancellationToken)
+    public Task SaveAsync(
+        IEventSourced aggregate,
+        CancellationToken cancellationToken)
     {
         {{ not_null "aggregate" }}
 
         object[] events = [.. aggregate.PendingEvents];
-        if (events.Length == 0)
-        {
-            return Task.CompletedTask;
-        }
+        if (events.Length == 0) return Task.CompletedTask;
 
         var stream = aggregate.Id.Value;
         if (aggregate.Version == 0)
@@ -90,7 +90,9 @@ public abstract class MartenAggregateStore<TStore>(TStore store) : IAggregateSto
     public IDocumentSession OpenSession() => store.LightweightSession();
 {{~ if wolverine ~}}
 
-    public IDocumentSession OpenSession(IServiceProvider services, MessageContext messages)
+    public IDocumentSession OpenSession(
+        IServiceProvider services,
+        MessageContext messages)
     {
         {{ not_null "services" }}
 

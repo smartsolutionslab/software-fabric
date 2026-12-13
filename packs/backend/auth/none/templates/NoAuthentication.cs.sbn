@@ -40,9 +40,13 @@ public sealed class NoAuthentication : IArchitectureRule
     private static List<string> Found(string environment) =>
         [.. ServiceHostEntryPoints.All.SelectMany(entryPoint => Found(entryPoint, environment))];
 
-    private static List<string> Found(Type entryPoint, string environment)
+    private static List<string> Found(
+        Type entryPoint,
+        string environment)
     {
-        using var host = (IMappedHost)Activator.CreateInstance(typeof(MappedHost<>).MakeGenericType(entryPoint), environment)!;
+        using var host = (IMappedHost)Activator.CreateInstance(
+            typeof(MappedHost<>).MakeGenericType(entryPoint),
+            environment)!;
 {{~ else ~}}
     private static List<string> Found(string environment)
     {
