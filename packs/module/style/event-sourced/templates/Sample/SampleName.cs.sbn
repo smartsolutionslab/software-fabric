@@ -6,8 +6,9 @@ namespace {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples;
 /// <summary>
 /// A sample's name, 1 to <see cref="MaxLength"/> characters and not blank: a value object with rules of its own,
 /// emitted by fabric add-module with the rest of the sample. Rename it after a value of yours (<c>InvoiceNumber</c>) or
-/// delete it (AGENTS.md). <see cref="From"/> guards a value the code already trusts; <see cref="TryFrom"/> checks a
-/// caller's, so a bad one is the caller's mistake rather than an exception.
+/// delete it (AGENTS.md). <see cref="From"/> guards the value and throws on one it refuses, which is how a
+/// request's mapping makes a name; <see cref="TryFrom"/> checks one without throwing, for a use case that answers a
+/// bad one itself.
 /// </summary>
 public sealed record SampleName{{ if strict }} : IValueObject<string>{{ end }}
 {
