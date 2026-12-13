@@ -133,6 +133,7 @@ public sealed class StrictEventSourcedTests
                     await scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>().SaveAsync(
                         invoice,
                         cancellationToken);
+                    await scope.ServiceProvider.GetRequiredService<IBillingUnitOfWork>().CommitAsync(cancellationToken);
                 }
 
                 await using (var scope = provider.CreateAsyncScope())

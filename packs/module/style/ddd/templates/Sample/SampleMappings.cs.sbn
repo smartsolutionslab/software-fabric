@@ -10,7 +10,9 @@ public static class SampleMappings
         {
             {{ not_null "sample" }}
 
-            return new {{ module.namespace }}SampleDto(sample.Id.Value, sample.Name.Value);
+            return new {{ module.namespace }}SampleDto(
+                sample.Id.Value,
+                sample.Name.Value);
         }
     }
 }

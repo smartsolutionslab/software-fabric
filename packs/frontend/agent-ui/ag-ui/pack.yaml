@@ -51,7 +51,7 @@ slots:
   # After the provider's chat client, which the stand-in model replaces in tests.
   - { slot: host.services, template: templates/host-services.sbn, order: 40 }
   - { slot: host.endpoints, template: templates/host-endpoints.sbn, order: 40 }
-  - { slot: modules.infrastructure, template: templates/module-infrastructure.sbn, order: 60 }
+  - { slot: modules.application, template: templates/module-application.sbn, order: 60 }
   # edge.* is declared only by the services topology, and apphost.edge-wiring renders only with it: the edge's table of
   # agents and its client-credentials client, whose token mint and settings each identity provider's pack supplies
   # (edge_client_resources, edge_client_wiring).

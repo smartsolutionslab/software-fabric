@@ -22,4 +22,4 @@ foreach (var module in modules)
     module.MapEndpoints(app);
 }
 
-app.Run();
+{{ if slots["host.run"] != "" }}{{ slots["host.run"] }}{{ else }}app.Run();{{ end }}
