@@ -15,7 +15,8 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// The rule reads syntax: it has the sources under <c>tests/</c>, not a compilation of every test project with its
 /// references, without which no call binds to its method. So an assertion is known by how AwesomeAssertions is spelled:
 /// every one starts with a call of a method named <c>Should</c>, on a value, through a class or an alias of one, or by
-/// its bare name where a <c>using static</c> imports it.
+/// its bare name where a <c>using static</c> imports it; a custom assertion fails through its assertion chain's
+/// <c>FailWith</c>, which counts as one too.
 /// </para>
 /// </summary>
 public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureRule
@@ -69,8 +70,12 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
         }
     }
 
+    /// <summary>
+    /// Every assertion of the library starts with <c>Should</c>, whichever class or alias it is called through; a custom
+    /// one fails through its assertion chain's <c>FailWith</c>.
+    /// </summary>
     private static bool IsAssertion(SimpleNameSyntax name) =>
-        name.Identifier.Text == "Should";
+        name.Identifier.Text is "Should" or "FailWith";
 
     /// <summary>
     /// Whether a <c>?.</c> or <c>?[</c> stands before the invocation and skips it: the invocation is part of what follows

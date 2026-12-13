@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -14,11 +15,12 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// not read as skipped: it runs when it is called, not where it stands.
 /// <para>
 /// The rule reads syntax: it has the sources under <c>tests/</c>, not a compilation of every test project with its
-/// references, without which no call binds to its method. So an assertion is known by how Shouldly is spelled: a call
-/// of a method whose name starts with <c>Should</c>, as each of its extension methods does, on a value or by its bare or
-/// qualified name; and a call of a method of its static <c>Should</c> class, named through the class (qualified or
-/// not), through an alias of the class, or bare where the class is imported with <c>using static</c>. Aliases and
-/// static imports count for every file wherever one is written, the global usings MSBuild writes included.
+/// references, without which no call binds to its method. So an assertion is known by how Shouldly is spelled, and
+/// what Shouldly has is read from its assembly, not listed here: a call of one of its extension methods, or of any
+/// method whose name starts with <c>Should</c>, on a value or by its bare or qualified name; and a call of a method of
+/// one of its static classes, named through the class (qualified or not), through an alias of the class, or bare where
+/// the class is imported with <c>using static</c>. Aliases and static imports count for every file wherever one is
+/// written, the global usings MSBuild writes included.
 /// </para>
 /// </summary>
 public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureRule
@@ -148,27 +150,37 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
     }
 
     /// <summary>
-    /// How the test projects import Shouldly's static <c>Should</c> class: the aliases given to it, and whether a
-    /// <c>using static</c> brings its methods in by their bare names.
+    /// How the test projects import Shouldly's static classes: the aliases given to them, and those a
+    /// <c>using static</c> brings in, whose methods are then called by their bare names.
     /// </summary>
     public sealed class AssertionImports
     {
-        private const string StaticClass = "Should";
+        private const string Prefix = "Should";
 
-        private const string QualifiedStaticClass = "Shouldly.Should";
+        private static readonly List<MethodInfo> StaticMethods = typeof(Should).Assembly
+            .GetExportedTypes()
+            .Where(type => type.IsAbstract && type.IsSealed)
+            .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            .ToList();
 
-        private static readonly HashSet<string> StaticAssertions = typeof(Should)
-            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+        private static readonly ILookup<string, string> StaticClasses = StaticMethods
+            .ToLookup(
+                method => method.DeclaringType!.Name,
+                method => method.Name,
+                StringComparer.Ordinal);
+
+        private static readonly HashSet<string> Extensions = StaticMethods
+            .Where(method => method.IsDefined(typeof(ExtensionAttribute), false))
             .Select(method => method.Name)
             .ToHashSet(StringComparer.Ordinal);
 
-        private readonly HashSet<string> aliases;
+        private readonly ILookup<string, string> aliases;
 
-        private readonly bool importedStatically;
+        private readonly HashSet<string> importedStatically;
 
         private AssertionImports(
-            HashSet<string> aliases,
-            bool importedStatically)
+            ILookup<string, string> aliases,
+            HashSet<string> importedStatically)
         {
             this.aliases = aliases;
             this.importedStatically = importedStatically;
@@ -184,13 +196,19 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
                     .GetRoot()
                     .DescendantNodes()
                     .OfType<UsingDirectiveSyntax>())
-                .Where(IsOfTheStaticClass)
+                .Select(directive => (Directive: directive, Class: RightmostName(directive.NamespaceOrType)))
+                .Where(import => StaticClasses.Contains(import.Class))
                 .ToList();
             var aliases = directives
-                .Where(directive => directive.Alias is not null)
-                .Select(directive => directive.Alias!.Name.Identifier.Text)
+                .Where(import => import.Directive.Alias is not null)
+                .ToLookup(
+                    import => import.Directive.Alias!.Name.Identifier.Text,
+                    import => import.Class,
+                    StringComparer.Ordinal);
+            var importedStatically = directives
+                .Where(import => import.Directive.Alias is null && import.Directive.StaticKeyword != default)
+                .Select(import => import.Class)
                 .ToHashSet(StringComparer.Ordinal);
-            var importedStatically = directives.Any(directive => directive.Alias is null && directive.StaticKeyword != default);
 
             return new AssertionImports(aliases, importedStatically);
         }
@@ -202,10 +220,10 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
 
             switch (invocation.Expression)
             {
+                case MemberAccessExpressionSyntax access when IsOnAStaticClass(access):
+                    return (access.SpanStart, $"{access.Expression}.{access.Name.Identifier.Text}");
                 case MemberAccessExpressionSyntax access when IsAnExtension(access.Name):
                     return (access.Name.SpanStart, access.Name.Identifier.Text);
-                case MemberAccessExpressionSyntax access when IsTheStaticClass(access.Expression):
-                    return (access.SpanStart, $"{access.Expression}.{access.Name.Identifier.Text}");
                 case MemberBindingExpressionSyntax binding when IsAnExtension(binding.Name):
                     return (binding.Name.SpanStart, binding.Name.Identifier.Text);
                 case SimpleNameSyntax name when IsAnExtension(name) || IsImportedStatically(name):
@@ -215,31 +233,35 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
             }
         }
 
-        private static bool IsAnExtension(SimpleNameSyntax name) =>
-            name.Identifier.Text.StartsWith(StaticClass, StringComparison.Ordinal);
-
-        private static bool IsOfTheStaticClass(UsingDirectiveSyntax directive)
+        private static bool IsAnExtension(SimpleNameSyntax name)
         {
-            var target = directive.NamespaceOrType.ToString().Replace(" ", string.Empty, StringComparison.Ordinal);
-            if (target.StartsWith("global::", StringComparison.Ordinal))
-            {
-                target = target["global::".Length..];
-            }
-
-            return target == QualifiedStaticClass;
+            var text = name.Identifier.Text;
+            return text.StartsWith(Prefix, StringComparison.Ordinal) || Extensions.Contains(text);
         }
 
-        private bool IsImportedStatically(SimpleNameSyntax name) =>
-            importedStatically && StaticAssertions.Contains(name.Identifier.Text);
-
-        /// <summary>Whether an expression names the static class: by its name, qualified or not, or by an alias of it.</summary>
-        private bool IsTheStaticClass(ExpressionSyntax expression) =>
-            expression switch
+        /// <summary>The last name of a qualified one: the class of <c>global::Shouldly.DynamicShould</c>.</summary>
+        private static string RightmostName(SyntaxNode name) =>
+            name switch
             {
-                IdentifierNameSyntax name => name.Identifier.Text == StaticClass || aliases.Contains(name.Identifier.Text),
-                MemberAccessExpressionSyntax access => access.Name.Identifier.Text == StaticClass,
-                AliasQualifiedNameSyntax qualified => qualified.Name.Identifier.Text == StaticClass,
-                _ => false,
+                SimpleNameSyntax simple => simple.Identifier.Text,
+                QualifiedNameSyntax qualified => qualified.Right.Identifier.Text,
+                AliasQualifiedNameSyntax qualified => qualified.Name.Identifier.Text,
+                MemberAccessExpressionSyntax access => access.Name.Identifier.Text,
+                _ => string.Empty,
             };
+
+        private bool IsImportedStatically(SimpleNameSyntax name) =>
+            importedStatically.Any(staticClass => StaticClasses[staticClass].Contains(name.Identifier.Text));
+
+        /// <summary>
+        /// Whether the call is of a static method of one of Shouldly's static classes, named by the class's name,
+        /// qualified or not, or by an alias of it.
+        /// </summary>
+        private bool IsOnAStaticClass(MemberAccessExpressionSyntax access)
+        {
+            var named = RightmostName(access.Expression);
+            var classes = access.Expression is IdentifierNameSyntax ? aliases[named].Append(named) : [named];
+            return classes.Any(staticClass => StaticClasses[staticClass].Contains(access.Name.Identifier.Text));
+        }
     }
 }
