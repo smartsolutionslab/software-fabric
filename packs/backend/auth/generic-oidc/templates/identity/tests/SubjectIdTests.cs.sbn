@@ -55,7 +55,7 @@ public class SubjectIdTests
         var first = User(("sub", OpaqueSubject), ("iss", Issuer)).SubjectId();
         var second = User(("iss", Issuer), ("sub", OpaqueSubject)).SubjectId();
 
-        {{ `first` | should_not_be_null }};
+        {{ `first.HasValue` | should_be_true }};
         {{ `second` | should_be `first` }};
     }
 
