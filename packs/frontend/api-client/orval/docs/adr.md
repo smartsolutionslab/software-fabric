@@ -10,6 +10,8 @@ Every generated call goes through `apiFetch` in `src/api/baseApi.ts`, orval's mu
 
 The document is checked in rather than produced while building: the host only starts with its database, broker and identity provider, so it cannot describe itself during a plain build. Instead the integration tests, which run the whole application, compare the checked-in copy with what the host serves. A stale copy fails the test, which also rewrites the file so the fix is one commit away.
 
+**A 401 to a token that still looked valid** (owner decision of 2026-12-13 on the generator's pull request #954). {{ if project["backend.auth"] != "none" }}The sign-in client fills the slot `web.api-unauthorized`, so `apiFetch` hands it the 401: it renews the access token, one renewal for every request the host refused at once, and `apiFetch` asks the request once more with the new token; when renewing fails or the host refuses the new token too, the sign-in client sends the user to sign in again and the `ApiError` carries `signingIn`, so the query client does not report it a second time.{{ else }}Without browser sign-in nothing fills the slot `web.api-unauthorized`: a 401 is an `ApiError` like any other, `signingIn` false, and is reported as one.{{ end }}
+
 ## Consequences
 
 - Changing an endpoint means: run the integration tests (or fetch `/openapi/v1.json` from the running host), commit the rewritten `openapi.json`, run `pnpm codegen`, adapt the frontend; `tsc -b` in `pnpm build` then fails wherever a screen no longer matches the API.
