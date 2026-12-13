@@ -34,23 +34,26 @@ public static class EventStoreRegistration
         /// itself and as the module's Application interfaces it implements (I&lt;Module&gt;AggregateStore, ...). The store never changes the
         /// database's schema; the MigrationRunner applies it (<see cref="ApplyEventStoreSchemasAsync"/>).
         /// </summary>
-        public IServiceCollection AddModuleEventStore<TModule>(IConfiguration configuration)
-            where TModule : IModule
+        public IServiceCollection AddModuleEventStore(
+            Type module,
+            IConfiguration configuration)
         {
+            {{ not_null "module" }}
             {{ not_null "configuration" }}
 
-            var module = ModuleEventStore.Of(ModuleAssemblies.Of<TModule>("Infrastructure"));
-            if (module is null) return services;
+            var infrastructure = ModuleAssemblies.Of(module, "Infrastructure");
+            var eventStore = ModuleEventStore.Of(infrastructure);
+            if (eventStore is null) return services;
 
             var connectionString = ModuleEventStore.ConnectionString(configuration);
             typeof(EventStoreRegistration)
                 .GetMethod(
                     nameof(AddStore),
                     System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
-                .MakeGenericMethod(module.Store)
+                .MakeGenericMethod(eventStore.Store)
                 .Invoke(
                     null,
-                    [services, module, connectionString, ModuleAssemblies.Of<TModule>("Application")]);
+                    [services, eventStore, connectionString, ModuleAssemblies.Of(module, "Application")]);
 
             return services;
         }

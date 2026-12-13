@@ -39,7 +39,7 @@ public sealed class RoleAuthorizationTests
 
         files.Keys.ShouldNotContain("src/BuildingBlocks/Modules/IModulePolicies.cs");
         files.Keys.ShouldNotContain("tests/Architecture.Tests/Rules/EveryEndpointPolicyIsRegisteredByItsModule.cs");
-        files["src/BuildingBlocks/Modules/ModuleInfrastructure.cs"].ShouldNotContain("AddModulePolicies");
+        ModuleRegistrationTests.WithBilling(Profile)["src/Modules/Billing/Billing.Api/BillingApiModule.cs"].ShouldNotContain("AddModulePolicies");
         files["src/AppHost/realms/realm.json"].ShouldNotContain("manager");
     }
 
