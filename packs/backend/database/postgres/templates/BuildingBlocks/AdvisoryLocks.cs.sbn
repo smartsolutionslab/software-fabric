@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Npgsql;
 
 namespace {{ namespace }}.BuildingBlocks.Persistence;
 
@@ -15,7 +16,9 @@ public static class AdvisoryLocks
         /// Takes the transaction-level advisory lock under <paramref name="key"/>, waiting at most
         /// <paramref name="timeout"/> for another transaction that holds it. A wait past the timeout throws PostgreSQL's
         /// lock_not_available (55P03) and leaves the transaction failed. The transaction's own <c>lock_timeout</c> is put
-        /// back once the lock is taken. Throws when no transaction is open: a lock nothing ends would never be released.
+        /// back once the lock is taken. The wait does not count against the context's command timeout, which applies to the
+        /// lock's statement on top of the wait and is put back afterwards. Throws when no transaction is open: a lock
+        /// nothing ends would never be released.
         /// </summary>
         public async Task HoldAdvisoryLockAsync(
             string key,
@@ -46,12 +49,35 @@ public static class AdvisoryLocks
             await database.ExecuteSqlAsync(
                 $"SELECT set_config('lock_timeout', {lockTimeout}, true)",
                 cancellationToken);
-            await database.ExecuteSqlAsync(
-                $"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))",
-                cancellationToken);
+            var commandTimeout = database.GetCommandTimeout();
+            database.SetCommandTimeout(WaitingCommandTimeout(database, commandTimeout, milliseconds));
+            try
+            {
+                await database.ExecuteSqlAsync(
+                    $"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))",
+                    cancellationToken);
+            }
+            finally
+            {
+                database.SetCommandTimeout(commandTimeout);
+            }
+
             await database.ExecuteSqlAsync(
                 $"SELECT set_config('lock_timeout', {previous}, true)",
                 cancellationToken);
         }
+    }
+
+    // The client gives up on a statement after the command timeout, so a lock's statement gets that timeout on top of
+    // the wait: PostgreSQL ends a wait past lock_timeout with 55P03 before the client would. Zero means no timeout.
+    private static int WaitingCommandTimeout(
+        DatabaseFacade database,
+        int? commandTimeout,
+        int lockMilliseconds)
+    {
+        var seconds = commandTimeout ?? ((NpgsqlConnection)database.GetDbConnection()).CommandTimeout;
+        if (seconds == 0) return 0;
+
+        return (int)Math.Min(int.MaxValue, seconds + Math.Ceiling(lockMilliseconds / 1000d));
     }
 }
