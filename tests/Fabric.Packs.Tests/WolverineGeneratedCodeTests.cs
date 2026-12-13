@@ -131,4 +131,45 @@ public sealed class WolverineGeneratedCodeTests
         staleExitCode.ShouldNotBe(0, staleOutput);
         staleOutput.ShouldContain(GeneratedCode);
     }
+
+    [Theory]
+    [InlineData("generic-oidc")]
+    [InlineData("entra-id")]
+    public void The_script_writes_the_code_with_the_settings_the_chosen_identity_provider_requires(string auth)
+    {
+        using var project = new GeneratedProject(Profile, "backend.mediator=wolverine", $"backend.auth={auth}");
+        project.AddModule("billing");
+        project.WriteTypes("src/Modules/Billing/Billing.Application/Commands/Shout", Command);
+        project.Build();
+
+        var (exitCode, output) = Shell.Run(project.ProjectDirectory, "bash", ".github/scripts/codegen.sh");
+
+        exitCode.ShouldBe(0, output);
+        Directory.EnumerateFiles(Path.Combine(project.ProjectDirectory, GeneratedCode), "*.cs", SearchOption.AllDirectories).ShouldNotBeEmpty();
+    }
+
+    [Fact]
+    public void After_a_handler_is_renamed_the_script_writes_the_code_of_the_current_handlers_and_the_project_builds_again()
+    {
+        using var project = new GeneratedProject(Profile, "backend.mediator=wolverine");
+        project.AddModule("billing");
+        project.WriteTypes("src/Modules/Billing/Billing.Application/Commands/Shout", Command);
+        project.Build();
+        var (writeExitCode, writeOutput) = Shell.Run(project.ProjectDirectory, "bash", ".github/scripts/codegen.sh");
+        writeExitCode.ShouldBe(0, writeOutput);
+        project.Build();
+
+        // The committed code names ShoutHandler; renaming it leaves that code referring to a type that is gone.
+        var commands = Path.Combine(project.ProjectDirectory, "src/Modules/Billing/Billing.Application/Commands/Shout");
+        File.Delete(Path.Combine(commands, "ShoutHandler.cs"));
+        project.WriteTypes("src/Modules/Billing/Billing.Application/Commands/Shout", Command.Replace("ShoutHandler", "YellHandler", StringComparison.Ordinal).Replace("public sealed record Shout(string Text) : ICommand<Result<string, ApiError>>;", string.Empty, StringComparison.Ordinal));
+
+        var (exitCode, output) = Shell.Run(project.ProjectDirectory, "bash", ".github/scripts/codegen.sh");
+
+        exitCode.ShouldBe(0, output);
+        var generated = string.Join('\n', Directory.EnumerateFiles(Path.Combine(project.ProjectDirectory, GeneratedCode), "*.cs", SearchOption.AllDirectories).Select(File.ReadAllText));
+        generated.ShouldContain("YellHandler");
+        generated.ShouldNotContain("ShoutHandler");
+        project.Build();
+    }
 }
