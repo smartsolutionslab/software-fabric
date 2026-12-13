@@ -67,6 +67,34 @@ public sealed class StyleRulesTests
         output.ShouldContain("failed: 0");
     }
 
+    /// <summary>
+    /// No call's length may depend on a generated name (#994): a project's name has no upper bound, so a call that holds
+    /// the project's name, its namespace or a module's name puts its arguments on lines of their own whatever their length.
+    /// The names here are longer than pharma-training's and put each such line past 120 characters: the realm's URIs of the
+    /// integration tests (a name of 16 characters), the assembly patterns of the architecture tests (a namespace of 35
+    /// and 37), a module's role and claim tests (a module name of 24), its unit of work without a broker (28) and its
+    /// sample's not-found error in each module style (31).
+    /// </summary>
+    [Theory]
+    [InlineData("lean-crud", "backend.authorization=roles,claims")]
+    [InlineData("saas-services-vue", "backend.authorization=roles")]
+    [InlineData("industrial-event-driven-mfe", "backend.authorization=roles")]
+    public void A_project_whose_names_outgrow_a_line_follows_the_style_rules(string profile, string authorization)
+    {
+        using var project = GeneratedProject.Named(
+            profile,
+            "pharma-training-and-certification",
+            "SmartSolutionsLab.PharmaTrainingAndCertification",
+            authorization);
+        project.AddModule("certification-management-records");
+        project.Build();
+
+        var (exitCode, output) = project.Test(ArchitectureTests);
+
+        exitCode.ShouldBe(0, output);
+        output.ShouldContain("failed: 0");
+    }
+
     [Fact]
     public void Each_style_rule_fails_on_a_probe_that_breaks_it_naming_the_line()
     {
