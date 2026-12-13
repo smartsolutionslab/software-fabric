@@ -1,3 +1,4 @@
+{{~ api_error = object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union" ? "" : ", ApiError" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
 
 namespace {{ namespace }}.Agents.Tests;
@@ -6,4 +7,4 @@ namespace {{ namespace }}.Agents.Tests;
 public sealed record BrowseWords(
     string Text,
     Page? Page,
-    PageSize PageSize) : IQuery<Result<PagedResult<string>, ApiError>>;
+    PageSize PageSize) : IQuery<Result<PagedResult<string>{{ api_error }}>>;
