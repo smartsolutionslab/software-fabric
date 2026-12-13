@@ -23,7 +23,11 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
 {
     private static readonly CSharpParseOptions ParseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
 
+    private const int MaximumSymbols = 8;
+
     private static readonly string[] BranchingDirectives = ["if", "elif", "else", "endif"];
+
+    private static readonly string[] Conditions = ["if", "elif"];
 
     public string Description => "No assertion in a test project is reached through ?., which skips it when the value is null.";
 
@@ -93,13 +97,54 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
         name.Identifier.ValueText is "Should" or "FailWith";
 
     /// <summary>
-    /// The source as any build may compile it, each reading with the line it starts on: as written, every branch of an
-    /// <c>#if</c> the parse leaves disabled (<c>DEBUG</c>, a target framework symbol) parsed in turn, and all branches
-    /// together, for a statement that starts before an <c>#if</c> and ends inside it.
+    /// The source as every build may compile it: parsed once for each combination of the preprocessor symbols its
+    /// <c>#if</c> and <c>#elif</c> lines test, defined or not. Each reading is the whole file with one branch of every
+    /// chain active, so a statement keeps what stands before and after its <c>#if</c>, and a line keeps its number. A
+    /// file that tests more than <see cref="MaximumSymbols"/> symbols would take more than 256 parses: it is read with
+    /// none of them defined, all, each alone and all but each, and besides branch by branch and with all branches
+    /// together, which may still miss a combination.
     /// </summary>
-    private static IEnumerable<(SyntaxTree Tree, int FirstLine)> Readings(string source) =>
-        Branches(source, 0).Append((CSharpSyntaxTree.ParseText(AllBranches(source), ParseOptions), 0));
+    private static IEnumerable<(SyntaxTree Tree, int FirstLine)> Readings(string source)
+    {
+        var symbols = TestedSymbols(source);
+        if (symbols.Count <= MaximumSymbols)
+        {
+            return Enumerable.Range(0, 1 << symbols.Count)
+                .Select(combination => symbols.Where((_, index) => (combination & (1 << index)) != 0))
+                .Select(defined => (Parsed(source, defined), 0));
+        }
 
+        IEnumerable<IEnumerable<string>> some =
+        [
+            [],
+            symbols,
+            .. symbols.Select(symbol => symbols.Where(other => other == symbol)),
+            .. symbols.Select(symbol => symbols.Where(other => other != symbol)),
+        ];
+        return some.Select(defined => (Parsed(source, defined), 0))
+            .Concat(Branches(source, 0))
+            .Append((Parsed(AllBranches(source), []), 0));
+    }
+
+    private static SyntaxTree Parsed(
+        string source,
+        IEnumerable<string> defined) =>
+        CSharpSyntaxTree.ParseText(source, ParseOptions.WithPreprocessorSymbols(defined));
+
+    /// <summary>The symbols the source's <c>#if</c> and <c>#elif</c> lines name, in any branch.</summary>
+    private static List<string> TestedSymbols(string source) =>
+        source.Split('\n')
+            .Select(line => line.TrimStart())
+            .Where(line => line.StartsWith('#'))
+            .Select(line => line[1..].TrimStart())
+            .Where(directive => Conditions.Any(condition => directive.StartsWith(condition, StringComparison.Ordinal)))
+            .SelectMany(directive => SyntaxFactory.ParseTokens(directive).Skip(1))
+            .Where(token => token.IsKind(SyntaxKind.IdentifierToken))
+            .Select(token => token.ValueText)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+    /// <summary>Every branch the parse leaves disabled, parsed in turn, with the line it starts on.</summary>
     private static IEnumerable<(SyntaxTree Tree, int FirstLine)> Branches(
         string source,
         int firstLine)
