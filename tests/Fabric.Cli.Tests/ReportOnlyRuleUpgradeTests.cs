@@ -31,10 +31,7 @@ public sealed class ReportOnlyRuleUpgradeTests : IDisposable
                     directory = directory.Parent;
                 }
 
-                if (directory is null)
-                {
-                    return [];
-                }
+                if (directory is null) return [];
 
                 return Directory.EnumerateFiles(Path.Combine(directory.FullName, "docs"), "*.probe-marker")
                     .Select(path => $"docs/{Path.GetFileName(path)} is a probe marker.")

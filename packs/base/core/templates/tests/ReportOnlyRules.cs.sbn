@@ -25,17 +25,17 @@ public static class ReportOnlyRules
     /// What the runner reports instead of failing: the findings of a rule that is report-only for this project, with the
     /// release that will fail on them. <c>null</c> when the rule fails on its findings, or has none.
     /// </summary>
-    public static string? Report(IArchitectureRule rule, IReadOnlyList<string> violations)
+    public static string? Report(
+        IArchitectureRule rule,
+        IReadOnlyList<string> violations)
     {
         {{ not_null "rule" }}
         {{ not_null "violations" }}
 
         var name = rule.GetType().Name;
         var release = All.FirstOrDefault(entry => entry.Rule == name).Release;
-        if (violations.Count == 0 || release is null || ProjectGenerator() is not { } generator || !IsBefore(generator, release))
-        {
-            return null;
-        }
+        if (violations.Count == 0 || release is null || ProjectGenerator() is not { } generator) return null;
+        if (!IsBefore(generator, release)) return null;
 
         return $"Report-only until fabric {release}, which fails on these findings ({rule.Description}):{Environment.NewLine}" +
             string.Join(Environment.NewLine, violations.Select(violation => $"- {violation}"));
@@ -56,10 +56,7 @@ public static class ReportOnlyRules
             directory = directory.Parent;
         }
 
-        if (directory is null)
-        {
-            return null;
-        }
+        if (directory is null) return null;
 
         // Read as YAML, as fabric reads it: a quoted version, a comment after it or a tab before it is the same version.
         var stream = new YamlStream();
@@ -76,7 +73,9 @@ public static class ReportOnlyRules
     }
 
     /// <summary>SemVer precedence: by major, minor and patch, and a pre-release (<c>0.13.0-dev</c>) before its release.</summary>
-    private static bool IsBefore(string version, string release)
+    private static bool IsBefore(
+        string version,
+        string release)
     {
         var (number, prerelease) = Parse(version);
         var (releaseNumber, releasePrerelease) = Parse(release);
