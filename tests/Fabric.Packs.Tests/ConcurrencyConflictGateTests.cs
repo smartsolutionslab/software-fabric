@@ -34,4 +34,31 @@ public sealed class ConcurrencyConflictGateTests
         output.ShouldContain("40P01", Case.Sensitive, output);
         output.ShouldContain("55P03", Case.Sensitive, output);
     }
+
+    /// <summary>
+    /// The registration alone is not the 409: a host whose pipeline no longer hands exceptions to the handlers answers 500
+    /// although they are registered, and fails the same rule.
+    /// </summary>
+    [Theory]
+    [InlineData("lean-crud", "src/Host/Program.cs")]
+    [InlineData("saas-services-vue", "src/Services/Billing/Host/Program.cs")]
+    public void A_host_that_stops_using_the_exception_handlers_fails_the_architecture_tests(
+        string profile,
+        string program)
+    {
+        const string Middleware = "app.UseExceptionHandler();";
+        using var project = new GeneratedProject(profile);
+        project.AddModule("billing");
+        var path = Path.Combine(project.ProjectDirectory, program);
+        var source = File.ReadAllText(path);
+        source.ShouldContain(Middleware);
+        File.WriteAllText(path, source.Replace(Middleware, string.Empty, StringComparison.Ordinal));
+        project.Build();
+
+        var (exitCode, output) = project.Test(ArchitectureTests);
+
+        exitCode.ShouldNotBe(0, output);
+        output.ShouldContain("Rule_holds(rule: \"LostConcurrentWritesAnswer409\")", Case.Sensitive, output);
+        output.ShouldContain("40001", Case.Sensitive, output);
+    }
 }

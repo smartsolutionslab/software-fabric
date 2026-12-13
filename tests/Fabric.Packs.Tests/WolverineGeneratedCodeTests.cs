@@ -255,4 +255,26 @@ public sealed class WolverineGeneratedCodeTests
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
     }
+
+    /// <summary>
+    /// A project generated without a module yet (with services, no service host; the edge where it is on the broker) can
+    /// already run the script and pass CI's check of it.
+    /// </summary>
+    [Theory]
+    [InlineData("saas-services-vue")]
+    [InlineData("saas-standard-react")]
+    public void Before_any_module_is_added_the_script_writes_what_there_is_and_its_check_passes(string profile)
+    {
+        using var project = new GeneratedProject(profile);
+        File.Exists(Path.Combine(project.ProjectDirectory, ".github/scripts/codegen.sh")).ShouldBeTrue();
+        BoardProject.Git(project.ProjectDirectory, "init", "--quiet", "--initial-branch=main");
+
+        var (writeExitCode, writeOutput) = Shell.Run(project.ProjectDirectory, "bash", ".github/scripts/codegen.sh");
+        writeExitCode.ShouldBe(0, writeOutput);
+        BoardProject.Git(project.ProjectDirectory, "add", "--all");
+        BoardProject.Git(project.ProjectDirectory, "commit", "--quiet", "--allow-empty", "--message", "Wolverine's generated code");
+
+        var (exitCode, output) = Shell.Run(project.ProjectDirectory, "bash", ".github/scripts/codegen.sh", "--verify-no-changes");
+        exitCode.ShouldBe(0, output);
+    }
 }
