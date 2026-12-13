@@ -47,7 +47,9 @@ public sealed class McpServerTests
 
         public sealed class CountInvoicesHandler : IQueryHandler<CountInvoices, Result<int>>
         {
-            public Task<Result<int>> HandleAsync(CountInvoices query, CancellationToken cancellationToken) =>
+            public Task<Result<int>> HandleAsync(
+                CountInvoices query,
+                CancellationToken cancellationToken) =>
                 Task.FromResult<Result<int>>(0);
         }
         """;
