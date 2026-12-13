@@ -16,6 +16,7 @@ public sealed partial class IdentityVocabularyTests
     [
         "role_mapping_source",
         "unstarted_host_settings",
+        "unstarted_host_environment",
         "test_user_token",
         "test_user_token_types",
         "short_lived_test_user_token",

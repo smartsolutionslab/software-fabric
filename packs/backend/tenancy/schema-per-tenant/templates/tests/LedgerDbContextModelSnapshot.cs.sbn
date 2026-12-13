@@ -20,12 +20,14 @@ public sealed class LedgerDbContextModelSnapshot : ModelSnapshot
             .HasAnnotation("ProductVersion", "10.0.14")
             .HasAnnotation("Relational:MaxIdentifierLength", {{ postgres ? 63 : 128 }});
 
-        modelBuilder.Entity("{{ namespace }}.Tenancy.Tests.LedgerEntry", entry =>
-        {
-            entry.Property<Guid>("Id").HasColumnType("{{ guid_type }}");
-            entry.Property<string>("Text").IsRequired().HasColumnType("{{ text_type }}");
-            entry.HasKey("Id");
-            entry.ToTable("ledger_entries", "tenancy_tests_ledger");
-        });
+        modelBuilder.Entity(
+            "{{ namespace }}.Tenancy.Tests.LedgerEntry",
+            entry =>
+            {
+                entry.Property<Guid>("Id").HasColumnType("{{ guid_type }}");
+                entry.Property<string>("Text").IsRequired().HasColumnType("{{ text_type }}");
+                entry.HasKey("Id");
+                entry.ToTable("ledger_entries", "tenancy_tests_ledger");
+            });
     }
 }
