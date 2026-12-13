@@ -33,9 +33,13 @@
 # With --only (#987), for a pull request whose change can alter only some classes (build/test-select.sh): only the
 # classes the file lists, one per line, are placed, each whole, never in parts, and no shard runs the rest. A listed
 # class with no time yet is placed as one that runs alone, for the median work of the classes that have times. The
-# shards are the fewest, from one to as many as a full run has, whose slowest estimate is within eleven minutes, the
-# mean a full run's 15-minute target needs (ci.yml); else as many as a full run has. A shard that would be empty is not
-# printed, so an empty list prints no shard. Without a history nothing says how long a class takes, and the script
+# shards are the fewest, up to as many as a full run has, whose slowest estimate is within eleven minutes, the mean a
+# full run's 15-minute target needs (ci.yml); else as many as a full run has. The search starts at the fewest the work
+# allows, the work that runs alone plus a quarter of the parallel work, over eleven minutes: from one shard up it took
+# minutes for a selection of most classes (#987), and the plan job waits for the split. For the same reason a count
+# whose shards would hold very many classes is judged by the first assignment alone, without moves and swaps, whose
+# cost grows with the square of a shard's classes; such classes are short, and the first assignment spreads them
+# evenly enough. A shard that would be empty is not printed, so an empty list prints no shard. Without a history nothing says how long a class takes, and the script
 # exits 2: build/ci-plan.sh then runs everything instead.
 # Prints the slowdown and setup it learned, and each shard's estimate, to stderr.
 # Usage: build/test-split.sh [--only <file of classes>] <history> <build/test-shards.txt>
@@ -173,8 +177,9 @@ awk -F '\t' -v named="$named" -v selective="${only:+1}" -v estimates="$work/esti
   }
   function larger(a, b) { return a > b ? a : b }
   # Assigns the items to this many shards, slowest first to the shard each lengthens least, then moves or swaps them
-  # off the slowest shard while that shortens it. Returns the slowest shard'"'"'s seconds.
-  function arrange(bins,    b, i, j, k, l, best, least, value, round, slowest, current, target, found, moved, other, swapped) {
+  # off the slowest shard while that shortens it; with frugal set, only where that search is cheap: a round costs
+  # about the items times the square of a shard'"'"'s items. Returns the slowest shard'"'"'s seconds.
+  function arrange(bins, frugal,    b, i, j, k, l, best, least, value, round, slowest, current, target, found, moved, other, swapped, most) {
     for (b = 1; b <= bins; b++) { members[b] = 0 }
     for (i = 1; i <= count; i++) {
       best = 1; least = cost(1, i, 0)
@@ -182,7 +187,9 @@ awk -F '\t' -v named="$named" -v selective="${only:+1}" -v estimates="$work/esti
       put(best, i)
     }
 
-    for (round = 1; round <= 10000; round++) {
+    most = 0
+    for (b = 1; b <= bins; b++) { if (members[b] > most) { most = members[b] } }
+    for (round = 1; round <= 10000 && !(frugal && count * most * most > 20000); round++) {
       slowest = 1; current = cost(1, 0, 0)
       for (b = 2; b <= bins; b++) { value = cost(b, 0, 0); if (value > current) { current = value; slowest = b } }
       target = current - 0.05; found = 0
@@ -283,10 +290,15 @@ awk -F '\t' -v named="$named" -v selective="${only:+1}" -v estimates="$work/esti
 
     print "# The shards of this run, balanced by build/test-split.sh on the median of each class'"'"'s recent times." > shards
     if (selective) {
-      # The fewest shards that keep the slowest within the mean a full run aims at; never more than a full run has.
+      # The fewest shards that keep the slowest within the mean a full run aims at; never more than a full run has, and
+      # from no fewer than the work allows: four parallel classes run at a time, each at most as fast as alone.
       most = count < named + 1 ? count : named + 1
-      for (bins = 1; bins < most && arrange(bins) > 11 * 60; bins++) { }
-      if (most > 0) { arrange(bins) }
+      needed = 0
+      for (i = 1; i <= count; i++) { needed += alone[i] ? seconds[i] : seconds[i] / cores }
+      bins = int(needed / (11 * 60)); if (bins * 11 * 60 < needed) { bins++ }
+      if (bins < 1) { bins = 1 }
+      if (bins > most) { bins = most }
+      while (most > 0 && arrange(bins, 1) > 11 * 60 && bins < most) { bins++ }
       for (b = 1; b <= most && b <= bins; b++) {
         if (members[b] == 0) { continue }
         total = cost(b, 0, 0)
@@ -299,7 +311,7 @@ awk -F '\t' -v named="$named" -v selective="${only:+1}" -v estimates="$work/esti
     }
 
     bins = named + 1
-    arrange(bins)
+    arrange(bins, 0)
     for (b = 1; b <= bins; b++) {
       total = cost(b, 0, 0)
       classes = 0
