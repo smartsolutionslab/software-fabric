@@ -217,6 +217,64 @@ public sealed partial class NullConditionalAssertionTests
                 consume?.Invoke(Now(D.ToString()));
         """ + ProbeTail;
 
+    /// <summary>
+    /// Assertions in the branches of <c>#if</c>, <c>#elif</c> and <c>#else</c>, nested and inside a method body: some build
+    /// compiles each, whichever the parse leaves disabled. And assertions, classes and aliases written as escaped
+    /// identifiers, which name the same thing; one alias is declared inside an <c>#if</c>.
+    /// </summary>
+    private const string ShouldlyBranchesProbe = """
+        using @E = Shouldly.Should;
+        using U = Shouldly.@Should;
+        #if NET11_0
+        using Z = Shouldly.Should;
+        #endif
+
+        """ + ProbeHead + """
+        #if NET11_0
+                actual?.Length.ShouldBe(3); // skipped
+        #elif NET10_0
+                actual?.Length.ShouldBe(4); // skipped
+        #else
+                actual?.Length.ShouldBe(5); // skipped
+        #endif
+        #if NEVER
+        #if NET11_0
+                actual?.Length.ShouldBe(6); // skipped
+        #else
+                actual?.Length.ShouldBe(8); // skipped
+        #endif
+                actual!.Length.ShouldBe(7);
+        #endif
+                actual?.Length.@ShouldBe(3); // skipped
+                consume?.Invoke(Shouldly.@Should.Throw<InvalidOperationException>(Fail).Message); // skipped
+                consume?.Invoke(E.Throw<InvalidOperationException>(Fail).Message); // skipped
+                consume?.Invoke(@U.Throw<InvalidOperationException>(Fail).Message); // skipped
+                consume?.Invoke(Z.Throw<InvalidOperationException>(Fail).Message); // skipped
+                consume!.Invoke(actual ?? "none");
+        """ + ProbeTail;
+
+    /// <summary>The same for AwesomeAssertions.</summary>
+    private const string AwesomeAssertionsBranchesProbe = ProbeHead + """
+        #if NET11_0
+                actual?.Length.Should().Be(3); // skipped
+        #elif NET10_0
+                actual?.Length.Should().Be(4); // skipped
+        #else
+                actual?.Length.Should().Be(5); // skipped
+        #endif
+        #if NEVER
+        #if NET11_0
+                actual?.Length.Should().Be(6); // skipped
+        #else
+                actual?.Length.Should().Be(8); // skipped
+        #endif
+                actual!.Length.Should().Be(7);
+        #endif
+                actual?.Length.@Should().Be(3); // skipped
+                var fail = Fail;
+                consume!.Invoke(actual ?? fail.Method.Name);
+        """ + ProbeTail;
+
     /// <summary>AwesomeAssertions' actions through a static import; the assertion is still <c>Should()</c>.</summary>
     private const string AwesomeAssertionsStaticImportProbe = """
         using static AwesomeAssertions.FluentActions;
@@ -441,6 +499,7 @@ public sealed partial class NullConditionalAssertionTests
             ("tests/Architecture.Tests/QualifiedProbe.cs", ProbeNamed(ShouldlyQualifiedProbe, "QualifiedProbe")),
             ("tests/Architecture.Tests/StaticImportProbe.cs", ProbeNamed(ShouldlyStaticImportProbe, "StaticImportProbe")),
             ("tests/Probes/OtherClassesProbe.cs", ProbeNamed(ShouldlyOtherClassesProbe, "OtherClassesProbe")),
+            ("tests/Architecture.Tests/BranchesProbe.cs", ProbeNamed(ShouldlyBranchesProbe, "BranchesProbe")),
         ];
 
         NamedLinesShouldBeTheSkippedOnes(project, probes);
@@ -455,6 +514,7 @@ public sealed partial class NullConditionalAssertionTests
             ("tests/Architecture.Tests/StaticImportProbe.cs", ProbeNamed(AwesomeAssertionsStaticImportProbe, "StaticImportProbe")),
             ("tests/Probes/StaticCallProbe.cs", ProbeNamed(AwesomeAssertionsStaticCallProbe, "StaticCallProbe")),
             ("tests/Probes/ChainProbe.cs", ProbeNamed(AwesomeAssertionsChainProbe, "ChainProbe")),
+            ("tests/Architecture.Tests/BranchesProbe.cs", ProbeNamed(AwesomeAssertionsBranchesProbe, "BranchesProbe")),
         ];
 
         NamedLinesShouldBeTheSkippedOnes(project, probes);
@@ -537,6 +597,6 @@ public sealed partial class NullConditionalAssertionTests
         File.WriteAllLines(path, lines.Select(recorded => recorded.StartsWith("generator:", StringComparison.Ordinal) ? line : recorded));
     }
 
-    [GeneratedRegex(@"(\?\.|\?\[)[^;]*\.Should")]
+    [GeneratedRegex(@"(\?\.|\?\[)[^;]*\.@?Should")]
     private static partial Regex AssertionThroughANullConditional();
 }
