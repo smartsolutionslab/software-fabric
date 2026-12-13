@@ -45,7 +45,7 @@ public sealed class PnpmOverridesSlotTests
     [MemberData(nameof(Workspaces))]
     public void Without_a_contribution_the_root_has_no_pnpm_settings(string workspace)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [$"frontend.workspace={workspace}"]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [$"frontend.workspace={workspace}"]);
         generated.Errors.ShouldBeEmpty();
 
         var package = generated.Files.Single(file => file.Path == RootPackage).Content;

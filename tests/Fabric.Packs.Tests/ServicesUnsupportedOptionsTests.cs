@@ -36,7 +36,7 @@ public sealed class ServicesUnsupportedOptionsTests
     [Fact]
     public void With_services_the_integration_tests_run_through_the_aspire_fixture_when_nothing_is_chosen()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, Services);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, Services);
 
         generated.Errors.ShouldBeEmpty();
         generated.Files.Single(file => file.Path == FabricFile.FileName).Content.ShouldContain("backend.test.integration: aspire-fixture");
@@ -46,7 +46,7 @@ public sealed class ServicesUnsupportedOptionsTests
     [MemberData(nameof(Refused))]
     public void With_services_an_option_it_cannot_build_yet_is_refused_naming_the_conflict(string[] choices, string error)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [.. Services, .. choices]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [.. Services, .. choices]);
 
         generated.Errors.ShouldContain(error);
     }
@@ -55,7 +55,7 @@ public sealed class ServicesUnsupportedOptionsTests
     [MemberData(nameof(KeptByTheMonolith))]
     public void A_modular_monolith_keeps_the_option(string[] choices)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, ["backend.tenancy=none", .. choices]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, ["backend.tenancy=none", .. choices]);
 
         generated.Errors.ShouldBeEmpty();
     }

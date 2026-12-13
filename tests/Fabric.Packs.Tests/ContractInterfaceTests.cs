@@ -155,7 +155,7 @@ public sealed class ContractInterfaceTests
     [Fact]
     public void A_project_with_module_apis_generates_from_the_real_packs_alone()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [ContractInterface]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [ContractInterface]);
 
         generated.Errors.ShouldBeEmpty();
         generated.Files.Where(file => file.Path.StartsWith("docs/adr/", StringComparison.Ordinal))
@@ -298,12 +298,12 @@ public sealed class ContractInterfaceTests
     /// <summary>The files <c>fabric add-module billing</c> creates in a lean-crud project with the overrides.</summary>
     private static Dictionary<string, string> AddModule(params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, overrides);
         generated.Errors.ShouldBeEmpty();
         var fabricYaml = generated.Files.Single(file => file.Path == FabricFile.FileName).Content;
         var record = FabricFile.Read(new StringReader(fabricYaml), FabricFile.FileName);
 
-        var addition = Generator.AddModule(Repository.Catalog, Repository.Packs.Packs, record, "billing", []);
+        var addition = Generator.AddModule(Repository.Catalog, Repository.GeneratorPacks, record, "billing", []);
 
         addition.Errors.ShouldBeEmpty();
         return addition.Created.ToDictionary(file => file.Path, file => file.Content);
@@ -311,7 +311,7 @@ public sealed class ContractInterfaceTests
 
     private static Dictionary<string, string> Files(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

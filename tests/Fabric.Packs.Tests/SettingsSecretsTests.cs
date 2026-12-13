@@ -23,7 +23,7 @@ public sealed class SettingsSecretsTests
 
         foreach (var profile in Repository.Catalog.Profiles.Keys)
         {
-            var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, []);
+            var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, []);
             generated.Errors.ShouldBeEmpty(profile);
             var paths = generated.Files.Select(file => file.Path).ToList();
             paths.ShouldContain(Rule, profile);

@@ -296,7 +296,7 @@ public sealed class FrontendTests
     [MemberData(nameof(ProfilesAndTestExtras))]
     public void Without_the_accessibility_extra_no_web_file_ends_with_a_blank_line(string profile, string extras)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, [$"frontend.test.extras={extras}"]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, [$"frontend.test.extras={extras}"]);
         generated.Errors.ShouldBeEmpty();
 
         generated.Files

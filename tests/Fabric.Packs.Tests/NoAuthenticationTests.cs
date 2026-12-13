@@ -32,7 +32,7 @@ public sealed class NoAuthenticationTests
     [Fact]
     public void A_project_without_authentication_generates_from_the_real_packs_alone()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [NoAuthentication]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [NoAuthentication]);
 
         generated.Errors.ShouldBeEmpty();
     }
@@ -40,7 +40,7 @@ public sealed class NoAuthenticationTests
     [Fact]
     public void The_project_has_no_identity_provider_no_me_endpoint_and_no_sign_in()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [NoAuthentication]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [NoAuthentication]);
         generated.Errors.ShouldBeEmpty();
         var files = generated.Files.ToDictionary(file => file.Path, file => file.Content);
 
@@ -204,7 +204,7 @@ public sealed class NoAuthenticationTests
     [Fact]
     public void Column_tenancy_without_authentication_is_refused_by_the_catalog()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", "saas-standard-react", [NoAuthentication]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", "saas-standard-react", [NoAuthentication]);
 
         generated.Errors.ShouldBe(["backend.tenancy=column requires backend.auth != none, but backend.auth is none."]);
     }

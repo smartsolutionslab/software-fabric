@@ -17,7 +17,7 @@ public sealed class RoleAuthorizationTests
     [Fact]
     public void A_project_with_roles_generates_from_the_real_packs_alone()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [Roles]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [Roles]);
 
         generated.Errors.ShouldBeEmpty();
     }
@@ -25,7 +25,7 @@ public sealed class RoleAuthorizationTests
     [Fact]
     public void Roles_without_authentication_are_refused_saying_why()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, ["backend.auth=none", Roles]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, ["backend.auth=none", Roles]);
 
         generated.Errors.ShouldContain("backend.authorization is set to roles, but it only applies when backend.auth != none, and backend.auth is none.");
     }
@@ -33,7 +33,7 @@ public sealed class RoleAuthorizationTests
     [Fact]
     public void A_project_without_authorization_choices_has_no_module_policies()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, []);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, []);
         generated.Errors.ShouldBeEmpty();
         var files = generated.Files.ToDictionary(file => file.Path, file => file.Content);
 
@@ -46,7 +46,7 @@ public sealed class RoleAuthorizationTests
     [Fact]
     public void The_realm_has_a_manager_role_the_developer_holds_and_a_visitor_without_roles()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [Roles]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [Roles]);
         generated.Errors.ShouldBeEmpty();
         var realm = System.Text.Json.Nodes.JsonNode.Parse(generated.Files.Single(file => file.Path == "src/AppHost/realms/realm.json").Content)!;
 
@@ -59,7 +59,7 @@ public sealed class RoleAuthorizationTests
     [Fact]
     public void With_tenancy_both_developers_hold_the_manager_role_and_the_visitor_has_a_tenant()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", "saas-standard-react", [Roles]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", "saas-standard-react", [Roles]);
         generated.Errors.ShouldBeEmpty();
         var realm = System.Text.Json.Nodes.JsonNode.Parse(generated.Files.Single(file => file.Path == "src/AppHost/realms/realm.json").Content)!;
 

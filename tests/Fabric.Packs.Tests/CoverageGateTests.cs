@@ -120,7 +120,7 @@ public sealed class CoverageGateTests
     [Fact]
     public void Test_after_generates_from_the_real_packs_with_the_coverage_gate_and_without_the_red_first_check()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, ["test.discipline=test-after"]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, ["test.discipline=test-after"]);
 
         generated.Errors.ShouldBeEmpty();
         var files = generated.Files.ToDictionary(file => file.Path, file => file.Content);

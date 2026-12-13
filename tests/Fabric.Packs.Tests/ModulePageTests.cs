@@ -185,7 +185,7 @@ public sealed partial class ModulePageTests
     {
         var files = Generate(profile, overrides);
         var record = FabricFile.Read(new StringReader(files[FabricFile.FileName]), FabricFile.FileName);
-        var addition = Generator.AddModule(Repository.Catalog, Repository.Packs.Packs, record, "billing", []);
+        var addition = Generator.AddModule(Repository.Catalog, Repository.GeneratorPacks, record, "billing", []);
         addition.Errors.ShouldBeEmpty();
         foreach (var file in addition.Created)
         {
@@ -197,7 +197,7 @@ public sealed partial class ModulePageTests
 
     private static Dictionary<string, string> Generate(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

@@ -29,7 +29,7 @@ public sealed class MarkerInterfaceSuppressionTests
     [MemberData(nameof(Projects))]
     public void No_generated_file_silences_CA1040_with_a_pragma(string profile, string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
 
         var suppressions = generated.Files

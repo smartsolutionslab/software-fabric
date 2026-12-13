@@ -61,7 +61,7 @@ public sealed class AnthropicTests
     [Fact]
     public void A_project_calling_claude_generates_from_the_real_packs_alone()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [Anthropic]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [Anthropic]);
 
         generated.Errors.ShouldBeEmpty();
     }
@@ -100,13 +100,13 @@ public sealed class AnthropicTests
         withAModel.ShouldNotBeEmpty();
         foreach (var profile in withoutAModel)
         {
-            var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, []);
+            var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, []);
             generated.Files.Select(file => file.Path).ShouldNotContain(path => SharedModelFiles.Contains(path), profile);
         }
 
         foreach (var profile in withAModel)
         {
-            var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, []);
+            var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, []);
             var paths = generated.Files.Select(file => file.Path).ToList();
             foreach (var shared in SharedModelFiles)
             {
@@ -276,7 +276,7 @@ public sealed class AnthropicTests
 
     private static Dictionary<string, string> Files(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

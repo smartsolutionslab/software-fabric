@@ -265,10 +265,10 @@ public sealed class AgUiTests
             [Anthropic, AgentFramework, AgUi, "backend.absence=nullable", "backend.result-style=minimal", "backend.guards=bcl"],
         })
         {
-            Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, overrides).Errors.ShouldBeEmpty(string.Join(' ', overrides));
+            Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, overrides).Errors.ShouldBeEmpty(string.Join(' ', overrides));
         }
 
-        Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", "saas-standard-react", [Anthropic, AgentFramework, AgUi]).Errors.ShouldBeEmpty();
+        Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", "saas-standard-react", [Anthropic, AgentFramework, AgUi]).Errors.ShouldBeEmpty();
     }
 
     [Fact]
@@ -645,7 +645,7 @@ public sealed class AgUiTests
     [Fact]
     public void The_panel_outside_a_single_page_app_is_refused_by_the_catalog()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", "industrial-event-driven-mfe", [Anthropic, AgentFramework, AgUi]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", "industrial-event-driven-mfe", [Anthropic, AgentFramework, AgUi]);
 
         generated.Errors.ShouldBe(["frontend.agent-ui=ag-ui requires frontend.architecture == spa, but frontend.architecture is micro-frontends."]);
         Files(Profile, Anthropic, AgentFramework, AgUi).Keys.ShouldNotContain("web/app/src/agents/AgentPanel.test.ts");
@@ -819,7 +819,7 @@ public sealed class AgUiTests
 
     private static Dictionary<string, string> Files(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

@@ -20,7 +20,7 @@ public sealed class ServerEventsTests
     [Fact]
     public void Saas_standard_react_with_signalr_generates_from_the_real_packs_alone()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [SignalR]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [SignalR]);
 
         generated.Errors.ShouldBeEmpty();
     }
@@ -53,7 +53,7 @@ public sealed class ServerEventsTests
     [Fact]
     public void Signalr_with_tenancy_and_no_authentication_is_refused_by_the_catalog()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [SignalR, "backend.auth=none"]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [SignalR, "backend.auth=none"]);
 
         generated.Errors.ShouldBe(["backend.tenancy=column requires backend.auth != none, but backend.auth is none."]);
     }
@@ -118,7 +118,7 @@ public sealed class ServerEventsTests
 
     private static Dictionary<string, string> Files(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

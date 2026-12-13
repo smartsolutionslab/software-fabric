@@ -324,7 +324,7 @@ public sealed partial class UnionResultStyleTests
     {
         var generated = Generator.New(
             Repository.Catalog,
-            Repository.Packs.Packs,
+            Repository.GeneratorPacks,
             "shop",
             "saas-ai-react",
             [Union, "backend.mcp=server", "backend.api-protocols=rest,grpc"]);

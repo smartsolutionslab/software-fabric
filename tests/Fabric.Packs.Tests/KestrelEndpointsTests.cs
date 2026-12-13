@@ -42,7 +42,7 @@ public sealed class KestrelEndpointsTests
     [Fact]
     public void Without_a_contribution_the_host_settings_have_no_kestrel_section()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, []);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, []);
         generated.Errors.ShouldBeEmpty();
 
         using var settings = JsonDocument.Parse(generated.Files.Single(file => file.Path == Settings).Content);

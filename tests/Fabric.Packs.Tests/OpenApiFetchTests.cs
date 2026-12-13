@@ -67,7 +67,7 @@ public sealed class OpenApiFetchTests
     {
         foreach (var overrides in new[] { new[] { OpenApiFetch, state }, [OpenApiFetch, state, "backend.auth=none", "backend.tenancy=none"] })
         {
-            Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides).Errors.ShouldBeEmpty(string.Join(' ', overrides));
+            Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides).Errors.ShouldBeEmpty(string.Join(' ', overrides));
         }
     }
 
@@ -179,7 +179,7 @@ public sealed class OpenApiFetchTests
 
     private static Dictionary<string, string> Files(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

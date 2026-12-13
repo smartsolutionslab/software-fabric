@@ -35,7 +35,7 @@ public sealed class ProfileCiTests
 
     /// <summary>The profiles the real packs generate alone, without stand-ins.</summary>
     private static readonly string[] CompleteProfiles =
-        [.. CatalogProfiles.Where(profile => Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, []).Errors.Count == 0)];
+        [.. CatalogProfiles.Where(profile => Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, []).Errors.Count == 0)];
 
     private static readonly Lazy<(int ExitCode, string Output)> Script = new(() => Shell.Run(Repository.Root, "bash", "build/complete-profiles.sh"));
 

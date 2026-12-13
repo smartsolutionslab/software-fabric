@@ -73,7 +73,7 @@ public sealed partial class AspireReleaseTests
     [MemberData(nameof(Profiles))]
     public void Every_profile_takes_Aspire_17_0_1_the_Community_Toolkit_17_0_0_and_Microsoft_Extensions_11_0_0(string profile)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, []);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, []);
         generated.Errors.ShouldBeEmpty();
         var files = generated.Files.ToDictionary(file => file.Path, file => file.Content);
         var versions = PackageVersion().Matches(files["Directory.Packages.props"])
