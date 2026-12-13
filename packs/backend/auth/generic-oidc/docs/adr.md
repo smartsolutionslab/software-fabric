@@ -11,7 +11,7 @@ The application accepts the access tokens of any OpenID Connect provider: Auth0,
 | Claim | Read by | Holds |
 |---|---|---|
 | `sub` | `SubjectClaims.SubjectId()`, so whatever records who owns or did something | the user's stable identifier at the provider, any string |
-| `iss` | `SubjectClaims.SubjectId()`, for a `sub` that is no Guid | the provider's issuer URL (every OIDC provider issues it) |
+| `iss` | `SubjectClaims.SubjectId()`, for a `sub` that is no Guid | the provider's issuer URL, which a JWT access token carries and the handler already validates |
 | `preferred_username` | `GET /me` | the user's name |
 {{~ if project["backend.authorization"] | array.contains "roles" ~}}
 | `roles` | `OidcRoleClaims`, which copies them into `ClaimTypes.Role` for the modules' policies; the browser reads them from the ID token | the user's roles, a string array (also in the ID token) |
@@ -39,7 +39,7 @@ The audience is the API's identifier at the provider (`<name>-api` locally); the
 
 *Why the issuer is part of the name:* a subject is unique only within its issuer, so two providers may issue the same `sub` for two people. With the issuer in the name they name two Guids. The name is the issuer's URL with the subject as its fragment; an OIDC issuer has no fragment, so no pair of issuer and subject spells the same name as another.
 
-*Why a Guid subject is kept rather than derived:* a provider that issues Guids as subjects (Keycloak does) already gives a globally unique id, and keeping it means the application's person is the provider's own user id: it can be looked up in the provider's console, it matches what the other identity packs answer for the same user, and it does not change when the issuer's URL does (a new host name, a realm renamed, a move from `http` to `https`). Collisions do not follow from keeping it: a Guid issued by one provider is not issued by another, the host accepts one issuer at a time (`Authentication:Authority`), and a derived id carries version 8 in its version bits where a provider's Guid subject is a random (version 4) one, so a derived id and a kept one do not meet.
+*Why a Guid subject is kept rather than derived:* a provider that issues Guids as subjects (Keycloak does) already gives a globally unique id, and keeping it means the application's person is the provider's own user id: it can be looked up in the provider's console, it matches what the other identity packs answer for the same user, and it does not change when the issuer's URL does (a new host name, a realm renamed, a move from `http` to `https`). Collisions do not follow from keeping it: a random Guid issued by one provider is in practice not issued by another, the host accepts one issuer at a time (`Authentication:Authority`), and a derived id carries version 8 in its version bits where a provider's Guid subject is a random (version 4) one, so a derived id and a kept one do not meet.
 
 *What a change of provider means:* a person is bound to their provider's subject. Moving users to another provider (or another issuer URL for providers whose subjects are not Guids) gives every one of them a new Guid, as it would give them a new `sub`; the records they own must be migrated by a mapping the migration builds once, from the old ids to the new. The application keeps no such mapping, by decision: a stored mapping would be a second user directory to keep in step with the provider.
 
