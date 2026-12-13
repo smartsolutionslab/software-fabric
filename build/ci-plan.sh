@@ -14,10 +14,11 @@
 #              the pull request's diff, the selection, the selected classes and the --affected profiles. Empty
 #              otherwise: a push to main, and a draft, keep and leave no result.
 #   heavy      what becomes of the test shards and the profile jobs: draft with --draft, where only the fast stage
-#              runs; kept when the --passed file's first line is this digest, so the same diff owing the same already
-#              passed, in the run its second line names; else run.
-#   kept-run   that run, when kept.
-# --passed names the record ci.yml's record job wrote for this fingerprint, if the cache had one. --affected is the
+#              runs; kept when a line of the --passed file is this digest and a run, so the same diff owing the same
+#              already passed in that run; else run.
+#   kept-run   that run, the first such line's, when kept.
+# --passed names build/ci-passed.sh's answer: a line "<digest> <run url>" per earlier run of this diff that passed,
+# newest first. --fingerprint is build/diff-fingerprint.sh's, of the pull request's own diff. --affected is the
 # profiles job's list of affected profiles, as text; --repository, --changed and --inputs are build/test-select.sh's.
 # Usage: build/ci-plan.sh [--repository <dir>] [--changed <file>] [--inputs <sha256>] [--fingerprint <sha256>]
 #                         [--affected <json>] [--draft] [--passed <file>] <history> <pack record> <build/test-shards.txt>
@@ -94,9 +95,10 @@ heavy=run
 kept=""
 if [ -n "$draft" ]; then
   heavy=draft
-elif [ -n "$digest" ] && [ -n "$passed" ] && [ -f "$passed" ] && [ "$(sed -n 1p "$passed")" = "$digest" ]; then
-  heavy=kept
-  kept="$(sed -n 2p "$passed")"
+elif [ -n "$digest" ] && [ -n "$passed" ] && [ -f "$passed" ]; then
+  # A digest is matched whole, and only on a line that also names its run.
+  kept="$(awk -v digest="$digest" 'NF == 2 && $1 == digest { print $2; exit }' "$passed")"
+  [ -z "$kept" ] || heavy=kept
 fi
 
 echo "The test classes this run owes: $selection ($reason), in $count shard(s); the test shards and profile jobs: $heavy${kept:+ ($kept)}." >&2
