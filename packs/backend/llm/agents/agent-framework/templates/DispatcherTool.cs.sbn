@@ -20,7 +20,9 @@ public static class DispatcherTool
     /// </summary>
     /// <param name="dispatcher">Sends each call's request to its handler.</param>
     /// <param name="description">What the use case does, for the model: it reads this to decide when to call the tool.</param>
-    public static AIFunction For<TRequest>(IDispatcher dispatcher, string description)
+    public static AIFunction For<TRequest>(
+        IDispatcher dispatcher,
+        string description)
         where TRequest : class
     {
         {{ not_null "dispatcher" }}
@@ -56,7 +58,10 @@ public static class DispatcherTool
 {{~ if option ~}}
 
     /// <summary>The properties, by path (<c>Filter.Amounts</c>), whose type holds an Option as a collection's element or a dictionary's value.</summary>
-    private static IEnumerable<string> OptionsInCollections(Type type, string path, HashSet<Type> seen)
+    private static IEnumerable<string> OptionsInCollections(
+        Type type,
+        string path,
+        HashSet<Type> seen)
     {
         if (!seen.Add(type))
         {
@@ -94,10 +99,7 @@ public static class DispatcherTool
     /// </summary>
     private static Type[] Parts(Type type)
     {
-        if (type == typeof(string))
-        {
-            return [];
-        }
+        if (type == typeof(string)) return [];
 
         var enumerables = (type.IsInterface ? type.GetInterfaces().Prepend(type) : type.GetInterfaces())
             .Where(contract => contract.IsGenericType && contract.GetGenericTypeDefinition() == typeof(IEnumerable<>))
@@ -113,7 +115,9 @@ public static class DispatcherTool
     /// </summary>
     private static bool HoldsOption(Type type) => HoldsOption(type, []);
 
-    private static bool HoldsOption(Type type, HashSet<Type> seen) =>
+    private static bool HoldsOption(
+        Type type,
+        HashSet<Type> seen) =>
         seen.Add(type)
         && (IsOption(type)
             || (type.IsGenericType && type.GetGenericArguments().Any(argument => HoldsOption(argument, seen)))
@@ -123,6 +127,8 @@ public static class DispatcherTool
 
     /// <summary>A type of the project's own, whose properties a tool's schema describes too.</summary>
     private static bool IsOwn(Type type) =>
-        !type.IsPrimitive && !type.IsEnum && type != typeof(string) && type.Namespace?.StartsWith("System", StringComparison.Ordinal) != true;
+        !type.IsPrimitive && !type.IsEnum && type != typeof(string) && type.Namespace?.StartsWith(
+            "System",
+            StringComparison.Ordinal) != true;
 {{~ end ~}}
 }

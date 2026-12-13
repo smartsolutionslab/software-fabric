@@ -16,12 +16,16 @@ public sealed class GuardException : ArgumentException
     {
     }
 
-    public GuardException(string message, Exception innerException)
+    public GuardException(
+        string message,
+        Exception innerException)
         : base(message, innerException)
     {
     }
 
-    public GuardException(string message, string parameterName)
+    public GuardException(
+        string message,
+        string parameterName)
         : base(message, parameterName)
     {
     }

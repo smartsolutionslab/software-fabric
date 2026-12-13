@@ -34,7 +34,9 @@ public sealed class StandardResilienceHandlerOnlyInServiceDefaults : IArchitectu
             .Where(Directory.Exists)
             .SelectMany(tree => Directory.EnumerateFiles(tree, "*.cs", SearchOption.AllDirectories))
             .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
-            .Where(path => !path.Contains("/bin/", StringComparison.Ordinal) && !path.Contains("/obj/", StringComparison.Ordinal))
+            .Where(path => !path.Contains(
+                "/bin/",
+                StringComparison.Ordinal) && !path.Contains("/obj/", StringComparison.Ordinal))
             .Where(path => !path.StartsWith(RegistrationSite, StringComparison.Ordinal))
             .Order(StringComparer.Ordinal))
         {
@@ -51,7 +53,9 @@ public sealed class StandardResilienceHandlerOnlyInServiceDefaults : IArchitectu
     /// The lines of every call, in any branch of an <c>#if</c>: a branch the parse leaves disabled (<c>DEBUG</c>, a
     /// target framework symbol) is still compiled by some build, so its text is parsed in turn.
     /// </summary>
-    private static IEnumerable<int> RegistrationLines(string source, int firstLine)
+    private static IEnumerable<int> RegistrationLines(
+        string source,
+        int firstLine)
     {
         var root = CSharpSyntaxTree.ParseText(source).GetRoot();
         var calls = root.DescendantNodes()
@@ -61,7 +65,9 @@ public sealed class StandardResilienceHandlerOnlyInServiceDefaults : IArchitectu
             .Select(name => firstLine + name!.GetLocation().GetLineSpan().StartLinePosition.Line);
         var disabled = root.DescendantTrivia()
             .Where(trivia => trivia.IsKind(SyntaxKind.DisabledTextTrivia))
-            .SelectMany(trivia => RegistrationLines(trivia.ToFullString(), firstLine + trivia.GetLocation().GetLineSpan().StartLinePosition.Line));
+            .SelectMany(trivia => RegistrationLines(
+                trivia.ToFullString(),
+                firstLine + trivia.GetLocation().GetLineSpan().StartLinePosition.Line));
 
         return calls.Concat(disabled);
     }

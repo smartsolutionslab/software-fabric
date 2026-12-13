@@ -47,7 +47,10 @@ public sealed class TenantSchemaVectorIndexTests({{ database_fixture }}) : {{ te
             schemas.AddRange([TenantSchemas.For(module, TenantA), TenantSchemas.For(module, TenantB)]);
         }
 
-        await VectorTables.CreateAsync({{ database_connection_string }}, schemas, {{ test_cancellation_token }});
+        await VectorTables.CreateAsync(
+            {{ database_connection_string }},
+            schemas,
+            {{ test_cancellation_token }});
         dataSource = VectorTables.DataSource({{ database_connection_string }});
     }
 
@@ -69,16 +72,30 @@ public sealed class TenantSchemaVectorIndexTests({{ database_fixture }}) : {{ te
 
         using (TenantScope.Begin(TenantA))
         {
-            {{ `(await notes.SearchAsync("unpaid invoice for chairs", 10, cancellationToken)).Select(passage => passage.Key)` | should_be `["invoice-a", "note-a"]` }};
+            {{ `(await notes.SearchAsync(
+                "unpaid invoice for chairs",
+                10,
+                cancellationToken)).Select(passage => passage.Key)` | should_be `["invoice-a", "note-a"]` }};
         }
 
         using (TenantScope.Begin(TenantB))
         {
-            {{ `(await notes.SearchAsync("unpaid invoice for chairs", 10, cancellationToken)).Select(passage => passage.Key)` | should_be `["invoice-b"]` }};
+            {{ `(await notes.SearchAsync(
+                "unpaid invoice for chairs",
+                10,
+                cancellationToken)).Select(passage => passage.Key)` | should_be `["invoice-b"]` }};
         }
 
-        {{ `(await KeysAsync(TenantSchemas.For(SampleTenantNotesDbContext.Schema, TenantA), cancellationToken))` | should_be `["invoice-a", "note-a"]` }};
-        {{ `(await KeysAsync(TenantSchemas.For(SampleTenantNotesDbContext.Schema, TenantB), cancellationToken))` | should_be `["invoice-b"]` }};
+        {{ `(await KeysAsync(
+            TenantSchemas.For(
+                SampleTenantNotesDbContext.Schema,
+                TenantA),
+            cancellationToken))` | should_be `["invoice-a", "note-a"]` }};
+        {{ `(await KeysAsync(
+            TenantSchemas.For(
+                SampleTenantNotesDbContext.Schema,
+                TenantB),
+            cancellationToken))` | should_be `["invoice-b"]` }};
     }
 
     {{ test_attribute }}
@@ -98,14 +115,23 @@ public sealed class TenantSchemaVectorIndexTests({{ database_fixture }}) : {{ te
 
         using (TenantScope.Begin(TenantA))
         {
-            {{ `(await drafts.SearchAsync("drafts", 5, cancellationToken)).Select(passage => (passage.Key, passage.Text))` | should_be `[("draft-1", "tenant a drafts about chairs")]` }};
+            {{ `(await drafts.SearchAsync(
+                "drafts",
+                5,
+                cancellationToken)).Select(passage => (passage.Key, passage.Text))` | should_be `[("draft-1", "tenant a drafts about chairs")]` }};
             await drafts.RemoveAsync("draft-1", cancellationToken);
-            {{ `(await drafts.SearchAsync("drafts", 5, cancellationToken))` | should_be_empty }};
+            {{ `(await drafts.SearchAsync(
+                "drafts",
+                5,
+                cancellationToken))` | should_be_empty }};
         }
 
         using (TenantScope.Begin(TenantB))
         {
-            {{ `(await drafts.SearchAsync("drafts", 5, cancellationToken)).Select(passage => (passage.Key, passage.Text))` | should_be `[("draft-1", "tenant b drafts about desks")]` }};
+            {{ `(await drafts.SearchAsync(
+                "drafts",
+                5,
+                cancellationToken)).Select(passage => (passage.Key, passage.Text))` | should_be `[("draft-1", "tenant b drafts about desks")]` }};
         }
     }
 
@@ -123,14 +149,23 @@ public sealed class TenantSchemaVectorIndexTests({{ database_fixture }}) : {{ te
         {
             using var tenantScope = tenant is null ? null : TenantScope.Begin(tenant);
 
-            {{ `(await shelf.SearchAsync("a record of a listed tenant", 5, cancellationToken))` | should_be_empty }};
+            {{ `(await shelf.SearchAsync(
+                "a record of a listed tenant",
+                5,
+                cancellationToken))` | should_be_empty }};
             await shelf.RemoveAsync("note-listed", cancellationToken);
-            await {{ should_throw_async `InvalidOperationException` `() => shelf.IndexAsync("note-unlisted", "a record of no listed tenant", cancellationToken)` }};
+            await {{ should_throw_async `InvalidOperationException` `() => shelf.IndexAsync(
+                "note-unlisted",
+                "a record of no listed tenant",
+                cancellationToken)` }};
         }
 
         using (TenantScope.Begin(TenantA))
         {
-            {{ `(await shelf.SearchAsync("a record of a listed tenant", 5, cancellationToken)).Select(passage => passage.Key)` | should_contain `"note-listed"` }};
+            {{ `(await shelf.SearchAsync(
+                "a record of a listed tenant",
+                5,
+                cancellationToken)).Select(passage => passage.Key)` | should_contain `"note-listed"` }};
         }
     }
 
@@ -148,7 +183,9 @@ public sealed class TenantSchemaVectorIndexTests({{ database_fixture }}) : {{ te
         }
     }
 
-    private async Task<List<string>> KeysAsync(string schema, CancellationToken cancellationToken)
+    private async Task<List<string>> KeysAsync(
+        string schema,
+        CancellationToken cancellationToken)
     {
         List<string> keys = [];
         await using var command = DataSource.CreateCommand($"SELECT key FROM {VectorTables.Table(schema)} ORDER BY key");

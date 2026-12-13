@@ -4,7 +4,9 @@ using KurrentDB.Client;
 
 namespace {{ namespace }}.Modules.{{ module.namespace }}.Infrastructure.EventStore;
 
-public sealed class {{ module.namespace }}AggregateStore(KurrentDBClient client, ModuleEventStore events)
+public sealed class {{ module.namespace }}AggregateStore(
+    KurrentDBClient client,
+    ModuleEventStore events)
     : KurrentDbAggregateStore(client, events), I{{ module.namespace }}AggregateStore
 {
     /// <summary>

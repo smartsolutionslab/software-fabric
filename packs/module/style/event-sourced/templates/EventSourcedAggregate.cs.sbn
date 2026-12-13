@@ -54,7 +54,10 @@ public abstract class EventSourcedAggregate<TId> : IEventSourced
     {
         var method = ApplyMethods.GetOrAdd(
             (GetType(), domainEvent.GetType()),
-            static key => key.Aggregate.GetMethod("Apply", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, [key.Event]))
+            static key => key.Aggregate.GetMethod(
+                "Apply",
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                [key.Event]))
             ?? throw new InvalidOperationException($"{GetType().Name} has no Apply({domainEvent.GetType().Name}).");
         method.Invoke(this, [domainEvent]);
     }

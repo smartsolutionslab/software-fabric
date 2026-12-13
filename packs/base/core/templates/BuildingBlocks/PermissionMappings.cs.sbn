@@ -2,10 +2,13 @@ namespace {{ namespace }}.BuildingBlocks.Modules;
 
 public static class PermissionMappings
 {
-    /// <summary>The permission a module's policy name stands for.</summary>
-    public static PermissionDto ToDto(this string policyName)
+    extension(string policyName)
     {
-        {{ not_null "policyName" }}
-        return new PermissionDto(policyName);
+        /// <summary>The permission a module's policy name stands for.</summary>
+        public PermissionDto ToDto()
+        {
+            {{ not_null "policyName" }}
+            return new PermissionDto(policyName);
+        }
     }
 }

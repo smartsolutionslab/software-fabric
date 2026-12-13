@@ -55,12 +55,12 @@ public sealed class SharedRecordsTests
         Read(project, "src/Modules/Billing/Billing.Application/BillingPolicyNames.cs")
             .ShouldContain("public const string WriteSharedRecords = \"billing.write-shared-records\";");
         Read(project, "src/Modules/Billing/Billing.Api/BillingPolicies.cs")
-            .ShouldContain("policies.AddPolicy(BillingPolicyNames.WriteSharedRecords, policy => policy.RequireRole(CrossTenantRole.Name));");
+            .ShouldContain("policies.AddPolicy(\n            BillingPolicyNames.WriteSharedRecords,\n            policy => policy.RequireRole(CrossTenantRole.Name));");
         var scope = Read(project, "src/BuildingBlocks/Tenancy/TenantScope.cs");
         scope.ShouldContain("internal static IDisposable SharedRecords()");
         scope.ShouldContain("public static IDisposable Begin(EventMetadata metadata)");
         Read(project, "src/Contracts/EventMetadata.cs").ShouldContain("string? TenantId");
-        Read(project, "src/BuildingBlocks/Tenancy/Wiring/SharedRecordsModel.cs").ShouldContain("SharedByAllTenants<TEntity>(this EntityTypeBuilder<TEntity> builder)");
+        Read(project, "src/BuildingBlocks/Tenancy/Wiring/SharedRecordsModel.cs").ShouldContain("extension<TEntity>(EntityTypeBuilder<TEntity> builder)");
     }
 
     [Fact]
@@ -210,11 +210,19 @@ public sealed class SharedRecordsTests
             {
                 public void Map(IEndpointRouteBuilder endpoints)
                 {
-                    endpoints.MapPost("/articles", Nothing).RequireAuthorization(BillingPolicyNames.WriteSharedRecords).WritesSharedRecords().ExcludeFromDescription();
-                    endpoints.MapPost("/articles/managed", Nothing).RequireAuthorization(BillingPolicyNames.Manage).WritesSharedRecords().ExcludeFromDescription();
+                    endpoints.MapPost(
+                        "/articles",
+                        Nothing).RequireAuthorization(BillingPolicyNames.WriteSharedRecords).WritesSharedRecords().ExcludeFromDescription();
+                    endpoints.MapPost(
+                        "/articles/managed",
+                        Nothing).RequireAuthorization(BillingPolicyNames.Manage).WritesSharedRecords().ExcludeFromDescription();
                     endpoints.MapPost("/articles/signed-in", Nothing).WritesSharedRecords().ExcludeFromDescription();
-                    endpoints.MapPost("/articles/anonymous", Nothing).RequireAuthorization(BillingPolicyNames.WriteSharedRecords).AllowAnonymous().WritesSharedRecords().ExcludeFromDescription();
-                    endpoints.MapPost("/articles/both", Nothing).RequireAuthorization(BillingPolicyNames.WriteSharedRecords).WritesSharedRecords().AcrossTenants().ExcludeFromDescription();
+                    endpoints.MapPost(
+                        "/articles/anonymous",
+                        Nothing).RequireAuthorization(BillingPolicyNames.WriteSharedRecords).AllowAnonymous().WritesSharedRecords().ExcludeFromDescription();
+                    endpoints.MapPost(
+                        "/articles/both",
+                        Nothing).RequireAuthorization(BillingPolicyNames.WriteSharedRecords).WritesSharedRecords().AcrossTenants().ExcludeFromDescription();
                 }
 
                 private static NoContent Nothing() => TypedResults.NoContent();
@@ -239,7 +247,9 @@ public sealed class SharedRecordsTests
         project.AddModule("billing");
         project.WriteTypes("src/Modules/Billing/Billing.Domain", ArticleAndNote + """
 
-            public sealed class Guide(Guid id, Guid noteId) : Entity<Guid>(id)
+            public sealed class Guide(
+                Guid id,
+                Guid noteId) : Entity<Guid>(id)
             {
                 public Guid NoteId { get; private set; } = noteId;
             }
@@ -279,7 +289,9 @@ public sealed class SharedRecordsTests
 
             public sealed class Article(Guid id) : Entity<Guid>(id);
 
-            public sealed class Citation(Guid id, Guid articleId) : Entity<Guid>(id)
+            public sealed class Citation(
+                Guid id,
+                Guid articleId) : Entity<Guid>(id)
             {
                 public Guid ArticleId { get; private set; } = articleId;
             }
@@ -360,14 +372,18 @@ public sealed class SharedRecordsTests
 
         namespace Shop.Modules.Billing.Domain;
 
-        public sealed class Article(Guid id, string title) : Entity<Guid>(id)
+        public sealed class Article(
+            Guid id,
+            string title) : Entity<Guid>(id)
         {
             public string Title { get; private set; } = title;
 
             public void Rename(string title) => Title = title;
         }
 
-        public sealed class Note(Guid id, string text) : Entity<Guid>(id)
+        public sealed class Note(
+            Guid id,
+            string text) : Entity<Guid>(id)
         {
             public string Text { get; private set; } = text;
         }
@@ -379,7 +395,9 @@ public sealed class SharedRecordsTests
 
         namespace Shop.Modules.Billing.Domain;
 
-        public sealed class Manual(Guid id, string title) : Entity<Guid>(id)
+        public sealed class Manual(
+            Guid id,
+            string title) : Entity<Guid>(id)
         {
             public string Title { get; private set; } = title;
         }
@@ -439,7 +457,9 @@ public sealed class SharedRecordsTests
 
             public static ConcurrentQueue<string> Deliveries { get; } = [];
 
-            public void Handle(ArticlePublishedV1 message, ITenantContext tenants)
+            public void Handle(
+                ArticlePublishedV1 message,
+                ITenantContext tenants)
             {
                 using var tenant = TenantScope.Begin(message.Metadata);
                 deliveries.Enqueue($"{message.Title}: published in tenant {message.Metadata.TenantId ?? "none"}, handled in tenant {tenants.TenantId ?? "none"}");
@@ -472,33 +492,56 @@ public sealed class SharedRecordsTests
         {
             public void Map(IEndpointRouteBuilder endpoints)
             {
-                endpoints.MapPost("/articles", AddAsync).RequireAuthorization(BillingPolicyNames.WriteSharedRecords).WritesSharedRecords().ExcludeFromDescription();
-                endpoints.MapPost("/articles/published", PublishAsync).RequireAuthorization(BillingPolicyNames.WriteSharedRecords).WritesSharedRecords().ExcludeFromDescription();
-                endpoints.MapPost("/articles/with-a-note", AddWithANoteAsync).RequireAuthorization(BillingPolicyNames.WriteSharedRecords).WritesSharedRecords().ExcludeFromDescription();
-                endpoints.MapPost("/articles/without-opting-in", AddAsync).RequireAuthorization(BillingPolicyNames.WriteSharedRecords).ExcludeFromDescription();
+                endpoints.MapPost(
+                    "/articles",
+                    AddAsync).RequireAuthorization(BillingPolicyNames.WriteSharedRecords).WritesSharedRecords().ExcludeFromDescription();
+                endpoints.MapPost(
+                    "/articles/published",
+                    PublishAsync).RequireAuthorization(BillingPolicyNames.WriteSharedRecords).WritesSharedRecords().ExcludeFromDescription();
+                endpoints.MapPost(
+                    "/articles/with-a-note",
+                    AddWithANoteAsync).RequireAuthorization(BillingPolicyNames.WriteSharedRecords).WritesSharedRecords().ExcludeFromDescription();
+                endpoints.MapPost(
+                    "/articles/without-opting-in",
+                    AddAsync).RequireAuthorization(BillingPolicyNames.WriteSharedRecords).ExcludeFromDescription();
                 endpoints.MapPost("/articles/by-a-tenant", AddAsync).RequireAuthorization().ExcludeFromDescription();
                 endpoints.MapPut("/articles/by-a-tenant", RenameAllAsync).RequireAuthorization().ExcludeFromDescription();
                 endpoints.MapDelete("/articles/by-a-tenant", DeleteAllAsync).RequireAuthorization().ExcludeFromDescription();
                 endpoints.MapGet("/articles", ListAsync).RequireAuthorization().ExcludeFromDescription();
-                endpoints.MapGet("/articles/all-tenants", ListAsync).RequireAuthorization(BillingPolicyNames.ReadAllTenants).AcrossTenants().ExcludeFromDescription();
-                endpoints.MapGet("/articles/deliveries", () => ArticlePublishedConsumer.Deliveries.ToArray()).RequireAuthorization().ExcludeFromDescription();
-                endpoints.MapPost("/manuals", AddManualAsync).RequireAuthorization(BillingPolicyNames.WriteSharedRecords).WritesSharedRecords().ExcludeFromDescription();
+                endpoints.MapGet(
+                    "/articles/all-tenants",
+                    ListAsync).RequireAuthorization(BillingPolicyNames.ReadAllTenants).AcrossTenants().ExcludeFromDescription();
+                endpoints.MapGet(
+                    "/articles/deliveries",
+                    () => ArticlePublishedConsumer.Deliveries.ToArray()).RequireAuthorization().ExcludeFromDescription();
+                endpoints.MapPost(
+                    "/manuals",
+                    AddManualAsync).RequireAuthorization(BillingPolicyNames.WriteSharedRecords).WritesSharedRecords().ExcludeFromDescription();
                 endpoints.MapGet("/manuals", ListManualsAsync).RequireAuthorization().ExcludeFromDescription();
                 endpoints.MapPut("/manuals/by-a-tenant", RenameManualsAsync).RequireAuthorization().ExcludeFromDescription();
                 endpoints.MapDelete("/manuals/by-a-tenant", DeleteManualsAsync).RequireAuthorization().ExcludeFromDescription();
-                endpoints.MapDelete("/notes/citing-articles", DeleteNotesCitingArticlesAsync).RequireAuthorization().ExcludeFromDescription();
+                endpoints.MapDelete(
+                    "/notes/citing-articles",
+                    DeleteNotesCitingArticlesAsync).RequireAuthorization().ExcludeFromDescription();
                 endpoints.MapPost("/notes", AddNoteAsync).RequireAuthorization().ExcludeFromDescription();
                 endpoints.MapGet("/notes", ListNotesAsync).RequireAuthorization().ExcludeFromDescription();
             }
 
-            private static async Task<IResult> AddAsync(NewArticle article, BillingDbContext context, CancellationToken cancellationToken)
+            private static async Task<IResult> AddAsync(
+                NewArticle article,
+                BillingDbContext context,
+                CancellationToken cancellationToken)
             {
                 context.Add(new Article(Guid.CreateVersion7(), article.Title));
                 await context.SaveChangesAsync(cancellationToken);
                 return TypedResults.NoContent();
             }
 
-            private static async Task<IResult> PublishAsync(NewArticle article, BillingDbContext context, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken)
+            private static async Task<IResult> PublishAsync(
+                NewArticle article,
+                BillingDbContext context,
+                IBillingUnitOfWork unitOfWork,
+                CancellationToken cancellationToken)
             {
                 context.Add(new Article(Guid.CreateVersion7(), article.Title));
                 await unitOfWork.PublishAsync(new ArticlePublishedV1(article.Title));
@@ -506,7 +549,10 @@ public sealed class SharedRecordsTests
                 return TypedResults.NoContent();
             }
 
-            private static async Task<IResult> AddWithANoteAsync(NewArticle article, BillingDbContext context, CancellationToken cancellationToken)
+            private static async Task<IResult> AddWithANoteAsync(
+                NewArticle article,
+                BillingDbContext context,
+                CancellationToken cancellationToken)
             {
                 context.Add(new Article(Guid.CreateVersion7(), article.Title));
                 context.Add(new Note(Guid.CreateVersion7(), article.Title));
@@ -514,7 +560,9 @@ public sealed class SharedRecordsTests
                 return TypedResults.NoContent();
             }
 
-            private static async Task<IResult> RenameAllAsync(BillingDbContext context, CancellationToken cancellationToken)
+            private static async Task<IResult> RenameAllAsync(
+                BillingDbContext context,
+                CancellationToken cancellationToken)
             {
                 foreach (var article in await context.Set<Article>().ToListAsync(cancellationToken))
                 {
@@ -526,43 +574,65 @@ public sealed class SharedRecordsTests
             }
 
             // A bulk write bypasses SaveChanges and the change tracker, and a shared type has no query filter.
-            private static async Task<IResult> DeleteAllAsync(BillingDbContext context, CancellationToken cancellationToken) =>
+            private static async Task<IResult> DeleteAllAsync(
+                BillingDbContext context,
+                CancellationToken cancellationToken) =>
                 TypedResults.Ok(await context.Set<Article>().ExecuteDeleteAsync(cancellationToken));
 
-            private static async Task<IResult> ListAsync(BillingDbContext context, CancellationToken cancellationToken) =>
+            private static async Task<IResult> ListAsync(
+                BillingDbContext context,
+                CancellationToken cancellationToken) =>
                 TypedResults.Ok(await context.Set<Article>().Select(article => article.Title).Order().ToListAsync(cancellationToken));
 
-            private static async Task<IResult> AddManualAsync(NewArticle manual, BillingDbContext context, CancellationToken cancellationToken)
+            private static async Task<IResult> AddManualAsync(
+                NewArticle manual,
+                BillingDbContext context,
+                CancellationToken cancellationToken)
             {
                 context.Add(new Manual(Guid.CreateVersion7(), manual.Title));
                 await context.SaveChangesAsync(cancellationToken);
                 return TypedResults.NoContent();
             }
 
-            private static async Task<IResult> ListManualsAsync(BillingDbContext context, CancellationToken cancellationToken) =>
+            private static async Task<IResult> ListManualsAsync(
+                BillingDbContext context,
+                CancellationToken cancellationToken) =>
                 TypedResults.Ok(await context.Set<Manual>().Select(manual => manual.Title).Order().ToListAsync(cancellationToken));
 
-            private static async Task<IResult> RenameManualsAsync(BillingDbContext context, CancellationToken cancellationToken) =>
-                TypedResults.Ok(await context.Set<Manual>().ExecuteUpdateAsync(manual => manual.SetProperty(row => row.Title, "renamed by a tenant"), cancellationToken));
+            private static async Task<IResult> RenameManualsAsync(
+                BillingDbContext context,
+                CancellationToken cancellationToken) =>
+                TypedResults.Ok(await context.Set<Manual>().ExecuteUpdateAsync(
+                    manual => manual.SetProperty(row => row.Title, "renamed by a tenant"),
+                    cancellationToken));
 
-            private static async Task<IResult> DeleteManualsAsync(BillingDbContext context, CancellationToken cancellationToken) =>
+            private static async Task<IResult> DeleteManualsAsync(
+                BillingDbContext context,
+                CancellationToken cancellationToken) =>
                 TypedResults.Ok(await context.Set<Manual>().ExecuteDeleteAsync(cancellationToken));
 
             // A tenant's own bulk delete, tagged, that only reads the shared table: the tenant filter narrows it.
-            private static async Task<IResult> DeleteNotesCitingArticlesAsync(BillingDbContext context, CancellationToken cancellationToken) =>
+            private static async Task<IResult> DeleteNotesCitingArticlesAsync(
+                BillingDbContext context,
+                CancellationToken cancellationToken) =>
                 TypedResults.Ok(await context.Set<Note>()
                     .Where(note => context.Set<Article>().Any(article => article.Title == note.Text))
                     .TagWith("notes citing articles")
                     .ExecuteDeleteAsync(cancellationToken));
 
-            private static async Task<IResult> AddNoteAsync(NewNote note, BillingDbContext context, CancellationToken cancellationToken)
+            private static async Task<IResult> AddNoteAsync(
+                NewNote note,
+                BillingDbContext context,
+                CancellationToken cancellationToken)
             {
                 context.Add(new Note(Guid.CreateVersion7(), note.Text));
                 await context.SaveChangesAsync(cancellationToken);
                 return TypedResults.NoContent();
             }
 
-            private static async Task<IResult> ListNotesAsync(BillingDbContext context, CancellationToken cancellationToken) =>
+            private static async Task<IResult> ListNotesAsync(
+                BillingDbContext context,
+                CancellationToken cancellationToken) =>
                 TypedResults.Ok(await context.Set<Note>().Select(note => note.Text).Order().ToListAsync(cancellationToken));
         }
         """;
@@ -585,13 +655,19 @@ public sealed class SharedRecordsTests
                 var cancellationToken = TestContext.Current.CancellationToken;
                 using var staff = await aspire.CreateHostClientAsync("staff");
 
-                using var response = await staff.PostAsJsonAsync(Articles, new { Title = "an article for every tenant" }, cancellationToken);
+                using var response = await staff.PostAsJsonAsync(
+                    Articles,
+                    new { Title = "an article for every tenant" },
+                    cancellationToken);
 
                 response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
                 (await TitlesAsync("developer", Articles, cancellationToken)).ShouldContain("an article for every tenant");
                 (await TitlesAsync("developer-b", Articles, cancellationToken)).ShouldContain("an article for every tenant");
                 (await TitlesAsync("staff", Articles, cancellationToken)).ShouldContain("an article for every tenant");
-                (await TitlesAsync("staff", new Uri("/billing/articles/all-tenants", UriKind.Relative), cancellationToken)).ShouldContain("an article for every tenant");
+                (await TitlesAsync(
+                    "staff",
+                    new Uri("/billing/articles/all-tenants", UriKind.Relative),
+                    cancellationToken)).ShouldContain("an article for every tenant");
             }
 
             [Fact]
@@ -599,11 +675,20 @@ public sealed class SharedRecordsTests
             {
                 var cancellationToken = TestContext.Current.CancellationToken;
                 using var developer = await aspire.CreateHostClientAsync("developer");
-                using var response = await developer.PostAsJsonAsync(Notes, new { Text = "a note of tenant a beside the articles" }, cancellationToken);
+                using var response = await developer.PostAsJsonAsync(
+                    Notes,
+                    new { Text = "a note of tenant a beside the articles" },
+                    cancellationToken);
                 response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
-                (await TitlesAsync("developer", Notes, cancellationToken)).ShouldContain("a note of tenant a beside the articles");
-                (await TitlesAsync("developer-b", Notes, cancellationToken)).ShouldNotContain("a note of tenant a beside the articles");
+                (await TitlesAsync(
+                    "developer",
+                    Notes,
+                    cancellationToken)).ShouldContain("a note of tenant a beside the articles");
+                (await TitlesAsync(
+                    "developer-b",
+                    Notes,
+                    cancellationToken)).ShouldNotContain("a note of tenant a beside the articles");
             }
 
             [Fact]
@@ -611,7 +696,10 @@ public sealed class SharedRecordsTests
             {
                 using var developer = await aspire.CreateHostClientAsync("developer");
 
-                using var response = await developer.PostAsJsonAsync(Articles, new { Title = "an article a tenant may not write" }, TestContext.Current.CancellationToken);
+                using var response = await developer.PostAsJsonAsync(
+                    Articles,
+                    new { Title = "an article a tenant may not write" },
+                    TestContext.Current.CancellationToken);
 
                 response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
             }
@@ -622,10 +710,16 @@ public sealed class SharedRecordsTests
                 var cancellationToken = TestContext.Current.CancellationToken;
                 using var developer = await aspire.CreateHostClientAsync("developer");
 
-                using var response = await developer.PostAsJsonAsync(ByATenant, new { Title = "an article saved by a tenant" }, cancellationToken);
+                using var response = await developer.PostAsJsonAsync(
+                    ByATenant,
+                    new { Title = "an article saved by a tenant" },
+                    cancellationToken);
 
                 response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
-                (await TitlesAsync("developer-b", Articles, cancellationToken)).ShouldNotContain("an article saved by a tenant");
+                (await TitlesAsync(
+                    "developer-b",
+                    Articles,
+                    cancellationToken)).ShouldNotContain("an article saved by a tenant");
             }
 
             [Fact]
@@ -663,7 +757,10 @@ public sealed class SharedRecordsTests
                 var manuals = new Uri("/billing/manuals", UriKind.Relative);
                 var byATenant = new Uri("/billing/manuals/by-a-tenant", UriKind.Relative);
                 using var staff = await aspire.CreateHostClientAsync("staff");
-                using (var added = await staff.PostAsJsonAsync(manuals, new { Title = "a manual no tenant changes" }, cancellationToken))
+                using (var added = await staff.PostAsJsonAsync(
+                    manuals,
+                    new { Title = "a manual no tenant changes" },
+                    cancellationToken))
                 {
                     added.StatusCode.ShouldBe(HttpStatusCode.NoContent);
                 }
@@ -689,7 +786,9 @@ public sealed class SharedRecordsTests
                 await AddNoteAsync("developer-b", "an article tenants' notes cite", cancellationToken);
                 using var developer = await aspire.CreateHostClientAsync("developer");
 
-                using var response = await developer.DeleteAsync(new Uri("/billing/notes/citing-articles", UriKind.Relative), cancellationToken);
+                using var response = await developer.DeleteAsync(
+                    new Uri("/billing/notes/citing-articles", UriKind.Relative),
+                    cancellationToken);
 
                 response.StatusCode.ShouldBe(HttpStatusCode.OK);
                 (await TitlesAsync("developer", Notes, cancellationToken)).ShouldNotContain("an article tenants' notes cite");
@@ -703,7 +802,10 @@ public sealed class SharedRecordsTests
                 var cancellationToken = TestContext.Current.CancellationToken;
                 using var staff = await aspire.CreateHostClientAsync("staff");
 
-                using var response = await staff.PostAsJsonAsync(new Uri("/billing/articles/without-opting-in", UriKind.Relative), new { Title = "an article without the opt-in" }, cancellationToken);
+                using var response = await staff.PostAsJsonAsync(
+                    new Uri("/billing/articles/without-opting-in", UriKind.Relative),
+                    new { Title = "an article without the opt-in" },
+                    cancellationToken);
 
                 response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
                 (await TitlesAsync("developer", Articles, cancellationToken)).ShouldNotContain("an article without the opt-in");
@@ -715,7 +817,10 @@ public sealed class SharedRecordsTests
                 var cancellationToken = TestContext.Current.CancellationToken;
                 using var staff = await aspire.CreateHostClientAsync("staff");
 
-                using var response = await staff.PostAsJsonAsync(new Uri("/billing/articles/with-a-note", UriKind.Relative), new { Title = "an article with a note" }, cancellationToken);
+                using var response = await staff.PostAsJsonAsync(
+                    new Uri("/billing/articles/with-a-note", UriKind.Relative),
+                    new { Title = "an article with a note" },
+                    cancellationToken);
 
                 response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
                 (await TitlesAsync("developer", Articles, cancellationToken)).ShouldNotContain("an article with a note");
@@ -727,7 +832,10 @@ public sealed class SharedRecordsTests
                 var cancellationToken = TestContext.Current.CancellationToken;
                 using var staff = await aspire.CreateHostClientAsync("staff");
 
-                using var response = await staff.PostAsJsonAsync(new Uri("/billing/articles/published", UriKind.Relative), new { Title = "a published article" }, cancellationToken);
+                using var response = await staff.PostAsJsonAsync(
+                    new Uri("/billing/articles/published", UriKind.Relative),
+                    new { Title = "a published article" },
+                    cancellationToken);
 
                 response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
                 var expected = "a published article: published in tenant none, handled in tenant none";
@@ -735,27 +843,38 @@ public sealed class SharedRecordsTests
                 for (var attempt = 0; attempt < 60 && !deliveries.Contains(expected); attempt++)
                 {
                     await Task.Delay(500, cancellationToken);
-                    deliveries = await TitlesAsync("developer", new Uri("/billing/articles/deliveries", UriKind.Relative), cancellationToken);
+                    deliveries = await TitlesAsync(
+                        "developer",
+                        new Uri("/billing/articles/deliveries", UriKind.Relative),
+                        cancellationToken);
                 }
 
                 deliveries.ShouldContain(expected);
             }
 
-            private async Task AddAsync(string title, CancellationToken cancellationToken)
+            private async Task AddAsync(
+                string title,
+                CancellationToken cancellationToken)
             {
                 using var staff = await aspire.CreateHostClientAsync("staff");
                 using var response = await staff.PostAsJsonAsync(Articles, new { Title = title }, cancellationToken);
                 response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
             }
 
-            private async Task AddNoteAsync(string user, string text, CancellationToken cancellationToken)
+            private async Task AddNoteAsync(
+                string user,
+                string text,
+                CancellationToken cancellationToken)
             {
                 using var client = await aspire.CreateHostClientAsync(user);
                 using var response = await client.PostAsJsonAsync(Notes, new { Text = text }, cancellationToken);
                 response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
             }
 
-            private async Task<string[]> TitlesAsync(string user, Uri uri, CancellationToken cancellationToken)
+            private async Task<string[]> TitlesAsync(
+                string user,
+                Uri uri,
+                CancellationToken cancellationToken)
             {
                 using var client = await aspire.CreateHostClientAsync(user);
                 var titles = await client.GetFromJsonAsync<string[]>(uri, cancellationToken);
