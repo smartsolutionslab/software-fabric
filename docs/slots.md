@@ -336,6 +336,7 @@ copy of it (*#322*).
 |---|---|
 | `role_mapping_source` | `src/Host/KeycloakRoleClaims.cs`: the source that puts the token's roles into `ClaimTypes.Role`, which `OnlyModulePoliciesCheckRoles` exempts |
 | `unstarted_host_settings` | `builder.UseSetting("Authentication:Authority", ...)`: what a host started with `WebApplicationFactory` and no provider reachable needs (`builder` an `IWebHostBuilder`) |
+| `unstarted_host_environment` | `export Authentication__Authority=...`: the same settings as shell variables, for a host run from the command line with no provider reachable (`.github/scripts/codegen.sh`) |
 | `test_user_token app user` | statements, run in an async method, that leave in `token` the access token (`token.AccessToken`) of the local user `user` (a C# string); `app` is the running Aspire application (`running_application`, or the fixture's `App`) |
 | `test_user_token_types` | the private types those statements need, members of the same class |
 | `short_lived_test_user_token app user lifespan` | the same with a token that expires after `lifespan` seconds (a C# `int`), other users' tokens untouched; `cancellationToken` in scope |
@@ -384,8 +385,9 @@ copy of it (*#322*).
 Generic OIDC (`backend.auth.generic-oidc`, *#251*) reads standard claims
 under the provider's own names (`MapInboundClaims = false`): its
 `role_mapping_source` is `src/Host/OidcRoleClaims.cs` (the top-level
-`roles` claim into `ClaimTypes.Role`), `unstarted_host_settings` sets
-`Authentication:Authority` and `Authentication:Audience`, `test_user_token`
+`roles` claim into `ClaimTypes.Role`), `unstarted_host_settings` (and
+`unstarted_host_environment`) sets `Authentication:Authority` and
+`Authentication:Audience`, `test_user_token`
 reads the token endpoint from the local provider's discovery document,
 `id_token_roles roles` is `roles: [roles]`, `id_token_roles_claim` is
 `roles`, `role_mapping_provider` is `generic OIDC`, and `tenant_claim user`
@@ -405,7 +407,8 @@ Microsoft Entra ID (`backend.auth.entra-id`, *#252*) reads Entra ID's
 claims under their own names (`MapInboundClaims = false`) and accepts only
 the directories `AzureAd:Tenants` lists: its `role_mapping_source` is
 `src/Host/EntraRoleClaims.cs` (the app roles in `roles` into
-`ClaimTypes.Role`), `unstarted_host_settings` sets `AzureAd:Instance`,
+`ClaimTypes.Role`), `unstarted_host_settings` (and `unstarted_host_environment`)
+sets `AzureAd:Instance`,
 `AzureAd:Audience` and one directory under `AzureAd:Tenants`,
 `test_user_token` reads the token endpoint from the stand-in's discovery
 document (`/organizations/v2.0/.well-known/openid-configuration`),

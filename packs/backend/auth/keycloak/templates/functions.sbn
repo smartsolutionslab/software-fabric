@@ -7,6 +7,9 @@ end
 func unstarted_host_settings
   ret `builder.UseSetting("Authentication:Authority", "http://localhost/realms/unused");`
 end
+func unstarted_host_environment
+  ret `export Authentication__Authority="http://localhost/realms/unused"`
+end
 func test_user_token(app, user)
   ret `using var identity = new HttpClient { BaseAddress = ` + app + `.GetEndpoint("keycloak", "http") };
 using var form = new FormUrlEncodedContent(new Dictionary<string, string>

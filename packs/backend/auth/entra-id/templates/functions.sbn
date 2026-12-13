@@ -9,6 +9,9 @@ func unstarted_host_settings
 builder.UseSetting("AzureAd:Audience", "unused");
 builder.UseSetting("AzureAd:Tenants:unused", "00000000-0000-0000-0000-000000000000");`
 end
+func unstarted_host_environment
+  ret `export AzureAd__Instance="http://localhost/unused" AzureAd__Audience="unused" AzureAd__Tenants__unused="00000000-0000-0000-0000-000000000000"`
+end
 func test_user_token(app, user)
   ret `using var identity = new HttpClient();
 var provider = await identity.GetFromJsonAsync<ProviderMetadata>(new Uri(` + app + `.GetEndpoint("identity", "http"), "/organizations/v2.0/.well-known/openid-configuration"))

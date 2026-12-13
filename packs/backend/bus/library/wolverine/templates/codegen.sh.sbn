@@ -3,7 +3,7 @@
 #!/usr/bin/env bash
 # Writes Wolverine's handler code for every host that runs Wolverine into its Internal/Generated, which is committed:
 # outside development a host runs that code and compiles nothing at startup (TypeLoadMode.Static, see docs/adr).
-# Run it after adding or changing a handler or a consumer, on a Release build: bash .github/scripts/codegen.sh
+# Run it after adding, renaming, removing or changing a handler or a consumer: bash .github/scripts/codegen.sh
 # CI checks instead of writing: bash .github/scripts/codegen.sh --verify-no-changes fails when the committed code is
 # missing or stale.
 set -euo pipefail
@@ -35,11 +35,16 @@ export ConnectionStrings__messaging="Endpoint=sb://localhost;UseDevelopmentEmula
 export ConnectionStrings__messaging="localhost:9092"
 {{~ end ~}}
 export Messaging__Queue=codegen Messaging__Subscription=codegen Messaging__ConsumerGroup=codegen
-export Authentication__Authority="http://localhost/codegen"
+{{~ if project["backend.auth"] != "none" ~}}
+{{ unstarted_host_environment }}
+{{~ end ~}}
 
 generated=()
 for host in "${hosts[@]}"; do
+  # The committed code names the handlers it was written for; a renamed or removed one would no longer compile, so the
+  # host is built again without it, then writes the code of the handlers it has now.
   rm -rf "$host/Internal/Generated"
+  dotnet build "$host" -c Release --nologo -v quiet >/dev/null
   dotnet run --project "$host" -c Release --no-build --no-launch-profile -- codegen write >/dev/null
   generated+=("$host/Internal/Generated")
 done
@@ -49,7 +54,7 @@ if $verify; then
   if [[ -n $changes ]]; then
     echo "Wolverine's generated code is missing or stale in ${generated[*]}:" >&2
     echo "$changes" >&2
-    echo "Run bash .github/scripts/codegen.sh after a Release build and commit what it writes." >&2
+    echo "Run bash .github/scripts/codegen.sh and commit what it writes." >&2
     exit 1
   fi
 fi
