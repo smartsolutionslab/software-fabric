@@ -1,6 +1,7 @@
+{{~ api_error = object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union" ? "" : ", ApiError" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
 
 namespace {{ namespace }}.GrpcServices.Tests;
 
 /// <summary>A query, as a module's would be.</summary>
-public sealed record Shout(string Text) : IQuery<Result<Shouted, ApiError>>;
+public sealed record Shout(string Text) : IQuery<Result<Shouted{{ api_error }}>>;

@@ -347,7 +347,6 @@ public sealed partial class UnionResultStyleTests
 
         generated.Errors.ShouldBe(
             [
-                "backend.result-style=union conflicts with backend.api-protocols has grpc.",
                 "backend.result-style=union conflicts with frontend.dashboards has generative.",
             ],
             ignoreOrder: true);

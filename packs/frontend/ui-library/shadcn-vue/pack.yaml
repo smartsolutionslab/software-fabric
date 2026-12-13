@@ -99,6 +99,13 @@ files:
   - { template: templates/shell/notify.test.ts.sbn, target: web/app/src/lib/notify.test.ts, when: 'project["frontend.ui-library"] == "shadcn-vue" && project["frontend.architecture"] == "spa" && project["frontend.routing"] == "vue-router"' }
   # With the shell (#698): axe's colour-contrast rule on its frosted surfaces in a real browser, light and dark.
   - { template: templates/e2e/glass.spec.ts.sbn, target: web/app/e2e/glass.spec.ts, when: 'project["frontend.ui-library"] == "shadcn-vue" && project["frontend.architecture"] == "spa" && project["frontend.routing"] == "vue-router"' }
+  # A failed load with a retry, and focus moved to what is still there after a row or a dialog goes (#929).
+  - { template: templates/load-failure/LoadFailure.vue.sbn, target: web/app/src/components/ui/load-failure/LoadFailure.vue }
+  - { template: templates/load-failure/index.ts.sbn, target: web/app/src/components/ui/load-failure/index.ts }
+  - { template: templates/focus/useFocusAfter.ts.sbn, target: web/app/src/lib/useFocusAfter.ts }
+  - { template: templates/load-failure/LoadFailure.test.ts.sbn, target: web/app/src/components/ui/load-failure/LoadFailure.test.ts }
+  - { template: templates/load-failure/LoadFailure.axe.test.ts.sbn, target: web/app/src/components/ui/load-failure/LoadFailure.axe.test.ts, when: 'object.has_key(project, "frontend.test.extras") && array.contains(project["frontend.test.extras"], "accessibility")' }
+  - { template: templates/focus/useFocusAfter.test.ts.sbn, target: web/app/src/lib/useFocusAfter.test.ts }
 slots:
   - { slot: web.dependencies, template: templates/dependencies.sbn }
   - { slot: web.dev-dependencies, template: templates/dev-dependencies.sbn }
@@ -122,3 +129,5 @@ gates:
   - { kind: unit-test, describes: "The empty state shows its sentence and its action and hides its icon from screen readers (src/components/ui/empty-state/EmptyState.test.ts).", file: templates/empty-state/EmptyState.test.ts.sbn }
   - { kind: unit-test, describes: "In a single-page app, notify reports a mutation's success in a toast as a status message and its failure as an alert (src/lib/notify.test.ts).", file: templates/shell/notify.test.ts.sbn }
   - { kind: end-to-end-test, describes: "With the app shell, axe's colour-contrast rule finds no violation on the frosted header, sidebar and command palette over the start page, in the light and the dark theme (web/app/e2e/glass.spec.ts).", file: templates/e2e/glass.spec.ts.sbn }
+  - { kind: unit-test, describes: "LoadFailure says what could not be loaded as an alert and emits retry on Try again, which is disabled while it asks again (src/components/ui/load-failure/LoadFailure.test.ts); with the accessibility tests axe checks it in both themes.", file: templates/load-failure/LoadFailure.test.ts.sbn }
+  - { kind: unit-test, describes: "useFocusAfter moves focus to the row that took a removed row's place, the one before it, or the heading, and back to a closed dialog's opener (src/lib/useFocusAfter.test.ts).", file: templates/focus/useFocusAfter.test.ts.sbn }
