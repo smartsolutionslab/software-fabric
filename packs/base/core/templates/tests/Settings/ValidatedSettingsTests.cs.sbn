@@ -110,6 +110,63 @@ public class ValidatedSettingsTests
         {{ `refused.Message` | should_not_contain `"Archives:Limits:MaxRows"` }};
     }
 
+    {{ test_attribute }}
+    public async Task Settings_the_binder_fills_without_a_setter_are_read_and_those_it_cannot_fill_need_no_value()
+    {
+        using var host = BatchesHost(Batches());
+
+        await host.StartAsync({{ test_cancellation_token }});
+
+        var batches = host.Services.GetRequiredService<IOptions<BatchSettings>>().Value;
+        {{ `batches.Retry.Delay` | should_be `TimeSpan.FromSeconds(2)` }};
+        {{ `batches.Backoff.Delay` | should_be `TimeSpan.FromSeconds(5)` }};
+        {{ `batches.Targets.Single().Name` | should_be `"cold"` }};
+        {{ `batches.Mirrors["eu"].Name` | should_be `"eu-west"` }};
+        {{ `batches.Replicas.Single().Name` | should_be `"warm"` }};
+        await host.StopAsync({{ test_cancellation_token }});
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `"Batches:Retry:Delay"` }}
+    {{ test_case_attribute `"Batches:Backoff:Delay"` }}
+    {{ test_case_attribute `"Batches:Targets:0:Timeout"` }}
+    {{ test_case_attribute `"Batches:Mirrors:eu:Timeout"` }}
+    {{ test_case_attribute `"Batches:Replicas:0:Timeout"` }}
+    public async Task A_value_missing_inside_settings_the_binder_fills_without_a_setter_stops_the_host(string missing)
+    {
+        var settings = Batches();
+        settings.Remove(missing);
+        using var host = BatchesHost(settings);
+
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `refused.Message` | should_contain `missing` }};
+        {{ `refused.Message` | should_not_contain `"Batches:Retry:Attempts"` }};
+    }
+
+    private static Dictionary<string, string?> Batches() =>
+        new()
+        {
+            ["Batches:Retry:Attempts"] = "4",
+            ["Batches:Retry:Delay"] = "00:00:02",
+            ["Batches:Backoff:Attempts"] = "2",
+            ["Batches:Backoff:Delay"] = "00:00:05",
+            ["Batches:Targets:0:Name"] = "cold",
+            ["Batches:Targets:0:Timeout"] = "00:02:00",
+            ["Batches:Mirrors:eu:Name"] = "eu-west",
+            ["Batches:Mirrors:eu:Timeout"] = "00:00:45",
+            ["Batches:Replicas:0:Name"] = "warm",
+            ["Batches:Replicas:0:Timeout"] = "00:01:00",
+        };
+
+    private static IHost BatchesHost(Dictionary<string, string?> settings)
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(settings);
+        builder.Services.AddValidatedSettings<BatchSettings>(builder.Configuration, "Batches");
+        return builder.Build();
+    }
+
     private static Dictionary<string, string?> Archives() =>
         new()
         {

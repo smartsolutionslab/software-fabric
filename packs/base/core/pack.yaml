@@ -66,6 +66,7 @@ files:
   - { template: templates/tests/Settings/ArchiveLimits.cs.sbn, target: tests/Settings.Tests/ArchiveLimits.cs }
   - { template: templates/tests/Settings/RetryLimits.cs.sbn, target: tests/Settings.Tests/RetryLimits.cs }
   - { template: templates/tests/Settings/ArchiveTarget.cs.sbn, target: tests/Settings.Tests/ArchiveTarget.cs }
+  - { template: templates/tests/Settings/BatchSettings.cs.sbn, target: tests/Settings.Tests/BatchSettings.cs }
   - { template: templates/tests/Settings/ValidatedSettingsTests.cs.sbn, target: tests/Settings.Tests/ValidatedSettingsTests.cs }
   - { template: templates/Modules/Directory.Build.props.sbn, target: src/Modules/Directory.Build.props }
   - { template: templates/tests/Directory.Build.props.sbn, target: tests/Directory.Build.props }
