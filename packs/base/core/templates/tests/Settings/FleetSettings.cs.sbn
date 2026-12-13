@@ -15,4 +15,6 @@ public sealed class FleetSettings
     public Endpoint[] Archive { get; init; } = [];
 
     public Dictionary<string, Endpoint> Mirrors { get; init; } = [];
+
+    public Station? Station { get; init; }
 }
