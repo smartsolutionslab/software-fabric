@@ -44,14 +44,13 @@ public sealed class EveryAgentToolRequestHasAnEndpoint : IArchitectureRule
             .SelectMany(type => type.GetMethods(EveryAgentToolRequestIsValid.Declared).Cast<MethodBase>().Concat(type.GetConstructors(EveryAgentToolRequestIsValid.Declared)))
             .SelectMany(EveryAgentToolRequestIsValid.ToolRequests)
             .ToHashSet();
-        if (requests.Count == 0)
-        {
-            return [];
-        }
+        if (requests.Count == 0) return [];
 
 {{~ if project["backend.topology"] == "services" ~}}
         var sent = ServiceHostEntryPoints.All
-            .SelectMany(entryPoint => Sent(entryPoint, Environments.Development).Concat(Sent(entryPoint, Environments.Production)))
+            .SelectMany(entryPoint => Sent(
+                entryPoint,
+                Environments.Development).Concat(Sent(entryPoint, Environments.Production)))
             .ToHashSet();
         return [.. requests
             .Where(request => !sent.Contains((ServiceHost(request), request)))
@@ -59,9 +58,13 @@ public sealed class EveryAgentToolRequestHasAnEndpoint : IArchitectureRule
             .Order(StringComparer.Ordinal)];
     }
 
-    private static List<(string ServiceHost, Type Request)> Sent(Type entryPoint, string environment)
+    private static List<(string ServiceHost, Type Request)> Sent(
+        Type entryPoint,
+        string environment)
     {
-        using var host = (IMappedHost)Activator.CreateInstance(typeof(MappedHost<>).MakeGenericType(entryPoint), environment)!;
+        using var host = (IMappedHost)Activator.CreateInstance(
+            typeof(MappedHost<>).MakeGenericType(entryPoint),
+            environment)!;
         var service = "src/Services/" + entryPoint.Assembly.GetName().Name!.Split('.')[^2] + "/Host";
         return [.. host.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .SelectMany(endpoint => endpoint.Metadata.GetOrderedMetadata<SendsRequest>())
@@ -72,7 +75,9 @@ public sealed class EveryAgentToolRequestHasAnEndpoint : IArchitectureRule
     private static string ServiceHost(Type request)
     {
         var assembly = request.Assembly.GetName().Name!;
-        var module = assembly.StartsWith(ModulePrefix, StringComparison.Ordinal) ? assembly[ModulePrefix.Length..].Split('.')[0] : assembly;
+        var module = assembly.StartsWith(
+            ModulePrefix,
+            StringComparison.Ordinal) ? assembly[ModulePrefix.Length..].Split('.')[0] : assembly;
         return $"src/Services/{module}/Host";
     }
 

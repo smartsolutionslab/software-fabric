@@ -18,10 +18,7 @@ public sealed class NoControllers : IArchitectureRule
     {
         for (var current = type.BaseType; current is not null; current = current.BaseType)
         {
-            if (current.FullName == "Microsoft.AspNetCore.Mvc.ControllerBase")
-            {
-                return true;
-            }
+            if (current.FullName == "Microsoft.AspNetCore.Mvc.ControllerBase") return true;
         }
 
         return false;

@@ -18,6 +18,11 @@ on:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 }%}
+
+# The token can read the repository and nothing else: every package the run installs runs with it.
+permissions:
+  contents: read
+
 jobs:
   evals:
 {%{    if: github.event_name != 'schedule' || vars.EVALS_SCHEDULED == 'true'}%}

@@ -13,7 +13,7 @@ namespace Fabric.Core.Rendering;
 
 /// <summary>
 /// Renders a composition with Scriban. Templates see <c>name</c>, <c>namespace</c> (the root namespace), <c>project</c>,
-/// <c>module_defaults</c>, <c>modules</c>, <c>settings</c> (chosen options' numbers, by <c>dimension.option.setting</c>), <c>module</c> (per-module files only) and <c>slots</c> (files only). Nothing from the clock or the machine is
+/// <c>module_defaults</c>, <c>modules</c>, <c>settings</c> (chosen options' numbers, by <c>dimension.option.setting</c>), <c>report_only_rules</c> (ADR-0021), <c>module</c> (with its own <c>report_only_rules</c>) (per-module files only) and <c>slots</c> (files only). Nothing from the clock or the machine is
 /// available, unknown variables are errors, and output uses LF, so the same input always renders the same bytes.
 /// A file's <c>when</c> condition sees the same names as its template; the file is written only when it is <c>true</c>.
 /// </summary>
@@ -36,9 +36,46 @@ public static partial class Renderer
         ArgumentNullException.ThrowIfNull(rootNamespace);
 
         List<string> errors = [];
-        var model = Model(catalog, choices, name, rootNamespace);
         var functions = Functions(composition, errors);
+        var reportOnlyRules = Written(catalog, composition, choices, name, rootNamespace, functions);
+        var model = Model(catalog, choices, name, rootNamespace, reportOnlyRules);
+        var slots = Slots(composition, functions, errors, model);
 
+        List<RenderedFile> files = [];
+        List<ComposedFile> written = [];
+        foreach (var file in composition.Files)
+        {
+            var scope = new ScriptObject { ["slots"] = slots };
+            if (file.Module is { } module)
+            {
+                scope["module"] = Module(catalog, module, choices.Modules[module], reportOnlyRules);
+            }
+
+            if (file.File.When is { } condition && !Holds(file, condition, errors, model, scope))
+            {
+                continue;
+            }
+
+            written.Add(file);
+            if (RenderTemplate(file.Pack, file.File.Template, functions, errors, model, scope) is { } content)
+            {
+                files.Add(new RenderedFile(file.Target, content));
+            }
+        }
+
+        // Membership was decided on slots rendered without the rules; a slot that reads them could write a rule's file it left out, or the reverse.
+        errors.AddRange(composition.ReportOnlyRules
+            .Where(rule => written.Any(file => Generates(file, rule)) != reportOnlyRules.Contains(rule))
+            .Select(rule => $"{rule.Name}: whether its file is written depends on report_only_rules, through a slot its condition reads (ADR-0021)."));
+
+        return errors.Count > 0
+            ? new RenderedProject([], errors)
+            : new RenderedProject([.. files.OrderBy(file => file.Path, StringComparer.Ordinal)], []) { ReportOnlyRules = reportOnlyRules };
+    }
+
+    /// <summary>Every slot's contributions rendered and joined, as templates and conditions see them.</summary>
+    private static ScriptObject Slots(Composition composition, IReadOnlyList<Template> functions, List<string> errors, ScriptObject model)
+    {
         var slots = new ScriptObject();
         foreach (var (slot, entries) in composition.Slots.Where(slot => slot.Key != Composer.TemplateFunctionsSlot))
         {
@@ -51,29 +88,7 @@ public static partial class Renderer
             slots.SetValue(slot, string.Join(separator, parts), readOnly: true);
         }
 
-        List<RenderedFile> files = [];
-        foreach (var file in composition.Files)
-        {
-            var scope = new ScriptObject { ["slots"] = slots };
-            if (file.Module is { } module)
-            {
-                scope["module"] = Module(catalog, module, choices.Modules[module]);
-            }
-
-            if (file.File.When is { } condition && !Holds(file, condition, errors, model, scope))
-            {
-                continue;
-            }
-
-            if (RenderTemplate(file.Pack, file.File.Template, functions, errors, model, scope) is { } content)
-            {
-                files.Add(new RenderedFile(file.Target, content));
-            }
-        }
-
-        return errors.Count > 0
-            ? new RenderedProject([], errors)
-            : new RenderedProject([.. files.OrderBy(file => file.Path, StringComparer.Ordinal)], []);
+        return slots;
     }
 
     /// <summary>
@@ -128,6 +143,43 @@ public static partial class Renderer
             return null;
         }
     }
+
+    /// <summary>
+    /// The composition's report-only rules whose file is written (ADR-0021): a gated file whose <c>when</c> is false
+    /// generates no rule. Its condition sees the slots it is rendered with, rendered before the templates see the rules,
+    /// so without them; an error in either is reported when the file is rendered.
+    /// </summary>
+    private static List<ReportOnlyRule> Written(
+        CatalogModel catalog,
+        Composition composition,
+        ProjectChoices choices,
+        string name,
+        string rootNamespace,
+        IReadOnlyList<Template> functions)
+    {
+        if (composition.ReportOnlyRules.Count == 0)
+        {
+            return [];
+        }
+
+        var model = Model(catalog, choices, name, rootNamespace, []);
+        List<string> ignored = [];
+        var slots = Slots(composition, functions, ignored, model);
+        return [.. composition.ReportOnlyRules.Where(rule => composition.Files.Any(file =>
+            Generates(file, rule)
+            && (file.File.When is not { } condition || Holds(file, condition, ignored, model, Scope(catalog, choices, file, slots)))))];
+    }
+
+    private static bool Generates(ComposedFile file, ReportOnlyRule rule) =>
+        file.Module == rule.Module
+        && file.Target.EndsWith(".cs", StringComparison.Ordinal)
+        && Composer.RuleName(file.Target) == rule.Name
+        && file.Pack.Gates.Any(gate => gate.EnforcedFrom == rule.Release && gate.File == file.File.Template);
+
+    private static ScriptObject Scope(CatalogModel catalog, ProjectChoices choices, ComposedFile file, ScriptObject slots) =>
+        file.Module is { } module
+            ? new ScriptObject { ["slots"] = slots, ["module"] = Module(catalog, module, choices.Modules[module], []) }
+            : new ScriptObject { ["slots"] = slots };
 
     /// <summary>
     /// Evaluates a file's <c>when</c>. Only <c>true</c> or <c>false</c> is an answer: a condition that does not parse, fails or yields anything else is
@@ -197,12 +249,13 @@ public static partial class Renderer
         return builtins;
     }
 
-    private static ScriptObject Model(CatalogModel catalog, ProjectChoices choices, string name, string rootNamespace)
+    private static ScriptObject Model(CatalogModel catalog, ProjectChoices choices, string name, string rootNamespace, IReadOnlyList<ReportOnlyRule> reportOnlyRules)
     {
+
         var modules = new ScriptArray();
         foreach (var (moduleName, values) in choices.Modules)
         {
-            modules.Add(Module(catalog, moduleName, values));
+            modules.Add(Module(catalog, moduleName, values, reportOnlyRules));
         }
 
         return new ScriptObject
@@ -213,11 +266,34 @@ public static partial class Renderer
             ["module_defaults"] = Values(catalog, choices.ModuleDefaults),
             ["modules"] = modules,
             ["settings"] = Settings(choices.Settings),
+            ["report_only_rules"] = Rules(reportOnlyRules, module: null),
         };
     }
 
-    private static ScriptObject Module(CatalogModel catalog, string name, IReadOnlyDictionary<string, IReadOnlyList<string>> values) =>
-        new() { ["name"] = name, ["namespace"] = Names.ToPascalCase(name), ["values"] = Values(catalog, values) };
+    private static ScriptObject Module(
+        CatalogModel catalog,
+        string name,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> values,
+        IReadOnlyList<ReportOnlyRule> reportOnlyRules) =>
+        new()
+        {
+            ["name"] = name,
+            ["namespace"] = Names.ToPascalCase(name),
+            ["values"] = Values(catalog, values),
+            ["report_only_rules"] = Rules(reportOnlyRules, name),
+        };
+
+    /// <summary>The report-only rules of the project's own files (<paramref name="module"/> <c>null</c>) or of one module's (ADR-0021).</summary>
+    private static ScriptArray Rules(IReadOnlyList<ReportOnlyRule> reportOnlyRules, string? module)
+    {
+        var rules = new ScriptArray();
+        foreach (var rule in reportOnlyRules.Where(rule => rule.Module == module))
+        {
+            rules.Add(new ScriptObject { ["name"] = rule.Name, ["release"] = rule.Release });
+        }
+
+        return rules;
+    }
 
     private static ScriptObject Settings(IReadOnlyDictionary<string, decimal> settings)
     {

@@ -68,7 +68,8 @@ public sealed class CodeStyleTests
                     public static int Positive(int value)
                     {
                         if (value < 0)
-                            return -value;
+                            return Math.Abs(
+                                value);
 
                         return value;
                     }

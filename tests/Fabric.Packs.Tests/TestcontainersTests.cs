@@ -329,7 +329,7 @@ public sealed partial class TestcontainersTests
         return project;
     }
 
-    [GeneratedRegex(@"InvalidProgramException.*(\r?\n.*){2}")]
+    [GeneratedRegex(@"InvalidProgramException.*(\r?\n.*){8}")]
     private static partial Regex InvalidProgram();
 
     [GeneratedRegex(@"\bAspireFixture\b|Aspire\.Hosting|AppHost\.csproj|DistributedApplication")]

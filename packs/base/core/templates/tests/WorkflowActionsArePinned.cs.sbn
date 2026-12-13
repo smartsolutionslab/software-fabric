@@ -18,14 +18,13 @@ public sealed partial class WorkflowActionsArePinned : IArchitectureRule
 
         var root = RepositoryRoot();
         var workflows = Path.Combine(root, ".github", "workflows");
-        if (!Directory.Exists(workflows))
-        {
-            return [];
-        }
+        if (!Directory.Exists(workflows)) return [];
 
         List<string> violations = [];
         foreach (var path in Directory.EnumerateFiles(workflows)
-            .Where(path => path.EndsWith(".yml", StringComparison.Ordinal) || path.EndsWith(".yaml", StringComparison.Ordinal))
+            .Where(path => path.EndsWith(".yml", StringComparison.Ordinal) || path.EndsWith(
+                ".yaml",
+                StringComparison.Ordinal))
             .Order(StringComparer.Ordinal))
         {
             var file = Path.GetRelativePath(root, path).Replace('\\', '/');
@@ -55,14 +54,20 @@ public sealed partial class WorkflowActionsArePinned : IArchitectureRule
 
     /// <summary>The value of every <c>jobs.&lt;job&gt;.steps[*].uses</c>, with the line of its key.</summary>
     private static IEnumerable<(long Line, string Uses)> StepActions(YamlNode workflow) =>
-        from job in Value(workflow, "jobs") is YamlMappingNode jobs ? jobs.Children.Values : Enumerable.Empty<YamlNode>()
+        from job in Value(
+            workflow,
+            "jobs") is YamlMappingNode jobs ? jobs.Children.Values : Enumerable.Empty<YamlNode>()
         from step in Value(job, "steps") is YamlSequenceNode steps ? steps.Children : Enumerable.Empty<YamlNode>()
         from entry in step is YamlMappingNode mapping ? mapping.Children : Enumerable.Empty<KeyValuePair<YamlNode, YamlNode>>()
         where entry.Key is YamlScalarNode { Value: "uses" }
         select ((long)entry.Key.Start.Line, entry.Value is YamlScalarNode { Value: { } value } ? value : entry.Value.ToString());
 
-    private static YamlNode? Value(YamlNode? node, string key) =>
-        node is YamlMappingNode mapping && mapping.Children.TryGetValue(new YamlScalarNode(key), out var value) ? value : null;
+    private static YamlNode? Value(
+        YamlNode? node,
+        string key) =>
+        node is YamlMappingNode mapping && mapping.Children.TryGetValue(
+            new YamlScalarNode(key),
+            out var value) ? value : null;
 
     /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
     private static string RepositoryRoot()

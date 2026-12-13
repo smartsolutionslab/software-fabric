@@ -21,7 +21,11 @@ public class GenerativeDashboardsTests({{ integration_fixture }})
         using var visitor = await {{ signed_in_host_client `"visitor"` }};
         var before = await CountAsync(visitor, cancellationToken);
 
-        var events = await RunAsync(visitor, """propose_widget {"source":"dashboards.widget-counts","visual":"bar","replaces":null}""", null, cancellationToken);
+        var events = await RunAsync(
+            visitor,
+            """propose_widget {"source":"dashboards.widget-counts","visual":"bar","replaces":null}""",
+            null,
+            cancellationToken);
 
         {{ `events.Single(agUiEvent => Type(agUiEvent) == "TOOL_CALL_START")["toolCallName"]!.GetValue<string>()` | should_be `"propose_widget"` }};
         var proposal = JsonNode.Parse(Result(events))!;
@@ -39,7 +43,11 @@ public class GenerativeDashboardsTests({{ integration_fixture }})
         using var visitor = await {{ signed_in_host_client `"visitor"` }};
         const string Draft = """{ "widgets": [{ "key": "w-1", "source": "dashboards.widget-counts", "visual": "bar" }] }""";
 
-        var events = await RunAsync(visitor, """propose_widget {"source":"dashboards.widget-counts","visual":"pie","replaces":"w-1"}""", Draft, cancellationToken);
+        var events = await RunAsync(
+            visitor,
+            """propose_widget {"source":"dashboards.widget-counts","visual":"pie","replaces":"w-1"}""",
+            Draft,
+            cancellationToken);
 
         var proposal = JsonNode.Parse(Result(events))!;
         {{ `proposal["visual"]!.GetValue<string>()` | should_be `"pie"` }};
@@ -52,7 +60,11 @@ public class GenerativeDashboardsTests({{ integration_fixture }})
         var cancellationToken = {{ test_cancellation_token }};
         using var visitor = await {{ signed_in_host_client `"visitor"` }};
 
-        var events = await RunAsync(visitor, """propose_widget {"source":"billing.everything","visual":"bar","replaces":null}""", null, cancellationToken);
+        var events = await RunAsync(
+            visitor,
+            """propose_widget {"source":"billing.everything","visual":"bar","replaces":null}""",
+            null,
+            cancellationToken);
 
         {{ `Result(events)` | should_start_with `"Failed: dashboards.unknown-widget"` }};
     }
@@ -63,7 +75,11 @@ public class GenerativeDashboardsTests({{ integration_fixture }})
         var cancellationToken = {{ test_cancellation_token }};
         using var visitor = await {{ signed_in_host_client `"visitor"` }};
 
-        var events = await RunAsync(visitor, """propose_widget {"source":"dashboards.my-dashboards","visual":"bar","replaces":null}""", null, cancellationToken);
+        var events = await RunAsync(
+            visitor,
+            """propose_widget {"source":"dashboards.my-dashboards","visual":"bar","replaces":null}""",
+            null,
+            cancellationToken);
 
         {{ `Result(events)` | should_start_with `"Failed: dashboards.invalid-widget"` }};
     }
@@ -86,13 +102,21 @@ public class GenerativeDashboardsTests({{ integration_fixture }})
         var cancellationToken = {{ test_cancellation_token }};
         using var visitor = await {{ signed_in_host_client `"visitor"` }};
 
-        using var response = await PostAsync(visitor, "Show me something.", """{ "widgets": "all of them" }""", cancellationToken);
+        using var response = await PostAsync(
+            visitor,
+            "Show me something.",
+            """{ "widgets": "all of them" }""",
+            cancellationToken);
 
         {{ `response.StatusCode` | should_be `HttpStatusCode.BadRequest` }};
         {{ `(await response.Content.ReadAsStringAsync(cancellationToken))` | should_contain `"dashboards.invalid-draft"` }};
     }
 
-    private static async Task<List<JsonObject>> RunAsync(HttpClient caller, string message, string? draft, CancellationToken cancellationToken)
+    private static async Task<List<JsonObject>> RunAsync(
+        HttpClient caller,
+        string message,
+        string? draft,
+        CancellationToken cancellationToken)
     {
         using var response = await PostAsync(caller, message, draft, cancellationToken);
         var stream = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -105,7 +129,11 @@ public class GenerativeDashboardsTests({{ integration_fixture }})
         ];
     }
 
-    private static async Task<HttpResponseMessage> PostAsync(HttpClient caller, string message, string? draft, CancellationToken cancellationToken)
+    private static async Task<HttpResponseMessage> PostAsync(
+        HttpClient caller,
+        string message,
+        string? draft,
+        CancellationToken cancellationToken)
     {
         var run = new JsonObject
         {
@@ -121,7 +149,9 @@ public class GenerativeDashboardsTests({{ integration_fixture }})
         return await caller.PostAsync(new Uri("/agents/dashboards", UriKind.Relative), content, cancellationToken);
     }
 
-    private static async Task<int> CountAsync(HttpClient caller, CancellationToken cancellationToken)
+    private static async Task<int> CountAsync(
+        HttpClient caller,
+        CancellationToken cancellationToken)
     {
         var page = await caller.GetFromJsonAsync<JsonObject>("/dashboards?page=1&pageSize=100", cancellationToken);
         return page!["totalCount"]!.GetValue<int>();

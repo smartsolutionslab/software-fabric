@@ -1,0 +1,34 @@
+using Marten;
+
+namespace {{ namespace }}.BuildingBlocks.EventStore;
+
+/// <summary>
+/// The events that the aggregate stores over one module's Marten store staged in a scope, in the order they were saved,
+/// whichever adapter saved them: the module's unit of work commits them in that order. One per scope and module store,
+/// keyed by the module's store type.
+/// </summary>
+public sealed class MartenStagedEvents
+{
+    private readonly List<Action<IDocumentSession>> staged = [];
+
+    public bool HasEvents => staged.Count > 0;
+
+    public void Stage(Action<IDocumentSession> append)
+    {
+        {{ not_null "append" }}
+
+        staged.Add(append);
+    }
+
+    public void AppendTo(IDocumentSession session)
+    {
+        {{ not_null "session" }}
+
+        foreach (var append in staged)
+        {
+            append(session);
+        }
+    }
+
+    public void Clear() => staged.Clear();
+}

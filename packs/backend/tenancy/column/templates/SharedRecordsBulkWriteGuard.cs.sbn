@@ -21,7 +21,10 @@ public sealed partial class SharedRecordsBulkWriteGuard(ModuleDbContext context)
 {
     private List<Table>? tables;
 
-    public override InterceptionResult<int> NonQueryExecuting(DbCommand command, CommandEventData eventData, InterceptionResult<int> result)
+    public override InterceptionResult<int> NonQueryExecuting(
+        DbCommand command,
+        CommandEventData eventData,
+        InterceptionResult<int> result)
     {
         Refuse(command, eventData);
         return base.NonQueryExecuting(command, eventData, result);
@@ -47,11 +50,16 @@ public sealed partial class SharedRecordsBulkWriteGuard(ModuleDbContext context)
         // A hierarchy and its owned types share their root's table.
         return [.. context.Model.GetEntityTypes()
             .Where(entity => entity.GetTableName() is not null)
-            .Select(entity => new Table(names.DelimitIdentifier(entity.GetTableName()!, entity.GetSchema()), entity.GetRootType().ClrType.Name, entity.IsSharedByAllTenants()))
+            .Select(entity => new Table(
+                names.DelimitIdentifier(entity.GetTableName()!, entity.GetSchema()),
+                entity.GetRootType().ClrType.Name,
+                entity.IsSharedByAllTenants()))
             .DistinctBy(table => table.Name, StringComparer.Ordinal)];
     }
 
-    private void Refuse(DbCommand command, CommandEventData eventData)
+    private void Refuse(
+        DbCommand command,
+        CommandEventData eventData)
     {
         if (eventData.CommandSource is not (CommandSource.ExecuteUpdate or CommandSource.ExecuteDelete) || context.WritesSharedRecords)
         {
@@ -60,7 +68,9 @@ public sealed partial class SharedRecordsBulkWriteGuard(ModuleDbContext context)
 
         var sql = command.CommandText;
         var target = Tables.FirstOrDefault(table => Targets(sql, table.Name));
-        var shared = target is null ? Tables.FirstOrDefault(table => table.Shared && sql.Contains(table.Name, StringComparison.Ordinal)) : target.Shared ? target : null;
+        var shared = target is null ? Tables.FirstOrDefault(table => table.Shared && sql.Contains(
+            table.Name,
+            StringComparison.Ordinal)) : target.Shared ? target : null;
         if (shared is not null)
         {
             throw new InvalidOperationException(
@@ -69,18 +79,19 @@ public sealed partial class SharedRecordsBulkWriteGuard(ModuleDbContext context)
     }
 
     /// <summary>Whether the statement updates or deletes from the table: named right after UPDATE or DELETE FROM, or aliased by the identifier there.</summary>
-    private static bool Targets(string sql, string table)
+    private static bool Targets(
+        string sql,
+        string table)
     {
         // EF Core writes a query's tags (TagWith) as comment lines before the statement.
         var statement = sql[LeadingComments().Match(sql).Length..];
         var start = Start().Match(statement);
-        if (!start.Success)
-        {
-            return false;
-        }
+        if (!start.Success) return false;
 
         var rest = statement[start.Length..];
-        if (rest.StartsWith(table, StringComparison.Ordinal) && (rest.Length == table.Length || char.IsWhiteSpace(rest[table.Length])))
+        if (rest.StartsWith(
+            table,
+            StringComparison.Ordinal) && (rest.Length == table.Length || char.IsWhiteSpace(rest[table.Length])))
         {
             return true;
         }
@@ -100,5 +111,8 @@ public sealed partial class SharedRecordsBulkWriteGuard(ModuleDbContext context)
     [GeneratedRegex(@"^(?:\[\w+\]|\w+)(?=\s)", RegexOptions.CultureInvariant)]
     private static partial Regex Alias();
 
-    private sealed record Table(string Name, string Type, bool Shared);
+    private sealed record Table(
+        string Name,
+        string Type,
+        bool Shared);
 }

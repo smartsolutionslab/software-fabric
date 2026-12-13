@@ -1,0 +1,101 @@
+import { act, cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { User, type UserManager } from 'oidc-client-ts';
+import { AuthProvider, useAuth } from 'react-oidc-context';
+import { afterEach, expect, test, vi } from 'vitest';
+import { reauthorize } from './reauthorize';
+import { SignedIn } from './SignedIn';
+
+afterEach(cleanup);
+
+const developer = new User({
+  access_token: 'access-token',
+  token_type: 'Bearer',
+  profile: {
+    sub: 'developer-id',
+    iss: '{{ browser_authority }}',
+    aud: '{{ name }}-web',
+    exp: 0,
+    iat: 0,
+    preferred_username: 'developer',
+  },
+  expires_at: Math.floor(Date.now() / 1000) + 300,
+});
+
+/** The app's UserManager as react-oidc-context drives it: a stored user, its events and the redirects. */
+function userManager(signinRedirect: () => Promise<void> = () => new Promise<never>(() => undefined)) {
+  return {
+    settings: {},
+    events: {
+      addUserLoaded: vi.fn(),
+      removeUserLoaded: vi.fn(),
+      addUserUnloaded: vi.fn(),
+      removeUserUnloaded: vi.fn(),
+      addUserSignedOut: vi.fn(),
+      removeUserSignedOut: vi.fn(),
+      addSilentRenewError: vi.fn(),
+      removeSilentRenewError: vi.fn(),
+    },
+    getUser: vi.fn(() => Promise.resolve(developer)),
+    signinRedirect: vi.fn(signinRedirect),
+    signoutRedirect: vi.fn(() => new Promise<never>(() => undefined)),
+  };
+}
+
+/** Signs out as the app's user menu or Sign out button does, through react-oidc-context. */
+function SignOut() {
+  const auth = useAuth();
+  return (
+    <button type="button" onClick={() => void auth.signoutRedirect()}>
+      Leave
+    </button>
+  );
+}
+
+async function renderSignedIn(client: ReturnType<typeof userManager>) {
+  render(
+    <AuthProvider userManager={client as unknown as UserManager}>
+      <SignedIn>
+        <h1>{{ name }}</h1>
+        <SignOut />
+      </SignedIn>
+    </AuthProvider>,
+  );
+  expect(await screen.findByRole('heading', { name: '{{ name }}' })).toBeInTheDocument();
+}
+
+test('however many requests the renewal could not cure, one sign-in starts', async () => {
+  const client = userManager();
+  await renderSignedIn(client);
+
+  act(() => {
+    expect([reauthorize.signIn(), reauthorize.signIn()]).toEqual([true, true]);
+  });
+
+  await vi.waitFor(() => expect(client.signinRedirect).toHaveBeenCalledOnce());
+});
+
+test('a sign-in the API client asked for whose redirect fails is shown', async () => {
+  const client = userManager(() => Promise.reject(new Error('endpoints_resolution_error')));
+  await renderSignedIn(client);
+
+  act(() => {
+    reauthorize.signIn();
+  });
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Sign-in failed: endpoints_resolution_error');
+  expect(client.signinRedirect).toHaveBeenCalledOnce();
+});
+
+test('a 401 while the user signs out starts no sign-in', async () => {
+  const client = userManager();
+  await renderSignedIn(client);
+  await userEvent.click(screen.getByRole('button', { name: 'Leave' }));
+
+  act(() => {
+    reauthorize.signIn();
+  });
+
+  expect(client.signoutRedirect).toHaveBeenCalledOnce();
+  expect(client.signinRedirect).not.toHaveBeenCalled();
+});

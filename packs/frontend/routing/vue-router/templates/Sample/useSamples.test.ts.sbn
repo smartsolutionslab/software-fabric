@@ -15,7 +15,8 @@ end ~}}
 {{~ if pinia ~}}
 import { createPinia } from 'pinia';
 {{~ else ~}}
-import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
+import { VueQueryPlugin } from '@tanstack/vue-query';
+import { createQueryClient } from '@/providers/query';
 {{~ end ~}}
 import { cleanup, render, waitFor } from '@testing-library/vue';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -44,8 +45,8 @@ function page(items: (typeof ada)[]) {
 {{~ if pinia ~}}
 // A store of its own per test, so no answer is kept from the test before.
 {{~ else ~}}
-// A query client of its own per test, so no answer is cached from the test before; it does not retry, so a failure
-// shows at once.
+// The app's query client, one of its own per test, so no answer is cached from the test before; it asks again without
+// waiting, so a failure shows at once.
 {{~ end ~}}
 function renderSamples() {
   const used: {
@@ -62,7 +63,7 @@ function renderSamples() {
 {{~ if pinia ~}}
   render(Samples, { global: { plugins: [createPinia()] } });
 {{~ else ~}}
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = createQueryClient({ retryDelay: 0 });
   render(Samples, { global: { plugins: [[VueQueryPlugin, { queryClient }]] } });
 {{~ end ~}}
   const { list, creation } = used;

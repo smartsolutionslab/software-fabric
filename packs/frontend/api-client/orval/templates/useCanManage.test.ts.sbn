@@ -2,7 +2,8 @@
 {{~ if pinia ~}}
 import { createPinia } from 'pinia';
 {{~ else ~}}
-import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
+import { VueQueryPlugin } from '@tanstack/vue-query';
+import { createQueryClient } from '@/providers/query';
 {{~ end ~}}
 import { cleanup, render, screen } from '@testing-library/vue';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -30,10 +31,10 @@ function renderProbe() {
   render(Probe, { global: { plugins: [createPinia()] } });
 }
 {{~ else ~}}
-// A query client of its own per test, so no answer is cached from the test before; it does not retry, so a failure
-// shows at once.
+// The app's query client, one of its own per test, so no answer is cached from the test before; it asks again without
+// waiting, so a failure shows at once.
 function renderProbe() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = createQueryClient({ retryDelay: 0 });
   render(Probe, { global: { plugins: [[VueQueryPlugin, { queryClient }]] } });
 }
 {{~ end ~}}

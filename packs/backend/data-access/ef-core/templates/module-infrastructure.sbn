@@ -1,1 +1,1 @@
-        services.AddModuleDbContext<TModule>(configuration);
+                .AddModuleDbContextOf(Layer, configuration)

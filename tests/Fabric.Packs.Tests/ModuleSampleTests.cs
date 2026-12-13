@@ -34,12 +34,12 @@ public sealed class ModuleSampleTests
         files.Keys.ShouldContain(Domain + "Sample.cs");
         files[Application + "Commands/CreateSample/CreateSample.cs"].ShouldContain("public sealed record CreateSample(");
         files[Application + "Commands/CreateSample/CreateSampleHandler.cs"].ShouldContain("ICommandHandler<CreateSample, Result<Guid, ApiError>>");
-        files[Application + "Queries/ListSamples/ListSamples.cs"].ShouldContain("public sealed record ListSamples(Page Page, PageSize PageSize) : IQuery<Result<PagedResult<BillingSampleDto>, ApiError>>;");
+        files[Application + "Queries/ListSamples/ListSamples.cs"].ShouldContain("public sealed record ListSamples(\n    Page Page,\n    PageSize PageSize) : IQuery<Result<PagedResult<BillingSampleDto>, ApiError>>;");
         files[Application + "Queries/GetSample/GetSampleHandler.cs"].ShouldContain("SampleFailures.NotFound(");
-        files[Application + "DTOs/SampleMappings.cs"].ShouldContain("public static BillingSampleDto ToDto(this ");
-        files[Endpoints].ShouldContain("endpoints.MapPost(\"/samples\", ");
-        files[Endpoints].ShouldContain("endpoints.MapGet(\"/samples\", async (Page? page, PageSize? pageSize, ");
-        files[Endpoints].ShouldContain("endpoints.MapGet(\"/samples/{id:guid}\", ");
+        files[Application + "DTOs/SampleMappings.cs"].ShouldContain("public BillingSampleDto ToDto()");
+        files[Endpoints].ShouldContain("endpoints.MapPost(\n            \"/samples\",\n");
+        files[Endpoints].ShouldContain("endpoints.MapGet(\n            \"/samples\",\n            async (Page? page, PageSize? pageSize, ");
+        files[Endpoints].ShouldContain("endpoints.MapGet(\n            \"/samples/{id:guid}\",\n");
         files[Endpoints].ShouldContain(".ToCreatedHttpResult(Location)");
         files.Keys.ShouldContain("tests/Modules/Billing.Tests/Samples/CreateSampleTests.cs");
         files.Keys.ShouldContain("tests/Modules/Billing.Tests/Samples/ListSamplesTests.cs");
@@ -111,6 +111,221 @@ public sealed class ModuleSampleTests
             .ShouldBeLessThan(handler.IndexOf("summaries.RecordAsync(sample, cancellationToken)", StringComparison.Ordinal));
         files[Migration].ShouldContain("name: \"sample_summaries\"");
         files.Keys.ShouldNotContain(Infrastructure + "Projections/SampleSummaryProjection.cs");
+    }
+
+    /// <summary>
+    /// On Marten the sample's events and its messages commit together (#924): SaveAsync only stages, so the command ends
+    /// with the unit of work's commit under physical CQRS too, and the module's unit of work is the event store's.
+    /// </summary>
+    [Theory]
+    [InlineData("industrial-event-driven-mfe")]
+    [InlineData("industrial-event-driven-mfe", "module.cqrs=logical")]
+    [InlineData("industrial-event-driven-mfe", "backend.bus.transport=none")]
+    [InlineData("industrial-event-driven-mfe", "backend.bus.transport=rabbitmq")]
+    public void On_marten_the_samples_command_ends_with_the_unit_of_works_commit_which_is_the_event_stores(string profile, params string[] overrides)
+    {
+        var files = WithBilling(profile, overrides);
+
+        var handler = files[Application + "Commands/CreateSample/CreateSampleHandler.cs"];
+        handler.ShouldContain("IBillingUnitOfWork unitOfWork");
+        handler.IndexOf("samples.SaveAsync(sample, cancellationToken)", StringComparison.Ordinal)
+            .ShouldBeLessThan(handler.IndexOf("unitOfWork.CommitAsync(cancellationToken)", StringComparison.Ordinal));
+        files.Keys.ShouldNotContain(Infrastructure + "BillingUnitOfWork.cs");
+        files[Infrastructure + "EventStore/BillingUnitOfWork.cs"].ShouldContain(": MartenUnitOfWork<BillingDbContext>(");
+        files[Infrastructure + "EventStore/IBillingEventStore.cs"].ShouldContain("public interface IBillingEventStore : IDocumentStore;");
+        files["AGENTS.md"].ShouldNotContain("Save the aggregate before publishing");
+    }
+
+    /// <summary>
+    /// On Marten <c>SaveAsync</c> and <c>PublishAsync</c> only stage (#924), so a use case that calls either without the
+    /// unit of work's commit stores nothing in production, although an in-memory store in its tests keeps the save: the
+    /// generated project's architecture tests fail it, naming the type, in the Application project and in the Api. A call
+    /// counts however it is written: null-conditional, as a method group, in a local function or in another declaration
+    /// of a partial type ("CommittedAnnouncer" covers the committing ones).
+    /// </summary>
+    [Fact]
+    public void On_marten_a_handler_that_stages_without_committing_fails_the_architecture_tests_naming_it()
+    {
+        using var project = new GeneratedProject("industrial-event-driven-mfe");
+        project.AddModule("billing");
+        var handler = Path.Combine(project.ProjectDirectory, "src", "Modules", "Billing", "Billing.Application", "Commands", "CreateSample", "CreateSampleHandler.cs");
+        var source = File.ReadAllText(handler);
+        source.ShouldContain("        await unitOfWork.CommitAsync(cancellationToken);\n");
+        project.Write(Application + "Commands/CreateSample/CreateSampleHandler.cs", source.Replace("        await unitOfWork.CommitAsync(cancellationToken);\n", "        _ = unitOfWork;\n", StringComparison.Ordinal));
+        project.Write(Application + "SampleAnnouncer.cs", """
+            namespace Shop.Modules.Billing.Application;
+
+            public sealed class SampleAnnouncer(IBillingUnitOfWork unitOfWork)
+            {
+                public Task AnnounceAsync(Shop.Contracts.IntegrationEvent announcement) => unitOfWork.PublishAsync(announcement);
+            }
+            """);
+        project.Write(Application + "CommittedAnnouncer.cs", """
+            namespace Shop.Modules.Billing.Application;
+
+            public sealed partial class CommittedAnnouncer(IBillingUnitOfWork unitOfWork)
+            {
+                public async Task AnnounceAsync(Shop.Contracts.IntegrationEvent announcement)
+                {
+                    await unitOfWork.PublishAsync(announcement);
+                    await FinishAsync(CancellationToken.None);
+                }
+            }
+            """);
+        project.Write(Application + "CommittedAnnouncer.Commit.cs", """
+            namespace Shop.Modules.Billing.Application;
+
+            public sealed partial class CommittedAnnouncer
+            {
+                private Task FinishAsync(CancellationToken cancellationToken) => unitOfWork.CommitAsync(cancellationToken);
+            }
+            """);
+        project.Write(Application + "OptionalAnnouncer.cs", """
+            namespace Shop.Modules.Billing.Application;
+
+            public sealed class OptionalAnnouncer(IBillingUnitOfWork? unitOfWork)
+            {
+                public Task AnnounceAsync(Shop.Contracts.IntegrationEvent announcement) =>
+                    unitOfWork?.PublishAsync(announcement) ?? Task.CompletedTask;
+            }
+            """);
+        project.Write(Application + "OptionallyCommittedAnnouncer.cs", """
+            namespace Shop.Modules.Billing.Application;
+
+            public sealed class OptionallyCommittedAnnouncer(IBillingUnitOfWork unitOfWork)
+            {
+                public async Task AnnounceAsync(Shop.Contracts.IntegrationEvent announcement)
+                {
+                    await unitOfWork.PublishAsync(announcement);
+                    await (Committer()?.CommitAsync(CancellationToken.None) ?? Task.CompletedTask);
+                }
+
+                private IBillingUnitOfWork? Committer() => unitOfWork;
+            }
+            """);
+        project.Write(Application + "DeferredAnnouncer.cs", """
+            namespace Shop.Modules.Billing.Application;
+
+            public sealed class DeferredAnnouncer(IBillingUnitOfWork unitOfWork)
+            {
+                public Func<Shop.Contracts.IntegrationEvent, Task> Announce => unitOfWork.PublishAsync;
+            }
+            """);
+        project.Write(Application + "LocallyCommittedAnnouncer.cs", """
+            namespace Shop.Modules.Billing.Application;
+
+            public sealed class LocallyCommittedAnnouncer(IBillingUnitOfWork unitOfWork)
+            {
+                public async Task AnnounceAsync(Shop.Contracts.IntegrationEvent announcement)
+                {
+                    await unitOfWork.PublishAsync(announcement);
+                    await FinishAsync();
+
+                    Task FinishAsync() => unitOfWork.CommitAsync(CancellationToken.None);
+                }
+            }
+            """);
+        project.Write(Module + "Billing.Api/AnnouncingEndpointHelper.cs", """
+            using Shop.Modules.Billing.Application;
+
+            namespace Shop.Modules.Billing.Api;
+
+            public sealed class AnnouncingEndpointHelper(IBillingUnitOfWork unitOfWork)
+            {
+                public Task AnnounceAsync(Shop.Contracts.IntegrationEvent announcement) => unitOfWork.PublishAsync(announcement);
+            }
+            """);
+        project.Build();
+
+        var (exitCode, output) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
+
+        exitCode.ShouldNotBe(0, output);
+        output.ShouldContain("Rule_holds(rule: \"MartenWritesAreCommitted\")", customMessage: output);
+        output.ShouldContain("src/Modules/Billing/Billing.Application/Commands/CreateSample/CreateSampleHandler.cs: CreateSampleHandler calls SaveAsync but never CommitAsync", customMessage: output);
+        output.ShouldContain("src/Modules/Billing/Billing.Application/SampleAnnouncer.cs: SampleAnnouncer calls PublishAsync but never CommitAsync", customMessage: output);
+        output.ShouldNotContain("CommittedAnnouncer", customMessage: output);
+        output.ShouldContain("src/Modules/Billing/Billing.Application/OptionalAnnouncer.cs: OptionalAnnouncer calls PublishAsync but never CommitAsync", customMessage: output);
+        output.ShouldContain("src/Modules/Billing/Billing.Application/DeferredAnnouncer.cs: DeferredAnnouncer calls PublishAsync but never CommitAsync", customMessage: output);
+        output.ShouldContain("src/Modules/Billing/Billing.Api/AnnouncingEndpointHelper.cs: AnnouncingEndpointHelper calls PublishAsync but never CommitAsync", customMessage: output);
+    }
+
+    /// <summary>
+    /// An aggregate store over a module's Marten store that does not stage through <c>MartenAggregateStore</c> would store
+    /// outside the unit of work's transaction, or stage where no commit reads: the host refuses to start, naming it.
+    /// </summary>
+    [Fact]
+    public async Task On_marten_an_aggregate_store_that_does_not_stage_with_the_unit_of_work_stops_the_host_naming_it()
+    {
+        using var project = new GeneratedProject(
+            "lean-crud",
+            "module.style=event-sourced",
+            "module.event-store=marten",
+            "module.cqrs=logical",
+            "backend.bus.transport=none");
+        project.AddModule("billing");
+        project.Write(Infrastructure + "EventStore/DirectArchiveStore.cs", """
+            using Marten;
+            using Shop.BuildingBlocks.EventSourcing;
+
+            namespace Shop.Modules.Billing.Infrastructure.EventStore;
+
+            public sealed class DirectArchiveStore(IBillingEventStore store) : IAggregateStore
+            {
+                public Task<Option<TAggregate>> LoadAsync<TAggregate>(
+                    IAggregateId id,
+                    CancellationToken cancellationToken)
+                    where TAggregate : class, IEventSourced => Task.FromResult(Option<TAggregate>.None);
+
+                public async Task SaveAsync(
+                    IEventSourced aggregate,
+                    CancellationToken cancellationToken)
+                {
+                    await using var session = store.LightweightSession();
+                    session.Events.Append(aggregate.Id.Value, [.. aggregate.PendingEvents]);
+                    await session.SaveChangesAsync(cancellationToken);
+                }
+            }
+            """);
+        project.Build();
+
+        using var host = project.StartHost(new Dictionary<string, string>
+        {
+            ["ConnectionStrings__database"] = "Host=127.0.0.1;Port=1;Database=postgres;Username=postgres;Password=unused",
+            ["Authentication__Authority"] = "http://127.0.0.1:1/realms/shop",
+        });
+
+        var stopped = await Should.ThrowAsync<InvalidOperationException>(() => host.GetAsync("/alive"));
+        stopped.Message.ShouldContain("DirectArchiveStore implements IAggregateStore over the module's Marten store without deriving from MartenAggregateStore", customMessage: stopped.Message);
+    }
+
+    /// <summary>
+    /// The aggregate store's contract is one interface for every module, whichever event store each module has, so it says
+    /// when <c>SaveAsync</c> stores the events and when a concurrent save fails it on both.
+    /// </summary>
+    [Theory]
+    [InlineData("marten")]
+    [InlineData("kurrentdb")]
+    public void The_aggregate_stores_contract_says_when_saveasync_stores_on_each_event_store(string store)
+    {
+        var files = WithBilling("industrial-event-driven-mfe", $"module.event-store={store}", "module.cqrs=logical");
+
+        var contract = files["src/BuildingBlocks.EventSourcing/IAggregateStore.cs"];
+        contract.ShouldContain("On Marten it only stages them: the module's unit of work stores them in");
+        contract.ShouldContain("CommitAsync, which fails if another save appended to the stream since the aggregate was loaded.");
+        contract.ShouldContain("On KurrentDB it");
+        contract.ShouldContain("appends them to the stream at once, and fails then if another save appended to it since it was loaded.");
+        contract.ShouldNotContain("Appends the aggregate's pending events to its stream; fails");
+    }
+
+    /// <summary>KurrentDB has no transaction to share: its SaveAsync stores at once, and its module keeps the bus's unit of work.</summary>
+    [Fact]
+    public void On_kurrentdb_the_module_keeps_the_buses_unit_of_work_and_the_docs_say_saveasync_stores_at_once()
+    {
+        var files = WithBilling("industrial-event-driven-mfe", "module.event-store=kurrentdb", "module.cqrs=logical");
+
+        files.Keys.ShouldContain(Infrastructure + "BillingUnitOfWork.cs");
+        files.Keys.ShouldNotContain(Infrastructure + "EventStore/BillingUnitOfWork.cs");
+        files["AGENTS.md"].ShouldContain("`SaveAsync` stores the events at once");
     }
 
     [Theory]

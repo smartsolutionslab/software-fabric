@@ -8,10 +8,15 @@ public sealed class ContainerResources
 {
     private readonly Dictionary<(string Resource, string Endpoint), Uri> endpoints = [];
 
-    public Uri GetEndpoint(string resource, string endpoint) =>
+    public Uri GetEndpoint(
+        string resource,
+        string endpoint) =>
         endpoints.TryGetValue((resource, endpoint), out var address)
             ? address
             : throw new InvalidOperationException($"The fixture started no resource {resource} with an endpoint {endpoint}.");
 
-    internal void Add(string resource, string endpoint, Uri address) => endpoints[(resource, endpoint)] = address;
+    internal void Add(
+        string resource,
+        string endpoint,
+        Uri address) => endpoints[(resource, endpoint)] = address;
 }

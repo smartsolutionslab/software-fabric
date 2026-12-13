@@ -4,4 +4,7 @@ var openAIApiKey = builder.AddParameter("openai-api-key", secret: true);
 {{ end ~}}
 // The embedding model: text-embedding-3-small (1536 dimensions). text-embedding-3-large (3072) is stronger, at a higher
 // price; a model of another size needs vector tables of that size.
-var openAIEmbeddingModel = builder.AddParameter("openai-embedding-model", "text-embedding-3-small", publishValueAsDefault: true);
+var openAIEmbeddingModel = builder.AddParameter(
+    "openai-embedding-model",
+    "text-embedding-3-small",
+    publishValueAsDefault: true);

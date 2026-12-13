@@ -1,1 +1,1 @@
-        services.AddModuleEventStore<TModule>(configuration);
+                .AddModuleEventStore(Layer, configuration)

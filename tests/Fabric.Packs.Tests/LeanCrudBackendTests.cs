@@ -105,12 +105,14 @@ public sealed class LeanCrudBackendTests
             public sealed class PayInvoice : IEndpoint
             {
                 public void Map(IEndpointRouteBuilder endpoints) =>
-                    endpoints.MapPost("/invoices/{id}/pay", async (Guid id, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
-                    {
-                        await unitOfWork.PublishAsync(new InvoicePaidV1(id));
-                        await unitOfWork.CommitAsync(cancellationToken);
-                        return Results.Accepted();
-                    }).AllowAnonymous();
+                    endpoints.MapPost(
+                        "/invoices/{id}/pay",
+                        async (Guid id, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
+                        {
+                            await unitOfWork.PublishAsync(new InvoicePaidV1(id));
+                            await unitOfWork.CommitAsync(cancellationToken);
+                            return Results.Accepted();
+                        }).AllowAnonymous();
             }
             """);
         project.Write("src/Modules/Shipping/Shipping.Application/InvoicePaidConsumer.cs", RedeliveredEvent.Consumer(tenancy: false));
@@ -158,18 +160,22 @@ public sealed class LeanCrudBackendTests
             {
                 public void Map(IEndpointRouteBuilder endpoints)
                 {
-                    endpoints.MapPost("/invoices/{id}/pay", async (Guid id, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
-                    {
-                        await unitOfWork.PublishAsync(new InvoicePaidV1(id));
-                        await unitOfWork.CommitAsync(cancellationToken);
-                        return Results.Accepted();
-                    }).AllowAnonymous();
-                    endpoints.MapPost("/invoices/{id}/void", async (Guid id, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
-                    {
-                        await unitOfWork.PublishAsync(new InvoiceVoidedV1(id));
-                        await unitOfWork.CommitAsync(cancellationToken);
-                        return Results.Accepted();
-                    }).AllowAnonymous();
+                    endpoints.MapPost(
+                        "/invoices/{id}/pay",
+                        async (Guid id, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
+                        {
+                            await unitOfWork.PublishAsync(new InvoicePaidV1(id));
+                            await unitOfWork.CommitAsync(cancellationToken);
+                            return Results.Accepted();
+                        }).AllowAnonymous();
+                    endpoints.MapPost(
+                        "/invoices/{id}/void",
+                        async (Guid id, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
+                        {
+                            await unitOfWork.PublishAsync(new InvoiceVoidedV1(id));
+                            await unitOfWork.CommitAsync(cancellationToken);
+                            return Results.Accepted();
+                        }).AllowAnonymous();
                 }
             }
             """);
@@ -213,7 +219,11 @@ public sealed class LeanCrudBackendTests
             public sealed class VoidedAttempts : IEndpoint
             {
                 public void Map(IEndpointRouteBuilder endpoints) =>
-                    endpoints.MapGet("/voided-attempts", () => string.Join(',', InvoiceVoidedConsumer.Attempts.Select(attempt => attempt.ToString(CultureInfo.InvariantCulture)))).AllowAnonymous();
+                    endpoints.MapGet(
+                        "/voided-attempts",
+                        () => string.Join(
+                            ',',
+                            InvoiceVoidedConsumer.Attempts.Select(attempt => attempt.ToString(CultureInfo.InvariantCulture)))).AllowAnonymous();
             }
             """);
         project.Build();
@@ -462,7 +472,9 @@ public sealed class LeanCrudBackendTests
 
                 public static string Report => Volatile.Read(ref disposed) > 0 ? "disposed" : "not disposed";
 
-                public void Handle(InvoicePaidV1 message, ICarrier carrier)
+                public void Handle(
+                    InvoicePaidV1 message,
+                    ICarrier carrier)
                 {
                     _ = (message, carrier, open);
                 }
@@ -521,7 +533,9 @@ public sealed class LeanCrudBackendTests
         project.Write("src/Contracts/Billing/InvoicePaidV1.cs", """
             namespace Shop.Contracts.Billing;
 
-            public sealed record InvoicePaidV1(Guid InvoiceId, EventMetadata Metadata) : IIntegrationEvent;
+            public sealed record InvoicePaidV1(
+                Guid InvoiceId,
+                EventMetadata Metadata) : IIntegrationEvent;
             """);
         project.Build();
 
@@ -669,8 +683,12 @@ public sealed class LeanCrudBackendTests
                     foreach (var handler in handlers)
                     {
                         var type = handler.DeclaringType!.FullName!;
-                        var gateAccepts = !violations.Any(violation => violation.StartsWith($"{type}.{handler.Name} ", StringComparison.Ordinal) || violation.StartsWith($"{type} ", StringComparison.Ordinal));
-                        discovered.Contains(handler).ShouldBe(gateAccepts, $"{type}.{handler.Name}: the gate says {(gateAccepts ? "valid" : "invalid")}");
+                        var gateAccepts = !violations.Any(violation => violation.StartsWith(
+                            $"{type}.{handler.Name} ",
+                            StringComparison.Ordinal) || violation.StartsWith($"{type} ", StringComparison.Ordinal));
+                        discovered.Contains(handler).ShouldBe(
+                            gateAccepts,
+                            $"{type}.{handler.Name}: the gate says {(gateAccepts ? "valid" : "invalid")}");
                     }
 
                     discovered.Select(handler => handler.DeclaringType!.Name).Order(StringComparer.Ordinal).ShouldBe(["AwaitingInvoicePaidConsumer", "InvoicePaidConsumer"]);
@@ -712,12 +730,14 @@ public sealed class LeanCrudBackendTests
             public sealed class PayInvoice : IEndpoint
             {
                 public void Map(IEndpointRouteBuilder endpoints) =>
-                    endpoints.MapPost("/invoices/{id}/pay", async (Guid id, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
-                    {
-                        await unitOfWork.PublishAsync(new InvoicePaidV1(id));
-                        await unitOfWork.CommitAsync(cancellationToken);
-                        return Results.Accepted();
-                    }).AllowAnonymous();
+                    endpoints.MapPost(
+                        "/invoices/{id}/pay",
+                        async (Guid id, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
+                        {
+                            await unitOfWork.PublishAsync(new InvoicePaidV1(id));
+                            await unitOfWork.CommitAsync(cancellationToken);
+                            return Results.Accepted();
+                        }).AllowAnonymous();
             }
             """);
         project.WriteTypes("src/Modules/Shipping/Shipping.Application", consumerSource);
@@ -776,12 +796,14 @@ public sealed class LeanCrudBackendTests
             public sealed class VoidInvoice : IEndpoint
             {
                 public void Map(IEndpointRouteBuilder endpoints) =>
-                    endpoints.MapPost("/invoices/{id}/void", async (Guid id, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
-                    {
-                        await unitOfWork.PublishAsync(new InvoiceVoidedV1(id));
-                        await unitOfWork.CommitAsync(cancellationToken);
-                        return Results.Accepted();
-                    }).AllowAnonymous();
+                    endpoints.MapPost(
+                        "/invoices/{id}/void",
+                        async (Guid id, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
+                        {
+                            await unitOfWork.PublishAsync(new InvoiceVoidedV1(id));
+                            await unitOfWork.CommitAsync(cancellationToken);
+                            return Results.Accepted();
+                        }).AllowAnonymous();
             }
             """);
         project.Write("src/Modules/Shipping/Shipping.Application/InvoiceVoidedConsumer.cs", """
@@ -793,7 +815,9 @@ public sealed class LeanCrudBackendTests
             {
                 private static int calls;
 
-                public static async Task HandleAsync(InvoiceVoidedV1 message, CancellationToken cancellationToken)
+                public static async Task HandleAsync(
+                    InvoiceVoidedV1 message,
+                    CancellationToken cancellationToken)
                 {
                     await Task.Delay(TimeSpan.FromSeconds(1.5), cancellationToken);
                     if (Interlocked.Increment(ref calls) == 1)
@@ -1024,7 +1048,9 @@ public sealed class LeanCrudBackendTests
         project.Write("src/Modules/Billing/Billing.Application/InvoiceReadModel.cs", """
             namespace Shop.Modules.Billing.Application;
 
-            public sealed record InvoiceReadModel(Guid Id, string Number);
+            public sealed record InvoiceReadModel(
+                Guid Id,
+                string Number);
             """);
         project.Build();
 

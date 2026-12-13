@@ -1,0 +1,21 @@
+using {{ namespace }}.Modules.{{ module.namespace }}.Application.Commands.CreateSample;
+using {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples;
+
+namespace {{ namespace }}.Modules.{{ module.namespace }}.Api.Endpoints;
+
+/// <summary>
+/// The request as the command the use case takes, its name made by the name's factory: one the factory refuses is
+/// thrown by its guard, never answered here. A conversion lives here, never in the endpoint (AGENTS.md).
+/// </summary>
+public static class Create{{ module.namespace }}SampleRequestMappings
+{
+    extension(Create{{ module.namespace }}SampleRequest request)
+    {
+        public CreateSample ToCreateSample()
+        {
+            {{ not_null "request" }}
+
+            return new(SampleName.From(request.Name));
+        }
+    }
+}
