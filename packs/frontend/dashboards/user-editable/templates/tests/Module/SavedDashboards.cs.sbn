@@ -50,7 +50,9 @@ internal static class SavedDashboards
             index,
             1,
             1))];
-        var saved = await module.SendAsync(new SaveDashboardRequest(name, placements).ToCommand(id), cancellationToken);
+        var saved = await module.SendAsync(
+            new SaveDashboardRequest(name, placements).ToSaveDashboard(id),
+            cancellationToken);
         return {{ if union }}{{ "saved.Value" | should_be_of_type "Guid" }}{{ else }}saved.Value{{ end }};
     }
 }

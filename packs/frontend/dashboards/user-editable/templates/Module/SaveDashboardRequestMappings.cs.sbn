@@ -1,0 +1,36 @@
+using {{ namespace }}.Modules.Dashboards.Application.Commands.SaveDashboard;
+using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
+
+namespace {{ namespace }}.Modules.Dashboards.Api.Endpoints;
+
+public static class SaveDashboardRequestMappings
+{
+    extension(SaveDashboardRequest request)
+    {
+        /// <summary>
+        /// The command, its values made from the body's. A missing name, or a widget's field a value object refuses to
+        /// be made without, fails the value object's guard; any other missing field of a widget is the dashboard's or
+        /// the use case's to refuse with its own code, as a missing widget is, and a missing list of widgets is passed
+        /// on as none, for the use case to refuse. The id must not be the empty Guid; the endpoint refuses that before
+        /// it calls this.
+        /// </summary>
+        public SaveDashboard ToSaveDashboard(Guid id)
+        {
+            {{ not_null "request" }}
+
+            return new(
+                DashboardId.From(id),
+                DashboardName.From(request.Name),
+                request.Widgets is null ? null : [.. request.Widgets.Select(placement => placement is null
+                    ? DashboardWidget.From(string.Empty, string.Empty, string.Empty, 0, 0, 0, 0)
+                    : DashboardWidget.From(
+                        placement.Key,
+                        placement.Source,
+                        placement.Visual,
+                        placement.X,
+                        placement.Y,
+                        placement.Width,
+                        placement.Height))]);
+        }
+    }
+}
