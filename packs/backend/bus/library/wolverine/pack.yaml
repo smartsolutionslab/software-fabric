@@ -13,6 +13,8 @@ declares-slots:
   - { slot: messaging.wolverine-options, description: "Statements on WolverineOptions options in src/Host/Wiring/Messaging.cs, after the consumers' discovery, each indented twelve spaces; IReadOnlyList<IModule> modules is in scope. Rendered only with a contribution." }
 slots:
   - { slot: dotnet.package-versions, template: templates/package-versions.sbn }
+  # Wolverine's handler code, which codegen.sh writes (#925): the style rules leave it as written.
+  - { slot: tests.architecture.generated-folders, template: templates/architecture-generated-folders.sbn }
   - { slot: buildingblocks.packages, template: templates/buildingblocks-packages.sbn }
   - { slot: host.packages, template: templates/host-packages.sbn }
   - { slot: host.services, template: templates/host-services.sbn, order: 20 }
