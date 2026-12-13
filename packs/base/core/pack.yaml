@@ -67,6 +67,10 @@ files:
   - { template: templates/tests/Settings/RetryLimits.cs.sbn, target: tests/Settings.Tests/RetryLimits.cs }
   - { template: templates/tests/Settings/ArchiveTarget.cs.sbn, target: tests/Settings.Tests/ArchiveTarget.cs }
   - { template: templates/tests/Settings/BatchSettings.cs.sbn, target: tests/Settings.Tests/BatchSettings.cs }
+  - { template: templates/tests/Settings/SettingsNode.cs.sbn, target: tests/Settings.Tests/SettingsNode.cs }
+  - { template: templates/tests/Settings/Endpoint.cs.sbn, target: tests/Settings.Tests/Endpoint.cs }
+  - { template: templates/tests/Settings/Gateway.cs.sbn, target: tests/Settings.Tests/Gateway.cs }
+  - { template: templates/tests/Settings/FleetSettings.cs.sbn, target: tests/Settings.Tests/FleetSettings.cs }
   - { template: templates/tests/Settings/ValidatedSettingsTests.cs.sbn, target: tests/Settings.Tests/ValidatedSettingsTests.cs }
   - { template: templates/Modules/Directory.Build.props.sbn, target: src/Modules/Directory.Build.props }
   - { template: templates/tests/Directory.Build.props.sbn, target: tests/Directory.Build.props }

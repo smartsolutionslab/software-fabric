@@ -1,0 +1,18 @@
+namespace {{ namespace }}.Settings.Tests;
+
+/// <summary>
+/// Settings the binder builds through constructors: alone, in a list, an array and a dictionary. Each has a value with
+/// an initial value in range, so only the check for missing values can tell that one was not given.
+/// </summary>
+public sealed class FleetSettings
+{
+    public Endpoint? Primary { get; init; }
+
+    public Gateway? Gateway { get; init; }
+
+    public List<Endpoint> Targets { get; init; } = [];
+
+    public Endpoint[] Archive { get; init; } = [];
+
+    public Dictionary<string, Endpoint> Mirrors { get; init; } = [];
+}
