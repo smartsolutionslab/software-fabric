@@ -114,6 +114,87 @@ public sealed class PwaTests
         File.ReadAllText(Path.Combine(project.ProjectDirectory, "web", "app", "playwright.config.ts")).ShouldNotContain("timeout");
     }
 
+    /// <summary>
+    /// The sign-in's way back to the app, in the order CI met (#944), put where the offline test signs in: the page that
+    /// registered the worker leaves for the identity provider while the worker installs, and the page the provider sends
+    /// back to is still loading when the worker activates. clients.claim() passes over a page that is still loading.
+    /// The worker's precache request is held to keep it installing; that needs Playwright to route a worker's requests.
+    /// </summary>
+    private const string SignInReturnsWhileTheWorkerInstalls = """
+          let installed = () => {};
+          const installing = new Promise<void>((resolve) => (installed = resolve));
+          await context.route('**/index.html', async (route) => {
+            if (route.request().serviceWorker() !== null) {
+              await installing;
+            }
+            await route.continue();
+          });
+          await page.goto('/');
+          const registration = () =>
+            page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.installing?.state ?? null);
+          await expect.poll(registration).toBe('installing');
+          await page.route('**/?code=stand-in', async (route) => {
+            installed();
+            const [serviceWorker] = context.serviceWorkers();
+            const active = () =>
+              serviceWorker.evaluate(
+                () => (self as unknown as { registration: ServiceWorkerRegistration }).registration.active?.state ?? null,
+              );
+            await expect.poll(active).toBe('activated');
+            await route.continue();
+          });
+          await page.goto('/?code=stand-in');
+
+        """;
+
+    /// <summary>Runs the harness spec against the dev server, as the generated CI's e2e step runs the AppHost's.</summary>
+    private const string SignInRaceRun = """
+        import { spawn } from 'node:child_process';
+        import { once } from 'node:events';
+        import { createServer } from 'vite';
+
+        const server = await createServer({ server: { port: 0, strictPort: true }, logLevel: 'silent' });
+        await server.listen();
+        // Not spawnSync: the dev server answers from this process's event loop.
+        const run = spawn('pnpm', ['exec', 'playwright', 'test', 'e2e/sign-in-race.spec.ts', '--reporter=line'], {
+          stdio: 'inherit',
+          env: { ...process.env, E2E_BASE_URL: server.resolvedUrls.local[0], PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS: '1' },
+        });
+        const [status] = await once(run, 'exit');
+        await server.close();
+        process.exit(status ?? 1);
+        """;
+
+    /// <summary>
+    /// #944: the offline test's wait for the worker, run after a sign-in that came back while the worker installed. The
+    /// worker activates, but the page it never claimed is controlled only by a navigation after that.
+    /// </summary>
+    [Fact]
+    public void The_offline_tests_wait_ends_with_a_controlled_page_when_the_sign_in_comes_back_while_the_worker_installs()
+    {
+        using var project = new GeneratedProject("saas-standard-react", Pwa, "backend.auth=none", "backend.tenancy=none");
+        var web = Path.Combine(project.ProjectDirectory, "web");
+        var (installExitCode, install) = Shell.Run(web, "pnpm", "install");
+        installExitCode.ShouldBe(0, install);
+
+        // The offline test up to its first /api step, which needs the host, with the sign-in's return where it signs in.
+        var spec = File.ReadAllText(Path.Combine(web, "app", "e2e", "offline.spec.ts"));
+        const string firstVisit = "  await page.goto('/');\n";
+        var signIn = spec.IndexOf(firstVisit, StringComparison.Ordinal);
+        var api = spec.IndexOf("  // An /api answer", StringComparison.Ordinal);
+        signIn.ShouldBeGreaterThan(0, spec);
+        api.ShouldBeGreaterThan(signIn, spec);
+        project.Write(
+            "web/app/e2e/sign-in-race.spec.ts",
+            $"{spec[..signIn]}{SignInReturnsWhileTheWorkerInstalls}{spec[(signIn + firstVisit.Length)..api].TrimEnd()}\n}});\n");
+        project.Write("web/app/sign-in-race.mjs", SignInRaceRun);
+
+        var (exitCode, output) = Shell.Run(Path.Combine(web, "app"), "node", "sign-in-race.mjs");
+
+        exitCode.ShouldBe(0, output);
+        output.ShouldContain("1 passed");
+    }
+
     [Theory]
     [InlineData("saas-standard-react")]
     [InlineData("saas-standard-vue")]
