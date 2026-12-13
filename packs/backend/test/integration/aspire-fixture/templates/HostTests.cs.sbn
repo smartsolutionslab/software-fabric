@@ -139,11 +139,15 @@ public class HostTests(AspireFixture aspire)
                 identity,
                 cancellationToken));
         var users = await identity.GetFromJsonAsync<RealmUser[]>(
-            new Uri("/admin/realms/{{ name }}/users?username=developer&exact=true", UriKind.Relative),
+            new Uri(
+                "/admin/realms/{{ name }}/users?username=developer&exact=true",
+                UriKind.Relative),
             cancellationToken) ?? [];
 
         using var sent = await identity.PutAsJsonAsync(
-            new Uri($"/admin/realms/{{ name }}/users/{users.Single().Id}/execute-actions-email", UriKind.Relative),
+            new Uri(
+                $"/admin/realms/{{ name }}/users/{users.Single().Id}/execute-actions-email",
+                UriKind.Relative),
             UpdatePassword,
             cancellationToken);
 
