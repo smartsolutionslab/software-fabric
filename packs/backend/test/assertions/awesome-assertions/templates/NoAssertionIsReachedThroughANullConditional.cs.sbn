@@ -7,9 +7,9 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// <summary>
 /// No assertion in a test project is reached through <c>?.</c> or <c>?[</c>: an assertion called on <c>me?.Name</c>
 /// runs nothing when <c>me</c> is null, so the test passes without having checked anything. Assert the value is not
-/// null first, <c>me.Should().BeOfType&lt;Me&gt;().Value().Name.Should().Be("developer")</c>, or put what is read through the
-/// conditional in parentheses, so the assertion gets the null. An assertion is a call of a method
-/// named <c>Should</c>, with which every assertion of AwesomeAssertions starts. Sources under <c>tests/</c> are parsed.
+/// null first, or put what is read through the conditional in parentheses, so the assertion gets the null. An
+/// assertion is a call of a method named <c>Should</c>, with which every assertion of AwesomeAssertions starts.
+/// Sources under <c>tests/</c> are parsed.
 /// </summary>
 public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureRule
 {
