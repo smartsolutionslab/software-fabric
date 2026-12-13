@@ -1,14 +1,22 @@
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace {{ namespace }}.BuildingBlocks.Identity;
 
 /// <summary>
-/// The person an access token names: its subject (<c>sub</c>), or the <see cref="ClaimTypes.NameIdentifier"/> the token
-/// handler maps it to, when it is a Guid other than the empty one. Anything else names no person.
+/// The person an access token names, from its subject (<c>sub</c>, or the <see cref="ClaimTypes.NameIdentifier"/> the
+/// token handler maps it to). A subject that is a Guid other than the empty one is the person as it is. Any other subject
+/// (Auth0's <c>auth0|...</c>, Google's numeric id) names the name-based UUID of the token's issuer (<c>iss</c>) and the
+/// subject, so the same subject at two issuers names two people. Nothing is stored: every token derives the same Guid.
 /// </summary>
 public static class SubjectClaims
 {
     private static readonly string[] Types = ["sub", ClaimTypes.NameIdentifier];
+
+    // RFC 9562's namespace for URLs: the name is the issuer's URL with the subject as its fragment, which an issuer's
+    // own URL never has, so issuer and subject cannot run into each other.
+    private static readonly Guid UrlNamespace = new("6ba7b811-9dad-11d1-80b4-00c04fd430c8");
 
     extension(ClaimsPrincipal user)
     {
@@ -20,9 +28,24 @@ public static class SubjectClaims
             var subject = Types
                 .Select(type => user.FindFirst(type)?.Value)
                 .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
-            if (Guid.TryParse(subject, out var person) && person != Guid.Empty) return person;
+            if (subject is null) return null;
+            if (Guid.TryParse(subject, out var person)) return person == Guid.Empty ? null : person;
 
-            return null;
+            var issuer = user.FindFirst("iss")?.Value;
+            if (string.IsNullOrWhiteSpace(issuer)) return null;
+
+            return NameBased($"{issuer}#{subject}");
         }
+    }
+
+    private static Guid NameBased(string name)
+    {
+        byte[] input = [.. UrlNamespace.ToByteArray(bigEndian: true), .. Encoding.UTF8.GetBytes(name)];
+        var hash = SHA256.HashData(input);
+
+        // RFC 9562, appendix B.2: SHA-256 in a version 8 UUID, since version 5's SHA-1 is deprecated (CA5350).
+        hash[6] = (byte)((hash[6] & 0x0F) | 0x80);
+        hash[8] = (byte)((hash[8] & 0x3F) | 0x80);
+        return new Guid(hash.AsSpan(0, 16), bigEndian: true);
     }
 }

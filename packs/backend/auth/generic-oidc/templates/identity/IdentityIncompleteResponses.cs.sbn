@@ -34,7 +34,7 @@ public sealed class IdentityIncompleteResponses : IAuthorizationMiddlewareResult
         }
 
         await TypedResults.Problem(
-            title: "The access token names no person: its subject is missing, or no Guid.",
+            title: "The access token names no person: its subject is missing, or no Guid and without an issuer.",
             statusCode: StatusCodes.Status403Forbidden,
             extensions: new Dictionary<string, object?> { ["code"] = Code(context) }).ExecuteAsync(context);
     }
