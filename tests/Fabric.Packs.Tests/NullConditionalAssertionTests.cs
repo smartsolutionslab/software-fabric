@@ -135,6 +135,91 @@ public sealed partial class NullConditionalAssertionTests
 
         """;
 
+    private const string ProbeHead = """
+        namespace Shop.Architecture.Tests;
+
+        public static class {0}
+        {
+            public static void Check(
+                string? actual,
+                Action<string>? consume)
+            {
+
+        """;
+
+    private const string ProbeTail = """
+
+                static void Fail() => throw new InvalidOperationException("probe");
+            }
+        }
+
+        """;
+
+    /// <summary>Shouldly's static assertions and its extension methods, called by qualified name and through aliases.</summary>
+    private const string ShouldlyQualifiedProbe = """
+        using S = Shouldly.Should;
+        using Sh = Shouldly;
+
+        """ + ProbeHead + """
+                consume?.Invoke(Shouldly.Should.Throw<InvalidOperationException>(Fail).Message); // skipped
+                consume?.Invoke(global::Shouldly.Should.Throw<InvalidOperationException>(Fail).Message); // skipped
+                consume?.Invoke(S.Throw<InvalidOperationException>(Fail).Message); // skipped
+                consume?.Invoke(Sh.Should.Throw<InvalidOperationException>(Fail).Message); // skipped
+                consume?.Invoke(Sh::Should.Throw<InvalidOperationException>(Fail).Message); // skipped
+                consume?.Invoke(M.Throw<InvalidOperationException>(Fail).Message); // skipped
+                consume?.Invoke(Shouldly.ShouldBeNullExtensions.ShouldNotBeNull(actual)); // skipped
+                consume?.Invoke(global::Shouldly.ShouldBeNullExtensions.ShouldNotBeNull(actual)); // skipped
+                consume!.Invoke(S.Throw<InvalidOperationException>(Fail).Message);
+                consume!.Invoke(Shouldly.Should.Throw<InvalidOperationException>(Fail).Message);
+                consume?.Invoke(Sh.ShouldlyConfiguration.DefaultFloatingPointTolerance.ToString("R", null));
+        """ + ProbeTail;
+
+    /// <summary>
+    /// The same through a static import: Shouldly's static assertions by their bare names. An extension method has no bare
+    /// name through one (CS0103), so that spelling does not exist.
+    /// </summary>
+    private const string ShouldlyStaticImportProbe = """
+        using static Shouldly.Should;
+
+        """ + ProbeHead + """
+                consume?.Invoke(Throw<InvalidOperationException>(Fail).Message); // skipped
+                consume?.Invoke(NotThrow(() => actual ?? "none")); // skipped
+                consume!.Invoke(Throw<InvalidOperationException>(Fail).Message);
+                consume?.Invoke(Describe(actual));
+
+                static string Describe(string? value) => value ?? "none";
+        """ + ProbeTail;
+
+    /// <summary>AwesomeAssertions' actions through a static import; the assertion is still <c>Should()</c>.</summary>
+    private const string AwesomeAssertionsStaticImportProbe = """
+        using static AwesomeAssertions.FluentActions;
+
+        """ + ProbeHead + """
+                consume?.Invoke(Invoking(Fail).Should().Throw<InvalidOperationException>().Value().Message); // skipped
+                consume!.Invoke(Invoking(Fail).Should().Throw<InvalidOperationException>().Value().Message);
+                consume?.Invoke(actual ?? "none");
+        """ + ProbeTail;
+
+    /// <summary>
+    /// <c>Should</c> called as a static method, by qualified name, alias and static import. The generated project has an
+    /// <c>AwesomeAssertions.AssertionExtensions</c> of its own, which hides the library's, so these spellings do not build
+    /// there; the file lies under <c>tests/</c> in no project, where the rule reads it all the same.
+    /// </summary>
+    private const string AwesomeAssertionsStaticCallProbe = """
+        using static AwesomeAssertions.AssertionExtensions;
+        using A = AwesomeAssertions.AssertionExtensions;
+        using Aw = AwesomeAssertions;
+
+        """ + ProbeHead + """
+                consume?.Invoke(Should(actual).NotBeNull().And.Subject); // skipped
+                consume?.Invoke(AwesomeAssertions.AssertionExtensions.Should(actual).NotBeNull().And.Subject); // skipped
+                consume?.Invoke(global::AwesomeAssertions.AssertionExtensions.Should(actual).NotBeNull().And.Subject); // skipped
+                consume?.Invoke(A.Should(actual).NotBeNull().And.Subject); // skipped
+                consume?.Invoke(Aw.AssertionExtensions.Should(actual).NotBeNull().And.Subject); // skipped
+                consume?.Invoke(Aw::AssertionExtensions.Should(actual).NotBeNull().And.Subject); // skipped
+                consume!.Invoke(Should(actual).NotBeNull().And.Subject);
+        """ + ProbeTail;
+
     private const string PathsProbeTests = """
         using System.Text.Json.Nodes;
 
@@ -290,6 +375,47 @@ public sealed partial class NullConditionalAssertionTests
     }
 
     /// <summary>
+    /// The second review of #996: an assertion is one however it is spelled. Shouldly's static assertions by qualified
+    /// name (<c>Shouldly.Should.Throw</c>, <c>global::</c>), through an alias of the class or the namespace, written in
+    /// the file or as an MSBuild <c>Using</c> item, and through <c>using static</c>; its extension methods called as static
+    /// methods; AwesomeAssertions' <c>Should</c> the same ways. Every line marked <c>// skipped</c> is named, no other.
+    /// </summary>
+    [Fact]
+    public void The_shouldly_rule_knows_an_assertion_by_every_spelling()
+    {
+        using var project = new GeneratedProject("lean-crud", "backend.test.assertions=shouldly");
+        var architectureTests = Path.Combine(project.ProjectDirectory, ArchitectureTests);
+        var projectFile = File.ReadAllText(architectureTests);
+        projectFile.ShouldContain("</Project>");
+        File.WriteAllText(
+            architectureTests,
+            projectFile.Replace(
+                "</Project>",
+                "  <ItemGroup>\n    <Using Include=\"Shouldly.Should\" Alias=\"M\" />\n  </ItemGroup>\n</Project>",
+                StringComparison.Ordinal));
+        (string Path, string Source)[] probes =
+        [
+            ("tests/Architecture.Tests/QualifiedProbe.cs", ProbeNamed(ShouldlyQualifiedProbe, "QualifiedProbe")),
+            ("tests/Architecture.Tests/StaticImportProbe.cs", ProbeNamed(ShouldlyStaticImportProbe, "StaticImportProbe")),
+        ];
+
+        NamedLinesShouldBeTheSkippedOnes(project, probes);
+    }
+
+    [Fact]
+    public void The_awesome_assertions_rule_knows_an_assertion_by_every_spelling()
+    {
+        using var project = new GeneratedProject("lean-crud", "backend.test.assertions=awesome-assertions");
+        (string Path, string Source)[] probes =
+        [
+            ("tests/Architecture.Tests/StaticImportProbe.cs", ProbeNamed(AwesomeAssertionsStaticImportProbe, "StaticImportProbe")),
+            ("tests/Probes/StaticCallProbe.cs", ProbeNamed(AwesomeAssertionsStaticCallProbe, "StaticCallProbe")),
+        ];
+
+        NamedLinesShouldBeTheSkippedOnes(project, probes);
+    }
+
+    /// <summary>
     /// The paged-list test reads the paths it checks through <c>ListEndpointsArePagedTests.Paths</c>; a document without
     /// <c>paths</c> fails there instead of checking nothing. Runs the integration test project (Docker), without an
     /// identity provider.
@@ -319,6 +445,41 @@ public sealed partial class NullConditionalAssertionTests
         output.ShouldContain("The OpenAPI document has no paths", customMessage: output);
         output.ShouldContain("failed: 1", customMessage: output);
         output.ShouldContain("succeeded: 1", customMessage: output);
+    }
+
+    private static string ProbeNamed(
+        string probe,
+        string name) =>
+        probe.Replace("{0}", name, StringComparison.Ordinal);
+
+    /// <summary>Builds the project with the probes and reads the rule's report: it names each probe's marked lines, no other.</summary>
+    private static void NamedLinesShouldBeTheSkippedOnes(
+        GeneratedProject project,
+        (string Path, string Source)[] probes)
+    {
+        foreach (var (path, source) in probes)
+        {
+            project.Write(path, source);
+        }
+
+        project.Build();
+
+        var (exitCode, output) = project.Test(ArchitectureTests);
+
+        exitCode.ShouldBe(0, output);
+        output.ShouldContain($"skipped Shop.Architecture.Tests.ArchitectureRulesTests.Rule_holds(rule: \"{Rule}\")", customMessage: output);
+        foreach (var (path, source) in probes)
+        {
+            var lines = source.Split('\n');
+            var expected = Enumerable.Range(1, lines.Length)
+                .Where(line => lines[line - 1].EndsWith("// skipped", StringComparison.Ordinal))
+                .ToList();
+            expected.ShouldNotBeEmpty();
+            var named = Enumerable.Range(1, lines.Length)
+                .Where(line => output.Contains($"{path}:{line}: ", StringComparison.Ordinal))
+                .ToList();
+            named.ShouldBe(expected, $"{path}\n{output}");
+        }
     }
 
     private static void RecordGenerator(
