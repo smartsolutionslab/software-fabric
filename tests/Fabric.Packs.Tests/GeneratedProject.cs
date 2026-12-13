@@ -21,13 +21,15 @@ internal sealed partial class GeneratedProject : IDisposable
     /// <param name="replacements">Packs that take the place of the real pack or stand-in for their option.</param>
     public GeneratedProject(string profile, IReadOnlyList<Core.Packs.PackManifest> replacements, params string[] overrides)
     {
-        var completed = standIns.Complete(Repository.Catalog, Repository.Packs.Packs, profile, overrides).ToDictionary();
+        // What a generated project uses is what the generator asks of its packs by key; finding the options that need a
+        // stand-in reads all of them and is no use of every pack (#987).
+        var completed = standIns.Complete(Repository.Catalog, Repository.UnrecordedPacks, profile, overrides).ToDictionary();
         foreach (var replacement in replacements)
         {
             completed[replacement.Option] = replacement;
         }
 
-        packs = completed;
+        packs = new RecordedPacks(completed, PackUse.Log, enumerationIsUse: false);
         ProjectDirectory = Path.Combine(root, "shop");
 
         var generated = Generator.New(Repository.Catalog, packs, "shop", profile, overrides);
@@ -37,7 +39,7 @@ internal sealed partial class GeneratedProject : IDisposable
 
     /// <summary>The target framework a generated project builds for, as the core pack's Directory.Build.props sets it.</summary>
     public static string TargetFramework { get; } = TargetFrameworkElement().Match(
-        File.ReadAllText(Path.Combine(Repository.Root, "packs", "base", "core", "templates", "Directory.Build.props.sbn"))).Groups[1].Value;
+        File.ReadAllText(Path.Combine(Repository.UnrecordedRoot, "packs", "base", "core", "templates", "Directory.Build.props.sbn"))).Groups[1].Value;
 
     public string ProjectDirectory { get; }
 
