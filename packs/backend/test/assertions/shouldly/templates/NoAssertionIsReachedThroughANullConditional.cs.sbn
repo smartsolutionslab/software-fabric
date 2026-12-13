@@ -27,6 +27,8 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
 {
     private static readonly CSharpParseOptions ParseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
 
+    private static readonly string[] BranchingDirectives = ["if", "elif", "else", "endif"];
+
     public string Description => "No assertion in a test project is reached through ?., which skips it when the value is null.";
 
     public IEnumerable<string> Violations(ArchitectureModel model)
@@ -53,7 +55,22 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
     {
         {{ not_null "imports" }}
 
-        var tree = CSharpSyntaxTree.ParseText(source, ParseOptions);
+        return Readings(source)
+            .SelectMany(reading => Violations(
+                path,
+                reading.Tree,
+                reading.FirstLine,
+                imports))
+            .Distinct()
+            .ToList();
+    }
+
+    private static IEnumerable<string> Violations(
+        string path,
+        SyntaxTree tree,
+        int firstLine,
+        AssertionImports imports)
+    {
         var text = tree.GetText();
         foreach (var invocation in tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>())
         {
@@ -61,10 +78,45 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
 
             if (FollowsAnAssertion(invocation, imports) || !IsSkippedByANullConditional(invocation)) continue;
 
-            var line = text.Lines.GetLineFromPosition(assertion.Position).LineNumber + 1;
+            var line = firstLine + text.Lines.GetLineFromPosition(assertion.Position).LineNumber + 1;
             yield return $"{path}:{line}: {assertion.Name} is reached through ?. and is skipped when the value before " +
                 "it is null. Assert that value is not null first, or put what is read through ?. in parentheses.";
         }
+    }
+
+    /// <summary>
+    /// The source as any build may compile it, each reading with the line it starts on: as written, every branch of an
+    /// <c>#if</c> the parse leaves disabled (<c>DEBUG</c>, a target framework symbol) parsed in turn, and all branches
+    /// together, for a statement that starts before an <c>#if</c> and ends inside it.
+    /// </summary>
+    private static IEnumerable<(SyntaxTree Tree, int FirstLine)> Readings(string source) =>
+        Branches(source, 0).Append((CSharpSyntaxTree.ParseText(AllBranches(source), ParseOptions), 0));
+
+    private static IEnumerable<(SyntaxTree Tree, int FirstLine)> Branches(
+        string source,
+        int firstLine)
+    {
+        var tree = CSharpSyntaxTree.ParseText(source, ParseOptions);
+        return tree.GetRoot()
+            .DescendantTrivia()
+            .Where(trivia => trivia.IsKind(SyntaxKind.DisabledTextTrivia))
+            .SelectMany(trivia => Branches(
+                trivia.ToFullString(),
+                firstLine + trivia.GetLocation().GetLineSpan().StartLinePosition.Line))
+            .Prepend((tree, firstLine));
+    }
+
+    /// <summary>The source without its branching directives, line for line.</summary>
+    private static string AllBranches(string source) =>
+        string.Join('\n', source.Split('\n').Select(line => IsABranchingDirective(line) ? string.Empty : line));
+
+    private static bool IsABranchingDirective(string line)
+    {
+        var directive = line.TrimStart();
+        if (!directive.StartsWith('#')) return false;
+
+        var name = directive[1..].TrimStart();
+        return BranchingDirectives.Any(branching => name.StartsWith(branching, StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -192,17 +244,15 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
             {{ not_null "sources" }}
 
             var directives = sources
-                .SelectMany(source => CSharpSyntaxTree.ParseText(source, ParseOptions)
-                    .GetRoot()
-                    .DescendantNodes()
-                    .OfType<UsingDirectiveSyntax>())
+                .SelectMany(Readings)
+                .SelectMany(reading => reading.Tree.GetRoot().DescendantNodes().OfType<UsingDirectiveSyntax>())
                 .Select(directive => (Directive: directive, Class: RightmostName(directive.NamespaceOrType)))
                 .Where(import => StaticClasses.Contains(import.Class))
                 .ToList();
             var aliases = directives
                 .Where(import => import.Directive.Alias is not null)
                 .ToLookup(
-                    import => import.Directive.Alias!.Name.Identifier.Text,
+                    import => import.Directive.Alias!.Name.Identifier.ValueText,
                     import => import.Class,
                     StringComparer.Ordinal);
             var importedStatically = directives
@@ -221,13 +271,13 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
             switch (invocation.Expression)
             {
                 case MemberAccessExpressionSyntax access when IsOnAStaticClass(access):
-                    return (access.SpanStart, $"{access.Expression}.{access.Name.Identifier.Text}");
+                    return (access.SpanStart, $"{access.Expression}.{access.Name.Identifier.ValueText}");
                 case MemberAccessExpressionSyntax access when IsAnExtension(access.Name):
-                    return (access.Name.SpanStart, access.Name.Identifier.Text);
+                    return (access.Name.SpanStart, access.Name.Identifier.ValueText);
                 case MemberBindingExpressionSyntax binding when IsAnExtension(binding.Name):
-                    return (binding.Name.SpanStart, binding.Name.Identifier.Text);
+                    return (binding.Name.SpanStart, binding.Name.Identifier.ValueText);
                 case SimpleNameSyntax name when IsAnExtension(name) || IsImportedStatically(name):
-                    return (name.SpanStart, name.Identifier.Text);
+                    return (name.SpanStart, name.Identifier.ValueText);
                 default:
                     return null;
             }
@@ -235,7 +285,7 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
 
         private static bool IsAnExtension(SimpleNameSyntax name)
         {
-            var text = name.Identifier.Text;
+            var text = name.Identifier.ValueText;
             return text.StartsWith(Prefix, StringComparison.Ordinal) || Extensions.Contains(text);
         }
 
@@ -243,15 +293,15 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
         private static string RightmostName(SyntaxNode name) =>
             name switch
             {
-                SimpleNameSyntax simple => simple.Identifier.Text,
-                QualifiedNameSyntax qualified => qualified.Right.Identifier.Text,
-                AliasQualifiedNameSyntax qualified => qualified.Name.Identifier.Text,
-                MemberAccessExpressionSyntax access => access.Name.Identifier.Text,
+                SimpleNameSyntax simple => simple.Identifier.ValueText,
+                QualifiedNameSyntax qualified => qualified.Right.Identifier.ValueText,
+                AliasQualifiedNameSyntax qualified => qualified.Name.Identifier.ValueText,
+                MemberAccessExpressionSyntax access => access.Name.Identifier.ValueText,
                 _ => string.Empty,
             };
 
         private bool IsImportedStatically(SimpleNameSyntax name) =>
-            importedStatically.Any(staticClass => StaticClasses[staticClass].Contains(name.Identifier.Text));
+            importedStatically.Any(staticClass => StaticClasses[staticClass].Contains(name.Identifier.ValueText));
 
         /// <summary>
         /// Whether the call is of a static method of one of Shouldly's static classes, named by the class's name,
@@ -261,7 +311,7 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
         {
             var named = RightmostName(access.Expression);
             var classes = access.Expression is IdentifierNameSyntax ? aliases[named].Append(named) : [named];
-            return classes.Any(staticClass => StaticClasses[staticClass].Contains(access.Name.Identifier.Text));
+            return classes.Any(staticClass => StaticClasses[staticClass].Contains(access.Name.Identifier.ValueText));
         }
     }
 }

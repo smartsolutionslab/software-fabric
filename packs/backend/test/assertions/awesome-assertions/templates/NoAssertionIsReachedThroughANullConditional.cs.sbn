@@ -23,6 +23,8 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
 {
     private static readonly CSharpParseOptions ParseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
 
+    private static readonly string[] BranchingDirectives = ["if", "elif", "else", "endif"];
+
     public string Description => "No assertion in a test project is reached through ?., which skips it when the value is null.";
 
     public IEnumerable<string> Violations(ArchitectureModel model)
@@ -40,7 +42,20 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
         string path,
         string source)
     {
-        var tree = CSharpSyntaxTree.ParseText(source, ParseOptions);
+        return Readings(source)
+            .SelectMany(reading => Violations(
+                path,
+                reading.Tree,
+                reading.FirstLine))
+            .Distinct()
+            .ToList();
+    }
+
+    private static IEnumerable<string> Violations(
+        string path,
+        SyntaxTree tree,
+        int firstLine)
+    {
         var text = tree.GetText();
         foreach (var invocation in tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>())
         {
@@ -48,7 +63,7 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
 
             if (FollowsAnAssertion(invocation) || !IsSkippedByANullConditional(invocation)) continue;
 
-            var line = text.Lines.GetLineFromPosition(assertion.Position).LineNumber + 1;
+            var line = firstLine + text.Lines.GetLineFromPosition(assertion.Position).LineNumber + 1;
             yield return $"{path}:{line}: {assertion.Name} is reached through ?. and is skipped when the value before " +
                 "it is null. Assert that value is not null first, or put what is read through ?. in parentheses.";
         }
@@ -60,11 +75,11 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
         switch (invocation.Expression)
         {
             case MemberAccessExpressionSyntax access when IsAssertion(access.Name):
-                return (access.Name.SpanStart, access.Name.Identifier.Text);
+                return (access.Name.SpanStart, access.Name.Identifier.ValueText);
             case MemberBindingExpressionSyntax binding when IsAssertion(binding.Name):
-                return (binding.Name.SpanStart, binding.Name.Identifier.Text);
+                return (binding.Name.SpanStart, binding.Name.Identifier.ValueText);
             case SimpleNameSyntax name when IsAssertion(name):
-                return (name.SpanStart, name.Identifier.Text);
+                return (name.SpanStart, name.Identifier.ValueText);
             default:
                 return null;
         }
@@ -75,7 +90,42 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
     /// one fails through its assertion chain's <c>FailWith</c>.
     /// </summary>
     private static bool IsAssertion(SimpleNameSyntax name) =>
-        name.Identifier.Text is "Should" or "FailWith";
+        name.Identifier.ValueText is "Should" or "FailWith";
+
+    /// <summary>
+    /// The source as any build may compile it, each reading with the line it starts on: as written, every branch of an
+    /// <c>#if</c> the parse leaves disabled (<c>DEBUG</c>, a target framework symbol) parsed in turn, and all branches
+    /// together, for a statement that starts before an <c>#if</c> and ends inside it.
+    /// </summary>
+    private static IEnumerable<(SyntaxTree Tree, int FirstLine)> Readings(string source) =>
+        Branches(source, 0).Append((CSharpSyntaxTree.ParseText(AllBranches(source), ParseOptions), 0));
+
+    private static IEnumerable<(SyntaxTree Tree, int FirstLine)> Branches(
+        string source,
+        int firstLine)
+    {
+        var tree = CSharpSyntaxTree.ParseText(source, ParseOptions);
+        return tree.GetRoot()
+            .DescendantTrivia()
+            .Where(trivia => trivia.IsKind(SyntaxKind.DisabledTextTrivia))
+            .SelectMany(trivia => Branches(
+                trivia.ToFullString(),
+                firstLine + trivia.GetLocation().GetLineSpan().StartLinePosition.Line))
+            .Prepend((tree, firstLine));
+    }
+
+    /// <summary>The source without its branching directives, line for line.</summary>
+    private static string AllBranches(string source) =>
+        string.Join('\n', source.Split('\n').Select(line => IsABranchingDirective(line) ? string.Empty : line));
+
+    private static bool IsABranchingDirective(string line)
+    {
+        var directive = line.TrimStart();
+        if (!directive.StartsWith('#')) return false;
+
+        var name = directive[1..].TrimStart();
+        return BranchingDirectives.Any(branching => name.StartsWith(branching, StringComparison.Ordinal));
+    }
 
     /// <summary>
     /// Whether a <c>?.</c> or <c>?[</c> stands before the invocation and skips it: the invocation is part of what follows
