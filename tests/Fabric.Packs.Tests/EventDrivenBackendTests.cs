@@ -248,6 +248,8 @@ public sealed class EventDrivenBackendTests
             {
                 var services = new ServiceCollection().AddLogging();
                 var configuration = new ConfigurationBuilder().AddEnvironmentVariables().Build();
+                // What the host provides: the unit of work takes Wolverine's runtime by constructor. Registered, never started.
+                Wolverine.HostBuilderExtensions.AddWolverine(services, _ => { });
                 new BillingModule().AddServices(services, configuration);
                 return services.BuildServiceProvider();
             }
