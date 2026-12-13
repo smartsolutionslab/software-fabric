@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Reflection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
@@ -10,7 +11,8 @@ public static class SettingsRegistration
     /// Binds <typeparamref name="TSettings"/> to the configuration section and checks it against its data annotations
     /// (<c>[Range]</c>, <c>[Required]</c>, ...) when the host starts: a host whose section is missing or holds a value out of
     /// range does not start, and says which. Every property the section binds must be in it: a nullable property or an
-    /// initial value would otherwise stand in for a setting nobody made. Take the settings as <c>IOptions&lt;TSettings&gt;</c>.
+    /// initial value would otherwise stand in for a setting nobody made. A property the binder reads from one value (a number, a
+    /// duration, a string) needs that value; one it binds from child keys needs those. Take the settings as <c>IOptions&lt;TSettings&gt;</c>.
     /// </summary>
     public static OptionsBuilder<TSettings> AddValidatedSettings<TSettings>(
         this IServiceCollection services,
@@ -26,19 +28,27 @@ public static class SettingsRegistration
         var settings = services.AddOptions<TSettings>()
             .Bind(bound)
             .ValidateDataAnnotations();
-        foreach (var key in BoundKeys(typeof(TSettings)))
+        foreach (var property in BoundProperties(typeof(TSettings)))
         {
-            settings.Validate(_ => IsSet(bound.GetSection(key)), $"The setting {section}:{key} is missing.");
+            var key = property.GetCustomAttribute<ConfigurationKeyNameAttribute>()?.Name ?? property.Name;
+            var type = property.PropertyType;
+            settings.Validate(_ => IsSet(bound.GetSection(key), type), $"The setting {section}:{key} is missing.");
         }
 
         return settings.ValidateOnStart();
     }
 
-    private static IEnumerable<string> BoundKeys(Type settings) =>
+    private static IEnumerable<PropertyInfo> BoundProperties(Type settings) =>
         settings.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(property => property.SetMethod is { IsPublic: true } && property.GetIndexParameters().Length == 0)
-            .Select(property => property.GetCustomAttribute<ConfigurationKeyNameAttribute>()?.Name ?? property.Name);
+            .Where(property => property.SetMethod is { IsPublic: true } && property.GetIndexParameters().Length == 0);
 
-    private static bool IsSet(IConfigurationSection value) =>
-        !string.IsNullOrWhiteSpace(value.Value) || value.GetChildren().Any();
+    private static bool IsSet(
+        IConfigurationSection value,
+        Type type) =>
+        ReadsOneValue(type) ? !string.IsNullOrWhiteSpace(value.Value) : value.GetChildren().Any();
+
+    // The binder converts a type whose converter reads a string from the section's own value, and binds any other from
+    // its children.
+    private static bool ReadsOneValue(Type type) =>
+        TypeDescriptor.GetConverter(Nullable.GetUnderlyingType(type) ?? type).CanConvertFrom(typeof(string));
 }
