@@ -5,11 +5,14 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace {{ namespace }}.Architecture.Tests.Rules;
 
 /// <summary>
-/// No assertion in a test project is reached through <c>?.</c> or <c>?[</c>: an assertion called on <c>me?.Name</c>
-/// runs nothing when <c>me</c> is null, so the test passes without having checked anything. Assert the value is not
-/// null first, or put what is read through the conditional in parentheses, so the assertion gets the null. An
-/// assertion is a call of a method named <c>Should</c>, with which every assertion of AwesomeAssertions starts.
-/// Sources under <c>tests/</c> are parsed.
+/// No assertion in a test project is skipped by a <c>?.</c> or <c>?[</c>: an assertion called on <c>me?.Name</c>, or
+/// evaluated as an argument, an index or inside an initialiser or interpolated string of what follows the conditional
+/// (<c>consume?.Invoke(...)</c>), runs nothing when the value before the conditional is null, so the test passes without
+/// having checked anything. Assert the value is not null first, or put what is read through the conditional in
+/// parentheses, so the assertion gets the null. An assertion is a call of a method
+/// named <c>Should</c>, with which every assertion of AwesomeAssertions starts.
+/// The body of a lambda or local function handed to the skipped call is not read as skipped: it runs when it is called,
+/// not where it stands. Sources under <c>tests/</c> are parsed.
 /// </summary>
 public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureRule
 {
@@ -38,40 +41,61 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
         {
             if (Assertion(invocation) is not { } assertion) continue;
 
-            if (!IsReachedThroughANullConditional(invocation)) continue;
+            if (FollowsAnAssertion(invocation) || !IsSkippedByANullConditional(invocation)) continue;
 
-            var line = text.Lines.GetLineFromPosition(assertion.SpanStart).LineNumber + 1;
-            yield return $"{path}:{line}: {assertion.Identifier.Text} is reached through ?. and is skipped when the value before " +
+            var line = text.Lines.GetLineFromPosition(assertion.Position).LineNumber + 1;
+            yield return $"{path}:{line}: {assertion.Name} is reached through ?. and is skipped when the value before " +
                 "it is null. Assert that value is not null first, or put what is read through ?. in parentheses.";
         }
     }
 
-    /// <summary>The name an invocation calls, when it is an assertion's.</summary>
-    private static SimpleNameSyntax? Assertion(InvocationExpressionSyntax invocation)
+    /// <summary>Where an invocation names an assertion and what it calls, when it calls one.</summary>
+    private static (int Position, string Name)? Assertion(InvocationExpressionSyntax invocation)
     {
-        var name = invocation.Expression switch
+        switch (invocation.Expression)
         {
-            MemberAccessExpressionSyntax access => access.Name,
-            MemberBindingExpressionSyntax binding => binding.Name,
-            _ => null,
-        };
+            case MemberAccessExpressionSyntax access when IsAssertion(access.Name):
+                return (access.Name.SpanStart, access.Name.Identifier.Text);
+            case MemberBindingExpressionSyntax binding when IsAssertion(binding.Name):
+                return (binding.Name.SpanStart, binding.Name.Identifier.Text);
+            default:
+                return null;
+        }
+    }
 
-        return name is not null && name.Identifier.Text == "Should" ? name : null;
+    private static bool IsAssertion(SimpleNameSyntax name) =>
+        name.Identifier.Text == "Should";
+
+    /// <summary>
+    /// Whether a <c>?.</c> or <c>?[</c> stands before the invocation and skips it: the invocation is part of what follows
+    /// the conditional, as what is called, an argument of it, an index, or anything nested in those. A lambda or local
+    /// function between the two ends the search: its body runs when it is called.
+    /// </summary>
+    private static bool IsSkippedByANullConditional(InvocationExpressionSyntax invocation)
+    {
+        for (SyntaxNode node = invocation; node.Parent is { } parent; node = parent)
+        {
+            if (parent is ConditionalAccessExpressionSyntax conditional && conditional.WhenNotNull == node) return true;
+
+            if (parent is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or MemberDeclarationSyntax)
+            {
+                return false;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
-    /// Whether what the invocation is called on starts at a <c>?.</c> or <c>?[</c>, with no parentheses in between. A later
-    /// assertion of the same chain is not reported again: the first one names the line.
+    /// Whether the invocation is called on the result of another assertion, which names the chain already.
     /// </summary>
-    private static bool IsReachedThroughANullConditional(InvocationExpressionSyntax invocation)
+    private static bool FollowsAnAssertion(InvocationExpressionSyntax invocation)
     {
         var receiver = invocation.Expression;
         while (true)
         {
             switch (receiver)
             {
-                case MemberBindingExpressionSyntax or ElementBindingExpressionSyntax:
-                    return true;
                 case MemberAccessExpressionSyntax access:
                     receiver = access.Expression;
                     break;
@@ -84,6 +108,8 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
                 case InvocationExpressionSyntax call when Assertion(call) is null:
                     receiver = call.Expression;
                     break;
+                case InvocationExpressionSyntax:
+                    return true;
                 default:
                     return false;
             }
