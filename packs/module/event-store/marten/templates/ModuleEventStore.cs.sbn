@@ -59,6 +59,15 @@ public sealed class ModuleEventStore
             .ToList();
         if (adapters.Count == 0) return null;
 
+        // Its saves would bypass the unit of work's transaction: no commit reads what it stores or stages.
+        var bypassing = adapters.FirstOrDefault(adapter => typeof(IAggregateStore).IsAssignableFrom(adapter)
+            && !typeof(IMartenAggregateStore).IsAssignableFrom(adapter));
+        if (bypassing is not null)
+        {
+            throw new InvalidOperationException(
+                $"{bypassing.Name} implements IAggregateStore over the module's Marten store without deriving from MartenAggregateStore: its saves would not commit with the module's unit of work. Derive it from MartenAggregateStore<TStore>.");
+        }
+
         // <Namespace>.Modules.<Module>.Infrastructure: the module's Domain assembly follows from the name.
         var name = infrastructure.GetName().Name!;
         var store = types.SingleOrDefault(type => type.IsInterface && typeof(IDocumentStore).IsAssignableFrom(type))

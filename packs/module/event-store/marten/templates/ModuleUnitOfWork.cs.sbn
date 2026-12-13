@@ -8,4 +8,8 @@ public sealed class {{ module.namespace }}UnitOfWork(
     {{ module.namespace }}DbContext context,
     I{{ module.namespace }}AggregateStore aggregates,
     IServiceProvider services)
-    : MartenUnitOfWork<{{ module.namespace }}DbContext>(context, aggregates, services), I{{ module.namespace }}UnitOfWork;
+    : MartenUnitOfWork<{{ module.namespace }}DbContext>(
+        context,
+        aggregates,
+        services),
+    I{{ module.namespace }}UnitOfWork;

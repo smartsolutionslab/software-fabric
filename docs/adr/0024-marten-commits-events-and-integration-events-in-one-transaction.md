@@ -60,8 +60,13 @@ only the module commit their events without a running host.
   message with several consumers runs the earlier ones again when a later one fails. Consumers stay idempotent, as the
   module-communication rules require; this decision does not make delivery exactly once.
 - The gate in a generated project is the architecture rule `MartenWritesAreCommitted`: a type in a Marten module's
-  Application project that calls `SaveAsync` or `PublishAsync` without calling `CommitAsync` fails the build, since its
-  tests' in-memory stores would keep a save production never commits. A partial type's declarations count as one type.
+  Application or Api project that calls `SaveAsync` or `PublishAsync` without calling `CommitAsync` fails the build,
+  since its tests' in-memory stores would keep a save production never commits. A partial type's declarations count as
+  one type, and a call counts however it is written (null-conditional, a method group, inside a local function).
+- Only an aggregate store the module's registration created can stage: it hands each one, whatever store type it is
+  declared over, the scope's one log for the module's store. A store created any other way fails its first save, and an
+  adapter over the store that implements `IAggregateStore` without deriving from `MartenAggregateStore` stops the host
+  at startup, naming it. No save can stage where no commit reads it, or store outside the commit's transaction.
 - `IAggregateStore.SaveAsync` means different things per event store: staged on Marten, stored on KurrentDB. A handler
   written for Marten (save, publish, commit) is correct on KurrentDB too; the reverse ordering advice stays only in
   KurrentDB's agent rules.

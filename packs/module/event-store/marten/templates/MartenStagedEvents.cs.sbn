@@ -3,11 +3,11 @@ using Marten;
 namespace {{ namespace }}.BuildingBlocks.EventStore;
 
 /// <summary>
-/// The events that the aggregate stores over one module's Marten store (<typeparamref name="TStore"/>) staged in a scope,
-/// in the order they were saved, whichever adapter saved them: the module's unit of work commits them in that order.
+/// The events that the aggregate stores over one module's Marten store staged in a scope, in the order they were saved,
+/// whichever adapter saved them: the module's unit of work commits them in that order. One per scope and module store,
+/// keyed by the module's store type.
 /// </summary>
-public sealed class MartenStagedEvents<TStore>
-    where TStore : class, IDocumentStore
+public sealed class MartenStagedEvents
 {
     private readonly List<Action<IDocumentSession>> staged = [];
 

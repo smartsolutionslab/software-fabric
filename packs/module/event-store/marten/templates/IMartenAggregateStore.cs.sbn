@@ -11,6 +11,9 @@ public interface IMartenAggregateStore
     /// <summary>Whether this store, or another adapter over the same event store in its scope, staged events.</summary>
     bool HasStagedEvents { get; }
 
+    /// <summary>Stages in <paramref name="scope"/>, the log every adapter over the module's store in the scope shares.</summary>
+    void StageIn(MartenStagedEvents scope);
+
     /// <summary>A session of the module's event store.</summary>
     IDocumentSession OpenSession();
 {{~ if project["backend.bus.transport"] != "none" ~}}

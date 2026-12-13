@@ -7,7 +7,8 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// On Marten an aggregate store's <c>SaveAsync</c> and the unit of work's <c>PublishAsync</c> only stage: nothing is stored
 /// or sent until <c>I&lt;Module&gt;UnitOfWork.CommitAsync</c> commits both in one transaction. A use case that stages and
 /// never commits stores nothing in production, while an in-memory store in its tests keeps the save. Sources of the
-/// Application project of every module on Marten are parsed, not grepped: a comment that spells a call is prose.
+/// Application and Api projects of every module on Marten are parsed, not grepped: a comment that spells a call is prose.
+/// The declarations of a partial type are one type.
 /// </summary>
 public sealed class MartenWritesAreCommitted : IArchitectureRule
 {
@@ -25,11 +26,13 @@ public sealed class MartenWritesAreCommitted : IArchitectureRule
         foreach (var module in Directory.EnumerateDirectories(modules).Order(StringComparer.Ordinal))
         {
             var name = Path.GetFileName(module);
-            var application = Path.Combine(module, $"{name}.Application");
+            List<string> projects = [Path.Combine(module, $"{name}.Application"), Path.Combine(module, $"{name}.Api")];
             var eventStore = Path.Combine(module, $"{name}.Infrastructure", "EventStore", $"I{name}EventStore.cs");
-            if (!File.Exists(eventStore) || !Directory.Exists(application)) continue;
+            if (!File.Exists(eventStore)) continue;
 
-            var declarations = Directory.EnumerateFiles(application, "*.cs", SearchOption.AllDirectories)
+            var declarations = projects
+                .Where(Directory.Exists)
+                .SelectMany(project => Directory.EnumerateFiles(project, "*.cs", SearchOption.AllDirectories))
                 .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
                 .Where(path => !path.Contains("/bin/", StringComparison.Ordinal)
                     && !path.Contains("/obj/", StringComparison.Ordinal))
@@ -71,18 +74,15 @@ public sealed class MartenWritesAreCommitted : IArchitectureRule
                 })
                 .OfType<string>());
 
-    /// <summary>The names of the methods a type calls in its own members, not in the types nested in it.</summary>
+    /// <summary>
+    /// The names a type uses in its own members, not in the types nested in it: a call however it is written (awaited,
+    /// null-conditional, in a local function or a lambda) and a method group passed on are all a name in the code.
+    /// </summary>
     private static HashSet<string> Called(TypeDeclarationSyntax type) =>
         type.DescendantNodes()
-            .OfType<InvocationExpressionSyntax>()
-            .Where(invocation => invocation.Ancestors().OfType<TypeDeclarationSyntax>().First() == type)
-            .Select(invocation => invocation.Expression switch
-            {
-                MemberAccessExpressionSyntax access => access.Name.Identifier.ValueText,
-                SimpleNameSyntax simple => simple.Identifier.ValueText,
-                _ => null,
-            })
-            .OfType<string>()
+            .OfType<SimpleNameSyntax>()
+            .Where(name => name.Ancestors().OfType<TypeDeclarationSyntax>().First() == type)
+            .Select(name => name.Identifier.ValueText)
             .ToHashSet(StringComparer.Ordinal);
 
     /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
