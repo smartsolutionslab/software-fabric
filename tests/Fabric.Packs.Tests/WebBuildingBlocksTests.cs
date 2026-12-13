@@ -1,3 +1,4 @@
+using System.Globalization;
 using Fabric.Core.Generation;
 
 namespace Fabric.Packs.Tests;
@@ -107,25 +108,50 @@ public sealed class WebBuildingBlocksTests
         var (installExitCode, install) = Shell.Run(web, "pnpm", "install");
         installExitCode.ShouldBe(0, install);
         var package = profile == Vue ? "@tanstack/vue-query" : "@tanstack/react-query";
-        project.Write("web/app/src/lib/useSaveTwice.ts", $$"""
+        // Each line that ends in "refused" must fail lint, and no other: options lint cannot read are refused too, and a
+        // save or mutate that is not a mutation's is not (review of #954).
+        var probe = $$"""
             import { useMutation } from '{{package}}';
+            import { usePostShopNotes } from '@/api/generated';
 
-            export function useSaveTwice() {
+            const queue = { mutate: (name: string, options: { onError: () => void }) => options.onError() };
+
+            export function useSaveTwice(chosen: { onError?: () => void }) {
               const { mutate, mutateAsync: save } = useMutation({ mutationFn: async (name: string) => name });
               const onHook = useMutation({ mutationFn: async (name: string) => name, onError: () => undefined });
+              const { mutate: send } = usePostShopNotes();
+              const options = { onError: () => undefined };
+              const quiet = { onSuccess: () => undefined };
               return (name: string) => {
-                mutate(name, { onError: () => undefined });
-                void save(name, { onError: () => undefined });
-                onHook.mutate(name, { onError: () => undefined });
+                mutate(name, { onError: () => undefined }); // refused
+                void save(name, { onError: () => undefined }); // refused
+                onHook.mutate(name, { onError: () => undefined }); // refused
+                send({ name }, { onError: () => undefined }); // refused
+                onHook.mutate(name, options); // refused
+                onHook.mutate(name, { ...options }); // refused
+                onHook.mutate(name, chosen); // refused
                 onHook.mutate(name);
+                onHook.mutate(name, quiet);
+                onHook.mutate(name, { ...quiet, onSettled: () => undefined });
               };
             }
-            """);
+
+            export function archive(name: string) {
+              const save = (value: string, options: { onError: () => void }) => options.onError();
+              save(name, { onError: () => undefined });
+              queue.mutate(name, { onError: () => undefined });
+            }
+            """;
+        project.Write("web/app/src/lib/useSaveTwice.ts", probe);
+        var refused = probe.Split('\n')
+            .Select((line, index) => (line, number: index + 1))
+            .Where(line => line.line.TrimEnd().EndsWith("// refused", StringComparison.Ordinal))
+            .Select(line => line.number);
 
         var (lintExitCode, lint) = Shell.Run(web, "pnpm", "lint");
 
         lintExitCode.ShouldNotBe(0, lint);
-        lint.Split('\n').Count(line => line.Contains("query-errors/on-error-on-the-hook", StringComparison.Ordinal)).ShouldBe(3, lint);
+        LintedLines(lint, "query-errors/on-error-on-the-hook").ShouldBe(refused, lint);
         lint.ShouldContain("Give the mutation's onError to its hook");
     }
 
@@ -207,6 +233,12 @@ public sealed class WebBuildingBlocksTests
             plain.ShouldContain($"✓ {name}");
         }
     }
+
+    /// <summary>The line numbers ESLint reports a rule on, in the order it reports them.</summary>
+    private static IEnumerable<int> LintedLines(string lint, string rule) =>
+        lint.Split('\n')
+            .Where(line => line.TrimEnd().EndsWith(rule, StringComparison.Ordinal))
+            .Select(line => int.Parse(line.TrimStart().Split(':')[0], CultureInfo.InvariantCulture));
 
     private static Dictionary<string, string> Files(string profile, params string[] overrides)
     {
