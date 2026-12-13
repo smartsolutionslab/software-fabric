@@ -1,3 +1,5 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ api_error = union ? "" : ", ApiError" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
 using {{ namespace }}.Modules.Dashboards.Application.DTOs;
 
@@ -6,4 +8,4 @@ namespace {{ namespace }}.Modules.Dashboards.Application.Queries.ListWidgets;
 /// <summary>The widgets the modules declare that the caller may see: what a dashboard of theirs can show.</summary>
 public sealed record ListWidgets(
     Page Page,
-    PageSize PageSize) : IQuery<Result<PagedResult<WidgetDescriptionDto>, ApiError>>;
+    PageSize PageSize) : IQuery<Result<PagedResult<WidgetDescriptionDto>{{ api_error }}>>;

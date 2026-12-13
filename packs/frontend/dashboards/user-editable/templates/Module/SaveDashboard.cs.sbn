@@ -1,3 +1,5 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ if module.values["module.style"] == "crud" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
 
@@ -10,7 +12,7 @@ namespace {{ namespace }}.Modules.Dashboards.Application.Commands.SaveDashboard;
 public sealed record SaveDashboard(
     Guid Id,
     string Name,
-    IReadOnlyList<WidgetPlacement> Widgets) : ICommand<Result<Guid, ApiError>>;
+    IReadOnlyList<WidgetPlacement> Widgets) : ICommand<Result<Guid{{ api_error }}>>;
 {{ else ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
 using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
@@ -25,5 +27,5 @@ namespace {{ namespace }}.Modules.Dashboards.Application.Commands.SaveDashboard;
 public sealed record SaveDashboard(
     DashboardId Id,
     DashboardName Name,
-    IReadOnlyList<DashboardWidget>? Widgets) : ICommand<Result<Guid, ApiError>>;
+    IReadOnlyList<DashboardWidget>? Widgets) : ICommand<Result<Guid{{ api_error }}>>;
 {{ end ~}}
