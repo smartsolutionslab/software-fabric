@@ -50,6 +50,10 @@ slots:
   - { slot: buildingblocks.packages, template: templates/buildingblocks-reference.sbn }
   - { slot: modules.application, template: templates/module-application.sbn, order: 40 }
   - { slot: persistence.interceptors, template: templates/persistence-interceptor.sbn }
+  # The dispatch is a constructor dependency of every module's context (ADR-0028), registered wherever a context is.
+  - { slot: persistence.dependencies, template: templates/persistence-dependency.sbn }
+  - { slot: persistence.dependency-services, template: templates/persistence-dependency-services.sbn }
+  - { slot: persistence.design-time-dependencies, template: templates/persistence-design-time-dependency.sbn }
 agents:
   agents-md: docs/agents.md
 adr: docs/adr.md

@@ -1,20 +1,20 @@
-using Microsoft.Extensions.DependencyInjection;
 using Wolverine;
 
 namespace {{ namespace }}.BuildingBlocks.Messaging;
 
 /// <summary>
 /// Sends every request through Wolverine's bus, which invokes its one handler inline and in Wolverine's pipeline. The bus
-/// is the host's (messaging is host-wide), so a module's own registrations stay valid without it; without it, sending a
-/// request fails.
+/// is the host's (messaging is host-wide), so a module's own registrations stay valid without it: the container leaves
+/// it out where Wolverine is not registered, and sending a request then fails.
 /// </summary>
-public sealed class Dispatcher(IServiceProvider services) : IDispatcher
+/// <param name="bus">
+/// Taken while the scope that created this dispatcher is alive: a handler's result, a stream of an agent's updates
+/// say, may send requests through it after Wolverine has disposed the scope the handler ran in.
+/// </param>
+public sealed class Dispatcher(IMessageBus? bus = null) : IDispatcher
 {
-    // Taken while the scope that created this dispatcher is alive: a handler's result, a stream of an agent's updates
-    // say, may send requests through it after Wolverine has disposed the scope the handler ran in.
-    private readonly IMessageBus? bus = services.GetService<IMessageBus>();
-
-    private IMessageBus Bus => bus ?? services.GetRequiredService<IMessageBus>();
+    private IMessageBus Bus => bus
+        ?? throw new InvalidOperationException("No Wolverine bus is registered, so no request can be sent; the host's messaging registers it.");
 
     public Task<TResult> SendAsync<TResult>(
         ICommand<TResult> command,

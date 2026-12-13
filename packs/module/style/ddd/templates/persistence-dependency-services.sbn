@@ -1,0 +1,2 @@
+            // One per context: it keeps that context's pending events. Its reactions are the modules' own registrations.
+            services.AddLogging().TryAddTransient<{{ namespace }}.BuildingBlocks.DomainEvents.DomainEventDispatch>();
