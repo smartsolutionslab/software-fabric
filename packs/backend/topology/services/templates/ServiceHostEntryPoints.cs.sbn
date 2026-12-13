@@ -7,8 +7,8 @@ public static class ServiceHostEntryPoints
 {
     public static IReadOnlyList<Type> All { get; } =
         [.. Directory.EnumerateFiles(
-                AppContext.BaseDirectory,
-                "{{ namespace }}.Services.*.Host.dll")
+            AppContext.BaseDirectory,
+            "{{ namespace }}.Services.*.Host.dll")
             .Order(StringComparer.Ordinal)
             .Select(path => Assembly.LoadFrom(path).GetType("Program", throwOnError: true)!)];
 }
