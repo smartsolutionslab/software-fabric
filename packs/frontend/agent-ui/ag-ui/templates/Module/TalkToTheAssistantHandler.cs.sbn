@@ -1,3 +1,5 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
 using {{ namespace }}.Modules.Assistant.Application.Agents;
@@ -12,9 +14,9 @@ namespace {{ namespace }}.Modules.Assistant.Application.Queries.TalkToTheAssista
 /// </summary>
 public sealed class TalkToTheAssistantHandler(
     IChatClient model,
-    IDispatcher dispatcher) : IQueryHandler<TalkToTheAssistant, Result<IAsyncEnumerable<ChatResponseUpdate>, ApiError>>
+    IDispatcher dispatcher) : IQueryHandler<TalkToTheAssistant, Result<IAsyncEnumerable<ChatResponseUpdate>{{ api_error }}>>
 {
-    public Task<Result<IAsyncEnumerable<ChatResponseUpdate>, ApiError>> HandleAsync(
+    public Task<Result<IAsyncEnumerable<ChatResponseUpdate>{{ api_error }}>> HandleAsync(
         TalkToTheAssistant query,
         CancellationToken cancellationToken)
     {
@@ -23,7 +25,9 @@ public sealed class TalkToTheAssistantHandler(
         var updates = AssistantAgent.Create(model, dispatcher).RunStreamingAsync(
             query.Messages,
             cancellationToken: cancellationToken).AsChatResponseUpdatesAsync();
-{{~ if typed ~}}
+{{~ if union ~}}
+        return Task.FromResult<Result<IAsyncEnumerable<ChatResponseUpdate>>>(updates);
+{{~ else if typed ~}}
         return Task.FromResult<Result<IAsyncEnumerable<ChatResponseUpdate>, ApiError>>(Success(updates));
 {{~ else ~}}
         return Task.FromResult(Result<IAsyncEnumerable<ChatResponseUpdate>, ApiError>.Success(updates));
