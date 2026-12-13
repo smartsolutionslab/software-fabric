@@ -61,9 +61,10 @@ absence at all.
   - `NoNullForgivingOperatorInSrc` (D3): no `!` after an expression (`value!`, `null!`, `default!`). It parses, so a
     `!` in a comment or a string, a logical not and `!=` are not findings.
   - `NoSentinelStandsForAbsence` (D4), for the two sentinels the proposal names: `Guid.Empty`, `string.Empty` or `""`
-    as what `??` falls back to (`name ?? ""`), which turns "none" into a value the next reader cannot tell from one;
-    and `Guid.Empty` used as a value at all, that is anywhere but compared with `==` or `!=`, which is how code
-    refuses it. It cannot see another sentinel (`-1`, `"none"`, `DateTime.MinValue`), nor an empty string that is
+    as what a null check falls back to (`name ?? ""`, and the same written as `??=` or as `?:` on a null check),
+    which turns "none" into a value the next reader cannot tell from one; and `Guid.Empty` used as a value at all,
+    that is anywhere but compared with `==`, `!=` or `Equals`, which is how code refuses it. Parentheses, a cast or
+    `checked` around either change nothing. It cannot see another sentinel (`-1`, `"none"`, `DateTime.MinValue`), nor an empty string that is
     returned, assigned or passed: an empty string is also an honest value, where `Guid.Empty` never is.
 - **The last two ship report-only for one minor release** (ADR-0021, which names this rule): a project generated with
   `nullable` by an earlier release may hold either in many places. Their gates carry `enforced-from`.
