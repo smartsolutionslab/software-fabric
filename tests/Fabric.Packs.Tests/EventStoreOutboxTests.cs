@@ -24,6 +24,8 @@ public sealed class EventStoreOutboxTests
 
         public sealed record InvoiceIssued(Guid Invoice, decimal Amount) : IDomainEvent;
 
+        public sealed record InvoiceAmended(decimal Amount) : IDomainEvent;
+
         public sealed class Invoice : EventSourcedAggregate<InvoiceId>
         {
             private Invoice()
@@ -41,11 +43,15 @@ public sealed class EventStoreOutboxTests
                 return invoice;
             }
 
+            public void Amend(decimal amount) => Raise(new InvoiceAmended(amount));
+
             private void Apply(InvoiceIssued issued)
             {
                 Id = new InvoiceId(issued.Invoice);
                 Amount = issued.Amount;
             }
+
+            private void Apply(InvoiceAmended amended) => Amount = amended.Amount;
         }
         """;
 
@@ -55,7 +61,9 @@ public sealed class EventStoreOutboxTests
     /// <c>?retry=true</c> its first commit fails (cancelled) and it commits again on the same unit of work; with
     /// <c>?publish=false</c> it publishes nothing; with <c>?ledger=true</c> it stages through <c>IInvoiceLedger</c>, another
     /// Application interface the module's aggregate store implements; with <c>?archive=true</c> it stages through
-    /// <c>IInvoiceArchive</c>, which a second adapter over the module's store implements.
+    /// <c>IInvoiceArchive</c>, which a second adapter over the module's store implements; with <c>?interleave=true</c> it
+    /// saves the new invoice through the generated adapter, an amendment through the second and another through the first
+    /// again, all before one commit. <c>GET /invoices/{id}/amount</c> answers the amount its stored events rebuild.
     /// </summary>
     private const string InvoiceEndpoints = """
         using Microsoft.AspNetCore.Builder;
@@ -72,7 +80,7 @@ public sealed class EventStoreOutboxTests
         {
             public void Map(IEndpointRouteBuilder endpoints)
             {
-                endpoints.MapPost("/invoices/{id}", async (Guid id, bool? fail, bool? retry, bool? publish, bool? ledger, bool? archive, IBillingAggregateStore invoices, IInvoiceLedger invoiceLedger, IInvoiceArchive invoiceArchive, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
+                endpoints.MapPost("/invoices/{id}", async (Guid id, bool? fail, bool? retry, bool? publish, bool? ledger, bool? archive, bool? interleave, IBillingAggregateStore invoices, IInvoiceLedger invoiceLedger, IInvoiceArchive invoiceArchive, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
                 {
                     var invoice = Invoice.Issue(new InvoiceId(id), 42m);
                     if (ledger == true)
@@ -82,6 +90,14 @@ public sealed class EventStoreOutboxTests
                     else if (archive == true)
                     {
                         await invoiceArchive.ArchiveAsync(invoice, cancellationToken);
+                    }
+                    else if (interleave == true)
+                    {
+                        await invoices.SaveAsync(invoice, cancellationToken);
+                        invoice.Amend(43m);
+                        await invoiceArchive.ArchiveAsync(invoice, cancellationToken);
+                        invoice.Amend(44m);
+                        await invoices.SaveAsync(invoice, cancellationToken);
                     }
                     else
                     {
@@ -117,6 +133,9 @@ public sealed class EventStoreOutboxTests
                 }).AllowAnonymous();
                 endpoints.MapGet("/invoices/{id}", async (Guid id, IBillingAggregateStore invoices, CancellationToken cancellationToken) =>
                     (await invoices.LoadAsync<Invoice>(new InvoiceId(id), cancellationToken)).HasValue ? Results.NoContent() : Results.NotFound())
+                    .AllowAnonymous();
+                endpoints.MapGet("/invoices/{id}/amount", async (Guid id, IBillingAggregateStore invoices, CancellationToken cancellationToken) =>
+                    (await invoices.LoadAsync<Invoice>(new InvoiceId(id), cancellationToken)).Match(invoice => Results.Ok(invoice.Amount), () => Results.NotFound()))
                     .AllowAnonymous();
             }
         }
@@ -351,6 +370,19 @@ public sealed class EventStoreOutboxTests
 
         received = await ReceivedAsync(host, archived, attempts: 240);
         received.ShouldContain(archived.ToString(), Case.Sensitive, "The event published beside a second adapter's staged events never arrived.");
+
+        // Saves of one stream through two adapters, interleaved before one commit: they commit in the order they were made.
+        var interleaved = Guid.CreateVersion7();
+        using (var response = await host.PostAsync($"/billing/invoices/{interleaved}?interleave=true&publish=false"))
+        {
+            response.StatusCode.ShouldBe(HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        }
+
+        using (var response = await host.GetAsync($"/billing/invoices/{interleaved}/amount"))
+        {
+            response.StatusCode.ShouldBe(HttpStatusCode.OK, "Interleaved saves through two adapters were not committed.");
+            (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).ShouldBe("44", "Interleaved saves through two adapters were committed out of order.");
+        }
 
         // Long enough for a message that should not exist to arrive: delivery took well under this above.
         await Task.Delay(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);

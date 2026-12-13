@@ -139,7 +139,8 @@ public sealed class ModuleSampleTests
     /// <summary>
     /// On Marten <c>SaveAsync</c> and <c>PublishAsync</c> only stage (#924), so a use case that calls either without the
     /// unit of work's commit stores nothing in production, although an in-memory store in its tests keeps the save: the
-    /// generated project's architecture tests fail it, naming the type.
+    /// generated project's architecture tests fail it, naming the type. A partial type that stages in one declaration and
+    /// commits in another commits.
     /// </summary>
     [Fact]
     public void On_marten_a_handler_that_stages_without_committing_fails_the_architecture_tests_naming_it()
@@ -158,6 +159,26 @@ public sealed class ModuleSampleTests
                 public Task AnnounceAsync(Shop.Contracts.IntegrationEvent announcement) => unitOfWork.PublishAsync(announcement);
             }
             """);
+        project.Write(Application + "CommittedAnnouncer.cs", """
+            namespace Shop.Modules.Billing.Application;
+
+            public sealed partial class CommittedAnnouncer(IBillingUnitOfWork unitOfWork)
+            {
+                public async Task AnnounceAsync(Shop.Contracts.IntegrationEvent announcement)
+                {
+                    await unitOfWork.PublishAsync(announcement);
+                    await FinishAsync(CancellationToken.None);
+                }
+            }
+            """);
+        project.Write(Application + "CommittedAnnouncer.Commit.cs", """
+            namespace Shop.Modules.Billing.Application;
+
+            public sealed partial class CommittedAnnouncer
+            {
+                private Task FinishAsync(CancellationToken cancellationToken) => unitOfWork.CommitAsync(cancellationToken);
+            }
+            """);
         project.Build();
 
         var (exitCode, output) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
@@ -166,6 +187,26 @@ public sealed class ModuleSampleTests
         output.ShouldContain("Rule_holds(rule: \"MartenWritesAreCommitted\")", customMessage: output);
         output.ShouldContain("src/Modules/Billing/Billing.Application/Commands/CreateSample/CreateSampleHandler.cs: CreateSampleHandler calls SaveAsync but never CommitAsync", customMessage: output);
         output.ShouldContain("src/Modules/Billing/Billing.Application/SampleAnnouncer.cs: SampleAnnouncer calls PublishAsync but never CommitAsync", customMessage: output);
+        output.ShouldNotContain("CommittedAnnouncer", customMessage: output);
+    }
+
+    /// <summary>
+    /// The aggregate store's contract is one interface for every module, whichever event store each module has, so it says
+    /// when <c>SaveAsync</c> stores the events and when a concurrent save fails it on both.
+    /// </summary>
+    [Theory]
+    [InlineData("marten")]
+    [InlineData("kurrentdb")]
+    public void The_aggregate_stores_contract_says_when_saveasync_stores_on_each_event_store(string store)
+    {
+        var files = WithBilling("industrial-event-driven-mfe", $"module.event-store={store}", "module.cqrs=logical");
+
+        var contract = files["src/BuildingBlocks.EventSourcing/IAggregateStore.cs"];
+        contract.ShouldContain("On Marten it only stages them: the module's unit of work stores them in");
+        contract.ShouldContain("CommitAsync, which fails if another save appended to the stream since the aggregate was loaded.");
+        contract.ShouldContain("On KurrentDB it");
+        contract.ShouldContain("appends them to the stream at once, and fails then if another save appended to it since it was loaded.");
+        contract.ShouldNotContain("Appends the aggregate's pending events to its stream; fails");
     }
 
     /// <summary>KurrentDB has no transaction to share: its SaveAsync stores at once, and its module keeps the bus's unit of work.</summary>
