@@ -62,7 +62,10 @@ public class {{ module.namespace }}SamplesTests({{ integration_fixture }})
         var cancellationToken = {{ test_cancellation_token }};
         using var client = {{ client "developer" }};
 
-        using var refused = await client.PostAsJsonAsync(Samples, new { name = "  " }, cancellationToken);
+        using var refused = await client.PostAsJsonAsync(
+            Samples,
+            new { name = "  " },
+            cancellationToken);
 
         {{ status "refused" "InternalServerError" }}
     }
@@ -73,7 +76,10 @@ public class {{ module.namespace }}SamplesTests({{ integration_fixture }})
         var cancellationToken = {{ test_cancellation_token }};
         using var client = {{ client "developer" }};
 
-        using var refused = await client.PostAsJsonAsync(Samples, new { name = "  " }, cancellationToken);
+        using var refused = await client.PostAsJsonAsync(
+            Samples,
+            new { name = "  " },
+            cancellationToken);
 
         {{ status "refused" "BadRequest" }}
         {{ `(await refused.Content.ReadFromJsonAsync<Problem>(cancellationToken))!.Code` | should_be invalid_name_code }};
