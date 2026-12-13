@@ -9,7 +9,10 @@ namespace {{ namespace }}.Email.Tests;
 /// </summary>
 public class MailKitEmailSenderTests
 {
-    private static readonly EmailMessage Message = new("customer@example.com", "Order shipped", "Your order is on its way.");
+    private static readonly EmailMessage Message = new(
+        "customer@example.com",
+        "Order shipped",
+        "Your order is on its way.");
 
     {{ test_attribute }}
     public async Task A_send_the_caller_cancels_stops_before_the_server_has_accepted_the_message()
@@ -18,10 +21,14 @@ public class MailKitEmailSenderTests
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource({{ test_cancellation_token }});
         var sending = Sender(server.Port, SecureSocketOptions.None).SendAsync(Message, cancellation.Token);
 
-        await server.DataReceived.WaitAsync(TimeSpan.FromSeconds(10), {{ test_cancellation_token }});
+        await server.DataReceived.WaitAsync(
+            TimeSpan.FromSeconds(10),
+            {{ test_cancellation_token }});
         await cancellation.CancelAsync();
 
-        await {{ should_throw_async "OperationCanceledException" ("() => sending.WaitAsync(TimeSpan.FromSeconds(10), " + test_cancellation_token + ")") }};
+        await {{ should_throw_async "OperationCanceledException" ("() => sending.WaitAsync(
+            TimeSpan.FromSeconds(10),
+            " + test_cancellation_token + ")") }};
     }
 
     {{ test_attribute }}
@@ -29,7 +36,11 @@ public class MailKitEmailSenderTests
     {
         await using var server = new StallingSmtpServer();
 
-        await {{ should_throw_async "NotSupportedException" ("() => Sender(server.Port, SecureSocketOptions.StartTls).SendAsync(Message, " + test_cancellation_token + ")") }};
+        await {{ should_throw_async "NotSupportedException" ("() => Sender(
+            server.Port,
+            SecureSocketOptions.StartTls).SendAsync(
+                Message,
+                " + test_cancellation_token + ")") }};
 
         {{ `server.DataReceived.IsCompleted` | should_be_false }};
     }
@@ -39,11 +50,17 @@ public class MailKitEmailSenderTests
     {
         await using var server = new StallingSmtpServer();
 
-        await {{ should_throw_async "SslHandshakeException" ("() => Sender(server.Port, SecureSocketOptions.SslOnConnect).SendAsync(Message, " + test_cancellation_token + ")") }};
+        await {{ should_throw_async "SslHandshakeException" ("() => Sender(
+            server.Port,
+            SecureSocketOptions.SslOnConnect).SendAsync(
+                Message,
+                " + test_cancellation_token + ")") }};
 
         {{ `server.DataReceived.IsCompleted` | should_be_false }};
     }
 
-    private static MailKitEmailSender Sender(int port, SecureSocketOptions security) =>
+    private static MailKitEmailSender Sender(
+        int port,
+        SecureSocketOptions security) =>
         new(new SmtpSettings("127.0.0.1", port, "noreply@example.com", security));
 }

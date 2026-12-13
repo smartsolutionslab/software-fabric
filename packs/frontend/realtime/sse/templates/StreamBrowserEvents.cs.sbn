@@ -9,7 +9,9 @@ namespace {{ namespace }}.Host.Realtime;
 /// <summary>Sends to every open stream.</summary>
 public sealed class StreamBrowserEvents(BrowserEventStreams streams) : IBrowserEvents
 {
-    public Task SendAsync<TEvent>(TEvent browserEvent, CancellationToken cancellationToken)
+    public Task SendAsync<TEvent>(
+        TEvent browserEvent,
+        CancellationToken cancellationToken)
         where TEvent : class
     {
         {{ not_null "browserEvent" }}
@@ -20,9 +22,13 @@ public sealed class StreamBrowserEvents(BrowserEventStreams streams) : IBrowserE
 }
 {{~ else ~}}
 /// <summary>Sends to the streams of the current tenant's browsers.</summary>
-public sealed class StreamBrowserEvents(BrowserEventStreams streams, ITenantContext tenant) : IBrowserEvents
+public sealed class StreamBrowserEvents(
+    BrowserEventStreams streams,
+    ITenantContext tenant) : IBrowserEvents
 {
-    public Task SendAsync<TEvent>(TEvent browserEvent, CancellationToken cancellationToken)
+    public Task SendAsync<TEvent>(
+        TEvent browserEvent,
+        CancellationToken cancellationToken)
         where TEvent : class
     {
         {{ not_null "browserEvent" }}

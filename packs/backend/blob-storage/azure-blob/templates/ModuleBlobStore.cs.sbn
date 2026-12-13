@@ -36,12 +36,16 @@ public sealed class ModuleBlobStore<TModule>
 
     private readonly ITenantContext tenants;
 
-    public ModuleBlobStore(BlobContainers containers, ITenantContext tenants)
+    public ModuleBlobStore(
+        BlobContainers containers,
+        ITenantContext tenants)
         : this(Container(containers), tenants)
     {
     }
 
-    internal ModuleBlobStore(BlobContainerClient container, ITenantContext tenants)
+    internal ModuleBlobStore(
+        BlobContainerClient container,
+        ITenantContext tenants)
     {
         {{ not_null "container" }}
         {{ not_null "tenants" }}
@@ -63,7 +67,10 @@ public sealed class ModuleBlobStore<TModule>
 {{~ end ~}}
 
     /// <summary>Stores the content under the name; a name already written is refused, and keeps what it holds.</summary>
-    public async Task UploadAsync(BlobName name, Stream content, CancellationToken cancellationToken)
+    public async Task UploadAsync(
+        BlobName name,
+        Stream content,
+        CancellationToken cancellationToken)
     {
         {{ not_null "name" }}
         {{ not_null "content" }}
@@ -76,24 +83,28 @@ public sealed class ModuleBlobStore<TModule>
         await container.CreateIfNotExistsAsync(PublicAccessType.None, cancellationToken: cancellationToken);
         try
         {
-            await blob.UploadAsync(content, new BlobUploadOptions { Conditions = new BlobRequestConditions { IfNoneMatch = ETag.All } }, cancellationToken);
+            await blob.UploadAsync(
+                content,
+                new BlobUploadOptions { Conditions = new BlobRequestConditions { IfNoneMatch = ETag.All } },
+                cancellationToken);
         }
         catch (RequestFailedException written) when (written.ErrorCode == BlobErrorCode.BlobAlreadyExists || written.ErrorCode == BlobErrorCode.ConditionNotMet)
         {
-            throw new InvalidOperationException($"'{name}' is already stored in the container {container.Name}: a name, once written, always holds the same bytes. Store the new content under a new name.", written);
+            throw new InvalidOperationException(
+                $"'{name}' is already stored in the container {container.Name}: a name, once written, always holds the same bytes. Store the new content under a new name.",
+                written);
         }
     }
 
     /// <summary>The content stored under the name, for the caller to read and dispose; none when nothing is.</summary>
-    public async Task<{{ opened }}> OpenReadAsync(BlobName name, CancellationToken cancellationToken)
+    public async Task<{{ opened }}> OpenReadAsync(
+        BlobName name,
+        CancellationToken cancellationToken)
     {
         {{ not_null "name" }}
 
 {{~ if tenanted ~}}
-        if (tenants.TenantId is null)
-        {
-            return {{ if option }}Option<Stream>.None{{ else }}null{{ end }};
-        }
+        if (tenants.TenantId is null) return {{ if option }}Option<Stream>.None{{ else }}null{{ end }};
 
         var blob = container.GetBlobClient(TenantName(name).Value);
 {{~ else ~}}

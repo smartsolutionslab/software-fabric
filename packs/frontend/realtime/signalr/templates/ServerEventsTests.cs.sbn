@@ -108,7 +108,9 @@ public class ServerEventsTests({{ integration_fixture }})
     {
         using var anonymous = {{ host_client }};
 
-        var refusal = await {{ should_throw_async `HttpRequestException` (`Browser.ConnectAsync(anonymous, ` + test_cancellation_token + `)`) }};
+        var refusal = await {{ should_throw_async `HttpRequestException` (`Browser.ConnectAsync(
+            anonymous,
+            ` + test_cancellation_token + `)`) }};
 
         {{ `refusal.StatusCode` | should_be `HttpStatusCode.Unauthorized` }};
     }
@@ -139,7 +141,9 @@ public class ServerEventsTests({{ integration_fixture }})
         {{ `projects` | should_not_be_empty }};
 
         return [.. projects
-            .Where(resource => resource.GetProjectMetadata().ProjectPath.Contains(ServicesFolder, StringComparison.Ordinal))
+            .Where(resource => resource.GetProjectMetadata().ProjectPath.Contains(
+                ServicesFolder,
+                StringComparison.Ordinal))
             .Select(resource => resource.Name)
             .Order(StringComparer.Ordinal)];
     }
@@ -149,27 +153,40 @@ public class ServerEventsTests({{ integration_fixture }})
     /// crosses the broker and the edge, and a connection listens only once it has started, so an event sent at once may
     /// reach nobody.
     /// </summary>
-    private static async Task<string> SendUntilReceivedAsync(HttpClient sender, Browser browser, string module, CancellationToken cancellationToken)
+    private static async Task<string> SendUntilReceivedAsync(
+        HttpClient sender,
+        Browser browser,
+        string module,
+        CancellationToken cancellationToken)
     {
         var text = $"test event from {module} {Guid.CreateVersion7()}";
         using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         patience.CancelAfter(Patience);
         while (!browser.Received.Contains(text))
         {
-            using var sent = await sender.PostAsJsonAsync(new Uri($"/{module}/server-events/test", UriKind.Relative), new { text }, patience.Token);
+            using var sent = await sender.PostAsJsonAsync(
+                new Uri($"/{module}/server-events/test", UriKind.Relative),
+                new { text },
+                patience.Token);
 {{~ else ~}}
     /// <summary>
     /// Sends test events until the browser has received one, and returns its text: a connection joins its group only
     /// once it has started, so an event sent at once may reach nobody.
     /// </summary>
-    private static async Task<string> SendUntilReceivedAsync(HttpClient sender, Browser browser, CancellationToken cancellationToken)
+    private static async Task<string> SendUntilReceivedAsync(
+        HttpClient sender,
+        Browser browser,
+        CancellationToken cancellationToken)
     {
         var text = $"test event {Guid.CreateVersion7()}";
         using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         patience.CancelAfter(Patience);
         while (!browser.Received.Contains(text))
         {
-            using var sent = await sender.PostAsJsonAsync(new Uri("/hubs/events/test", UriKind.Relative), new { text }, patience.Token);
+            using var sent = await sender.PostAsJsonAsync(
+                new Uri("/hubs/events/test", UriKind.Relative),
+                new { text },
+                patience.Token);
 {{~ end ~}}
             sent.EnsureSuccessStatusCode();
             await Task.Delay(TimeSpan.FromMilliseconds(200), patience.Token);
@@ -182,7 +199,9 @@ public class ServerEventsTests({{ integration_fixture }})
     /// <summary>
     {{ short_lived_test_user_token_summary }}
     /// </summary>
-    private async Task<HttpClient> ShortLivedCallerAsync(string user, CancellationToken cancellationToken)
+    private async Task<HttpClient> ShortLivedCallerAsync(
+        string user,
+        CancellationToken cancellationToken)
     {
         {{ short_lived_test_user_token running_application "user" "ShortLifespan" }}
 
@@ -206,7 +225,9 @@ public class ServerEventsTests({{ integration_fixture }})
             var host = caller.BaseAddress ?? throw new InvalidOperationException("The host's client has no address.");
             var token = caller.DefaultRequestHeaders.Authorization?.Parameter;
             connection = new HubConnectionBuilder()
-                .WithUrl(new Uri(host, "/hubs/events"), options => options.AccessTokenProvider = () => Task.FromResult(token))
+                .WithUrl(
+                    new Uri(host, "/hubs/events"),
+                    options => options.AccessTokenProvider = () => Task.FromResult(token))
                 .Build();
             connection.On<TestEventReceived>("TestEvent", testEvent => received.Enqueue(testEvent.Text));
             connection.Closed += _ =>
@@ -218,7 +239,9 @@ public class ServerEventsTests({{ integration_fixture }})
 
         public IReadOnlyCollection<string> Received => received;
 
-        public static async Task<Browser> ConnectAsync(HttpClient caller, CancellationToken cancellationToken)
+        public static async Task<Browser> ConnectAsync(
+            HttpClient caller,
+            CancellationToken cancellationToken)
         {
             var browser = new Browser(caller);
             try
@@ -234,7 +257,9 @@ public class ServerEventsTests({{ integration_fixture }})
         }
 
         /// <summary>Whether the host closes the connection within the time given.</summary>
-        public async Task<bool> ClosesWithinAsync(TimeSpan time, CancellationToken cancellationToken)
+        public async Task<bool> ClosesWithinAsync(
+            TimeSpan time,
+            CancellationToken cancellationToken)
         {
             try
             {

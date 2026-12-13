@@ -42,7 +42,7 @@ public sealed partial class ServicesServerEventsTests
         registration.ShouldNotContain("IBrowserEvents", customMessage: "the edge runs no module code: it pushes what the services publish.");
 
         var endpoints = files["src/Edge/Wiring/ServerEventsEndpoints.cs"];
-        endpoints.ShouldContain(realtime == "signalr" ? """app.MapHub<EventsHub>("/hubs/events",""" : """app.MapGet("/server-events",""");
+        endpoints.ShouldContain(realtime == "signalr" ? "app.MapHub<EventsHub>(\n                \"/hubs/events\"," : "app.MapGet(\n                \"/server-events\",");
         endpoints.ShouldNotContain("/test", customMessage: "the test endpoint is each service's own.");
 
         files.Keys.ShouldContain(realtime == "signalr" ? "src/Edge/Realtime/EventsHub.cs" : "src/Edge/Realtime/BrowserEventStreams.cs");
@@ -76,7 +76,7 @@ public sealed partial class ServicesServerEventsTests
 
         var sender = files["src/Host/Realtime/BusBrowserEvents.cs"];
         sender.ShouldContain("public sealed class BusBrowserEvents(IMessageBus bus) : IBrowserEvents");
-        sender.ShouldContain("new BrowserEventV1(typeof(TEvent).Name, JsonSerializer.SerializeToElement(browserEvent, JsonSerializerOptions.Web))");
+        sender.ShouldContain("new BrowserEventV1(\n            typeof(TEvent).Name,\n            JsonSerializer.SerializeToElement(browserEvent, JsonSerializerOptions.Web))");
         sender.ShouldContain("bus.PublishAsync(");
         files["src/Host/Wiring/BrowserEventsRegistration.cs"].ShouldContain("services.AddScoped<IBrowserEvents, BusBrowserEvents>()");
 
@@ -96,7 +96,7 @@ public sealed partial class ServicesServerEventsTests
 
         var endpoint = files["src/Host/Wiring/BrowserEventsTestEndpoint.cs"];
         endpoint.ShouldContain("if (app.Environment.IsDevelopment())");
-        endpoint.ShouldContain("""app.MapPost("/" + ServiceModule.Name + "/server-events/test",""");
+        endpoint.ShouldContain("app.MapPost(\n                    \"/\" + ServiceModule.Name + \"/server-events/test\",");
         endpoint.ShouldContain(".RequireAuthorization()");
         endpoint.ShouldContain(".ExcludeFromDescription();");
         endpoint.ShouldNotContain("billing", Case.Insensitive);

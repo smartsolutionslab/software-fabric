@@ -23,7 +23,13 @@ public class DashboardsTests({{ integration_fixture }})
         var id = Guid.CreateVersion7();
         using (var developer = await {{ signed_in_host_client `"developer"` }})
         {
-            {{ `(await developer.PutAsJsonAsync(Path(id), Dashboard("Sales", (Chart, "bar"), (Table, "table")), cancellationToken)).StatusCode` | should_be `HttpStatusCode.OK` }};
+            {{ `(await developer.PutAsJsonAsync(
+                Path(id),
+                Dashboard(
+                    "Sales",
+                    (Chart, "bar"),
+                    (Table, "table")),
+                cancellationToken)).StatusCode` | should_be `HttpStatusCode.OK` }};
         }
 
         using var reloaded = await {{ signed_in_host_client `"developer"` }};
@@ -44,9 +50,24 @@ public class DashboardsTests({{ integration_fixture }})
         var id = Guid.CreateVersion7();
         using var developer = await {{ signed_in_host_client `"developer"` }};
 
-        {{ `(await developer.PutAsJsonAsync(Path(id), Dashboard("First", (Chart, "bar")), cancellationToken)).StatusCode` | should_be `HttpStatusCode.OK` }};
-        {{ `(await developer.PutAsJsonAsync(Path(id), Dashboard("Second", (Chart, "line")), cancellationToken)).StatusCode` | should_be `HttpStatusCode.OK` }};
-        {{ `(await developer.PutAsJsonAsync(Path(id), Dashboard("Second", (Chart, "line")), cancellationToken)).StatusCode` | should_be `HttpStatusCode.OK` }};
+        {{ `(await developer.PutAsJsonAsync(
+            Path(id),
+            Dashboard(
+                "First",
+                (Chart, "bar")),
+            cancellationToken)).StatusCode` | should_be `HttpStatusCode.OK` }};
+        {{ `(await developer.PutAsJsonAsync(
+            Path(id),
+            Dashboard(
+                "Second",
+                (Chart, "line")),
+            cancellationToken)).StatusCode` | should_be `HttpStatusCode.OK` }};
+        {{ `(await developer.PutAsJsonAsync(
+            Path(id),
+            Dashboard(
+                "Second",
+                (Chart, "line")),
+            cancellationToken)).StatusCode` | should_be `HttpStatusCode.OK` }};
 
         var dashboard = await developer.GetFromJsonAsync<JsonObject>(Path(id), cancellationToken);
         {{ `dashboard!["name"]!.GetValue<string>()` | should_be `"Second"` }};
@@ -61,12 +82,30 @@ public class DashboardsTests({{ integration_fixture }})
         var id = Guid.CreateVersion7();
         using var developer = await {{ signed_in_host_client `"developer"` }};
         using var visitor = await {{ signed_in_host_client `"visitor"` }};
-        {{ `(await developer.PutAsJsonAsync(Path(id), Dashboard("Mine", (Chart, "pie")), cancellationToken)).StatusCode` | should_be `HttpStatusCode.OK` }};
+        {{ `(await developer.PutAsJsonAsync(
+            Path(id),
+            Dashboard(
+                "Mine",
+                (Chart, "pie")),
+            cancellationToken)).StatusCode` | should_be `HttpStatusCode.OK` }};
 
-        {{ `(await visitor.GetAsync(new Uri(Path(id), UriKind.Relative), cancellationToken)).StatusCode` | should_be `HttpStatusCode.NotFound` }};
+        {{ `(await visitor.GetAsync(
+            new Uri(
+                Path(id),
+                UriKind.Relative),
+            cancellationToken)).StatusCode` | should_be `HttpStatusCode.NotFound` }};
         {{ `(await Ids(visitor, cancellationToken))` | should_not_contain `id` }};
-        {{ `(await visitor.PutAsJsonAsync(Path(id), Dashboard("Theirs", (Chart, "bar")), cancellationToken)).StatusCode` | should_be `HttpStatusCode.Conflict` }};
-        {{ `(await visitor.DeleteAsync(new Uri(Path(id), UriKind.Relative), cancellationToken)).StatusCode` | should_be `HttpStatusCode.NotFound` }};
+        {{ `(await visitor.PutAsJsonAsync(
+            Path(id),
+            Dashboard(
+                "Theirs",
+                (Chart, "bar")),
+            cancellationToken)).StatusCode` | should_be `HttpStatusCode.Conflict` }};
+        {{ `(await visitor.DeleteAsync(
+            new Uri(
+                Path(id),
+                UriKind.Relative),
+            cancellationToken)).StatusCode` | should_be `HttpStatusCode.NotFound` }};
 
         var dashboard = await developer.GetFromJsonAsync<JsonObject>(Path(id), cancellationToken);
         {{ `dashboard!["name"]!.GetValue<string>()` | should_be `"Mine"` }};
@@ -80,9 +119,18 @@ public class DashboardsTests({{ integration_fixture }})
         var id = Guid.CreateVersion7();
         using var developer = await {{ signed_in_host_client `"developer"` }};
         using var otherTenant = await {{ signed_in_host_client `"developer-b"` }};
-        {{ `(await developer.PutAsJsonAsync(Path(id), Dashboard("Tenant A", (Chart, "bar")), cancellationToken)).StatusCode` | should_be `HttpStatusCode.OK` }};
+        {{ `(await developer.PutAsJsonAsync(
+            Path(id),
+            Dashboard(
+                "Tenant A",
+                (Chart, "bar")),
+            cancellationToken)).StatusCode` | should_be `HttpStatusCode.OK` }};
 
-        {{ `(await otherTenant.GetAsync(new Uri(Path(id), UriKind.Relative), cancellationToken)).StatusCode` | should_be `HttpStatusCode.NotFound` }};
+        {{ `(await otherTenant.GetAsync(
+            new Uri(
+                Path(id),
+                UriKind.Relative),
+            cancellationToken)).StatusCode` | should_be `HttpStatusCode.NotFound` }};
         {{ `(await Ids(otherTenant, cancellationToken))` | should_not_contain `id` }};
     }
 {{~ end ~}}
@@ -93,11 +141,24 @@ public class DashboardsTests({{ integration_fixture }})
         var cancellationToken = {{ test_cancellation_token }};
         var id = Guid.CreateVersion7();
         using var developer = await {{ signed_in_host_client `"developer"` }};
-        {{ `(await developer.PutAsJsonAsync(Path(id), Dashboard("Short-lived", (Chart, "bar")), cancellationToken)).StatusCode` | should_be `HttpStatusCode.OK` }};
+        {{ `(await developer.PutAsJsonAsync(
+            Path(id),
+            Dashboard(
+                "Short-lived",
+                (Chart, "bar")),
+            cancellationToken)).StatusCode` | should_be `HttpStatusCode.OK` }};
 
-        {{ `(await developer.DeleteAsync(new Uri(Path(id), UriKind.Relative), cancellationToken)).StatusCode` | should_be `HttpStatusCode.OK` }};
+        {{ `(await developer.DeleteAsync(
+            new Uri(
+                Path(id),
+                UriKind.Relative),
+            cancellationToken)).StatusCode` | should_be `HttpStatusCode.OK` }};
 
-        {{ `(await developer.GetAsync(new Uri(Path(id), UriKind.Relative), cancellationToken)).StatusCode` | should_be `HttpStatusCode.NotFound` }};
+        {{ `(await developer.GetAsync(
+            new Uri(
+                Path(id),
+                UriKind.Relative),
+            cancellationToken)).StatusCode` | should_be `HttpStatusCode.NotFound` }};
     }
 
 {{~ if module_defaults["module.style"] != "crud" ~}}
@@ -107,11 +168,25 @@ public class DashboardsTests({{ integration_fixture }})
         var cancellationToken = {{ test_cancellation_token }};
         var id = Guid.CreateVersion7();
         using var developer = await {{ signed_in_host_client `"developer"` }};
-        {{ `(await developer.PutAsJsonAsync(Path(id), Dashboard("Before", (Chart, "bar")), cancellationToken)).StatusCode` | should_be `HttpStatusCode.OK` }};
-        {{ `(await developer.DeleteAsync(new Uri(Path(id), UriKind.Relative), cancellationToken)).StatusCode` | should_be `HttpStatusCode.OK` }};
+        {{ `(await developer.PutAsJsonAsync(
+            Path(id),
+            Dashboard(
+                "Before",
+                (Chart, "bar")),
+            cancellationToken)).StatusCode` | should_be `HttpStatusCode.OK` }};
+        {{ `(await developer.DeleteAsync(
+            new Uri(
+                Path(id),
+                UriKind.Relative),
+            cancellationToken)).StatusCode` | should_be `HttpStatusCode.OK` }};
         {{ `(await Ids(developer, cancellationToken))` | should_not_contain `id` }};
 
-        {{ `(await developer.PutAsJsonAsync(Path(id), Dashboard("After", (Chart, "pie")), cancellationToken)).StatusCode` | should_be `HttpStatusCode.OK` }};
+        {{ `(await developer.PutAsJsonAsync(
+            Path(id),
+            Dashboard(
+                "After",
+                (Chart, "pie")),
+            cancellationToken)).StatusCode` | should_be `HttpStatusCode.OK` }};
 
         var dashboard = await developer.GetFromJsonAsync<JsonObject>(Path(id), cancellationToken);
         {{ `dashboard!["name"]!.GetValue<string>()` | should_be `"After"` }};
@@ -125,17 +200,34 @@ public class DashboardsTests({{ integration_fixture }})
         var cancellationToken = {{ test_cancellation_token }};
         using var developer = await {{ signed_in_host_client `"developer"` }};
 
-        var empty = await developer.PutAsJsonAsync(Path(Guid.Empty), Dashboard("Sales", (Chart, "bar")), cancellationToken);
+        var empty = await developer.PutAsJsonAsync(
+            Path(Guid.Empty),
+            Dashboard("Sales", (Chart, "bar")),
+            cancellationToken);
         {{ `empty.StatusCode` | should_be `HttpStatusCode.BadRequest` }};
         {{ `(await empty.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))!["code"]!.GetValue<string>()` | should_be `"dashboards.invalid-id"` }};
-        {{ `(await developer.GetAsync(new Uri(Path(Guid.Empty), UriKind.Relative), cancellationToken)).StatusCode` | should_be `HttpStatusCode.NotFound` }};
-        {{ `(await developer.DeleteAsync(new Uri(Path(Guid.Empty), UriKind.Relative), cancellationToken)).StatusCode` | should_be `HttpStatusCode.NotFound` }};
+        {{ `(await developer.GetAsync(
+            new Uri(
+                Path(Guid.Empty),
+                UriKind.Relative),
+            cancellationToken)).StatusCode` | should_be `HttpStatusCode.NotFound` }};
+        {{ `(await developer.DeleteAsync(
+            new Uri(
+                Path(Guid.Empty),
+                UriKind.Relative),
+            cancellationToken)).StatusCode` | should_be `HttpStatusCode.NotFound` }};
 
-        var noSource = await developer.PutAsJsonAsync(Path(Guid.CreateVersion7()), new { name = "Sales", widgets = new[] { new { key = "w0", source = (string?)null, visual = "bar", x = 0, y = 0, width = 6, height = 4 } } }, cancellationToken);
+        var noSource = await developer.PutAsJsonAsync(
+            Path(Guid.CreateVersion7()),
+            new { name = "Sales", widgets = new[] { new { key = "w0", source = (string?)null, visual = "bar", x = 0, y = 0, width = 6, height = 4 } } },
+            cancellationToken);
         {{ `noSource.StatusCode` | should_be `HttpStatusCode.BadRequest` }};
         {{ `(await noSource.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))!["code"]!.GetValue<string>()` | should_be `"dashboards.unknown-widget"` }};
 
-        var noKey = await developer.PutAsJsonAsync(Path(Guid.CreateVersion7()), new { name = "Sales", widgets = new[] { new { key = (string?)null, source = Chart, visual = "bar", x = 0, y = 0, width = 6, height = 4 } } }, cancellationToken);
+        var noKey = await developer.PutAsJsonAsync(
+            Path(Guid.CreateVersion7()),
+            new { name = "Sales", widgets = new[] { new { key = (string?)null, source = Chart, visual = "bar", x = 0, y = 0, width = 6, height = 4 } } },
+            cancellationToken);
         {{ `noKey.StatusCode` | should_be `HttpStatusCode.BadRequest` }};
         {{ `(await noKey.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))!["code"]!.GetValue<string>()` | should_be `"dashboards.invalid-widget"` }};
     }
@@ -148,12 +240,21 @@ public class DashboardsTests({{ integration_fixture }})
         var id = Guid.CreateVersion7();
         using var developer = await {{ signed_in_host_client `"developer"` }};
 
-        var saved = await developer.PutAsJsonAsync(Path(id), Dashboard("Prying", ("dashboards.everyones-dashboards", "table")), cancellationToken);
+        var saved = await developer.PutAsJsonAsync(
+            Path(id),
+            Dashboard("Prying", ("dashboards.everyones-dashboards", "table")),
+            cancellationToken);
         {{ `saved.StatusCode` | should_be `HttpStatusCode.BadRequest` }};
         {{ `(await saved.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))!["code"]!.GetValue<string>()` | should_be `"dashboards.unknown-widget"` }};
-        {{ `(await developer.GetAsync(new Uri(Path(id), UriKind.Relative), cancellationToken)).StatusCode` | should_be `HttpStatusCode.NotFound` }};
+        {{ `(await developer.GetAsync(
+            new Uri(
+                Path(id),
+                UriKind.Relative),
+            cancellationToken)).StatusCode` | should_be `HttpStatusCode.NotFound` }};
 
-        var run = await developer.GetAsync(new Uri("/dashboards/widgets/dashboards.everyones-dashboards?page=1&pageSize=20", UriKind.Relative), cancellationToken);
+        var run = await developer.GetAsync(
+            new Uri("/dashboards/widgets/dashboards.everyones-dashboards?page=1&pageSize=20", UriKind.Relative),
+            cancellationToken);
         {{ `run.StatusCode` | should_be `HttpStatusCode.NotFound` }};
     }
 
@@ -163,12 +264,16 @@ public class DashboardsTests({{ integration_fixture }})
         var cancellationToken = {{ test_cancellation_token }};
         using var developer = await {{ signed_in_host_client `"developer"` }};
 
-        var declaration = await developer.GetFromJsonAsync<JsonObject>($"/dashboards/widget-declarations/{Chart}", cancellationToken);
+        var declaration = await developer.GetFromJsonAsync<JsonObject>(
+            $"/dashboards/widget-declarations/{Chart}",
+            cancellationToken);
 
         {{ `declaration!["id"]!.GetValue<string>()` | should_be `Chart` }};
         {{ `declaration["title"]!.GetValue<string>()` | should_be `"Widgets per dashboard"` }};
         {{ `declaration["kind"]!.GetValue<string>()` | should_be `"Chart"` }};
-        var unknown = await developer.GetAsync(new Uri("/dashboards/widget-declarations/dashboards.everyones-dashboards", UriKind.Relative), cancellationToken);
+        var unknown = await developer.GetAsync(
+            new Uri("/dashboards/widget-declarations/dashboards.everyones-dashboards", UriKind.Relative),
+            cancellationToken);
         {{ `unknown.StatusCode` | should_be `HttpStatusCode.NotFound` }};
         {{ `(await unknown.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))!["code"]!.GetValue<string>()` | should_be `"dashboards.widget-not-found"` }};
     }
@@ -178,7 +283,9 @@ public class DashboardsTests({{ integration_fixture }})
     {{ test_case_attribute `11, int.MaxValue` }}
     {{ test_case_attribute `-1, 6` }}
     {{ test_case_attribute `7, 6` }}
-    public async Task A_widget_outside_the_grids_twelve_columns_is_refused(int x, int width)
+    public async Task A_widget_outside_the_grids_twelve_columns_is_refused(
+        int x,
+        int width)
     {
         var cancellationToken = {{ test_cancellation_token }};
         var id = Guid.CreateVersion7();
@@ -199,21 +306,37 @@ public class DashboardsTests({{ integration_fixture }})
         var name = $"Counted {id}";
         using var developer = await {{ signed_in_host_client `"developer"` }};
         using var visitor = await {{ signed_in_host_client `"visitor"` }};
-        {{ `(await developer.PutAsJsonAsync(Path(id), Dashboard(name, (Chart, "bar"), (Table, "table")), cancellationToken)).StatusCode` | should_be `HttpStatusCode.OK` }};
+        {{ `(await developer.PutAsJsonAsync(
+            Path(id),
+            Dashboard(
+                name,
+                (Chart, "bar"),
+                (Table, "table")),
+            cancellationToken)).StatusCode` | should_be `HttpStatusCode.OK` }};
 
-        var catalog = await developer.GetFromJsonAsync<JsonObject>("/dashboards/widgets?page=1&pageSize=100", cancellationToken);
-        var declared = catalog!["items"]!.AsArray().ToDictionary(widget => widget!["id"]!.GetValue<string>(), widget => widget!["kind"]!.GetValue<string>());
+        var catalog = await developer.GetFromJsonAsync<JsonObject>(
+            "/dashboards/widgets?page=1&pageSize=100",
+            cancellationToken);
+        var declared = catalog!["items"]!.AsArray().ToDictionary(
+            widget => widget!["id"]!.GetValue<string>(),
+            widget => widget!["kind"]!.GetValue<string>());
         {{ `declared[Chart]` | should_be `"Chart"` }};
         {{ `declared[Table]` | should_be `"Table"` }};
 
-        var chart = await developer.GetFromJsonAsync<JsonObject>($"/dashboards/widgets/{Chart}?page=1&pageSize=20", cancellationToken);
+        var chart = await developer.GetFromJsonAsync<JsonObject>(
+            $"/dashboards/widgets/{Chart}?page=1&pageSize=20",
+            cancellationToken);
         {{ `chart!["kind"]!.GetValue<string>()` | should_be `"Chart"` }};
         {{ `chart["chart"]!["categories"]!.AsArray().Select(category => category!.GetValue<string>())` | should_contain `name` }};
-        var table = await developer.GetFromJsonAsync<JsonObject>($"/dashboards/widgets/{Table}?page=1&pageSize=100", cancellationToken);
+        var table = await developer.GetFromJsonAsync<JsonObject>(
+            $"/dashboards/widgets/{Table}?page=1&pageSize=100",
+            cancellationToken);
         {{ `table!["table"]!["columns"]!.AsArray().Select(column => column!.GetValue<string>())` | should_be `["id", "name", "widgetCount"]` }};
         {{ `table["table"]!["rows"]!.AsArray().Select(row => row!["name"]!.GetValue<string>())` | should_contain `name` }};
 
-        var visitorsChart = await visitor.GetFromJsonAsync<JsonObject>($"/dashboards/widgets/{Chart}?page=1&pageSize=20", cancellationToken);
+        var visitorsChart = await visitor.GetFromJsonAsync<JsonObject>(
+            $"/dashboards/widgets/{Chart}?page=1&pageSize=20",
+            cancellationToken);
         {{ `visitorsChart!["chart"]!["categories"]!.AsArray().Select(category => category!.GetValue<string>())` | should_not_contain `name` }};
     }
 
@@ -226,10 +349,17 @@ public class DashboardsTests({{ integration_fixture }})
         List<string> names = [.. Enumerable.Range(0, 21).Select(index => $"Many {batch} {index:D2}")];
         foreach (var name in names)
         {
-            {{ `(await developer.PutAsJsonAsync(Path(Guid.CreateVersion7()), Dashboard(name, (Chart, "bar")), cancellationToken)).StatusCode` | should_be `HttpStatusCode.OK` }};
+            {{ `(await developer.PutAsJsonAsync(
+                Path(Guid.CreateVersion7()),
+                Dashboard(
+                    name,
+                    (Chart, "bar")),
+                cancellationToken)).StatusCode` | should_be `HttpStatusCode.OK` }};
         }
 
-        var chart = await developer.GetFromJsonAsync<JsonObject>($"/dashboards/widgets/{Chart}?page=1&pageSize=20", cancellationToken);
+        var chart = await developer.GetFromJsonAsync<JsonObject>(
+            $"/dashboards/widgets/{Chart}?page=1&pageSize=20",
+            cancellationToken);
 
         var categories = chart!["chart"]!["categories"]!.AsArray().Select(category => category!.GetValue<string>()).ToList();
         {{ `names` | should_be_subset_of `categories` }};
@@ -237,13 +367,17 @@ public class DashboardsTests({{ integration_fixture }})
 
     private static string Path(Guid id) => $"/dashboards/{id}";
 
-    private static object Dashboard(string name, params (string Source, string Visual)[] widgets) => new
-    {
-        name,
-        widgets = widgets.Select((widget, index) => new { key = $"w{index}", source = widget.Source, visual = widget.Visual, x = index * 6, y = 0, width = 6, height = 4 }).ToArray(),
-    };
+    private static object Dashboard(
+        string name,
+        params (string Source, string Visual)[] widgets) => new
+        {
+            name,
+            widgets = widgets.Select((widget, index) => new { key = $"w{index}", source = widget.Source, visual = widget.Visual, x = index * 6, y = 0, width = 6, height = 4 }).ToArray(),
+        };
 
-    private static async Task<List<Guid>> Ids(HttpClient client, CancellationToken cancellationToken)
+    private static async Task<List<Guid>> Ids(
+        HttpClient client,
+        CancellationToken cancellationToken)
     {
         var page = await client.GetFromJsonAsync<JsonObject>("/dashboards?page=1&pageSize=100", cancellationToken);
         return [.. page!["items"]!.AsArray().Select(dashboard => dashboard!["id"]!.GetValue<Guid>())];

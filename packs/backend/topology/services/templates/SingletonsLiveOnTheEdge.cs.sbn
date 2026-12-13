@@ -31,14 +31,20 @@ public sealed class SingletonsLiveOnTheEdge : IArchitectureRule
         {{ not_null "model" }}
 
         return [.. ServiceHostEntryPoints.All
-            .SelectMany(entryPoint => Mapped(entryPoint, Environments.Development).Concat(Mapped(entryPoint, Environments.Production)))
+            .SelectMany(entryPoint => Mapped(
+                entryPoint,
+                Environments.Development).Concat(Mapped(entryPoint, Environments.Production)))
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)];
     }
 
-    private static List<string> Mapped(Type entryPoint, string environment)
+    private static List<string> Mapped(
+        Type entryPoint,
+        string environment)
     {
-        using var host = (IMappedHost)Activator.CreateInstance(typeof(MappedHost<>).MakeGenericType(entryPoint), environment)!;
+        using var host = (IMappedHost)Activator.CreateInstance(
+            typeof(MappedHost<>).MakeGenericType(entryPoint),
+            environment)!;
         var service = "src/Services/" + entryPoint.Assembly.GetName().Name!.Split('.')[^2] + "/Host";
         return [.. host.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()

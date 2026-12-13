@@ -18,10 +18,17 @@ public static class AgentRuns
     /// <summary>AG-UI's own types, and what Microsoft.Extensions.AI puts into an update (a tool call's arguments, its result).</summary>
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
-        TypeInfoResolver = JsonTypeInfoResolver.Combine(AGUIJsonUtilities.DefaultTypeInfoResolver, AIJsonUtilities.DefaultOptions.TypeInfoResolver),
+        TypeInfoResolver = JsonTypeInfoResolver.Combine(
+            AGUIJsonUtilities.DefaultTypeInfoResolver,
+            AIJsonUtilities.DefaultOptions.TypeInfoResolver),
     };
 
-    public static async Task<IResult> RunAsync(string name, HttpRequest request, AgentConversations conversations, IDispatcher dispatcher, CancellationToken cancellationToken)
+    public static async Task<IResult> RunAsync(
+        string name,
+        HttpRequest request,
+        AgentConversations conversations,
+        IDispatcher dispatcher,
+        CancellationToken cancellationToken)
     {
         {{ not_null "request" }}
         {{ not_null "conversations" }}
@@ -39,7 +46,10 @@ public static class AgentRuns
         }
         catch (JsonException exception)
         {
-            return Problem("agents.invalid-input", $"The body is not an AG-UI run: {exception.Message}", HttpStatusCode.BadRequest);
+            return Problem(
+                "agents.invalid-input",
+                $"The body is not an AG-UI run: {exception.Message}",
+                HttpStatusCode.BadRequest);
         }
 
         if (input is null)
@@ -52,15 +62,18 @@ public static class AgentRuns
         var context = input.ToChatRequestContext(Json);
         List<ChatMessage> messages = [.. context.Messages.Where(message => message.Role != ChatRole.System && message.Role.Value != "developer")];
         var result = await dispatcher.QueryAsync(conversation.Start(messages, input.State), cancellationToken);
-        if (!result.IsSuccess)
-        {
-            return Problem(result.Error.Code, result.Error.Message, result.Error.Status);
-        }
+        if (!result.IsSuccess) return Problem(result.Error.Code, result.Error.Message, result.Error.Status);
 
         return new AgentEvents(result.Value.AsAGUIEventStreamAsync(context, cancellationToken));
     }
 
     /// <summary>The problem details every other endpoint answers an <c>ApiError</c> with: its status, its message and its code.</summary>
-    private static ProblemHttpResult Problem(string code, string message, HttpStatusCode status) =>
-        TypedResults.Problem(title: message, statusCode: (int)status, extensions: new Dictionary<string, object?> { ["code"] = code });
+    private static ProblemHttpResult Problem(
+        string code,
+        string message,
+        HttpStatusCode status) =>
+        TypedResults.Problem(
+            title: message,
+            statusCode: (int)status,
+            extensions: new Dictionary<string, object?> { ["code"] = code });
 }

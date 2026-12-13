@@ -36,7 +36,11 @@ public sealed class AzureServiceBusTests
 
                 builder.ExecutionContext.IsPublishMode.ShouldBeTrue();
                 var host = builder.Resources.Single(resource => resource.Name == "host");
-                var environment = new EnvironmentCallbackContext(builder.ExecutionContext, host, [], TestContext.Current.CancellationToken);
+                var environment = new EnvironmentCallbackContext(
+                    builder.ExecutionContext,
+                    host,
+                    [],
+                    TestContext.Current.CancellationToken);
                 foreach (var callback in host.Annotations.OfType<EnvironmentCallbackAnnotation>())
                 {
                     await callback.Callback(environment);

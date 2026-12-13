@@ -11,7 +11,12 @@ namespace {{ namespace }}.BuildingBlocks.Email;
 /// <c>Email:SmtpUserName</c> and <c>Email:SmtpPassword</c>, given together; without them nothing signs in, as with
 /// Mailpit.
 /// </summary>
-public sealed record SmtpSettings(string Host, int Port, string SenderAddress, SecureSocketOptions Security, SmtpCredentials? Credentials = null)
+public sealed record SmtpSettings(
+    string Host,
+    int Port,
+    string SenderAddress,
+    SecureSocketOptions Security,
+    SmtpCredentials? Credentials = null)
 {
     private const string MailConnectionName = "mail";
 
@@ -46,10 +51,7 @@ public sealed record SmtpSettings(string Host, int Port, string SenderAddress, S
     {
         var userName = configuration[UserNameKey];
         var password = configuration[PasswordKey];
-        if (string.IsNullOrEmpty(userName) && string.IsNullOrEmpty(password))
-        {
-            return null;
-        }
+        if (string.IsNullOrEmpty(userName) && string.IsNullOrEmpty(password)) return null;
 
         if (string.IsNullOrEmpty(userName) || string.IsNullOrEmpty(password))
         {

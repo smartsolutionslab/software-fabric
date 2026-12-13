@@ -15,18 +15,21 @@ public static class McpServerEndpoint
     public const string Route = "/mcp";
 {{~ end ~}}
 
-    /// <summary>
-    /// The MCP endpoint (streamable HTTP){{ if project["backend.auth"] != "none" }}, for signed-in callers only, as the module routes are{{ end }}.
-    /// It speaks JSON-RPC, not REST, so the OpenAPI document leaves it out.
-    /// </summary>
-    public static IEndpointConventionBuilder MapMcpServer(this IEndpointRouteBuilder endpoints)
+    extension(IEndpointRouteBuilder endpoints)
     {
-        {{ not_null "endpoints" }}
+        /// <summary>
+        /// The MCP endpoint (streamable HTTP){{ if project["backend.auth"] != "none" }}, for signed-in callers only, as the module routes are{{ end }}.
+        /// It speaks JSON-RPC, not REST, so the OpenAPI document leaves it out.
+        /// </summary>
+        public IEndpointConventionBuilder MapMcpServer()
+        {
+            {{ not_null "endpoints" }}
 
-        return endpoints.MapMcp(Route)
+            return endpoints.MapMcp(Route)
 {{~ if project["backend.auth"] != "none" ~}}
-            .RequireAuthorization()
+                .RequireAuthorization()
 {{~ end ~}}
-            .ExcludeFromDescription();
+                .ExcludeFromDescription();
+        }
     }
 }

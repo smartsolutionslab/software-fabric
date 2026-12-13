@@ -20,23 +20,26 @@ public static class ModuleApis
             && type.Name.EndsWith("Api", StringComparison.Ordinal);
     }
 
-    /// <summary>Registers every class in the module's Api project that implements a module API, scoped, for that API.</summary>
-    public static IServiceCollection AddModuleApis<TModule>(this IServiceCollection services)
-        where TModule : IModule
+    extension(IServiceCollection services)
     {
-        {{ not_null "services" }}
-
-        var implementations = typeof(TModule).Assembly.GetTypes()
-            .Where(type => type is { IsClass: true, IsAbstract: false })
-            .OrderBy(type => type.FullName, StringComparer.Ordinal);
-        foreach (var implementation in implementations)
+        /// <summary>Registers every class in the module's Api project that implements a module API, scoped, for that API.</summary>
+        public IServiceCollection AddModuleApis<TModule>()
+            where TModule : IModule
         {
-            foreach (var api in implementation.GetInterfaces().Where(IsModuleApi))
-            {
-                services.AddScoped(api, implementation);
-            }
-        }
+            {{ not_null "services" }}
 
-        return services;
+            var implementations = typeof(TModule).Assembly.GetTypes()
+                .Where(type => type is { IsClass: true, IsAbstract: false })
+                .OrderBy(type => type.FullName, StringComparer.Ordinal);
+            foreach (var implementation in implementations)
+            {
+                foreach (var api in implementation.GetInterfaces().Where(IsModuleApi))
+                {
+                    services.AddScoped(api, implementation);
+                }
+            }
+
+            return services;
+        }
     }
 }

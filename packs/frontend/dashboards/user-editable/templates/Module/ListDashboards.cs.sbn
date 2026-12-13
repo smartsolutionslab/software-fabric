@@ -5,4 +5,6 @@ using {{ namespace }}.Modules.Dashboards.Application.DTOs;
 
 namespace {{ namespace }}.Modules.Dashboards.Application.Queries.ListDashboards;
 
-public sealed record ListDashboards(Page Page, PageSize PageSize) : IQuery<Result<PagedResult<DashboardSummaryDto>{{ api_error }}>>;
+public sealed record ListDashboards(
+    Page Page,
+    PageSize PageSize) : IQuery<Result<PagedResult<DashboardSummaryDto>{{ api_error }}>>;
