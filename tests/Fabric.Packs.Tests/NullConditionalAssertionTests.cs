@@ -219,7 +219,8 @@ public sealed partial class NullConditionalAssertionTests
 
     /// <summary>
     /// Assertions in the branches of <c>#if</c>, <c>#elif</c> and <c>#else</c>, nested and inside a method body: some build
-    /// compiles each, whichever the parse leaves disabled; one statement starts before its <c>#if</c>. And assertions, classes and aliases written as escaped
+    /// compiles each, whichever the parse leaves disabled; statements start before their <c>#if</c>, where only one
+    /// branch of several asserts, in a nested chain too, or end after one that chooses the receiver. And assertions, classes and aliases written as escaped
     /// identifiers, which name the same thing; one alias is declared inside an <c>#if</c>.
     /// </summary>
     private const string ShouldlyBranchesProbe = """
@@ -251,11 +252,75 @@ public sealed partial class NullConditionalAssertionTests
         #else
                     .ShouldBe(10); // skipped
         #endif
+                actual?.Length
+        #if DEBUG
+                    .ToString();
+        #elif TRACE
+                    .ShouldBe(2); // skipped
+        #else
+                    .ToString();
+        #endif
+        #if NEVER
+                actual?.Length
+        #if DEBUG
+                    .ToString();
+        #elif TRACE
+                    .ShouldBe(4); // skipped
+        #else
+                    .ToString();
+        #endif
+        #endif
+        #if TRACE
+                actual?.Length
+        #else
+                actual!.Length
+        #endif
+                    .ShouldBe(5); // skipped
+        #if TRACE
+                actual!.Length
+        #else
+                actual!.Trim().Length
+        #endif
+                    .ShouldBe(6);
                 actual?.Length.@ShouldBe(3); // skipped
                 consume?.Invoke(Shouldly.@Should.Throw<InvalidOperationException>(Fail).Message); // skipped
                 consume?.Invoke(E.Throw<InvalidOperationException>(Fail).Message); // skipped
                 consume?.Invoke(@U.Throw<InvalidOperationException>(Fail).Message); // skipped
                 consume?.Invoke(Z.Throw<InvalidOperationException>(Fail).Message); // skipped
+                consume!.Invoke(actual ?? "none");
+        """ + ProbeTail;
+
+    /// <summary>
+    /// More symbols than the rule reads every combination of: the assertion only a build with <c>TRACE</c> and without
+    /// <c>DEBUG</c> compiles is still named. In no project.
+    /// </summary>
+    private const string ShouldlyManySymbolsProbe = ProbeHead + """
+        #if S1
+        #endif
+        #if S2
+        #endif
+        #if S3
+        #endif
+        #if S4
+        #endif
+        #if S5
+        #endif
+        #if S6
+        #endif
+        #if S7
+        #endif
+        #if S8
+        #endif
+        #if S9
+        #endif
+                actual?.Length
+        #if DEBUG
+                    .ToString();
+        #elif TRACE
+                    .ShouldBe(2); // skipped
+        #else
+                    .ToString();
+        #endif
                 consume!.Invoke(actual ?? "none");
         """ + ProbeTail;
 
@@ -282,9 +347,70 @@ public sealed partial class NullConditionalAssertionTests
         #else
                     .Should().Be(10); // skipped
         #endif
+                actual?.Length
+        #if DEBUG
+                    .ToString();
+        #elif TRACE
+                    .Should().Be(2); // skipped
+        #else
+                    .ToString();
+        #endif
+        #if NEVER
+                actual?.Length
+        #if DEBUG
+                    .ToString();
+        #elif TRACE
+                    .Should().Be(4); // skipped
+        #else
+                    .ToString();
+        #endif
+        #endif
+        #if TRACE
+                actual?.Length
+        #else
+                actual!.Length
+        #endif
+                    .Should().Be(5); // skipped
+        #if TRACE
+                actual!.Length
+        #else
+                actual!.Trim().Length
+        #endif
+                    .Should().Be(6);
                 actual?.Length.@Should().Be(3); // skipped
                 var fail = Fail;
                 consume!.Invoke(actual ?? fail.Method.Name);
+        """ + ProbeTail;
+
+    /// <summary>The same for AwesomeAssertions.</summary>
+    private const string AwesomeAssertionsManySymbolsProbe = ProbeHead + """
+        #if S1
+        #endif
+        #if S2
+        #endif
+        #if S3
+        #endif
+        #if S4
+        #endif
+        #if S5
+        #endif
+        #if S6
+        #endif
+        #if S7
+        #endif
+        #if S8
+        #endif
+        #if S9
+        #endif
+                actual?.Length
+        #if DEBUG
+                    .ToString();
+        #elif TRACE
+                    .Should().Be(2); // skipped
+        #else
+                    .ToString();
+        #endif
+                consume!.Invoke(actual ?? "none");
         """ + ProbeTail;
 
     /// <summary>AwesomeAssertions' actions through a static import; the assertion is still <c>Should()</c>.</summary>
@@ -512,6 +638,7 @@ public sealed partial class NullConditionalAssertionTests
             ("tests/Architecture.Tests/StaticImportProbe.cs", ProbeNamed(ShouldlyStaticImportProbe, "StaticImportProbe")),
             ("tests/Probes/OtherClassesProbe.cs", ProbeNamed(ShouldlyOtherClassesProbe, "OtherClassesProbe")),
             ("tests/Architecture.Tests/BranchesProbe.cs", ProbeNamed(ShouldlyBranchesProbe, "BranchesProbe")),
+            ("tests/Probes/ManySymbolsProbe.cs", ProbeNamed(ShouldlyManySymbolsProbe, "ManySymbolsProbe")),
         ];
 
         NamedLinesShouldBeTheSkippedOnes(project, probes);
@@ -527,6 +654,7 @@ public sealed partial class NullConditionalAssertionTests
             ("tests/Probes/StaticCallProbe.cs", ProbeNamed(AwesomeAssertionsStaticCallProbe, "StaticCallProbe")),
             ("tests/Probes/ChainProbe.cs", ProbeNamed(AwesomeAssertionsChainProbe, "ChainProbe")),
             ("tests/Architecture.Tests/BranchesProbe.cs", ProbeNamed(AwesomeAssertionsBranchesProbe, "BranchesProbe")),
+            ("tests/Probes/ManySymbolsProbe.cs", ProbeNamed(AwesomeAssertionsManySymbolsProbe, "ManySymbolsProbe")),
         ];
 
         NamedLinesShouldBeTheSkippedOnes(project, probes);
