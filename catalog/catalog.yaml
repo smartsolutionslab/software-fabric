@@ -152,7 +152,6 @@ dimensions:
         conflicts:
           - "backend.api-protocols has grpc"
           - "frontend.dashboards has generative"
-          - "frontend.agent-ui == ag-ui"
 
   backend.guards:
     scope: project
