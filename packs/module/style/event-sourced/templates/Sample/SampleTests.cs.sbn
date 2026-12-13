@@ -12,11 +12,17 @@ public class SampleTests
     {
         var id = SampleId.New();
 
-        var sample = Sample.Create(id, SampleName.From("Ada"));
+        var sample = Sample.Create(
+            id,
+            SampleName.From("Ada"));
 
         {{ `sample.Id` | should_be `id` }};
         {{ `sample.Name` | should_be `SampleName.From("Ada")` }};
-        {{ should_be (should_have_single_item `((IEventSourced)sample).PendingEvents`) (strict ? `new SampleCreated(id, SampleName.From("Ada"))` : `new SampleCreated(id.Value, "Ada")`) }};
+        {{ should_be (should_have_single_item `((IEventSourced)sample).PendingEvents`) (strict ? `new SampleCreated(
+            id,
+            SampleName.From("Ada"))` : `new SampleCreated(
+            id.Value,
+            "Ada")`) }};
     }
 
     {{ test_attribute }}

@@ -25,14 +25,13 @@ public sealed class KeycloakRoleClaims : IClaimsTransformation
 
         // ASP.NET may transform the same principal more than once per request; a role already there is not added again.
         var missing = Roles(identity.FindFirst("realm_access")?.Value, access => access)
-            .Concat(Roles(identity.FindFirst("resource_access")?.Value, access => access.TryGetProperty(ApiClient, out var client) ? client : default))
+            .Concat(Roles(
+                identity.FindFirst("resource_access")?.Value,
+                access => access.TryGetProperty(ApiClient, out var client) ? client : default))
             .Distinct(StringComparer.Ordinal)
             .Where(role => !identity.HasClaim(ClaimTypes.Role, role))
             .ToList();
-        if (missing.Count == 0)
-        {
-            return Task.FromResult(principal);
-        }
+        if (missing.Count == 0) return Task.FromResult(principal);
 
         var transformed = principal.Clone();
         ((ClaimsIdentity)transformed.Identity!).AddClaims(missing.Select(role => new Claim(ClaimTypes.Role, role)));
@@ -40,16 +39,17 @@ public sealed class KeycloakRoleClaims : IClaimsTransformation
     }
 
     /// <summary>The <c>roles</c> array of the object <paramref name="select"/> picks from the claim's JSON, or none.</summary>
-    private static List<string> Roles(string? json, Func<JsonElement, JsonElement> select)
+    private static List<string> Roles(
+        string? json,
+        Func<JsonElement, JsonElement> select)
     {
-        if (json is null)
-        {
-            return [];
-        }
+        if (json is null) return [];
 
         using var document = JsonDocument.Parse(json);
         var holder = select(document.RootElement);
-        return holder.ValueKind == JsonValueKind.Object && holder.TryGetProperty("roles", out var roles) && roles.ValueKind == JsonValueKind.Array
+        return holder.ValueKind == JsonValueKind.Object && holder.TryGetProperty(
+            "roles",
+            out var roles) && roles.ValueKind == JsonValueKind.Array
             ? [.. roles.EnumerateArray().Select(role => role.GetString()).OfType<string>()]
             : [];
     }

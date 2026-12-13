@@ -23,7 +23,10 @@ public sealed class ModuleEventStore
     private readonly IReadOnlyDictionary<string, Type> domainEvents;
     private readonly JsonSerializerOptions json = SerializerOptions();
 
-    private ModuleEventStore(string category, IReadOnlyList<Type> adapters, IReadOnlyDictionary<string, Type> domainEvents)
+    private ModuleEventStore(
+        string category,
+        IReadOnlyList<Type> adapters,
+        IReadOnlyDictionary<string, Type> domainEvents)
     {
         this.category = category;
         Adapters = adapters;
@@ -45,16 +48,15 @@ public sealed class ModuleEventStore
             .Where(type => type is { IsClass: true, IsAbstract: false }
                 && type.GetConstructors().Any(constructor => constructor.GetParameters().Any(parameter => parameter.ParameterType == typeof(ModuleEventStore))))
             .ToList();
-        if (adapters.Count == 0)
-        {
-            return null;
-        }
+        if (adapters.Count == 0) return null;
 
         // <Namespace>.Modules.<Module>.Infrastructure: the module's Domain assembly follows from the name.
         var name = infrastructure.GetName().Name!;
         var domain = Assembly.Load(name[..name.LastIndexOf('.')] + ".Domain");
         var category = adapters
-            .Select(adapter => adapter.GetField(CategoryConstant, BindingFlags.Public | BindingFlags.Static)?.GetRawConstantValue())
+            .Select(adapter => adapter.GetField(
+                CategoryConstant,
+                BindingFlags.Public | BindingFlags.Static)?.GetRawConstantValue())
             .OfType<string>()
             .FirstOrDefault()
             ?? throw new InvalidOperationException($"{name} has no adapter declaring the module's category ({CategoryConstant}).");
@@ -63,7 +65,9 @@ public sealed class ModuleEventStore
             .ToList();
 
         // An event is stored under its type's name; two events of one module may not share it.
-        var shared = events.GroupBy(type => type.Name, StringComparer.Ordinal).FirstOrDefault(group => group.Count() > 1);
+        var shared = events.GroupBy(
+            type => type.Name,
+            StringComparer.Ordinal).FirstOrDefault(group => group.Count() > 1);
         if (shared is not null)
         {
             throw new InvalidOperationException($"{string.Join(" and ", shared.Select(type => type.FullName))} share the name {shared.Key}, under which KurrentDB stores an event.");
@@ -93,7 +97,11 @@ public sealed class ModuleEventStore
         {{ not_null "domainEvent" }}
 
         var type = domainEvent.GetType();
-        return new EventData(Uuid.NewUuid(), type.Name, JsonSerializer.SerializeToUtf8Bytes(domainEvent, type, json), contentType: ContentType);
+        return new EventData(
+            Uuid.NewUuid(),
+            type.Name,
+            JsonSerializer.SerializeToUtf8Bytes(domainEvent, type, json),
+            contentType: ContentType);
     }
 
     public IDomainEvent FromRecord(EventRecord record)

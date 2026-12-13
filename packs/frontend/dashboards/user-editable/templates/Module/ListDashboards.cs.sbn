@@ -3,4 +3,6 @@ using {{ namespace }}.Modules.Dashboards.Application.DTOs;
 
 namespace {{ namespace }}.Modules.Dashboards.Application.Queries.ListDashboards;
 
-public sealed record ListDashboards(Page Page, PageSize PageSize) : IQuery<Result<PagedResult<DashboardSummaryDto>, ApiError>>;
+public sealed record ListDashboards(
+    Page Page,
+    PageSize PageSize) : IQuery<Result<PagedResult<DashboardSummaryDto>, ApiError>>;

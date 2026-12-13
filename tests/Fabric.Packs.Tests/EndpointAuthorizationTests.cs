@@ -82,7 +82,9 @@ public sealed class EndpointAuthorizationTests
 
         public sealed class BillingModule : IModule
         {
-            public void AddServices(IServiceCollection services, IConfiguration configuration) =>
+            public void AddServices(
+                IServiceCollection services,
+                IConfiguration configuration) =>
                 services.AddModuleInfrastructure<BillingModule>(configuration);
 
             public void MapEndpoints(IEndpointRouteBuilder endpoints)

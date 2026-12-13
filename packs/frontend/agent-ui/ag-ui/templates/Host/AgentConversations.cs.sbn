@@ -8,7 +8,9 @@ public sealed partial class AgentConversations
 {
     private readonly Dictionary<string, AgentConversation> byName;
 
-    private AgentConversations(Dictionary<string, AgentConversation> byName, IReadOnlyList<string> problems)
+    private AgentConversations(
+        Dictionary<string, AgentConversation> byName,
+        IReadOnlyList<string> problems)
     {
         this.byName = byName;
         Problems = problems;

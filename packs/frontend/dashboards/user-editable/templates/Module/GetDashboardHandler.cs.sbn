@@ -25,26 +25,40 @@ using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
 namespace {{ namespace }}.Modules.Dashboards.Application.Queries.GetDashboard;
 
 {{~ if event_sourced ~}}
-public sealed class GetDashboardHandler(IDashboardsAggregateStore aggregates, ICurrentUser user) : IQueryHandler<GetDashboard, Result<DashboardDto, ApiError>>
+public sealed class GetDashboardHandler(
+    IDashboardsAggregateStore aggregates,
+    ICurrentUser user) : IQueryHandler<GetDashboard, Result<DashboardDto, ApiError>>
 {{~ else ~}}
-public sealed class GetDashboardHandler(IDashboardStore dashboards, ICurrentUser user) : IQueryHandler<GetDashboard, Result<DashboardDto, ApiError>>
+public sealed class GetDashboardHandler(
+    IDashboardStore dashboards,
+    ICurrentUser user) : IQueryHandler<GetDashboard, Result<DashboardDto, ApiError>>
 {{~ end ~}}
 {
-    public async Task<Result<DashboardDto, ApiError>> HandleAsync(GetDashboard query, CancellationToken cancellationToken)
+    public async Task<Result<DashboardDto, ApiError>> HandleAsync(
+        GetDashboard query,
+        CancellationToken cancellationToken)
     {
         {{ not_null "query" }}
 
+{{~ if typed ~}}
+        if (user.Subject is not { } owner) return {{ fail "DashboardDto" "DashboardsFailures.NotSignedIn()" }};
+{{~ else ~}}
         if (user.Subject is not { } owner)
         {
             return {{ fail "DashboardDto" "DashboardsFailures.NotSignedIn()" }};
         }
+{{~ end ~}}
 {{~ if ddd ~}}
 
         // The empty Guid is no one's dashboard, and no dashboard's id can be made of it.
+{{~ if typed ~}}
+        if (query.Id == Guid.Empty) return {{ fail "DashboardDto" "DashboardsFailures.NotFound(query.Id)" }};
+{{~ else ~}}
         if (query.Id == Guid.Empty)
         {
             return {{ fail "DashboardDto" "DashboardsFailures.NotFound(query.Id)" }};
         }
+{{~ end ~}}
 {{~ end ~}}
 
 {{~ if event_sourced && option ~}}
@@ -64,19 +78,29 @@ public sealed class GetDashboardHandler(IDashboardStore dashboards, ICurrentUser
 
         return {{ ok "DashboardDto" "dashboard.ToDashboardDto()" }};
 {{~ else if option ~}}
-        var found = await dashboards.ReadAsync({{ if ddd }}DashboardId.From(query.Id), DashboardOwner.From(owner){{ else }}query.Id, owner{{ end }}, cancellationToken);
-        if (!found.HasValue)
-        {
-            return {{ fail "DashboardDto" "DashboardsFailures.NotFound(query.Id)" }};
-        }
+        var found = await dashboards.ReadAsync(
+{{~ if ddd ~}}
+            DashboardId.From(query.Id),
+            DashboardOwner.From(owner),
+{{~ else ~}}
+            query.Id,
+            owner,
+{{~ end ~}}
+            cancellationToken);
+        if (!found.HasValue) return {{ fail "DashboardDto" "DashboardsFailures.NotFound(query.Id)" }};
 
         return {{ ok "DashboardDto" "found.Value.ToDashboardDto()" }};
 {{~ else ~}}
-        var dashboard = await dashboards.ReadAsync({{ if ddd }}DashboardId.From(query.Id), DashboardOwner.From(owner){{ else }}query.Id, owner{{ end }}, cancellationToken);
-        if (dashboard is null)
-        {
-            return {{ fail "DashboardDto" "DashboardsFailures.NotFound(query.Id)" }};
-        }
+        var dashboard = await dashboards.ReadAsync(
+{{~ if ddd ~}}
+            DashboardId.From(query.Id),
+            DashboardOwner.From(owner),
+{{~ else ~}}
+            query.Id,
+            owner,
+{{~ end ~}}
+            cancellationToken);
+        if (dashboard is null) return {{ fail "DashboardDto" "DashboardsFailures.NotFound(query.Id)" }};
 
         return {{ ok "DashboardDto" "dashboard.ToDashboardDto()" }};
 {{~ end ~}}

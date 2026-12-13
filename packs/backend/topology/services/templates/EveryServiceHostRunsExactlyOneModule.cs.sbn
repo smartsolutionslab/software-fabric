@@ -16,7 +16,9 @@ public sealed class EveryServiceHostRunsExactlyOneModule : IArchitectureRule
     {
         {{ not_null "model" }}
 
-        var assemblies = model.ModuleAssemblies.ToDictionary(assembly => assembly.GetName().Name!, StringComparer.Ordinal);
+        var assemblies = model.ModuleAssemblies.ToDictionary(
+            assembly => assembly.GetName().Name!,
+            StringComparer.Ordinal);
         foreach (var (service, references) in ServiceHostReferences.Read())
         {
             var apis = references

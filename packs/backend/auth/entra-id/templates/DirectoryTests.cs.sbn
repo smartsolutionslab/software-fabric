@@ -12,7 +12,9 @@ public class DirectoryTests({{ integration_fixture }})
         // The stand-in's user outsider belongs to a directory of its own, which the AppHost does not give the host.
         using var client = await {{ signed_in_host_client "\"outsider\"" }};
 
-        using var response = await client.GetAsync(new Uri("/me", UriKind.Relative), {{ test_cancellation_token }});
+        using var response = await client.GetAsync(
+            new Uri("/me", UriKind.Relative),
+            {{ test_cancellation_token }});
 
         {{ should_be "response.StatusCode" "HttpStatusCode.Unauthorized" }};
     }

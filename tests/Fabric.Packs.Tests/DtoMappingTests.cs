@@ -12,15 +12,24 @@ public sealed class DtoMappingTests
 
         namespace Shop.Modules.Billing.Application.Queries.Invoices;
 
-        public sealed record InvoiceRow(string Number, decimal Total);
+        public sealed record InvoiceRow(
+            string Number,
+            decimal Total);
 
-        public sealed record InvoiceDto(string Number, decimal Total);
+        public sealed record InvoiceDto(
+            string Number,
+            decimal Total);
 
         public static class InvoiceRowMappings
         {
-            public static InvoiceDto ToInvoiceDto(this InvoiceRow row) => ToInvoiceDtoExpression().Compile()(row);
+            extension(InvoiceRow row)
+            {
+                public InvoiceDto ToInvoiceDto() => ToInvoiceDtoExpression().Compile()(row);
+            }
 
-            public static Expression<Func<InvoiceRow, InvoiceDto>> ToInvoiceDtoExpression() => row => new InvoiceDto(row.Number, row.Total);
+            public static Expression<Func<InvoiceRow, InvoiceDto>> ToInvoiceDtoExpression() => row => new InvoiceDto(
+                row.Number,
+                row.Total);
         }
 
         public sealed record GetInvoice(string Number) : IQuery<Result<InvoiceDto, ApiError>>;
@@ -35,7 +44,9 @@ public sealed class DtoMappingTests
 
         public sealed class GetInvoiceHandler : IQueryHandler<GetInvoice, Result<InvoiceDto, ApiError>>
         {
-            public async Task<Result<InvoiceDto, ApiError>> HandleAsync(GetInvoice query, CancellationToken cancellationToken)
+            public async Task<Result<InvoiceDto, ApiError>> HandleAsync(
+                GetInvoice query,
+                CancellationToken cancellationToken)
             {
                 await Task.Yield();
                 return Success(new InvoiceRow(query.Number, 10m).ToInvoiceDto());
@@ -46,7 +57,9 @@ public sealed class DtoMappingTests
         {
             private static readonly InvoiceRow[] Rows = [new("INV-1", 10m), new("INV-2", 20m)];
 
-            public async Task<Result<IReadOnlyList<InvoiceDto>, ApiError>> HandleAsync(ListInvoices query, CancellationToken cancellationToken)
+            public async Task<Result<IReadOnlyList<InvoiceDto>, ApiError>> HandleAsync(
+                ListInvoices query,
+                CancellationToken cancellationToken)
             {
                 await Task.Yield();
                 InvoiceDto[] invoices = [.. Rows.AsQueryable().Select(InvoiceRowMappings.ToInvoiceDtoExpression())];
@@ -56,7 +69,9 @@ public sealed class DtoMappingTests
 
         public sealed class FindInvoiceHandler : IQueryHandler<FindInvoice, Result<InvoiceDto, ApiError>>
         {
-            public async Task<Result<InvoiceDto, ApiError>> HandleAsync(FindInvoice query, CancellationToken cancellationToken)
+            public async Task<Result<InvoiceDto, ApiError>> HandleAsync(
+                FindInvoice query,
+                CancellationToken cancellationToken)
             {
                 await Task.Yield();
                 return Success(new InvoiceDto(query.Number, 10m));
@@ -67,17 +82,23 @@ public sealed class DtoMappingTests
         {
             private static readonly InvoiceRow[] Rows = [new("INV-1", 10m), new("INV-2", 20m)];
 
-            public async Task<Result<IReadOnlyList<InvoiceDto>, ApiError>> HandleAsync(SearchInvoices query, CancellationToken cancellationToken)
+            public async Task<Result<IReadOnlyList<InvoiceDto>, ApiError>> HandleAsync(
+                SearchInvoices query,
+                CancellationToken cancellationToken)
             {
                 await Task.Yield();
-                InvoiceDto[] invoices = [.. Rows.AsQueryable().Where(row => row.Total >= query.Minimum).Select(row => new InvoiceDto(row.Number, row.Total))];
+                InvoiceDto[] invoices = [.. Rows.AsQueryable().Where(row => row.Total >= query.Minimum).Select(row => new InvoiceDto(
+                    row.Number,
+                    row.Total))];
                 return Success<IReadOnlyList<InvoiceDto>>(invoices);
             }
         }
 
         public sealed class LatestInvoiceHandler : IQueryHandler<LatestInvoice, Result<InvoiceDto, ApiError>>
         {
-            public async Task<Result<InvoiceDto, ApiError>> HandleAsync(LatestInvoice query, CancellationToken cancellationToken)
+            public async Task<Result<InvoiceDto, ApiError>> HandleAsync(
+                LatestInvoice query,
+                CancellationToken cancellationToken)
             {
                 await Task.Yield();
                 return Success(ToDto(new InvoiceRow("INV-9", 90m)));

@@ -11,20 +11,44 @@ namespace {{ namespace }}.Modules.Dashboards.Infrastructure;
 public sealed class DashboardStore(DashboardsDbContext context) : IDashboardStore
 {
 {{~ if option ~}}
-    public async Task<Option<Dashboard>> FindAsync(Guid id, string owner, CancellationToken cancellationToken) =>
-        Found(await context.Set<Dashboard>().SingleOrDefaultAsync(dashboard => dashboard.Id == id && dashboard.Owner == owner, cancellationToken));
+    public async Task<Option<Dashboard>> FindAsync(
+        Guid id,
+        string owner,
+        CancellationToken cancellationToken) =>
+        Found(await context.Set<Dashboard>().SingleOrDefaultAsync(
+            dashboard => dashboard.Id == id && dashboard.Owner == owner,
+            cancellationToken));
 
-    public async Task<Option<Dashboard>> ReadAsync(Guid id, string owner, CancellationToken cancellationToken) =>
-        Found(await context.Set<Dashboard>().AsNoTracking().SingleOrDefaultAsync(dashboard => dashboard.Id == id && dashboard.Owner == owner, cancellationToken));
+    public async Task<Option<Dashboard>> ReadAsync(
+        Guid id,
+        string owner,
+        CancellationToken cancellationToken) =>
+        Found(await context.Set<Dashboard>().AsNoTracking().SingleOrDefaultAsync(
+            dashboard => dashboard.Id == id && dashboard.Owner == owner,
+            cancellationToken));
 {{~ else ~}}
-    public Task<Dashboard?> FindAsync(Guid id, string owner, CancellationToken cancellationToken) =>
-        context.Set<Dashboard>().SingleOrDefaultAsync(dashboard => dashboard.Id == id && dashboard.Owner == owner, cancellationToken);
+    public Task<Dashboard?> FindAsync(
+        Guid id,
+        string owner,
+        CancellationToken cancellationToken) =>
+        context.Set<Dashboard>().SingleOrDefaultAsync(
+            dashboard => dashboard.Id == id && dashboard.Owner == owner,
+            cancellationToken);
 
-    public Task<Dashboard?> ReadAsync(Guid id, string owner, CancellationToken cancellationToken) =>
-        context.Set<Dashboard>().AsNoTracking().SingleOrDefaultAsync(dashboard => dashboard.Id == id && dashboard.Owner == owner, cancellationToken);
+    public Task<Dashboard?> ReadAsync(
+        Guid id,
+        string owner,
+        CancellationToken cancellationToken) =>
+        context.Set<Dashboard>().AsNoTracking().SingleOrDefaultAsync(
+            dashboard => dashboard.Id == id && dashboard.Owner == owner,
+            cancellationToken);
 {{~ end ~}}
 
-    public async Task<PagedResult<Dashboard>> ListAsync(string owner, Page page, PageSize pageSize, CancellationToken cancellationToken)
+    public async Task<PagedResult<Dashboard>> ListAsync(
+        string owner,
+        Page page,
+        PageSize pageSize,
+        CancellationToken cancellationToken)
     {
         {{ not_null "page" }}
         {{ not_null "pageSize" }}
@@ -40,7 +64,9 @@ public sealed class DashboardStore(DashboardsDbContext context) : IDashboardStor
         return new PagedResult<Dashboard>(items, total, page.Value, pageSize.Value);
     }
 
-    public async Task<IReadOnlyList<Dashboard>> AllAsync(string owner, CancellationToken cancellationToken) =>
+    public async Task<IReadOnlyList<Dashboard>> AllAsync(
+        string owner,
+        CancellationToken cancellationToken) =>
         await context.Set<Dashboard>().AsNoTracking()
             .Where(dashboard => dashboard.Owner == owner)
             .OrderBy(dashboard => dashboard.Name)
@@ -71,20 +97,44 @@ namespace {{ namespace }}.Modules.Dashboards.Infrastructure;
 public sealed class DashboardStore(DashboardsDbContext context) : IDashboardStore
 {
 {{~ if option ~}}
-    public async Task<Option<Dashboard>> FindAsync(DashboardId id, DashboardOwner owner, CancellationToken cancellationToken) =>
-        Found(await context.Set<Dashboard>().SingleOrDefaultAsync(dashboard => dashboard.Id == id && dashboard.Owner == owner, cancellationToken));
+    public async Task<Option<Dashboard>> FindAsync(
+        DashboardId id,
+        DashboardOwner owner,
+        CancellationToken cancellationToken) =>
+        Found(await context.Set<Dashboard>().SingleOrDefaultAsync(
+            dashboard => dashboard.Id == id && dashboard.Owner == owner,
+            cancellationToken));
 
-    public async Task<Option<Dashboard>> ReadAsync(DashboardId id, DashboardOwner owner, CancellationToken cancellationToken) =>
-        Found(await context.Set<Dashboard>().AsNoTracking().SingleOrDefaultAsync(dashboard => dashboard.Id == id && dashboard.Owner == owner, cancellationToken));
+    public async Task<Option<Dashboard>> ReadAsync(
+        DashboardId id,
+        DashboardOwner owner,
+        CancellationToken cancellationToken) =>
+        Found(await context.Set<Dashboard>().AsNoTracking().SingleOrDefaultAsync(
+            dashboard => dashboard.Id == id && dashboard.Owner == owner,
+            cancellationToken));
 {{~ else ~}}
-    public Task<Dashboard?> FindAsync(DashboardId id, DashboardOwner owner, CancellationToken cancellationToken) =>
-        context.Set<Dashboard>().SingleOrDefaultAsync(dashboard => dashboard.Id == id && dashboard.Owner == owner, cancellationToken);
+    public Task<Dashboard?> FindAsync(
+        DashboardId id,
+        DashboardOwner owner,
+        CancellationToken cancellationToken) =>
+        context.Set<Dashboard>().SingleOrDefaultAsync(
+            dashboard => dashboard.Id == id && dashboard.Owner == owner,
+            cancellationToken);
 
-    public Task<Dashboard?> ReadAsync(DashboardId id, DashboardOwner owner, CancellationToken cancellationToken) =>
-        context.Set<Dashboard>().AsNoTracking().SingleOrDefaultAsync(dashboard => dashboard.Id == id && dashboard.Owner == owner, cancellationToken);
+    public Task<Dashboard?> ReadAsync(
+        DashboardId id,
+        DashboardOwner owner,
+        CancellationToken cancellationToken) =>
+        context.Set<Dashboard>().AsNoTracking().SingleOrDefaultAsync(
+            dashboard => dashboard.Id == id && dashboard.Owner == owner,
+            cancellationToken);
 {{~ end ~}}
 
-    public async Task<PagedResult<Dashboard>> ListAsync(DashboardOwner owner, Page page, PageSize pageSize, CancellationToken cancellationToken)
+    public async Task<PagedResult<Dashboard>> ListAsync(
+        DashboardOwner owner,
+        Page page,
+        PageSize pageSize,
+        CancellationToken cancellationToken)
     {
         {{ not_null "page" }}
         {{ not_null "pageSize" }}
@@ -100,7 +150,9 @@ public sealed class DashboardStore(DashboardsDbContext context) : IDashboardStor
         return new PagedResult<Dashboard>(items, total, page.Value, pageSize.Value);
     }
 
-    public async Task<IReadOnlyList<Dashboard>> AllAsync(DashboardOwner owner, CancellationToken cancellationToken) =>
+    public async Task<IReadOnlyList<Dashboard>> AllAsync(
+        DashboardOwner owner,
+        CancellationToken cancellationToken) =>
         await context.Set<Dashboard>().AsNoTracking()
             .Where(dashboard => dashboard.Owner == owner)
             .OrderBy(dashboard => dashboard.Name)
@@ -129,7 +181,11 @@ namespace {{ namespace }}.Modules.Dashboards.Infrastructure;
 /// <summary>Every read filters by owner here: a user lists only their own dashboards. The module's unit of work saves what is recorded.</summary>
 public sealed class DashboardStore(DashboardsDbContext context) : IDashboardStore
 {
-    public async Task<PagedResult<DashboardRow>> ListAsync(DashboardOwner owner, Page page, PageSize pageSize, CancellationToken cancellationToken)
+    public async Task<PagedResult<DashboardRow>> ListAsync(
+        DashboardOwner owner,
+        Page page,
+        PageSize pageSize,
+        CancellationToken cancellationToken)
     {
         {{ not_null "owner" }}
         {{ not_null "page" }}
@@ -146,7 +202,9 @@ public sealed class DashboardStore(DashboardsDbContext context) : IDashboardStor
         return new PagedResult<DashboardRow>(items, total, page.Value, pageSize.Value);
     }
 
-    public async Task<IReadOnlyList<DashboardRow>> AllAsync(DashboardOwner owner, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<DashboardRow>> AllAsync(
+        DashboardOwner owner,
+        CancellationToken cancellationToken)
     {
         {{ not_null "owner" }}
 
@@ -157,11 +215,15 @@ public sealed class DashboardStore(DashboardsDbContext context) : IDashboardStor
             .ToListAsync(cancellationToken);
     }
 
-    public async Task RecordAsync(Dashboard dashboard, CancellationToken cancellationToken)
+    public async Task RecordAsync(
+        Dashboard dashboard,
+        CancellationToken cancellationToken)
     {
         {{ not_null "dashboard" }}
 
-        var row = await context.Set<DashboardRow>().SingleOrDefaultAsync(row => row.Id == dashboard.Id.Value, cancellationToken);
+        var row = await context.Set<DashboardRow>().SingleOrDefaultAsync(
+            row => row.Id == dashboard.Id.Value,
+            cancellationToken);
         if (dashboard.IsRemoved())
         {
             if (row is not null)

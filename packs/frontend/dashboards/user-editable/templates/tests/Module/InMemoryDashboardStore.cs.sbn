@@ -20,27 +20,45 @@ internal sealed class InMemoryDashboardStore : IDashboardStore
     public int Saves { get; private set; }
 
 {{~ if option ~}}
-    public Task<Option<Dashboard>> FindAsync(Guid id, string owner, CancellationToken cancellationToken) =>
+    public Task<Option<Dashboard>> FindAsync(
+        Guid id,
+        string owner,
+        CancellationToken cancellationToken) =>
         Task.FromResult(Owned(owner).Where(dashboard => dashboard.Id == id).Select(Option<Dashboard>.Some).SingleOrDefault());
 
-    public Task<Option<Dashboard>> ReadAsync(Guid id, string owner, CancellationToken cancellationToken) =>
+    public Task<Option<Dashboard>> ReadAsync(
+        Guid id,
+        string owner,
+        CancellationToken cancellationToken) =>
         FindAsync(id, owner, cancellationToken);
 {{~ else ~}}
-    public Task<Dashboard?> FindAsync(Guid id, string owner, CancellationToken cancellationToken) =>
+    public Task<Dashboard?> FindAsync(
+        Guid id,
+        string owner,
+        CancellationToken cancellationToken) =>
         Task.FromResult(Owned(owner).SingleOrDefault(dashboard => dashboard.Id == id));
 
-    public Task<Dashboard?> ReadAsync(Guid id, string owner, CancellationToken cancellationToken) =>
+    public Task<Dashboard?> ReadAsync(
+        Guid id,
+        string owner,
+        CancellationToken cancellationToken) =>
         FindAsync(id, owner, cancellationToken);
 {{~ end ~}}
 
-    public Task<PagedResult<Dashboard>> ListAsync(string owner, Page page, PageSize pageSize, CancellationToken cancellationToken)
+    public Task<PagedResult<Dashboard>> ListAsync(
+        string owner,
+        Page page,
+        PageSize pageSize,
+        CancellationToken cancellationToken)
     {
         List<Dashboard> owned = [.. Owned(owner)];
         List<Dashboard> items = [.. owned.Skip(page.Skip(pageSize)).Take(pageSize.Value)];
         return Task.FromResult(new PagedResult<Dashboard>(items, owned.Count, page.Value, pageSize.Value));
     }
 
-    public Task<IReadOnlyList<Dashboard>> AllAsync(string owner, CancellationToken cancellationToken) =>
+    public Task<IReadOnlyList<Dashboard>> AllAsync(
+        string owner,
+        CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<Dashboard>>([.. Owned(owner)]);
 
     public void Add(Dashboard dashboard) => added.Add(dashboard);
@@ -58,7 +76,9 @@ internal sealed class InMemoryDashboardStore : IDashboardStore
     }
 
     private IEnumerable<Dashboard> Owned(string owner) =>
-        stored.Where(dashboard => dashboard.Owner == owner).OrderBy(dashboard => dashboard.Name, StringComparer.Ordinal).ThenBy(dashboard => dashboard.Id);
+        stored.Where(dashboard => dashboard.Owner == owner).OrderBy(
+            dashboard => dashboard.Name,
+            StringComparer.Ordinal).ThenBy(dashboard => dashboard.Id);
 }
 {{ else if module.values["module.style"] == "ddd" ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
@@ -84,27 +104,45 @@ internal sealed class InMemoryDashboardStore : IDashboardStore, IDashboardsUnitO
     public int Saves { get; private set; }
 
 {{~ if option ~}}
-    public Task<Option<Dashboard>> FindAsync(DashboardId id, DashboardOwner owner, CancellationToken cancellationToken) =>
+    public Task<Option<Dashboard>> FindAsync(
+        DashboardId id,
+        DashboardOwner owner,
+        CancellationToken cancellationToken) =>
         Task.FromResult(Owned(owner).Where(dashboard => dashboard.Id == id).Select(Option<Dashboard>.Some).SingleOrDefault());
 
-    public Task<Option<Dashboard>> ReadAsync(DashboardId id, DashboardOwner owner, CancellationToken cancellationToken) =>
+    public Task<Option<Dashboard>> ReadAsync(
+        DashboardId id,
+        DashboardOwner owner,
+        CancellationToken cancellationToken) =>
         FindAsync(id, owner, cancellationToken);
 {{~ else ~}}
-    public Task<Dashboard?> FindAsync(DashboardId id, DashboardOwner owner, CancellationToken cancellationToken) =>
+    public Task<Dashboard?> FindAsync(
+        DashboardId id,
+        DashboardOwner owner,
+        CancellationToken cancellationToken) =>
         Task.FromResult(Owned(owner).SingleOrDefault(dashboard => dashboard.Id == id));
 
-    public Task<Dashboard?> ReadAsync(DashboardId id, DashboardOwner owner, CancellationToken cancellationToken) =>
+    public Task<Dashboard?> ReadAsync(
+        DashboardId id,
+        DashboardOwner owner,
+        CancellationToken cancellationToken) =>
         FindAsync(id, owner, cancellationToken);
 {{~ end ~}}
 
-    public Task<PagedResult<Dashboard>> ListAsync(DashboardOwner owner, Page page, PageSize pageSize, CancellationToken cancellationToken)
+    public Task<PagedResult<Dashboard>> ListAsync(
+        DashboardOwner owner,
+        Page page,
+        PageSize pageSize,
+        CancellationToken cancellationToken)
     {
         List<Dashboard> owned = [.. Owned(owner)];
         List<Dashboard> items = [.. owned.Skip(page.Skip(pageSize)).Take(pageSize.Value)];
         return Task.FromResult(new PagedResult<Dashboard>(items, owned.Count, page.Value, pageSize.Value));
     }
 
-    public Task<IReadOnlyList<Dashboard>> AllAsync(DashboardOwner owner, CancellationToken cancellationToken) =>
+    public Task<IReadOnlyList<Dashboard>> AllAsync(
+        DashboardOwner owner,
+        CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<Dashboard>>([.. Owned(owner)]);
 
     public void Add(Dashboard dashboard) => added.Add(dashboard);
@@ -125,7 +163,9 @@ internal sealed class InMemoryDashboardStore : IDashboardStore, IDashboardsUnitO
     }
 
     private IEnumerable<Dashboard> Owned(DashboardOwner owner) =>
-        stored.Where(dashboard => dashboard.Owner == owner).OrderBy(dashboard => dashboard.Name.Value, StringComparer.Ordinal).ThenBy(dashboard => dashboard.Id.Value);
+        stored.Where(dashboard => dashboard.Owner == owner).OrderBy(
+            dashboard => dashboard.Name.Value,
+            StringComparer.Ordinal).ThenBy(dashboard => dashboard.Id.Value);
 }
 {{ else ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
@@ -155,20 +195,21 @@ internal sealed class InMemoryDashboardStore : IDashboardStore, IDashboardsUnitO
     public int Saves { get; private set; }
 
 {{~ if option ~}}
-    public Task<Option<TAggregate>> LoadAsync<TAggregate>(IAggregateId id, CancellationToken cancellationToken)
+    public Task<Option<TAggregate>> LoadAsync<TAggregate>(
+        IAggregateId id,
+        CancellationToken cancellationToken)
 {{~ else ~}}
-    public Task<TAggregate?> LoadAsync<TAggregate>(IAggregateId id, CancellationToken cancellationToken)
+    public Task<TAggregate?> LoadAsync<TAggregate>(
+        IAggregateId id,
+        CancellationToken cancellationToken)
 {{~ end ~}}
         where TAggregate : class, IEventSourced
     {
-        if (!streams.TryGetValue(id.Value, out var history))
-        {
 {{~ if option ~}}
-            return Task.FromResult(Option<TAggregate>.None);
+        if (!streams.TryGetValue(id.Value, out var history)) return Task.FromResult(Option<TAggregate>.None);
 {{~ else ~}}
-            return Task.FromResult<TAggregate?>(null);
+        if (!streams.TryGetValue(id.Value, out var history)) return Task.FromResult<TAggregate?>(null);
 {{~ end ~}}
-        }
 
         var aggregate = (TAggregate)Activator.CreateInstance(typeof(TAggregate), nonPublic: true)!;
         aggregate.Replay(history);
@@ -179,7 +220,9 @@ internal sealed class InMemoryDashboardStore : IDashboardStore, IDashboardsUnitO
 {{~ end ~}}
     }
 
-    public Task SaveAsync(IEventSourced aggregate, CancellationToken cancellationToken)
+    public Task SaveAsync(
+        IEventSourced aggregate,
+        CancellationToken cancellationToken)
     {
         var history = streams.GetValueOrDefault(aggregate.Id.Value) ?? [];
         if (history.Count != aggregate.Version)
@@ -192,17 +235,25 @@ internal sealed class InMemoryDashboardStore : IDashboardStore, IDashboardsUnitO
         return Task.CompletedTask;
     }
 
-    public Task<PagedResult<DashboardRow>> ListAsync(DashboardOwner owner, Page page, PageSize pageSize, CancellationToken cancellationToken)
+    public Task<PagedResult<DashboardRow>> ListAsync(
+        DashboardOwner owner,
+        Page page,
+        PageSize pageSize,
+        CancellationToken cancellationToken)
     {
         List<DashboardRow> owned = [.. Owned(owner)];
         List<DashboardRow> items = [.. owned.Skip(page.Skip(pageSize)).Take(pageSize.Value)];
         return Task.FromResult(new PagedResult<DashboardRow>(items, owned.Count, page.Value, pageSize.Value));
     }
 
-    public Task<IReadOnlyList<DashboardRow>> AllAsync(DashboardOwner owner, CancellationToken cancellationToken) =>
+    public Task<IReadOnlyList<DashboardRow>> AllAsync(
+        DashboardOwner owner,
+        CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<DashboardRow>>([.. Owned(owner)]);
 
-    public Task RecordAsync(Dashboard dashboard, CancellationToken cancellationToken)
+    public Task RecordAsync(
+        Dashboard dashboard,
+        CancellationToken cancellationToken)
     {
         recorded[dashboard.Id.Value] = dashboard.IsRemoved() ? null : new DashboardRow
         {
@@ -234,6 +285,8 @@ internal sealed class InMemoryDashboardStore : IDashboardStore, IDashboardsUnitO
     }
 
     private IEnumerable<DashboardRow> Owned(DashboardOwner owner) =>
-        stored.Where(row => row.Owner == owner.Value).OrderBy(row => row.Name, StringComparer.Ordinal).ThenBy(row => row.Id);
+        stored.Where(row => row.Owner == owner.Value).OrderBy(
+            row => row.Name,
+            StringComparer.Ordinal).ThenBy(row => row.Id);
 }
 {{ end ~}}

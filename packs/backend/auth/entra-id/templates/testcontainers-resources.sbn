@@ -3,7 +3,13 @@
         var standInConfiguration = typeof(ContainerFixture).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration ?? "Debug";
         var identity = await StartAsync(
             new ContainerBuilder("mcr.microsoft.com/dotnet/aspnet:11.0")
-                .WithResourceMapping(new DirectoryInfo(Path.Combine(RepositoryDirectory(), "src/IdentityStandIn/bin", standInConfiguration, "net11.0")), "/app/")
+                .WithResourceMapping(
+                    new DirectoryInfo(Path.Combine(
+                        RepositoryDirectory(),
+                        "src/IdentityStandIn/bin",
+                        standInConfiguration,
+                        "net11.0")),
+                    "/app/")
                 .WithWorkingDirectory("/app")
                 .WithEntrypoint("dotnet", "IdentityStandIn.dll")
                 .WithEnvironment("ASPNETCORE_ENVIRONMENT", "Development")
@@ -12,8 +18,13 @@
                 .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(request => request.ForPort(8080).ForPath("/organizations/v2.0/.well-known/openid-configuration")))
                 .Build(),
             cancellationToken);
-        Resources.Add("identity", "http", new UriBuilder(Uri.UriSchemeHttp, identity.Hostname, identity.GetMappedPublicPort(8080)).Uri);
-        settings["AzureAd:Instance"] = Resources.GetEndpoint("identity", "http").ToString();
+        Resources.Add(
+            "identity",
+            "http",
+            new UriBuilder(Uri.UriSchemeHttp, identity.Hostname, identity.GetMappedPublicPort(8080)).Uri);
+        settings["AzureAd:Instance"] = Resources.GetEndpoint(
+            "identity",
+            "http").ToString();
         settings["AzureAd:Audience"] = "api://{{ name }}-api";
         settings["AzureAd:Tenants:tenant-a"] = "00000000-0000-0000-0000-00000000000a";
         settings["AzureAd:Tenants:tenant-b"] = "00000000-0000-0000-0000-00000000000b";{{ if project["backend.tenancy"] == "column" }}{{ if cross_tenant_reads }}

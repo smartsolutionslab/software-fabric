@@ -21,10 +21,7 @@ public sealed record SampleId : {{ if strict }}IValueObject<Guid>, {{ end }}IAgg
 {{~ if project["backend.guards"] == "ensure-that" ~}}
         Ensure.That(value).IsNotEmpty();
 {{~ else ~}}
-        if (value == Guid.Empty)
-        {
-            throw new ArgumentException("An identifier is never an empty Guid.", nameof(value));
-        }
+        if (value == Guid.Empty) throw new ArgumentException("An identifier is never an empty Guid.", nameof(value));
 {{~ end ~}}
         return new SampleId(value);
     }
