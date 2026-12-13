@@ -50,19 +50,43 @@
                 return undefined;
               };
 {{~ end ~}}
-              const createsAMutation = (call) => {
-                const definition =
-                  call?.type === 'CallExpression' && call.callee.type === 'Identifier'
-                    ? variableOf(call.callee)?.defs[0]
-                    : undefined;
-                return (
-                  definition?.type === 'ImportBinding' &&
-                  definition.node.type === 'ImportSpecifier' &&
-                  mutationHooks(
-                    definition.parent.source.value,
-                    definition.node.imported.name ?? definition.node.imported.value,
-                  )
-                );
+              // An optional call or member (a?.b, a?.()) is the same call inside a ChainExpression.
+              const unchained = (node) => (node?.type === 'ChainExpression' ? node.expression : node);
+              // A member's name, written a.name, a['name'] or a[`name`]; undefined when lint cannot read it.
+              const memberName = (member) => {
+                const { computed, property } = member;
+                if (!computed) {
+                  return property.type === 'Identifier' ? property.name : undefined;
+                }
+                if (property.type === 'Literal' && typeof property.value === 'string') {
+                  return property.value;
+                }
+                return property.type === 'TemplateLiteral' && property.expressions.length === 0
+                  ? property.quasis[0].value.cooked
+                  : undefined;
+              };
+              // A hook imported by name (renamed or not) or reached through a namespace import. One re-exported by a
+              // module of the project's own is not followed.
+              const createsAMutation = (node) => {
+                const call = unchained(node);
+                if (call?.type !== 'CallExpression') {
+                  return false;
+                }
+                const { callee } = call;
+                const named = callee.type === 'Identifier';
+                const through = named ? callee : callee.type === 'MemberExpression' ? callee.object : undefined;
+                const definition = through?.type === 'Identifier' ? variableOf(through)?.defs[0] : undefined;
+                if (definition?.type !== 'ImportBinding') {
+                  return false;
+                }
+                const source = definition.parent.source.value;
+                if (named) {
+                  return (
+                    definition.node.type === 'ImportSpecifier' &&
+                    mutationHooks(source, definition.node.imported.name ?? definition.node.imported.value)
+                  );
+                }
+                return definition.node.type === 'ImportNamespaceSpecifier' && mutationHooks(source, memberName(callee));
               };
               const keyName = (property) =>
                 property.computed
@@ -113,8 +137,7 @@
                   callee.type === 'Identifier'
                     ? mutates.has(resolve(callee))
                     : callee.type === 'MemberExpression' &&
-                      !callee.computed &&
-                      methods.has(callee.property.name) &&
+                      methods.has(memberName(callee)) &&
                       callee.object.type === 'Identifier' &&
                       mutations.has(resolve(callee.object));
                 const found = isMutate ? onErrorIn(call.arguments[1], new Set(), resolve) : undefined;

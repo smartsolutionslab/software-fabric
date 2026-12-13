@@ -94,7 +94,8 @@ public sealed class WebBuildingBlocksTests
     /// <summary>
     /// The query client sees a mutation's own onError only on its hook: TanStack Query keeps one given to mutate or
     /// mutateAsync out of the mutation's options, so the default would report that failure a second time. Lint refuses
-    /// it, under the name the call is made with too (review of #954).
+    /// it, under the name the call is made with too, and for a hook called by another name or through a namespace
+    /// (review of #954).
     /// </summary>
     [Theory]
     [InlineData(Lean)]
@@ -112,7 +113,10 @@ public sealed class WebBuildingBlocksTests
         // save or mutate that is not a mutation's is not (review of #954).
         var probe = $$"""
             import { useMutation } from '{{package}}';
+            import { useMutation as createMutation } from '{{package}}';
+            import * as query from '{{package}}';
             import { usePostShopNotes } from '@/api/generated';
+            import * as api from '@/api/generated';
 
             const queue = { mutate: (name: string, options: { onError: () => void }) => options.onError() };
 
@@ -122,6 +126,11 @@ public sealed class WebBuildingBlocksTests
               const { mutate: send } = usePostShopNotes();
               const options = { onError: () => undefined };
               const quiet = { onSuccess: () => undefined };
+              const named = query.useMutation({ mutationFn: async (name: string) => name });
+              const indexed = query['useMutation']({ mutationFn: async (name: string) => name });
+              const optional = query.useMutation?.({ mutationFn: async (name: string) => name });
+              const aliased = createMutation({ mutationFn: async (name: string) => name });
+              const { mutate: post } = api.usePostShopNotes();
               return (name: string) => {
                 mutate(name, { onError: () => undefined }); // refused
                 void save(name, { onError: () => undefined }); // refused
@@ -134,6 +143,14 @@ public sealed class WebBuildingBlocksTests
                 onHook.mutate(name, undefined);
                 onHook.mutate(name, quiet);
                 onHook.mutate(name, { ...quiet, onSettled: () => undefined });
+                named.mutate(name, { onError: () => undefined }); // refused
+                indexed.mutate(name, { onError: () => undefined }); // refused
+                optional.mutate(name, { onError: () => undefined }); // refused
+                aliased.mutate(name, { onError: () => undefined }); // refused
+                post({ name }, { onError: () => undefined }); // refused
+                named['mutate'](name, { onError: () => undefined }); // refused
+                named.mutate?.(name, { onError: () => undefined }); // refused
+                named.mutate(name, quiet);
               };
             }
 
@@ -158,7 +175,8 @@ public sealed class WebBuildingBlocksTests
 
     /// <summary>
     /// A component's template calls the mutations its script declares, and lint judges those calls as it judges the
-    /// script's: an onError given to mutate in a click handler is refused there too (review of #954).
+    /// script's: an onError given to mutate in a click handler is refused there too, for a hook reached through a
+    /// namespace import as well (review of #954).
     /// </summary>
     [Theory]
     [InlineData(Vue)]
@@ -174,12 +192,14 @@ public sealed class WebBuildingBlocksTests
         var probe = """
             <script setup lang="ts">
             import { useMutation } from '@tanstack/vue-query';
+            import * as query from '@tanstack/vue-query';
 
             const save = useMutation({ mutationFn: async (name: string) => name });
             const { mutate } = useMutation({ mutationFn: async (name: string) => name });
             const options = { onError: () => undefined };
             const archive = (name: string, handlers: { onError: () => void }) => handlers.onError();
             const others = [{ mutate: archive }];
+            const named = query.useMutation({ mutationFn: async (name: string) => name });
             </script>
 
             <template>
@@ -188,6 +208,8 @@ public sealed class WebBuildingBlocksTests
               <button type="button" @click="save.mutate('a', options)">Three</button> <!-- refused -->
               <button type="button" @click="() => save.mutate('a', { ...options })">Four</button> <!-- refused -->
               <button type="button" @click="save.mutate('a', undefined)">Five</button>
+              <button type="button" @click="named.mutate?.('a', { onError: () => undefined })">Eight</button> <!-- refused -->
+              <button type="button" @click="named['mutate']('a', { onError: () => undefined })">Nine</button> <!-- refused -->
               <button type="button" @click="archive('a', { onError: () => undefined })">Six</button>
               <template v-for="save in others" :key="save.mutate">
                 <button type="button" @click="save.mutate('a', { onError: () => undefined })">Seven</button>
