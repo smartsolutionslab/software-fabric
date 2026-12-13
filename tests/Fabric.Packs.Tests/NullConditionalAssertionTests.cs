@@ -173,8 +173,8 @@ public sealed partial class NullConditionalAssertionTests
 
         enforcedExitCode.ShouldNotBe(0, enforced);
         enforced.ShouldContain($"failed Shop.Architecture.Tests.ArchitectureRulesTests.Rule_holds(rule: \"{Rule}\")", customMessage: enforced);
+        // The failure names the first finding with either library; AwesomeAssertions' BeEmpty quotes no more than that.
         enforced.ShouldContain($"{Probe}:9: {assertion} is reached through ?.", Case.Sensitive, enforced);
-        enforced.ShouldContain($"{Probe}:10: {assertion} is reached through ?.", Case.Sensitive, enforced);
         enforced.ShouldContain("failed: 1", Case.Sensitive, enforced);
     }
 
