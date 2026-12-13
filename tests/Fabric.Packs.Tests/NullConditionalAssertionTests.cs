@@ -219,7 +219,7 @@ public sealed partial class NullConditionalAssertionTests
 
     /// <summary>
     /// Assertions in the branches of <c>#if</c>, <c>#elif</c> and <c>#else</c>, nested and inside a method body: some build
-    /// compiles each, whichever the parse leaves disabled. And assertions, classes and aliases written as escaped
+    /// compiles each, whichever the parse leaves disabled; one statement starts before its <c>#if</c>. And assertions, classes and aliases written as escaped
     /// identifiers, which name the same thing; one alias is declared inside an <c>#if</c>.
     /// </summary>
     private const string ShouldlyBranchesProbe = """
@@ -245,6 +245,12 @@ public sealed partial class NullConditionalAssertionTests
         #endif
                 actual!.Length.ShouldBe(7);
         #endif
+                actual?.Length
+        #if NET11_0
+                    .ShouldBe(9); // skipped
+        #else
+                    .ShouldBe(10); // skipped
+        #endif
                 actual?.Length.@ShouldBe(3); // skipped
                 consume?.Invoke(Shouldly.@Should.Throw<InvalidOperationException>(Fail).Message); // skipped
                 consume?.Invoke(E.Throw<InvalidOperationException>(Fail).Message); // skipped
@@ -269,6 +275,12 @@ public sealed partial class NullConditionalAssertionTests
                 actual?.Length.Should().Be(8); // skipped
         #endif
                 actual!.Length.Should().Be(7);
+        #endif
+                actual?.Length
+        #if NET11_0
+                    .Should().Be(9); // skipped
+        #else
+                    .Should().Be(10); // skipped
         #endif
                 actual?.Length.@Should().Be(3); // skipped
                 var fail = Fail;
