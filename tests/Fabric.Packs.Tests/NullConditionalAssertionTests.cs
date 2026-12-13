@@ -99,9 +99,9 @@ public sealed partial class NullConditionalAssertionTests
         }
         else
         {
-            hostTests.ShouldContain("me.Should().NotBeNull().And.Value().Name.Should().Be(\"developer\");", Case.Sensitive);
-            hostTests.ShouldContain("firstTenant.Should().NotBeNull().And.Value().TenantId.Should().Be(\"tenant-a\");", Case.Sensitive);
-            hostTests.ShouldContain("secondTenant.Should().NotBeNull().And.Value().TenantId.Should().Be(\"tenant-b\");", Case.Sensitive);
+            hostTests.ShouldContain("me.Should().BeOfType<Me>().Value().Name.Should().Be(\"developer\");", Case.Sensitive);
+            hostTests.ShouldContain("firstTenant.Should().BeOfType<Tenant>().Value().TenantId.Should().Be(\"tenant-a\");", Case.Sensitive);
+            hostTests.ShouldContain("secondTenant.Should().BeOfType<Tenant>().Value().TenantId.Should().Be(\"tenant-b\");", Case.Sensitive);
         }
     }
 
