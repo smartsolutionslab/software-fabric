@@ -1,0 +1,96 @@
+import type { BaseQueryApi } from '@reduxjs/toolkit/query/react';
+import { afterEach, expect, test, vi } from 'vitest';
+import { withReauthorization } from './baseApi';
+
+// The sign-in client's own reauthorization, over an identity provider each test answers for; asked counts the requests
+// that asked it for a renewal.
+// Every test starts with a reauthorization of its own, so no renewal carries over from the one before.
+const identity = vi.hoisted(() => ({
+  asked: vi.fn(),
+  renew: vi.fn<() => Promise<boolean>>(),
+  signIn: vi.fn(),
+  startAgain: () => {},
+}));
+vi.mock('@/auth/reauthorize', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/auth/reauthorize')>();
+  const started = () =>
+    real.createReauthorization(
+      () => {
+        identity.asked();
+        return identity.renew;
+      },
+      () => identity.signIn,
+    );
+  let reauthorization = started();
+  identity.startAgain = () => {
+    reauthorization = started();
+  };
+  return {
+    ...real,
+    reauthorize: { renew: () => reauthorization.renew(), signIn: () => reauthorization.signIn() },
+  };
+});
+afterEach(() => {
+  vi.clearAllMocks();
+  identity.startAgain();
+});
+
+// What one attempt answers: fetchBaseQuery's result.
+type Answer = Awaited<ReturnType<Parameters<typeof withReauthorization>[0]>>;
+
+const refused: Answer = { error: { status: 401, data: 'Expired' } };
+const answered: Answer = { data: { name: 'developer' } };
+
+// RTK Query builds a Request from /api/..., which Node cannot parse without the browser's origin, so the host's answers
+// stand in for fetchBaseQuery's: what the request carries is fetchBaseQuery's, read afresh for every attempt.
+function asking(...answers: Answer[]) {
+  const send = vi.fn(() => Promise.resolve(answers.shift() ?? answered));
+  return { send, query: withReauthorization(send) };
+}
+
+const ask = (query: ReturnType<typeof withReauthorization>) => query('/me', {} as BaseQueryApi, {});
+
+test('a 401 to a token that looked valid renews it and asks once more', async () => {
+  const { send, query } = asking(refused);
+  identity.renew.mockResolvedValue(true);
+
+  await expect(ask(query)).resolves.toEqual(answered);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(identity.signIn).not.toHaveBeenCalled();
+});
+
+test('a renewal that fails sends the user to sign in again', async () => {
+  const { send, query } = asking(refused);
+  identity.renew.mockResolvedValue(false);
+
+  await expect(ask(query)).resolves.toEqual(refused);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(identity.signIn).toHaveBeenCalledTimes(1);
+});
+
+test('a 401 to the renewed token too sends the user to sign in again', async () => {
+  const { send, query } = asking(refused, refused);
+  identity.renew.mockResolvedValue(true);
+
+  await expect(ask(query)).resolves.toEqual(refused);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(identity.signIn).toHaveBeenCalledTimes(1);
+});
+
+test('requests the host refuses at once share one renewal', async () => {
+  const { send, query } = asking(refused, refused);
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  identity.renew.mockImplementation(async () => {
+    await released;
+    return true;
+  });
+
+  const both = Promise.all([ask(query), ask(query)]);
+  await vi.waitFor(() => expect(identity.asked).toHaveBeenCalledTimes(2));
+  release();
+
+  await expect(both).resolves.toEqual([answered, answered]);
+  expect(identity.renew).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledTimes(4);
+});
