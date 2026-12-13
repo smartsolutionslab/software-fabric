@@ -68,25 +68,30 @@ public sealed class StyleRulesTests
     }
 
     /// <summary>
-    /// No call's length may depend on a generated name (#994): a project's name has no upper bound, so a call that holds
-    /// the project's name, its namespace or a module's name puts its arguments on lines of their own whatever their length.
-    /// The names here are longer than pharma-training's and put each such line past 120 characters: the realm's URIs of the
-    /// integration tests (a name of 16 characters), the assembly patterns of the architecture tests (a namespace of 35
-    /// and 37), a module's role and claim tests (a module name of 24), its unit of work without a broker (28) and its
-    /// sample's not-found error in each module style (31).
+    /// No call's length may depend on a generated name (#994): a call that holds the project's name, its namespace or a
+    /// module's name puts its arguments on lines of their own whatever their length. The module's name here is as long as a
+    /// module's name may be (<see cref="Core.Generation.Names.MaxModuleLength"/> characters, and as many in its namespace,
+    /// having no hyphen); a project's name has no upper bound, so the project's is longer than pharma-training's and its
+    /// namespace long enough to put every line that holds it past 120 characters. The rows choose, between them, each
+    /// module style, each test framework, both event stores, the services, roles and claims, no broker and a schema per
+    /// tenant: every option whose templates hold such a call.
     /// </summary>
     [Theory]
     [InlineData("lean-crud", "backend.authorization=roles,claims")]
-    [InlineData("saas-services-vue", "backend.authorization=roles")]
-    [InlineData("industrial-event-driven-mfe", "backend.authorization=roles")]
-    public void A_project_whose_names_outgrow_a_line_follows_the_style_rules(string profile, string authorization)
+    [InlineData("saas-services-vue", "backend.authorization=roles backend.test.framework=nunit")]
+    [InlineData(
+        "industrial-event-driven-mfe",
+        "backend.authorization=roles backend.test.framework=tunit module.event-store=kurrentdb module.cqrs=logical")]
+    [InlineData("saas-standard-react", "backend.authorization=roles,claims backend.tenancy=schema-per-tenant")]
+    public void A_project_whose_names_outgrow_a_line_follows_the_style_rules(string profile, string overrides)
     {
+        var module = new string('m', Core.Generation.Names.MaxModuleLength);
         using var project = GeneratedProject.Named(
             profile,
             "pharma-training-and-certification",
-            "SmartSolutionsLab.PharmaTrainingAndCertification",
-            authorization);
-        project.AddModule("certification-management-records");
+            "SmartSolutionsLab.PharmaceuticalTrainingAndCertification",
+            overrides.Split(' '));
+        project.AddModule(module);
         project.Build();
 
         var (exitCode, output) = project.Test(ArchitectureTests);
