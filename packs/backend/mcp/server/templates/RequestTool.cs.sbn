@@ -109,10 +109,7 @@ public sealed class RequestTool : McpServerTool
     private static CallToolResult Answer(object result)
     {
         var type = result.GetType();
-        if (!type.IsGenericType || type.GetGenericTypeDefinition() != typeof(Result<>))
-        {
-            return Succeeded(result);
-        }
+        if (!type.IsGenericType || type.GetGenericTypeDefinition() != typeof(Result<>)) return Succeeded(result);
 
         return (CallToolResult)typeof(RequestTool)
             .GetMethod(nameof(Unwrapped), BindingFlags.NonPublic | BindingFlags.Static)!
