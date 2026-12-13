@@ -9,3 +9,4 @@
 - An aggregate store over the module's store derives from `MartenAggregateStore<TStore>` and comes from the container, never `new`: one created by hand fails its first save, and one that implements `IAggregateStore` another way stops the host at startup.
 - Never add a marker of announced events, a sweep of unannounced ones, a command or a job that re-announces them: a commit cannot store events without their integration events.
 - Never edit or delete stored events, and never rename an event type without a Marten alias for the old name.
+- The module's unit of work takes its DbContext, its aggregate store, `IntegrationEventMetadata` and, with a broker, `IWolverineRuntime` (without one, `OutboxSignal`) by constructor. A dependency of your own goes in that constructor, beside them; never resolve it from a provider.

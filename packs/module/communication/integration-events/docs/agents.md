@@ -12,3 +12,4 @@
 - To react to another module's event, add `<Event>Consumer` with `Handle(<Event> message)` (or `async Task HandleAsync(<Event> message)` when it awaits) in your module's Application project. Consumers are idempotent: the same event may arrive twice, with the same `message.Metadata.EventIdentifier`; deduplicate on it.
 - Never edit a published event; add `V2` beside it.
 - Name consumers `...Consumer`, never `...Handler`: handlers are for your own commands and queries.
+- A unit of work takes `IntegrationEventMetadata` (`src/BuildingBlocks/Messaging`) by constructor and calls its `Fill`; it is registered with the unit of work. To stamp metadata of your own, change that class, which takes what it needs by constructor too; never fill metadata in a handler.
