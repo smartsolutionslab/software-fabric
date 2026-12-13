@@ -9,7 +9,9 @@ public sealed class RecordingDispatcher(IDispatcher inner) : IDispatcher
 
     public IReadOnlyList<object> Requests => requests;
 
-    public Task<TResult> SendAsync<TResult>(ICommand<TResult> command, CancellationToken cancellationToken)
+    public Task<TResult> SendAsync<TResult>(
+        ICommand<TResult> command,
+        CancellationToken cancellationToken)
     {
         {{ not_null "command" }}
 
@@ -17,7 +19,9 @@ public sealed class RecordingDispatcher(IDispatcher inner) : IDispatcher
         return inner.SendAsync(command, cancellationToken);
     }
 
-    public Task<TResult> QueryAsync<TResult>(IQuery<TResult> query, CancellationToken cancellationToken)
+    public Task<TResult> QueryAsync<TResult>(
+        IQuery<TResult> query,
+        CancellationToken cancellationToken)
     {
         {{ not_null "query" }}
 

@@ -82,7 +82,9 @@ public sealed class FakeEmbeddingsServer : IAsyncDisposable
     /// the returned registration is disposed. A word no other test uses keeps tests that run at the same time apart. A
     /// later registration for the same word replaces this one, and disposing this one then leaves the later one in place.
     /// </summary>
-    public IDisposable Answer(string word, FakeChatClient model)
+    public IDisposable Answer(
+        string word,
+        FakeChatClient model)
     {
         var answering = new Answering(model);
         chats[word] = answering;
@@ -116,12 +118,11 @@ public sealed class FakeEmbeddingsServer : IAsyncDisposable
         };
 {{~ if !ollama ~}}
 
-    private static JsonNode Encoded(ReadOnlyMemory<float> vector, bool base64)
+    private static JsonNode Encoded(
+        ReadOnlyMemory<float> vector,
+        bool base64)
     {
-        if (!base64)
-        {
-            return Vector(vector);
-        }
+        if (!base64) return Vector(vector);
 
         var bytes = new byte[vector.Length * sizeof(float)];
         Buffer.BlockCopy(vector.ToArray(), 0, bytes, 0, bytes.Length);
@@ -149,7 +150,10 @@ public sealed class FakeEmbeddingsServer : IAsyncDisposable
         };
 {{~ if ollama ~}}
 
-    private static JsonObject Reply(string model, string content, bool done)
+    private static JsonObject Reply(
+        string model,
+        string content,
+        bool done)
     {
         var reply = new JsonObject
         {
@@ -167,7 +171,10 @@ public sealed class FakeEmbeddingsServer : IAsyncDisposable
     }
 {{~ else ~}}
 
-    private static JsonObject Completion(string kind, string model, JsonObject choice) =>
+    private static JsonObject Completion(
+        string kind,
+        string model,
+        JsonObject choice) =>
         new()
         {
             ["id"] = "chatcmpl-fake",
@@ -279,12 +286,16 @@ public sealed class FakeEmbeddingsServer : IAsyncDisposable
 {{~ if chat ~}}
 {{~ if ollama ~}}
 
-    private async Task ChatAsync(HttpListenerRequest request, HttpListenerResponse response)
+    private async Task ChatAsync(
+        HttpListenerRequest request,
+        HttpListenerResponse response)
     {
         var body = await JsonNode.ParseAsync(request.InputStream) ?? new JsonObject();
         List<ChatMessage> messages = [.. (body["messages"] as JsonArray ?? []).Select(message =>
             new ChatMessage(Role(message?["role"]?.GetValue<string>()), Text(message?["content"])))];
-        var model = chats.FirstOrDefault(chat => messages.Any(message => message.Text.Contains(chat.Key, StringComparison.OrdinalIgnoreCase))).Value?.Model;
+        var model = chats.FirstOrDefault(chat => messages.Any(message => message.Text.Contains(
+            chat.Key,
+            StringComparison.OrdinalIgnoreCase))).Value?.Model;
         if (model is null)
         {
             response.StatusCode = (int)HttpStatusCode.NotFound;
@@ -308,12 +319,16 @@ public sealed class FakeEmbeddingsServer : IAsyncDisposable
     }
 {{~ else ~}}
 
-    private async Task ChatAsync(HttpListenerRequest request, HttpListenerResponse response)
+    private async Task ChatAsync(
+        HttpListenerRequest request,
+        HttpListenerResponse response)
     {
         var body = await JsonNode.ParseAsync(request.InputStream) ?? new JsonObject();
         List<ChatMessage> messages = [.. (body["messages"] as JsonArray ?? []).Select(message =>
             new ChatMessage(Role(message?["role"]?.GetValue<string>()), Text(message?["content"])))];
-        var model = chats.FirstOrDefault(chat => messages.Any(message => message.Text.Contains(chat.Key, StringComparison.OrdinalIgnoreCase))).Value?.Model;
+        var model = chats.FirstOrDefault(chat => messages.Any(message => message.Text.Contains(
+            chat.Key,
+            StringComparison.OrdinalIgnoreCase))).Value?.Model;
         if (model is null)
         {
             response.StatusCode = (int)HttpStatusCode.NotFound;
@@ -326,12 +341,14 @@ public sealed class FakeEmbeddingsServer : IAsyncDisposable
         if (body["stream"]?.GetValue<bool>() != true)
         {
             response.ContentType = "application/json";
-            await JsonSerializer.SerializeAsync(response.OutputStream, Completion("chat.completion", name, new JsonObject
-            {
-                ["index"] = 0,
-                ["message"] = new JsonObject { ["role"] = "assistant", ["content"] = answer },
-                ["finish_reason"] = "stop",
-            }));
+            await JsonSerializer.SerializeAsync(
+                response.OutputStream,
+                Completion("chat.completion", name, new JsonObject
+                {
+                    ["index"] = 0,
+                    ["message"] = new JsonObject { ["role"] = "assistant", ["content"] = answer },
+                    ["finish_reason"] = "stop",
+                }));
             return;
         }
 

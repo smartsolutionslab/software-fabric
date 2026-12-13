@@ -1,3 +1,5 @@
+using Xunit.Sdk;
+
 namespace {{ namespace }}.Architecture.Tests;
 
 public class ArchitectureRulesTests
@@ -13,6 +15,11 @@ public class ArchitectureRulesTests
         var architectureRule = ArchitectureModel.Rules.Single(candidate => candidate.GetType().Name == rule);
         var violations = architectureRule.Violations(Model).ToList();
         var description = architectureRule.Description;
+        if (ReportOnlyRules.Report(architectureRule, violations) is { } report)
+        {
+            // A rule fabric ships report-only lists its findings as the reason it is skipped, until its release (ADR-0021 of fabric).
+            throw SkipException.ForSkip(report);
+        }
 
         {{ `violations` | should_be_empty `description` }};
     }

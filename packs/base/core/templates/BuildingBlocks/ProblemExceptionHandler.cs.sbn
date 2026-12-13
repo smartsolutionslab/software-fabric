@@ -11,14 +11,14 @@ namespace {{ namespace }}.BuildingBlocks.Http;
 /// </summary>
 public abstract class ProblemExceptionHandler(IProblemDetailsService problemDetails) : IExceptionHandler
 {
-    public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
+    public async ValueTask<bool> TryHandleAsync(
+        HttpContext httpContext,
+        Exception exception,
+        CancellationToken cancellationToken)
     {
         {{ not_null "httpContext" }}
 
-        if (!Recognises(exception))
-        {
-            return false;
-        }
+        if (!Recognises(exception)) return false;
 
         var problem = Describe(exception);
         httpContext.Response.StatusCode = problem.Status;
@@ -46,5 +46,9 @@ public abstract class ProblemExceptionHandler(IProblemDetailsService problemDeta
     protected abstract Problem Describe(Exception exception);
 
     /// <summary>What the caller is told: the status, the problem's stable <c>code</c>, a title and a detail.</summary>
-    public sealed record Problem(int Status, string Code, string Title, string Detail);
+    public sealed record Problem(
+        int Status,
+        string Code,
+        string Title,
+        string Detail);
 }

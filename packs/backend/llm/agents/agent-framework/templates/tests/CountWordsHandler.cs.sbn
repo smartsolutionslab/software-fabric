@@ -6,21 +6,20 @@ namespace {{ namespace }}.Agents.Tests;
 
 public sealed class CountWordsHandler : IQueryHandler<CountWords, Result<int{{ api_error }}>>
 {
-    public Task<Result<int{{ api_error }}>> HandleAsync(CountWords query, CancellationToken cancellationToken)
+    public Task<Result<int{{ api_error }}>> HandleAsync(
+        CountWords query,
+        CancellationToken cancellationToken)
     {
         {{ not_null "query" }}
 
         var words = query.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
-        if (words == 0)
-        {
 {{~ if api_error == "" ~}}
-            return Task.FromResult<Result<int>>(new NothingToCount());
+        if (words == 0) return Task.FromResult<Result<int>>(new NothingToCount());
 {{~ else if typed ~}}
-            return Task.FromResult<Result<int, ApiError>>(Failure<ApiError>(new NothingToCount()));
+        if (words == 0) return Task.FromResult<Result<int, ApiError>>(Failure<ApiError>(new NothingToCount()));
 {{~ else ~}}
-            return Task.FromResult(Result<int, ApiError>.Failure(new NothingToCount()));
+        if (words == 0) return Task.FromResult(Result<int, ApiError>.Failure(new NothingToCount()));
 {{~ end ~}}
-        }
 
 {{~ if api_error == "" ~}}
         return Task.FromResult<Result<int>>(words);

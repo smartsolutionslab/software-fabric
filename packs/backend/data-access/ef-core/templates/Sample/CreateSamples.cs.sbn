@@ -29,8 +29,14 @@ public partial class _20261118000000_CreateSamples : Migration
             columns: table => new
             {
                 id = table.Column<Guid>(type: "{{ sqlserver ? "uniqueidentifier" : "uuid" }}", nullable: false),
-                name = table.Column<string>(type: "{{ sqlserver ? "nvarchar(100)" : "character varying(100)" }}", maxLength: 100, nullable: false){{ if tenant_column }},
-                TenantId = table.Column<string>(type: "{{ sqlserver ? "nvarchar(64)" : "character varying(64)" }}", maxLength: 64, nullable: false){{ end }}
+                name = table.Column<string>(
+                    type: "{{ sqlserver ? "nvarchar(100)" : "character varying(100)" }}",
+                    maxLength: 100,
+                    nullable: false){{ if tenant_column }},
+                TenantId = table.Column<string>(
+                    type: "{{ sqlserver ? "nvarchar(64)" : "character varying(64)" }}",
+                    maxLength: 64,
+                    nullable: false){{ end }}
             },
             constraints: table =>
             {

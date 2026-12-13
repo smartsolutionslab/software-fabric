@@ -7,21 +7,20 @@ namespace {{ namespace }}.Modules.Assistant.Application.Queries.CountWords;
 
 public sealed class CountWordsHandler : IQueryHandler<CountWords, Result<int{{ api_error }}>>
 {
-    public Task<Result<int{{ api_error }}>> HandleAsync(CountWords query, CancellationToken cancellationToken)
+    public Task<Result<int{{ api_error }}>> HandleAsync(
+        CountWords query,
+        CancellationToken cancellationToken)
     {
         {{ not_null "query" }}
 
         var words = query.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
-        if (words == 0)
-        {
 {{~ if union ~}}
-            return Task.FromResult<Result<int>>(AssistantFailures.NothingToCount());
+        if (words == 0) return Task.FromResult<Result<int>>(AssistantFailures.NothingToCount());
 {{~ else if typed ~}}
-            return Task.FromResult<Result<int, ApiError>>(Failure(AssistantFailures.NothingToCount()));
+        if (words == 0) return Task.FromResult<Result<int, ApiError>>(Failure(AssistantFailures.NothingToCount()));
 {{~ else ~}}
-            return Task.FromResult(Result<int, ApiError>.Failure(AssistantFailures.NothingToCount()));
+        if (words == 0) return Task.FromResult(Result<int, ApiError>.Failure(AssistantFailures.NothingToCount()));
 {{~ end ~}}
-        }
 
 {{~ if union ~}}
         return Task.FromResult<Result<int>>(words);

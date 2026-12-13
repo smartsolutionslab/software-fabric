@@ -4,4 +4,11 @@ using {{ namespace }}.BuildingBlocks.EventSourcing;
 namespace {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples.Events;
 
 /// <summary>A sample was created with this name. A stored event is never edited: a change is a new event.</summary>
-public sealed record SampleCreated({{ if strict }}SampleId Id, SampleName Name{{ else }}Guid Id, string Name{{ end }}) : IDomainEvent;
+public sealed record SampleCreated(
+{{~ if strict ~}}
+    SampleId Id,
+    SampleName Name) : IDomainEvent;
+{{~ else ~}}
+    Guid Id,
+    string Name) : IDomainEvent;
+{{~ end ~}}

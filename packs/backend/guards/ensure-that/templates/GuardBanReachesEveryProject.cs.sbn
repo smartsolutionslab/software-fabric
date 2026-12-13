@@ -48,30 +48,30 @@ public sealed class GuardBanReachesEveryProject : IArchitectureRule
             .Where(path => Path.GetFileNameWithoutExtension(path) != Exempt)
             .Order(StringComparer.Ordinal);
 
-    private static IEnumerable<string> ProjectViolations(string root, string project, string configuration, string banList)
+    private static IEnumerable<string> ProjectViolations(
+        string root,
+        string project,
+        string configuration,
+        string banList)
     {
         var name = Path.GetRelativePath(root, project).Replace('\\', '/');
         var (exitCode, output) = AdditionalFiles(project, configuration);
-        if (exitCode != 0)
-        {
-            return [$"{name} could not be evaluated (dotnet msbuild exited with {exitCode}):\n{output}"];
-        }
+        if (exitCode != 0) return [$"{name} could not be evaluated (dotnet msbuild exited with {exitCode}):\n{output}"];
 
         using var document = JsonDocument.Parse(output);
         var reads = document.RootElement.TryGetProperty("Items", out var items)
             && items.TryGetProperty("AdditionalFiles", out var additionalFiles)
             && additionalFiles.EnumerateArray().Any(file => file.TryGetProperty("FullPath", out var fullPath)
                 && Path.GetFullPath(fullPath.GetString() ?? string.Empty) == banList);
-        if (reads)
-        {
-            return [];
-        }
+        if (reads) return [];
 
         return [$"{name} does not read {BanList} as an AdditionalFiles item, so the BCL guards compile there."];
     }
 
     /// <summary>The project's AdditionalFiles items as MSBuild evaluates them in the given configuration, in its JSON form.</summary>
-    private static (int ExitCode, string Output) AdditionalFiles(string project, string configuration)
+    private static (int ExitCode, string Output) AdditionalFiles(
+        string project,
+        string configuration)
     {
         var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
         {

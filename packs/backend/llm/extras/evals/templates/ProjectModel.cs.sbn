@@ -62,12 +62,18 @@ public static class ProjectModel
 {{~ if provider == "ollama" ~}}
 
     /// <summary>The configured value, or what the AppHost gives the host: its server's default port and its model.</summary>
-    private static string Value(IConfiguration configuration, string key, string fallback) =>
+    private static string Value(
+        IConfiguration configuration,
+        string key,
+        string fallback) =>
         configuration[key] is { Length: > 0 } value ? value : fallback;
 {{~ else ~}}
 
     /// <summary>The AppHost's parameter, or its default: empty for one without a default, which the client then reports.</summary>
-    private static string Parameter(IConfiguration configuration, string parameter, string fallback) =>
+    private static string Parameter(
+        IConfiguration configuration,
+        string parameter,
+        string fallback) =>
         configuration[$"Parameters:{parameter}"] is { Length: > 0 } value ? value : fallback;
 {{~ end ~}}
 }

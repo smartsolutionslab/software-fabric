@@ -9,13 +9,19 @@ namespace {{ namespace }}.Agents.Tests;
 /// Runs the agent on the question. The answer is the model's output: untrusted input, returned as text and never
 /// executed or put into SQL or markup.
 /// </summary>
-public sealed class AskAboutWordsHandler(IChatClient model, IDispatcher dispatcher) : IQueryHandler<AskAboutWords, Result<string{{ api_error }}>>
+public sealed class AskAboutWordsHandler(
+    IChatClient model,
+    IDispatcher dispatcher) : IQueryHandler<AskAboutWords, Result<string{{ api_error }}>>
 {
-    public async Task<Result<string{{ api_error }}>> HandleAsync(AskAboutWords query, CancellationToken cancellationToken)
+    public async Task<Result<string{{ api_error }}>> HandleAsync(
+        AskAboutWords query,
+        CancellationToken cancellationToken)
     {
         {{ not_null "query" }}
 
-        var response = await WordsAgent.Create(model, dispatcher).RunAsync(query.Question, cancellationToken: cancellationToken);
+        var response = await WordsAgent.Create(model, dispatcher).RunAsync(
+            query.Question,
+            cancellationToken: cancellationToken);
 {{~ if api_error == "" ~}}
         return response.Text;
 {{~ else if typed ~}}

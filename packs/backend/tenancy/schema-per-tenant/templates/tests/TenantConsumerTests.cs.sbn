@@ -37,13 +37,21 @@ public sealed class TenantConsumerTests({{ database_fixture }})
         {{ `(await IdsAsync(host, TenantB, cancellationToken))` | should_not_contain `arrived.Id` }};
     }
 
-    private static async Task<IReadOnlyList<Guid>> InvokeAsync(IHost host, LedgerEntryArrived arrived, CancellationToken cancellationToken)
+    private static async Task<IReadOnlyList<Guid>> InvokeAsync(
+        IHost host,
+        LedgerEntryArrived arrived,
+        CancellationToken cancellationToken)
     {
         await using var scope = host.Services.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<IMessageBus>().InvokeAsync<IReadOnlyList<Guid>>(arrived, cancellationToken);
+        return await scope.ServiceProvider.GetRequiredService<IMessageBus>().InvokeAsync<IReadOnlyList<Guid>>(
+            arrived,
+            cancellationToken);
     }
 
-    private static async Task<List<Guid>> IdsAsync(IHost host, string tenant, CancellationToken cancellationToken)
+    private static async Task<List<Guid>> IdsAsync(
+        IHost host,
+        string tenant,
+        CancellationToken cancellationToken)
     {
         using var tenantScope = TenantScope.Begin(tenant);
         await using var scope = host.Services.CreateAsyncScope();
@@ -53,7 +61,9 @@ public sealed class TenantConsumerTests({{ database_fixture }})
     }
 
     /// <summary>The ledger's context and Wolverine as the host has them, with the one consumer under test.</summary>
-    private async Task<IHost> StartAsync(Type consumer, CancellationToken cancellationToken)
+    private async Task<IHost> StartAsync(
+        Type consumer,
+        CancellationToken cancellationToken)
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>

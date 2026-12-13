@@ -18,7 +18,10 @@ public sealed class GrpcServiceTests : IDisposable
         using var channel = host.CreateChannel();
         var client = new Samples.SamplesClient(channel);
 
-        var reply = await client.ShoutAsync(new ShoutRequest { Text = "hello" }, Caller(), cancellationToken: {{ test_cancellation_token }});
+        var reply = await client.ShoutAsync(
+            new ShoutRequest { Text = "hello" },
+            Caller(),
+            cancellationToken: {{ test_cancellation_token }});
 
         {{ `reply.Text` | should_be `"HELLO"` }};
     }
@@ -29,7 +32,10 @@ public sealed class GrpcServiceTests : IDisposable
         using var channel = host.CreateChannel();
         var client = new Samples.SamplesClient(channel);
 
-        var error = await {{ should_throw_async `RpcException` (`async () => await client.ShoutAsync(new ShoutRequest(), Caller(), cancellationToken: ` + test_cancellation_token + `)`) }};
+        var error = await {{ should_throw_async `RpcException` (`async () => await client.ShoutAsync(
+            new ShoutRequest(),
+            Caller(),
+            cancellationToken: ` + test_cancellation_token + `)`) }};
 
         {{ `error.StatusCode` | should_be `StatusCode.InvalidArgument` }};
         {{ `error.Status.Detail` | should_be `"There is nothing to shout."` }};
@@ -43,7 +49,9 @@ public sealed class GrpcServiceTests : IDisposable
         using var channel = host.CreateChannel();
         var client = new Samples.SamplesClient(channel);
 
-        var error = await {{ should_throw_async `RpcException` (`async () => await client.ShoutAsync(new ShoutRequest { Text = "hello" }, cancellationToken: ` + test_cancellation_token + `)`) }};
+        var error = await {{ should_throw_async `RpcException` (`async () => await client.ShoutAsync(
+            new ShoutRequest { Text = "hello" },
+            cancellationToken: ` + test_cancellation_token + `)`) }};
 
         {{ `error.StatusCode` | should_be `StatusCode.Unauthenticated` }};
     }

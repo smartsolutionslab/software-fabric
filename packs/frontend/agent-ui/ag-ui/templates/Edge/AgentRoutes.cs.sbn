@@ -10,7 +10,9 @@ namespace {{ namespace }}.Edge.Agents;
 /// service that owns the agent. A name two services list stops the edge, naming both. The edge never speaks AG-UI: it
 /// forwards the request and streams the service's answer back unchanged.
 /// </summary>
-public sealed class AgentRoutes(IHttpClientFactory clients, IConfiguration configuration) : IHostedLifecycleService
+public sealed class AgentRoutes(
+    IHttpClientFactory clients,
+    IConfiguration configuration) : IHostedLifecycleService
 {
     /// <summary>The HttpClient the edge asks the services with.</summary>
     public const string Client = "agent-routes";
@@ -24,14 +26,18 @@ public sealed class AgentRoutes(IHttpClientFactory clients, IConfiguration confi
         Dictionary<string, IReadOnlyList<string>> agentsByModule = [with(StringComparer.Ordinal)];
         foreach (var module in ModuleRoutes.Modules(configuration))
         {
-            agentsByModule[module] = await client.GetFromJsonAsync<List<string>>(new Uri("http://" + module + "/" + module + "/agents"), cancellationToken)
+            agentsByModule[module] = await client.GetFromJsonAsync<List<string>>(
+                new Uri("http://" + module + "/" + module + "/agents"),
+                cancellationToken)
                 ?? throw new InvalidOperationException($"The service {module} answered no list of agents.");
         }
 
         var table = AgentRouteTable.From(agentsByModule);
         if (table.Problems.Count > 0)
         {
-            throw new InvalidOperationException("The edge cannot route POST /agents/{name}:" + Environment.NewLine + string.Join(Environment.NewLine, table.Problems));
+            throw new InvalidOperationException("The edge cannot route POST /agents/{name}:" + Environment.NewLine + string.Join(
+                Environment.NewLine,
+                table.Problems));
         }
 
         Provider.Update(table.Routes(), []);

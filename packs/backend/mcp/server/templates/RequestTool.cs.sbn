@@ -2,7 +2,11 @@
 #error A tool answers with its handler's Result; backend.errors without one has no branch here yet (docs/adr/0006 of the generator).
 {{~ end ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
+{{~ union = object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union" ~}}
 {{~ policies = object.has_key(project, "backend.authorization") && array.size(project["backend.authorization"]) > 0 ~}}
+{{~ if union ~}}
+using System.Reflection;
+{{~ end ~}}
 using System.Text.Json;
 using {{ namespace }}.BuildingBlocks.Mcp;
 using {{ namespace }}.BuildingBlocks.Messaging;
@@ -69,12 +73,16 @@ public sealed class RequestTool : McpServerTool
 
     public override IReadOnlyList<object> Metadata { get; }
 
-    public override async ValueTask<CallToolResult> InvokeAsync(RequestContext<CallToolRequestParams> request, CancellationToken cancellationToken)
+    public override async ValueTask<CallToolResult> InvokeAsync(
+        RequestContext<CallToolRequestParams> request,
+        CancellationToken cancellationToken)
     {
         {{ not_null "request" }}
 
         // The arguments are a caller's, often a model's, input: they become the request record or nothing.
-        var arguments = JsonSerializer.SerializeToElement(request.Params?.Arguments ?? new Dictionary<string, JsonElement>(), Json);
+        var arguments = JsonSerializer.SerializeToElement(
+            request.Params?.Arguments ?? new Dictionary<string, JsonElement>(),
+            Json);
         object? message;
         try
         {
@@ -85,10 +93,7 @@ public sealed class RequestTool : McpServerTool
             return Failed($"The arguments are not a {definition.Request.Name}: {exception.Message}");
         }
 
-        if (message is null)
-        {
-            return Failed($"The arguments are not a {definition.Request.Name}.");
-        }
+        if (message is null) return Failed($"The arguments are not a {definition.Request.Name}.");
 
         var dispatcher = request.Services!.GetRequiredService<IDispatcher>();
         var dispatch = typeof(IDispatcher)
@@ -99,14 +104,33 @@ public sealed class RequestTool : McpServerTool
         return Answer(handled.GetType().GetProperty(nameof(Task<object>.Result))!.GetValue(handled)!);
     }
 
+{{~ if union ~}}
     /// <summary>A Result's value as JSON, or its ApiError as a tool error starting with the error's code.</summary>
     private static CallToolResult Answer(object result)
     {
         var type = result.GetType();
-        if (!type.IsGenericType || type.GetGenericTypeDefinition() != typeof(Result<,>))
+        if (!type.IsGenericType || type.GetGenericTypeDefinition() != typeof(Result<>)) return Succeeded(result);
+
+        return (CallToolResult)typeof(RequestTool)
+            .GetMethod(nameof(Unwrapped), BindingFlags.NonPublic | BindingFlags.Static)!
+            .MakeGenericMethod(type.GetGenericArguments())
+            .Invoke(null, [result])!;
+    }
+
+    /// <remarks>The error is matched first: a value type such as <c>object</c> would match an error too.</remarks>
+    private static CallToolResult Unwrapped<T>(Result<T> result)
+        where T : notnull =>
+        result switch
         {
-            return Succeeded(result);
-        }
+            ApiError error => Failed($"{error.Code}: {error.Message}"),
+            T value => Succeeded(value),
+        };
+{{~ else ~}}
+    /// <summary>A Result's value as JSON, or its ApiError as a tool error starting with the error's code.</summary>
+    private static CallToolResult Answer(object result)
+    {
+        var type = result.GetType();
+        if (!type.IsGenericType || type.GetGenericTypeDefinition() != typeof(Result<,>)) return Succeeded(result);
 
         if ((bool)type.GetProperty(nameof(Result<object, object>.IsSuccess))!.GetValue(result)!)
         {
@@ -114,8 +138,12 @@ public sealed class RequestTool : McpServerTool
         }
 
         var error = type.GetProperty(nameof(Result<object, object>.Error))!.GetValue(result)!;
-        return Failed(error is ApiError apiError ? $"{apiError.Code}: {apiError.Message}" : JsonSerializer.Serialize(error, error.GetType(), Json));
+        return Failed(error is ApiError apiError ? $"{apiError.Code}: {apiError.Message}" : JsonSerializer.Serialize(
+            error,
+            error.GetType(),
+            Json));
     }
+{{~ end ~}}
 
     private static CallToolResult Succeeded(object value) =>
         new() { Content = [new TextContentBlock { Text = JsonSerializer.Serialize(value, value.GetType(), Json) }] };
