@@ -68,6 +68,45 @@ public sealed class AdvisoryLockTests({{ database_fixture }})
     }
 
     {{ test_attribute }}
+    public async Task A_wait_longer_than_the_command_timeout_takes_the_lock_once_the_first_commits()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        var key = Key();
+        await using var first = Context();
+        await using var second = Context();
+        second.Database.SetCommandTimeout(1);
+        await using var held = await first.Database.BeginTransactionAsync(cancellationToken);
+        await first.Database.HoldAdvisoryLockAsync(key, Long, cancellationToken);
+        await using var waiting = await second.Database.BeginTransactionAsync(cancellationToken);
+
+        var taking = second.Database.HoldAdvisoryLockAsync(key, Long, cancellationToken);
+        await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
+        {{ `taking.IsCompleted` | should_be_false }};
+        await held.CommitAsync(cancellationToken);
+
+        await taking.WaitAsync(Long, cancellationToken);
+        {{ `second.Database.GetCommandTimeout()` | should_be `1` }};
+    }
+
+    {{ test_attribute }}
+    public async Task A_wait_past_its_timeout_beyond_the_command_timeout_gives_up_with_lock_not_available()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        var key = Key();
+        await using var first = Context();
+        await using var second = Context();
+        second.Database.SetCommandTimeout(1);
+        await using var held = await first.Database.BeginTransactionAsync(cancellationToken);
+        await first.Database.HoldAdvisoryLockAsync(key, Long, cancellationToken);
+        await using var waiting = await second.Database.BeginTransactionAsync(cancellationToken);
+
+        var refused = await {{ should_throw_async "PostgresException" ("() => second.Database.HoldAdvisoryLockAsync(\n            key,\n            TimeSpan.FromSeconds(2),\n            cancellationToken)") }};
+
+        {{ `refused.SqlState` | should_be `PostgresErrorCodes.LockNotAvailable` }};
+        {{ `second.Database.GetCommandTimeout()` | should_be `1` }};
+    }
+
+    {{ test_attribute }}
     public async Task Different_keys_do_not_wait_for_each_other()
     {
         var cancellationToken = {{ test_cancellation_token }};

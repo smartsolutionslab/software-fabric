@@ -43,7 +43,7 @@ public sealed class AdvisoryLockTests
 
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
-        output.ShouldContain("succeeded: 8");
+        output.ShouldContain("succeeded: 10");
     }
 
     private static Dictionary<string, string> Files(params string[] overrides)
