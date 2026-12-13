@@ -17,7 +17,10 @@ namespace {{ namespace }}.BuildingBlocks.EventStore;
 /// table; the host's dispatcher delivers them once it commits{{ end }}. What the module recorded through its DbContext (a
 /// table its queries read) is saved after them.
 /// </summary>
-public abstract class MartenUnitOfWork<TContext>(TContext context, IAggregateStore aggregates, IServiceProvider services) : IUnitOfWork
+public abstract class MartenUnitOfWork<TContext>(
+    TContext context,
+    IAggregateStore aggregates,
+    IServiceProvider services) : IUnitOfWork
     where TContext : DbContext
 {
     private readonly List<IntegrationEvent> queued = [];
@@ -81,7 +84,9 @@ public abstract class MartenUnitOfWork<TContext>(TContext context, IAggregateSto
         await context.SaveChangesAsync(cancellationToken);
     }
 
-    private static void AppendStagedEvents(IReadOnlyList<IMartenAggregateStore> writers, Marten.IDocumentSession session)
+    private static void AppendStagedEvents(
+        IReadOnlyList<IMartenAggregateStore> writers,
+        Marten.IDocumentSession session)
     {
         foreach (var writer in writers)
         {
