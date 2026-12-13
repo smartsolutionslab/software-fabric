@@ -52,6 +52,7 @@ public static class SettingsRegistration
         // then binds no property a parameter names; one that was there before binding it binds property by property.
         var constructor = prior is null ? Constructor(settings.GetType()) : null;
         var parameters = constructor?.GetParameters() ?? [];
+        var built = prior ?? Build(settings.GetType(), constructor, value);
         foreach (var parameter in parameters)
         {
             var key = parameter.Name ?? string.Empty;
@@ -72,7 +73,7 @@ public static class SettingsRegistration
         {
             var key = property.GetCustomAttribute<ConfigurationKeyNameAttribute>()?.Name ?? property.Name;
             var bound = property.GetValue(settings);
-            var before = property.SetMethod is { IsPublic: true } ? Value(prior, property) : bound;
+            var before = property.SetMethod is { IsPublic: true } ? property.GetValue(built) : bound;
             var missing = MissingValues(
                 value.GetSection(key),
                 property.PropertyType,
@@ -131,10 +132,29 @@ public static class SettingsRegistration
         return constructors.Length == 1 ? constructors[0] : null;
     }
 
-    private static object? Value(
-        object? settings,
-        PropertyInfo property) =>
-        settings is null ? null : property.GetValue(settings);
+    // The object as the binder made it before binding its properties, which holds what their initialisers gave them.
+    private static object? Build(
+        Type type,
+        ConstructorInfo? constructor,
+        IConfigurationSection value)
+    {
+        if (constructor is null) return Activator.CreateInstance(type, nonPublic: true);
+
+        object?[] arguments = [.. constructor.GetParameters().Select(parameter => Argument(value, parameter))];
+        return constructor.Invoke(arguments);
+    }
+
+    // A parameter the configuration does not give takes its default, as the binder passes it.
+    private static object? Argument(
+        IConfigurationSection value,
+        ParameterInfo parameter)
+    {
+        var section = value.GetSection(parameter.Name ?? string.Empty);
+        if (section.Exists()) return section.Get(parameter.ParameterType);
+        if (parameter.HasDefaultValue) return parameter.DefaultValue;
+
+        return parameter.ParameterType.IsValueType ? Activator.CreateInstance(parameter.ParameterType) : null;
+    }
 
     private static bool Names(
         ParameterInfo[] parameters,
