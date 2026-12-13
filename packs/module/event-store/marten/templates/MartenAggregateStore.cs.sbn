@@ -1,8 +1,8 @@
 {{~ wolverine = project["backend.bus.transport"] != "none" ~}}
 using {{ namespace }}.BuildingBlocks.EventSourcing;
 using Marten;
-using Microsoft.Extensions.DependencyInjection;
 {{~ if wolverine ~}}
+using Microsoft.Extensions.DependencyInjection;
 using Wolverine.Marten.Publishing;
 using Wolverine.Runtime;
 {{~ end ~}}
@@ -17,17 +17,17 @@ namespace {{ namespace }}.BuildingBlocks.EventStore;
 public abstract class MartenAggregateStore<TStore>(TStore store) : IAggregateStore, IMartenAggregateStore
     where TStore : class, IDocumentStore
 {
-    private readonly List<Action<IDocumentSession>> staged = [];
+    // A store the container did not create (a test's own) stages in a log of its own, which its unit of work commits.
+    private MartenStagedEvents<TStore> staged = new();
 
-    public bool HasStagedEvents => staged.Count > 0;
+    public bool HasStagedEvents => staged.HasEvents;
 
-    public IReadOnlyList<IMartenAggregateStore> WritersInScope(IServiceProvider services)
+    /// <summary>Stages in <paramref name="scope"/>, the log every adapter over the store in the same scope shares.</summary>
+    public void StageIn(MartenStagedEvents<TStore> scope)
     {
-        {{ not_null "services" }}
+        {{ not_null "scope" }}
 
-        // A store the container did not create (a test's own) is enlisted nowhere, yet its unit of work commits it.
-        var enlisted = services.GetService<MartenWriters<TStore>>()?.All ?? [];
-        return enlisted.Contains(this) ? enlisted : [this, .. enlisted];
+        staged = scope;
     }
 
 {{~ if project["backend.absence"] == "option" ~}}
@@ -74,13 +74,14 @@ public abstract class MartenAggregateStore<TStore>(TStore store) : IAggregateSto
         var stream = aggregate.Id.Value;
         if (aggregate.Version == 0)
         {
-            staged.Add(session => session.Events.StartStream(stream, events));
+            staged.Stage(session => session.Events.StartStream(stream, events));
         }
         else
         {
-            // The version the stream must reach: Marten rejects the commit if another one appended in between.
+            // The version the stream must reach: Marten rejects the commit if another one appended in between. Marten
+            // folds the appends to one stream in a session together, so each one's version counts those staged before it.
             var version = aggregate.Version + events.Length;
-            staged.Add(session => session.Events.Append(stream, version, events));
+            staged.Stage(session => session.Events.Append(stream, version, events));
         }
 
         aggregate.MarkStored();
@@ -102,15 +103,7 @@ public abstract class MartenAggregateStore<TStore>(TStore store) : IAggregateSto
     }
 {{~ end ~}}
 
-    public void AppendStagedEvents(IDocumentSession session)
-    {
-        {{ not_null "session" }}
-
-        foreach (var append in staged)
-        {
-            append(session);
-        }
-    }
+    public void AppendStagedEvents(IDocumentSession session) => staged.AppendTo(session);
 
     public void ClearStagedEvents() => staged.Clear();
 }

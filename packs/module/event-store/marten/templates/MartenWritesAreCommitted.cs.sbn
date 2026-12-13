@@ -29,27 +29,47 @@ public sealed class MartenWritesAreCommitted : IArchitectureRule
             var eventStore = Path.Combine(module, $"{name}.Infrastructure", "EventStore", $"I{name}EventStore.cs");
             if (!File.Exists(eventStore) || !Directory.Exists(application)) continue;
 
-            foreach (var path in Directory.EnumerateFiles(application, "*.cs", SearchOption.AllDirectories)
+            var declarations = Directory.EnumerateFiles(application, "*.cs", SearchOption.AllDirectories)
                 .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
                 .Where(path => !path.Contains("/bin/", StringComparison.Ordinal)
                     && !path.Contains("/obj/", StringComparison.Ordinal))
-                .Order(StringComparer.Ordinal))
+                .Order(StringComparer.Ordinal)
+                .SelectMany(path => CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, path)))
+                    .GetRoot()
+                    .DescendantNodes()
+                    .OfType<TypeDeclarationSyntax>()
+                    .Select(type => (Path: path, Type: type)));
+
+            // The declarations of a partial type are one type: it may stage in one and commit in another.
+            var types = declarations.GroupBy(declaration => FullName(declaration.Type), StringComparer.Ordinal);
+            foreach (var type in types)
             {
-                var source = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, path))).GetRoot();
-                foreach (var type in source.DescendantNodes().OfType<TypeDeclarationSyntax>())
+                HashSet<string> called = [.. type.SelectMany(declaration => Called(declaration.Type))];
+                var staged = Staging.Where(called.Contains).ToList();
+                if (staged.Count > 0 && !called.Contains("CommitAsync"))
                 {
-                    var called = Called(type);
-                    var staged = Staging.Where(called.Contains).ToList();
-                    if (staged.Count > 0 && !called.Contains("CommitAsync"))
-                    {
-                        violations.Add($"{path}: {type.Identifier.ValueText} calls {string.Join(" and ", staged)} but never CommitAsync. On Marten both only stage; end the use case with I{name}UnitOfWork.CommitAsync, which stores the events and sends the messages in one transaction.");
-                    }
+                    var (path, declaration) = type.First();
+                    violations.Add($"{path}: {declaration.Identifier.ValueText} calls {string.Join(" and ", staged)} but never CommitAsync. On Marten both only stage; end the use case with I{name}UnitOfWork.CommitAsync, which stores the events and sends the messages in one transaction.");
                 }
             }
         }
 
         return violations;
     }
+
+    /// <summary>The type's name with its namespace, the types it is nested in and its arity: its partial declarations share it.</summary>
+    private static string FullName(TypeDeclarationSyntax type) =>
+        string.Join(
+            ".",
+            type.AncestorsAndSelf()
+                .Reverse()
+                .Select(node => node switch
+                {
+                    BaseNamespaceDeclarationSyntax space => space.Name.ToString(),
+                    TypeDeclarationSyntax declared => $"{declared.Identifier.ValueText}`{declared.Arity}",
+                    _ => null,
+                })
+                .OfType<string>());
 
     /// <summary>The names of the methods a type calls in its own members, not in the types nested in it.</summary>
     private static HashSet<string> Called(TypeDeclarationSyntax type) =>

@@ -91,10 +91,11 @@ public static class EventStoreRegistration
         where TStore : class, IDocumentStore
     {
         services.AddMartenStore<TStore>(options => module.Configure(options, connectionString, AutoCreate.None));
-        services.AddScoped<MartenWriters<TStore>>();
+        services.AddScoped<MartenStagedEvents<TStore>>();
         foreach (var adapter in module.Adapters)
         {
-            // One instance per scope behind all of its interfaces, enlisted so the unit of work commits what it stages.
+            // One instance per scope behind all of its interfaces, staging in the scope's one log so the unit of work commits
+            // what every adapter staged, in the order it was saved.
             services.AddScoped(
                 adapter,
                 provider =>
@@ -103,9 +104,9 @@ public static class EventStoreRegistration
                         provider,
                         adapter,
                         provider.GetRequiredService<TStore>());
-                    if (instance is IMartenAggregateStore writer)
+                    if (instance is MartenAggregateStore<TStore> writer)
                     {
-                        provider.GetRequiredService<MartenWriters<TStore>>().Enlist(writer);
+                        writer.StageIn(provider.GetRequiredService<MartenStagedEvents<TStore>>());
                     }
 
                     return instance;

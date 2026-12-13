@@ -36,9 +36,8 @@ public abstract class MartenUnitOfWork<TContext>(
     {
         var events = aggregates as IMartenAggregateStore
             ?? throw new InvalidOperationException($"{aggregates.GetType().Name} is not a Marten aggregate store; {GetType().Name} commits only what one staged.");
-        // Every adapter over the module's store that the scope created stages in its own instance; all of them commit here.
-        var writers = events.WritersInScope(services);
-        if (writers.Any(writer => writer.HasStagedEvents) || queued.Count > 0)
+        // Every adapter over the module's store that the scope created stages in one log, in the order of its saves.
+        if (events.HasStagedEvents || queued.Count > 0)
         {
 {{~ if wolverine ~}}
             // A message context of this attempt's own, as Wolverine's EF Core outbox has: what a failed attempt published
@@ -46,7 +45,7 @@ public abstract class MartenUnitOfWork<TContext>(
             var messages = queued.Count > 0 ? new MessageContext(services.GetRequiredService<IWolverineRuntime>()) : null;
             await using (var session = messages is null ? events.OpenSession() : events.OpenSession(services, messages))
             {
-                AppendStagedEvents(writers, session);
+                events.AppendStagedEvents(session);
                 if (messages is not null)
                 {
                     foreach (var integrationEvent in queued)
@@ -57,7 +56,7 @@ public abstract class MartenUnitOfWork<TContext>(
 {{~ else ~}}
             await using (var session = events.OpenSession())
             {
-                AppendStagedEvents(writers, session);
+                events.AppendStagedEvents(session);
                 var insert = $"insert into \"{Schema}\".outbox_messages (id, type, payload) values (?, ?, ?)";
                 foreach (var integrationEvent in queued)
                 {
@@ -70,11 +69,7 @@ public abstract class MartenUnitOfWork<TContext>(
             }
 
             // Only once the transaction committed: a failed commit keeps both, so a retry commits them together.
-            foreach (var writer in writers)
-            {
-                writer.ClearStagedEvents();
-            }
-
+            events.ClearStagedEvents();
             queued.Clear();
 {{~ if !wolverine ~}}
             services.GetService<OutboxSignal>()?.Notify();
@@ -82,16 +77,6 @@ public abstract class MartenUnitOfWork<TContext>(
         }
 
         await context.SaveChangesAsync(cancellationToken);
-    }
-
-    private static void AppendStagedEvents(
-        IReadOnlyList<IMartenAggregateStore> writers,
-        Marten.IDocumentSession session)
-    {
-        foreach (var writer in writers)
-        {
-            writer.AppendStagedEvents(session);
-        }
     }
 {{~ if !wolverine ~}}
 

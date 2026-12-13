@@ -52,14 +52,16 @@ only the module commit their events without a running host.
   once, in the same transaction (`EventStoreOutboxTests`, over every transport). A failed commit keeps the staged events
   and the queued messages, and each attempt publishes through a Wolverine message context of its own, so calling
   `CommitAsync` again on the same unit of work commits both, each message stored once. Every adapter over the module's
-  store that the request's scope created takes part in that commit, not only `I<Module>AggregateStore`.
+  store that the request's scope created takes part in that commit, not only `I<Module>AggregateStore`: they stage in
+  one log per scope, so the saves commit in the order they were made, whichever adapter made them, and each expected
+  version counts the events staged before it.
 - Persistence is atomic; delivery stays at least once. A consumer can still receive a message twice: without a broker
   the dispatcher invokes consumers before it records the delivery, so a crash between the two delivers again, and a
   message with several consumers runs the earlier ones again when a later one fails. Consumers stay idempotent, as the
   module-communication rules require; this decision does not make delivery exactly once.
 - The gate in a generated project is the architecture rule `MartenWritesAreCommitted`: a type in a Marten module's
   Application project that calls `SaveAsync` or `PublishAsync` without calling `CommitAsync` fails the build, since its
-  tests' in-memory stores would keep a save production never commits.
+  tests' in-memory stores would keep a save production never commits. A partial type's declarations count as one type.
 - `IAggregateStore.SaveAsync` means different things per event store: staged on Marten, stored on KurrentDB. A handler
   written for Marten (save, publish, commit) is correct on KurrentDB too; the reverse ordering advice stays only in
   KurrentDB's agent rules.
