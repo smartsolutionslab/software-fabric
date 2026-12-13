@@ -326,7 +326,7 @@ public sealed class ConversionMappingsTests
     /// </summary>
     [Theory]
     [InlineData("saas-ai-react")]
-    [InlineData("saas-ai-react", "backend.result-style=union")]
+    [InlineData("saas-standard-react", "backend.result-style=union", "frontend.dashboards=user-editable")]
     public void The_dashboards_endpoints_make_their_value_objects_in_mappings_of_the_api_project(string profile, params string[] overrides)
     {
         var files = Generate(profile, overrides);
