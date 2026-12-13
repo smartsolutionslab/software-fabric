@@ -9,6 +9,8 @@ public sealed class {{ module.namespace }}OnlyMappingsBuildDtos : IArchitectureR
 
     private const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
+    private const string Clone = "<Clone>$";
+
     private static readonly Dictionary<short, OpCode> OpCodesByValue = typeof(OpCodes)
         .GetFields(BindingFlags.Public | BindingFlags.Static)
         .Select(field => (OpCode)field.GetValue(null)!)
@@ -36,15 +38,32 @@ public sealed class {{ module.namespace }}OnlyMappingsBuildDtos : IArchitectureR
 
     /// <summary>
     /// The *Dto types whose constructors the type's code calls or hands to an expression tree, including the code the
-    /// compiler moves into nested types: lambdas, closures and async state machines. A DTO's own constructors are its
-    /// own: a record copies itself for <c>with</c> and calls the constructor of the record it derives from.
+    /// compiler moves into nested types: lambdas, closures, iterators and async state machines.
     /// </summary>
     private static IEnumerable<Type> BuiltDtos(Type builder) =>
         WithNested(builder)
             .SelectMany(type => type.GetMethods(Declared).Cast<MethodBase>().Concat(type.GetConstructors(Declared)))
-            .SelectMany(ConstructorsUsed)
-            .Select(constructor => constructor.DeclaringType!)
-            .Where(type => IsDto(type) && !type.IsAssignableFrom(builder));
+            .SelectMany(method => ConstructorsUsed(method).Where(use => !IsTheTypesOwn(method, use)))
+            .Select(use => use.Constructor.DeclaringType!)
+            .Where(IsDto);
+
+    /// <summary>
+    /// What a DTO may build of itself: a constructor that chains to another of its own or of the DTO it derives from,
+    /// and the copy the compiler writes for a record's <c>with</c>. A factory of its own (InvoiceDto.From) is a
+    /// conversion and belongs in a *Mappings class.
+    /// </summary>
+    private static bool IsTheTypesOwn(
+        MethodBase method,
+        (OpCode Code, ConstructorInfo Constructor) use)
+    {
+        var built = use.Constructor.DeclaringType!;
+        var owner = method.DeclaringType!;
+        if (!built.IsAssignableFrom(owner) && Definition(built) != Definition(owner)) return false;
+
+        return method.Name == Clone || (method is ConstructorInfo && use.Code == OpCodes.Call);
+    }
+
+    private static Type Definition(Type type) => type.IsGenericType ? type.GetGenericTypeDefinition() : type;
 
     private static bool IsMappings(Type type) => type.Name.EndsWith("Mappings", StringComparison.Ordinal);
 
@@ -61,7 +80,7 @@ public sealed class {{ module.namespace }}OnlyMappingsBuildDtos : IArchitectureR
     /// A struct built without a constructor call compiles to initobj, which async state machines also emit to clear
     /// hoisted fields, so it is not seen.
     /// </summary>
-    private static IEnumerable<ConstructorInfo> ConstructorsUsed(MethodBase method)
+    private static IEnumerable<(OpCode Code, ConstructorInfo Constructor)> ConstructorsUsed(MethodBase method)
     {
         var il = method.GetMethodBody()?.GetILAsByteArray() ?? [];
         var typeArguments = method.DeclaringType is { IsGenericType: true } declaring ? declaring.GetGenericArguments() : null;
@@ -80,7 +99,7 @@ public sealed class {{ module.namespace }}OnlyMappingsBuildDtos : IArchitectureR
                     typeArguments,
                     methodArguments) is ConstructorInfo constructor)
             {
-                yield return constructor;
+                yield return (code, constructor);
             }
 
             position += OperandSize(code, il, position);

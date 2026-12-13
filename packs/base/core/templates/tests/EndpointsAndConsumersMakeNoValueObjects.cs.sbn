@@ -7,11 +7,15 @@ public sealed class EndpointsAndConsumersMakeNoValueObjects : IArchitectureRule
 {
     private const string Project = "{{ namespace }}.";
 
+    private const string RouteBuilder = "IEndpointRouteBuilder";
+
     private const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
     private static readonly string[] Factories = ["From", "TryFrom"];
 
     private static readonly string[] Errors = ["ApiError", "DomainError"];
+
+    private static readonly OpCode[] Names = [OpCodes.Call, OpCodes.Callvirt, OpCodes.Ldftn, OpCodes.Ldtoken];
 
     private static readonly Dictionary<short, OpCode> OpCodesByValue = typeof(OpCodes)
         .GetFields(BindingFlags.Public | BindingFlags.Static)
@@ -26,7 +30,7 @@ public sealed class EndpointsAndConsumersMakeNoValueObjects : IArchitectureRule
 
         var callers = model.ModuleAssemblies
             .SelectMany(assembly => assembly.GetTypes())
-            .Where(type => !type.IsNested && !IsMappings(type) && (IsEndpoint(type) || IsConsumer(type)));
+            .Where(IsCaller);
 
         foreach (var caller in callers.OrderBy(type => type.FullName, StringComparer.Ordinal))
         {
@@ -37,13 +41,34 @@ public sealed class EndpointsAndConsumersMakeNoValueObjects : IArchitectureRule
         }
     }
 
-    /// <summary>A mappings class is where conversions live, in an Endpoints folder too.</summary>
+    /// <summary>
+    /// An endpoint or a consumer the project wrote, nested in another type or not. The types the compiler writes for
+    /// lambdas, closures, iterators and async methods are read with the type they belong to, not for themselves.
+    /// </summary>
+    private static bool IsCaller(Type type) =>
+        !IsCompilerWritten(type) && !IsMappings(Outermost(type)) && (IsEndpoint(type) || IsConsumer(type));
+
+    private static bool IsCompilerWritten(Type type) => type.Name.Contains('<', StringComparison.Ordinal);
+
+    private static Type Outermost(Type type) => type.DeclaringType is { } outer ? Outermost(outer) : type;
+
+    /// <summary>
+    /// A mappings class is where conversions live, in an Endpoints folder too. Extension members need a top-level
+    /// class, so a class nested in an endpoint is none, whatever its name.
+    /// </summary>
     private static bool IsMappings(Type type) => type.Name.EndsWith("Mappings", StringComparison.Ordinal);
 
-    /// <summary>An endpoint class wherever it is, and every other type of an Api project's Endpoints folder, requests included.</summary>
+    /// <summary>
+    /// An endpoint class wherever it is, every other type of an Api project's Endpoints folder, requests included,
+    /// and a type that maps routes without being an IEndpoint: one with a method that takes the route builder.
+    /// </summary>
     private static bool IsEndpoint(Type type) =>
         type.GetInterfaces().Any(contract => contract.Name == "IEndpoint")
-        || (type.Assembly.GetName().Name!.EndsWith(".Api", StringComparison.Ordinal) && IsIn(type, "Endpoints"));
+        || (type.Assembly.GetName().Name!.EndsWith(".Api", StringComparison.Ordinal) && IsIn(type, "Endpoints"))
+        || type.GetMethods(Declared).SelectMany(method => method.GetParameters()).Any(TakesRoutes);
+
+    private static bool TakesRoutes(ParameterInfo parameter) =>
+        parameter.ParameterType.GetInterfaces().Append(parameter.ParameterType).Any(type => type.Name == RouteBuilder);
 
     private static bool IsConsumer(Type type) =>
         type.IsClass && (type.Name.EndsWith("Consumer", StringComparison.Ordinal) || IsIn(type, "Consumers"));
@@ -57,11 +82,13 @@ public sealed class EndpointsAndConsumersMakeNoValueObjects : IArchitectureRule
     private static string Name(MethodInfo factory) => $"{factory.DeclaringType!.Name.Split('`')[0]}.{factory.Name}";
 
     /// <summary>
-    /// The factories the type's code calls or takes as a method group, including the code the compiler moves into
-    /// nested types: lambdas, closures and async state machines.
+    /// The factories the type's code calls, takes as a method group or names in an expression tree, including the
+    /// code the compiler moves into nested types (lambdas, closures, iterators and async state machines) and the
+    /// code it inherits from the project's base classes.
     /// </summary>
     private static IEnumerable<MethodInfo> FactoriesCalled(Type type) =>
-        WithNested(type)
+        WithInherited(type)
+            .SelectMany(WithNested)
             .SelectMany(nested => nested.GetMethods(Declared).Cast<MethodBase>().Concat(nested.GetConstructors(Declared)))
             .SelectMany(MethodsUsed)
             .Where(IsValueObjectFactory);
@@ -94,10 +121,31 @@ public sealed class EndpointsAndConsumersMakeNoValueObjects : IArchitectureRule
 
     private static Type Definition(Type type) => type.IsGenericType ? type.GetGenericTypeDefinition() : type;
 
+    /// <summary>The type and what it nests, less a nested endpoint or consumer, which is read for itself.</summary>
     private static IEnumerable<Type> WithNested(Type type) =>
-        type.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic).SelectMany(WithNested).Prepend(type);
+        type.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic)
+            .Where(nested => !IsCaller(nested))
+            .SelectMany(WithNested)
+            .Prepend(type);
 
-    /// <summary>The methods a method body names with call, callvirt or ldftn (a method group).</summary>
+    /// <summary>The type and the project's base classes it derives from, less one that is read for itself.</summary>
+    private static IEnumerable<Type> WithInherited(Type type)
+    {
+        yield return type;
+
+        for (var parent = type.BaseType; parent is not null && IsOfTheProject(parent); parent = parent.BaseType)
+        {
+            if (!IsCaller(parent) && !IsMappings(Outermost(parent)))
+            {
+                yield return parent;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The methods a method body names with call, callvirt, ldftn (a method group) or ldtoken (an expression tree's
+    /// Call).
+    /// </summary>
     private static IEnumerable<MethodInfo> MethodsUsed(MethodBase method)
     {
         var il = method.GetMethodBody()?.GetILAsByteArray() ?? [];
@@ -111,7 +159,7 @@ public sealed class EndpointsAndConsumersMakeNoValueObjects : IArchitectureRule
             var code = OpCodesByValue[twoBytes ? unchecked((short)(0xFE00 | il[position + 1])) : il[position]];
             position += twoBytes ? 2 : 1;
 
-            if ((code == OpCodes.Call || code == OpCodes.Callvirt || code == OpCodes.Ldftn)
+            if (Names.Contains(code)
                 && method.Module.ResolveMember(
                     BitConverter.ToInt32(il, position),
                     typeArguments,
