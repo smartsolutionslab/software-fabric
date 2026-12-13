@@ -1,3 +1,4 @@
+using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -9,10 +10,16 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// evaluated as an argument, an index or inside an initialiser or interpolated string of what follows the conditional
 /// (<c>consume?.Invoke(...)</c>), runs nothing when the value before the conditional is null, so the test passes without
 /// having checked anything. Assert the value is not null first, or put what is read through the conditional in
-/// parentheses, so the assertion gets the null. An assertion is a call of a method
-/// whose name starts with <c>Should</c>, or a method of the static <c>Should</c> class, as every assertion of Shouldly is.
-/// The body of a lambda or local function handed to the skipped call is not read as skipped: it runs when it is called,
-/// not where it stands. Sources under <c>tests/</c> are parsed.
+/// parentheses, so the assertion gets the null. The body of a lambda or local function handed to the skipped call is
+/// not read as skipped: it runs when it is called, not where it stands.
+/// <para>
+/// The rule reads syntax: it has the sources under <c>tests/</c>, not a compilation of every test project with its
+/// references, without which no call binds to its method. So an assertion is known by how Shouldly is spelled: a call
+/// of a method whose name starts with <c>Should</c>, as each of its extension methods does, on a value or by its bare or
+/// qualified name; and a call of a method of its static <c>Should</c> class, named through the class (qualified or
+/// not), through an alias of the class, or bare where the class is imported with <c>using static</c>. Aliases and
+/// static imports count for every file wherever one is written, the global usings MSBuild writes included.
+/// </para>
 /// </summary>
 public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureRule
 {
@@ -25,48 +32,38 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
         {{ not_null "model" }}
 
         var root = RepositoryRoot();
-        return SourceFiles(root).SelectMany(path => Violations(
-            path,
-            File.ReadAllText(Path.Combine(root, path)))).ToList();
+        var sources = SourceFiles(root)
+            .Select(path => (Path: path, Source: File.ReadAllText(Path.Combine(root, path))))
+            .ToList();
+        var globalUsings = GlobalUsings(root).Select(File.ReadAllText);
+        var imports = AssertionImports.Of(sources.Select(file => file.Source).Concat(globalUsings));
+        return sources.SelectMany(file => Violations(
+            file.Path,
+            file.Source,
+            imports)).ToList();
     }
 
     /// <summary>The violations in one source file; <paramref name="path"/> is relative to the repository root.</summary>
     public static IEnumerable<string> Violations(
         string path,
-        string source)
+        string source,
+        AssertionImports imports)
     {
+        {{ not_null "imports" }}
+
         var tree = CSharpSyntaxTree.ParseText(source, ParseOptions);
         var text = tree.GetText();
         foreach (var invocation in tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>())
         {
-            if (Assertion(invocation) is not { } assertion) continue;
+            if (imports.Assertion(invocation) is not { } assertion) continue;
 
-            if (FollowsAnAssertion(invocation) || !IsSkippedByANullConditional(invocation)) continue;
+            if (FollowsAnAssertion(invocation, imports) || !IsSkippedByANullConditional(invocation)) continue;
 
             var line = text.Lines.GetLineFromPosition(assertion.Position).LineNumber + 1;
             yield return $"{path}:{line}: {assertion.Name} is reached through ?. and is skipped when the value before " +
                 "it is null. Assert that value is not null first, or put what is read through ?. in parentheses.";
         }
     }
-
-    /// <summary>Where an invocation names an assertion and what it calls, when it calls one.</summary>
-    private static (int Position, string Name)? Assertion(InvocationExpressionSyntax invocation)
-    {
-        switch (invocation.Expression)
-        {
-            case MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.Text: "Should" } } access:
-                return (access.SpanStart, $"Should.{access.Name.Identifier.Text}");
-            case MemberAccessExpressionSyntax access when IsAssertion(access.Name):
-                return (access.Name.SpanStart, access.Name.Identifier.Text);
-            case MemberBindingExpressionSyntax binding when IsAssertion(binding.Name):
-                return (binding.Name.SpanStart, binding.Name.Identifier.Text);
-            default:
-                return null;
-        }
-    }
-
-    private static bool IsAssertion(SimpleNameSyntax name) =>
-        name.Identifier.Text.StartsWith("Should", StringComparison.Ordinal);
 
     /// <summary>
     /// Whether a <c>?.</c> or <c>?[</c> stands before the invocation and skips it: the invocation is part of what follows
@@ -91,7 +88,9 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
     /// <summary>
     /// Whether the invocation is called on the result of another assertion, which names the chain already.
     /// </summary>
-    private static bool FollowsAnAssertion(InvocationExpressionSyntax invocation)
+    private static bool FollowsAnAssertion(
+        InvocationExpressionSyntax invocation,
+        AssertionImports imports)
     {
         var receiver = invocation.Expression;
         while (true)
@@ -107,7 +106,7 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
                 case PostfixUnaryExpressionSyntax suppression when suppression.IsKind(SyntaxKind.SuppressNullableWarningExpression):
                     receiver = suppression.Operand;
                     break;
-                case InvocationExpressionSyntax call when Assertion(call) is null:
+                case InvocationExpressionSyntax call when imports.Assertion(call) is null:
                     receiver = call.Expression;
                     break;
                 case InvocationExpressionSyntax:
@@ -128,6 +127,14 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
                 && !path.Contains("/obj/", StringComparison.Ordinal))
             .Order(StringComparer.Ordinal);
 
+    /// <summary>The global usings MSBuild writes for each test project from its <c>Using</c> items.</summary>
+    private static IEnumerable<string> GlobalUsings(string root) =>
+        Directory.EnumerateFiles(
+                Path.Combine(root, "tests"),
+                "*.GlobalUsings.g.cs",
+                SearchOption.AllDirectories)
+            .Order(StringComparer.Ordinal);
+
     /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
     private static string RepositoryRoot()
     {
@@ -138,5 +145,101 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
         }
 
         return directory?.FullName ?? throw new InvalidOperationException("build.proj not found above the test output directory.");
+    }
+
+    /// <summary>
+    /// How the test projects import Shouldly's static <c>Should</c> class: the aliases given to it, and whether a
+    /// <c>using static</c> brings its methods in by their bare names.
+    /// </summary>
+    public sealed class AssertionImports
+    {
+        private const string StaticClass = "Should";
+
+        private const string QualifiedStaticClass = "Shouldly.Should";
+
+        private static readonly HashSet<string> StaticAssertions = typeof(Should)
+            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Select(method => method.Name)
+            .ToHashSet(StringComparer.Ordinal);
+
+        private readonly HashSet<string> aliases;
+
+        private readonly bool importedStatically;
+
+        private AssertionImports(
+            HashSet<string> aliases,
+            bool importedStatically)
+        {
+            this.aliases = aliases;
+            this.importedStatically = importedStatically;
+        }
+
+        /// <summary>The imports the using directives of the given sources declare, file-scoped and global alike.</summary>
+        public static AssertionImports Of(IEnumerable<string> sources)
+        {
+            {{ not_null "sources" }}
+
+            var directives = sources
+                .SelectMany(source => CSharpSyntaxTree.ParseText(source, ParseOptions)
+                    .GetRoot()
+                    .DescendantNodes()
+                    .OfType<UsingDirectiveSyntax>())
+                .Where(IsOfTheStaticClass)
+                .ToList();
+            var aliases = directives
+                .Where(directive => directive.Alias is not null)
+                .Select(directive => directive.Alias!.Name.Identifier.Text)
+                .ToHashSet(StringComparer.Ordinal);
+            var importedStatically = directives.Any(directive => directive.Alias is null && directive.StaticKeyword != default);
+
+            return new AssertionImports(aliases, importedStatically);
+        }
+
+        /// <summary>Where an invocation names an assertion and what it calls, when it calls one.</summary>
+        public (int Position, string Name)? Assertion(InvocationExpressionSyntax invocation)
+        {
+            {{ not_null "invocation" }}
+
+            switch (invocation.Expression)
+            {
+                case MemberAccessExpressionSyntax access when IsAnExtension(access.Name):
+                    return (access.Name.SpanStart, access.Name.Identifier.Text);
+                case MemberAccessExpressionSyntax access when IsTheStaticClass(access.Expression):
+                    return (access.SpanStart, $"{access.Expression}.{access.Name.Identifier.Text}");
+                case MemberBindingExpressionSyntax binding when IsAnExtension(binding.Name):
+                    return (binding.Name.SpanStart, binding.Name.Identifier.Text);
+                case SimpleNameSyntax name when IsAnExtension(name) || IsImportedStatically(name):
+                    return (name.SpanStart, name.Identifier.Text);
+                default:
+                    return null;
+            }
+        }
+
+        private static bool IsAnExtension(SimpleNameSyntax name) =>
+            name.Identifier.Text.StartsWith(StaticClass, StringComparison.Ordinal);
+
+        private static bool IsOfTheStaticClass(UsingDirectiveSyntax directive)
+        {
+            var target = directive.NamespaceOrType.ToString().Replace(" ", string.Empty, StringComparison.Ordinal);
+            if (target.StartsWith("global::", StringComparison.Ordinal))
+            {
+                target = target["global::".Length..];
+            }
+
+            return target == QualifiedStaticClass;
+        }
+
+        private bool IsImportedStatically(SimpleNameSyntax name) =>
+            importedStatically && StaticAssertions.Contains(name.Identifier.Text);
+
+        /// <summary>Whether an expression names the static class: by its name, qualified or not, or by an alias of it.</summary>
+        private bool IsTheStaticClass(ExpressionSyntax expression) =>
+            expression switch
+            {
+                IdentifierNameSyntax name => name.Identifier.Text == StaticClass || aliases.Contains(name.Identifier.Text),
+                MemberAccessExpressionSyntax access => access.Name.Identifier.Text == StaticClass,
+                AliasQualifiedNameSyntax qualified => qualified.Name.Identifier.Text == StaticClass,
+                _ => false,
+            };
     }
 }

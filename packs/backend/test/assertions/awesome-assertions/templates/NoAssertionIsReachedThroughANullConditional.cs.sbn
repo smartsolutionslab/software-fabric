@@ -9,10 +9,14 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// evaluated as an argument, an index or inside an initialiser or interpolated string of what follows the conditional
 /// (<c>consume?.Invoke(...)</c>), runs nothing when the value before the conditional is null, so the test passes without
 /// having checked anything. Assert the value is not null first, or put what is read through the conditional in
-/// parentheses, so the assertion gets the null. An assertion is a call of a method
-/// named <c>Should</c>, with which every assertion of AwesomeAssertions starts.
-/// The body of a lambda or local function handed to the skipped call is not read as skipped: it runs when it is called,
-/// not where it stands. Sources under <c>tests/</c> are parsed.
+/// parentheses, so the assertion gets the null. The body of a lambda or local function handed to the skipped call is
+/// not read as skipped: it runs when it is called, not where it stands.
+/// <para>
+/// The rule reads syntax: it has the sources under <c>tests/</c>, not a compilation of every test project with its
+/// references, without which no call binds to its method. So an assertion is known by how AwesomeAssertions is spelled:
+/// every one starts with a call of a method named <c>Should</c>, on a value, through a class or an alias of one, or by
+/// its bare name where a <c>using static</c> imports it.
+/// </para>
 /// </summary>
 public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureRule
 {
@@ -58,6 +62,8 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
                 return (access.Name.SpanStart, access.Name.Identifier.Text);
             case MemberBindingExpressionSyntax binding when IsAssertion(binding.Name):
                 return (binding.Name.SpanStart, binding.Name.Identifier.Text);
+            case SimpleNameSyntax name when IsAssertion(name):
+                return (name.SpanStart, name.Identifier.Text);
             default:
                 return null;
         }
