@@ -13,16 +13,15 @@ namespace {{ namespace }}.BuildingBlocks.Persistence;
 /// </summary>
 public sealed class SchemaModelCustomizer(ModelCustomizerDependencies dependencies) : RelationalModelCustomizer(dependencies)
 {
-    public override void Customize(ModelBuilder modelBuilder, DbContext context)
+    public override void Customize(
+        ModelBuilder modelBuilder,
+        DbContext context)
     {
         {{ not_null "modelBuilder" }}
         {{ not_null "context" }}
 
         base.Customize(modelBuilder, context);
-        if (context is not ModuleDbContext module)
-        {
-            return;
-        }
+        if (context is not ModuleDbContext module) return;
 
         var model = modelBuilder.Model;
         MoveTheModulesSchema(module, model);
@@ -62,12 +61,11 @@ public sealed class SchemaModelCustomizer(ModelCustomizerDependencies dependenci
     /// The default schema, and a table or view mapped to the module's schema by name, move with the context, whether the
     /// base's OnModelCreating or a context's own override, before or after it, named the module's schema.
     /// </summary>
-    private static void MoveTheModulesSchema(ModuleDbContext module, IMutableModel model)
+    private static void MoveTheModulesSchema(
+        ModuleDbContext module,
+        IMutableModel model)
     {
-        if (module.CurrentSchema == module.ModuleSchema)
-        {
-            return;
-        }
+        if (module.CurrentSchema == module.ModuleSchema) return;
 
         if (model.GetDefaultSchema() == module.ModuleSchema)
         {
@@ -93,7 +91,11 @@ public sealed class SchemaModelCustomizer(ModelCustomizerDependencies dependenci
     /// column type, an index's filter, Npgsql's enums and extensions. A literal value (a default value, a comment) is
     /// data, so only its annotation's name is read.
     /// </summary>
-    private static void Annotations(ModuleDbContext module, IReadOnlyAnnotatable annotatable, string owner, List<string> refused) =>
+    private static void Annotations(
+        ModuleDbContext module,
+        IReadOnlyAnnotatable annotatable,
+        string owner,
+        List<string> refused) =>
         refused.AddRange(annotatable.GetAnnotations()
             .Where(annotation => module.NamesModuleSchema(annotation.Name)
                 || (annotation.Value is string text && !IsLiteral(annotation.Name) && module.NamesModuleSchema(text)))

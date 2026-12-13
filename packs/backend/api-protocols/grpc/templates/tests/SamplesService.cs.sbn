@@ -6,7 +6,9 @@ namespace {{ namespace }}.GrpcServices.Tests;
 /// <summary>A gRPC service as a module's would be: each call becomes a query sent through the dispatcher.</summary>
 public sealed class SamplesService(IDispatcher dispatcher) : Samples.SamplesBase
 {
-    public override async Task<ShoutReply> Shout(ShoutRequest request, ServerCallContext context)
+    public override async Task<ShoutReply> Shout(
+        ShoutRequest request,
+        ServerCallContext context)
     {
         {{ not_null "request" }}
         {{ not_null "context" }}

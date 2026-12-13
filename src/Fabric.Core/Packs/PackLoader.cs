@@ -189,6 +189,12 @@ public static class PackLoader
             }
         }
 
+        foreach (var gate in pack.Gates.Where(gate => gate.EnforcedFrom is not null && !RendersARule(pack, gate)))
+        {
+            yield return $"gate '{gate.Describes}' has enforced-from, which only an architecture-test gate whose file the pack renders " +
+                "to a .cs file may have (ADR-0021).";
+        }
+
         foreach (var path in ReferencedPaths(pack))
         {
             var fullPath = Path.GetFullPath(Path.Combine(pack.Directory, path));
@@ -202,6 +208,11 @@ public static class PackLoader
             }
         }
     }
+
+    /// <summary>A report-only rule is the class its file is named after (ADR-0021), so the gate's file is one the pack writes as C#.</summary>
+    private static bool RendersARule(PackManifest pack, PackGate gate) =>
+        gate.Kind == GateKind.ArchitectureTest
+        && pack.Files.Any(file => file.Template == gate.File && file.Target.EndsWith(".cs", StringComparison.Ordinal));
 
     private static IEnumerable<string> ReferencedPaths(PackManifest pack) =>
         pack.Files.Select(file => file.Template)

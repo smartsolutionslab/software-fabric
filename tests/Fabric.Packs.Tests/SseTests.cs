@@ -33,7 +33,7 @@ public sealed class SseTests
 
         files["src/Host/Program.cs"].ShouldContain("builder.Services.AddServerEvents();");
         files["src/Host/Program.cs"].ShouldContain("app.MapServerEvents();");
-        files["src/Host/Wiring/ServerEventsEndpoints.cs"].ShouldContain("app.MapGet(\"/server-events\"");
+        files["src/Host/Wiring/ServerEventsEndpoints.cs"].ShouldContain("app.MapGet(\n                \"/server-events\",");
         files["src/Host/Wiring/ServerEventsEndpoints.cs"].ShouldContain(".RequireAuthorization()");
         files["src/Host/Wiring/ServerEventsEndpoints.cs"].ShouldContain("TypedResults.ServerSentEvents(");
         files["src/Host/Wiring/ServerEventsRegistration.cs"].ShouldContain("\"/server-events\"");

@@ -44,7 +44,9 @@ public static class DashboardDraft
             return {{ fail "IReadOnlyList<DraftWidget>" "DashboardAgentFailures.InvalidDraft(\"is not an object.\")" }};
         }
 
-        if (!given.TryGetProperty("widgets", out var widgets))
+        if (!given.TryGetProperty(
+            "widgets",
+            out var widgets))
         {
             return {{ ok "IReadOnlyList<DraftWidget>" "Empty" }};
         }
@@ -78,9 +80,14 @@ public static class DashboardDraft
         + JsonSerializer.Serialize(widgets, Json);
 
     /// <summary>The property's text when it is a string of 1 to <paramref name="maximum"/> characters, not blank; otherwise empty.</summary>
-    private static string Text(JsonElement widget, string name, int maximum)
+    private static string Text(
+        JsonElement widget,
+        string name,
+        int maximum)
     {
-        if (widget.ValueKind != JsonValueKind.Object || !widget.TryGetProperty(name, out var property) || property.ValueKind != JsonValueKind.String)
+        if (widget.ValueKind != JsonValueKind.Object || !widget.TryGetProperty(
+            name,
+            out var property) || property.ValueKind != JsonValueKind.String)
         {
             return string.Empty;
         }

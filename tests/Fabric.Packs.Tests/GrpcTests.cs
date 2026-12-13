@@ -51,7 +51,9 @@ public sealed class GrpcTests
 
         public sealed class CountInvoicesHandler : IQueryHandler<CountInvoices, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(CountInvoices query, CancellationToken cancellationToken)
+            public Task<Result<int, ApiError>> HandleAsync(
+                CountInvoices query,
+                CancellationToken cancellationToken)
             {
                 Ensure.That(query).IsNotNull();
 
@@ -64,7 +66,10 @@ public sealed class GrpcTests
             }
         }
 
-        public sealed record NoCustomer() : ApiError("billing.no-customer", "Name a customer.", System.Net.HttpStatusCode.BadRequest);
+        public sealed record NoCustomer() : ApiError(
+            "billing.no-customer",
+            "Name a customer.",
+            System.Net.HttpStatusCode.BadRequest);
         """;
 
     private const string UnionCountInvoices = """
@@ -101,7 +106,9 @@ public sealed class GrpcTests
 
         public sealed class InvoicesService(IDispatcher dispatcher) : Invoices.InvoicesBase
         {
-            public override async Task<CountReply> Count(CountRequest request, ServerCallContext context)
+            public override async Task<CountReply> Count(
+                CountRequest request,
+                ServerCallContext context)
             {
                 Ensure.That(request).IsNotNull();
                 Ensure.That(context).IsNotNull();
@@ -119,11 +126,15 @@ public sealed class GrpcTests
 
         namespace Shop.Modules.Billing.Api.GrpcServices;
 
-        public sealed class InvoicesService(IDispatcher dispatcher, IServiceProvider services) : Invoices.InvoicesBase
+        public sealed class InvoicesService(
+            IDispatcher dispatcher,
+            IServiceProvider services) : Invoices.InvoicesBase
         {
             public IServiceProvider Services { get; } = services;
 
-            public override async Task<CountReply> Count(CountRequest request, ServerCallContext context)
+            public override async Task<CountReply> Count(
+                CountRequest request,
+                ServerCallContext context)
             {
                 Ensure.That(request).IsNotNull();
                 Ensure.That(context).IsNotNull();
@@ -150,7 +161,10 @@ public sealed class GrpcTests
                 using var channel = host.CreateChannel();
                 var client = new Invoices.InvoicesClient(channel);
 
-                var reply = await client.CountAsync(new CountRequest { Customer = "acme" }, GrpcHost.SignedInAs("alice"), cancellationToken: TestContext.Current.CancellationToken);
+                var reply = await client.CountAsync(
+                    new CountRequest { Customer = "acme" },
+                    GrpcHost.SignedInAs("alice"),
+                    cancellationToken: TestContext.Current.CancellationToken);
 
                 reply.Count.ShouldBe(4);
             }
@@ -161,7 +175,10 @@ public sealed class GrpcTests
                 using var channel = host.CreateChannel();
                 var client = new Invoices.InvoicesClient(channel);
 
-                var error = await Should.ThrowAsync<RpcException>(async () => await client.CountAsync(new CountRequest(), GrpcHost.SignedInAs("alice"), cancellationToken: TestContext.Current.CancellationToken));
+                var error = await Should.ThrowAsync<RpcException>(async () => await client.CountAsync(
+                    new CountRequest(),
+                    GrpcHost.SignedInAs("alice"),
+                    cancellationToken: TestContext.Current.CancellationToken));
 
                 error.StatusCode.ShouldBe(StatusCode.InvalidArgument);
                 error.Status.Detail.ShouldBe("Name a customer.");
@@ -190,7 +207,10 @@ public sealed class GrpcTests
                 using var channel = GrpcChannel.ForAddress(aspire.App.GetEndpoint("host", "grpc"));
                 var client = new Invoices.InvoicesClient(channel);
 
-                var reply = await client.CountAsync(new CountRequest { Customer = "acme" }, headers, cancellationToken: TestContext.Current.CancellationToken);
+                var reply = await client.CountAsync(
+                    new CountRequest { Customer = "acme" },
+                    headers,
+                    cancellationToken: TestContext.Current.CancellationToken);
 
                 reply.Count.ShouldBe(4);
             }
@@ -201,7 +221,9 @@ public sealed class GrpcTests
                 using var channel = GrpcChannel.ForAddress(aspire.App.GetEndpoint("host", "grpc"));
                 var client = new Invoices.InvoicesClient(channel);
 
-                var error = await Should.ThrowAsync<RpcException>(async () => await client.CountAsync(new CountRequest { Customer = "acme" }, cancellationToken: TestContext.Current.CancellationToken));
+                var error = await Should.ThrowAsync<RpcException>(async () => await client.CountAsync(
+                    new CountRequest { Customer = "acme" },
+                    cancellationToken: TestContext.Current.CancellationToken));
 
                 error.StatusCode.ShouldBe(StatusCode.Unauthenticated);
             }

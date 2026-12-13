@@ -15,7 +15,9 @@ internal sealed class RunFixtureAttribute(Type fixture) : NUnitAttribute, IFixtu
 
     public IEnumerable<TestSuite> BuildFrom(ITypeInfo typeInfo) => TakingTheFixture().BuildFrom(typeInfo);
 
-    public IEnumerable<TestSuite> BuildFrom(ITypeInfo typeInfo, IPreFilter filter) => TakingTheFixture().BuildFrom(typeInfo, filter);
+    public IEnumerable<TestSuite> BuildFrom(
+        ITypeInfo typeInfo,
+        IPreFilter filter) => TakingTheFixture().BuildFrom(typeInfo, filter);
 
     private TestFixtureAttribute TakingTheFixture() => new(RunFixtures.Of(Fixture));
 }

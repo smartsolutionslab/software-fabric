@@ -19,16 +19,25 @@ public sealed record PageSize
 
     public int Value { get; }
 
-    public static bool TryFrom(int value, [NotNullWhen(true)] out PageSize? pageSize)
+    public static bool TryFrom(
+        int value,
+        [NotNullWhen(true)] out PageSize? pageSize)
     {
         pageSize = value is >= 1 and <= Maximum ? new PageSize(value) : null;
         return pageSize is not null;
     }
 
     /// <summary>Binds a query string value; the minimal API answers 400 when it returns <see langword="false"/>.</summary>
-    public static bool TryParse(string? value, IFormatProvider? provider, [NotNullWhen(true)] out PageSize? pageSize)
+    public static bool TryParse(
+        string? value,
+        IFormatProvider? provider,
+        [NotNullWhen(true)] out PageSize? pageSize)
     {
         pageSize = null;
-        return int.TryParse(value, NumberStyles.None, provider ?? CultureInfo.InvariantCulture, out var number) && TryFrom(number, out pageSize);
+        return int.TryParse(
+            value,
+            NumberStyles.None,
+            provider ?? CultureInfo.InvariantCulture,
+            out var number) && TryFrom(number, out pageSize);
     }
 }

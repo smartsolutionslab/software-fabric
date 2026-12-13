@@ -12,7 +12,11 @@ public sealed class AuthorizationCodes(TimeProvider time)
 
     private readonly ConcurrentDictionary<string, PendingCode> pending = new(StringComparer.Ordinal);
 
-    public string Issue(string user, string redirectUri, string challenge, string? nonce)
+    public string Issue(
+        string user,
+        string redirectUri,
+        string challenge,
+        string? nonce)
     {
         var code = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
         pending[code] = new PendingCode(user, redirectUri, challenge, nonce, time.GetUtcNow() + Lifetime);
@@ -24,12 +28,18 @@ public sealed class AuthorizationCodes(TimeProvider time)
     /// its challenge; once redeemed, the code stands for nothing. None for an unknown or expired code, or a mismatch,
     /// which leaves the code as it was.
     /// </summary>
-    public PendingCode? Redeem(string code, string redirectUri, string verifier)
+    public PendingCode? Redeem(
+        string code,
+        string redirectUri,
+        string verifier)
     {
         if (!pending.TryGetValue(code, out var sign)
             || sign.Expires <= time.GetUtcNow()
             || !string.Equals(redirectUri, sign.RedirectUri, StringComparison.Ordinal)
-            || !string.Equals(Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))), sign.Challenge, StringComparison.Ordinal))
+            || !string.Equals(
+                Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))),
+                sign.Challenge,
+                StringComparison.Ordinal))
         {
             return null;
         }

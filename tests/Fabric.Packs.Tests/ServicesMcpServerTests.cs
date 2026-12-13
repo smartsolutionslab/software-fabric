@@ -29,7 +29,9 @@ public sealed partial class ServicesMcpServerTests
 
         public sealed class CountInvoicesHandler : IQueryHandler<CountInvoices, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(CountInvoices query, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> HandleAsync(
+                CountInvoices query,
+                CancellationToken cancellationToken) =>
                 Task.FromResult<Result<int, ApiError>>(Success(0));
         }
         """;
@@ -45,7 +47,9 @@ public sealed partial class ServicesMcpServerTests
 
         public sealed class CountParcelsHandler : IQueryHandler<CountParcels, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(CountParcels query, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> HandleAsync(
+                CountParcels query,
+                CancellationToken cancellationToken) =>
                 Task.FromResult<Result<int, ApiError>>(Success(0));
         }
         """;
@@ -61,7 +65,9 @@ public sealed partial class ServicesMcpServerTests
 
         public sealed class FindInvoiceHandler : IQueryHandler<FindInvoice, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(FindInvoice query, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> HandleAsync(
+                FindInvoice query,
+                CancellationToken cancellationToken) =>
                 Task.FromResult<Result<int, ApiError>>(Success(0));
         }
         """;
@@ -77,7 +83,9 @@ public sealed partial class ServicesMcpServerTests
 
         public sealed class FindArchivedInvoiceHandler : IQueryHandler<FindInvoice, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(FindInvoice query, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> HandleAsync(
+                FindInvoice query,
+                CancellationToken cancellationToken) =>
                 Task.FromResult<Result<int, ApiError>>(Success(0));
         }
         """;
@@ -93,7 +101,9 @@ public sealed partial class ServicesMcpServerTests
 
         public sealed class InvoiceHandler : IQueryHandler<Invoice, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(Invoice query, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> HandleAsync(
+                Invoice query,
+                CancellationToken cancellationToken) =>
                 Task.FromResult<Result<int, ApiError>>(Success(0));
         }
         """;
@@ -208,6 +218,45 @@ public sealed partial class ServicesMcpServerTests
         architectureExitCode.ShouldBe(0, architectureOutput);
         architectureOutput.ShouldContain("failed: 0");
     }
+
+    [Fact]
+    public void With_union_results_each_services_mcp_server_tests_pass_and_its_tools_return_either_case()
+    {
+        using var project = new GeneratedProject(Profile, [.. Services, "backend.result-style=union"]);
+        project.AddModule("billing");
+        project.AddModule("shipping");
+        project.WriteTypes("src/Modules/Billing/Billing.Application/Queries/CountInvoices", ToUnion(CountInvoices));
+        project.WriteTypes("src/Modules/Shipping/Shipping.Application/Queries/CountParcels", ToUnion(CountParcels));
+        project.Write("tests/Services/Billing/Mcp.Server.Tests/ServiceToolsTests.cs", ServiceTools("billing_count_invoices", "shipping_count_parcels"));
+        project.Write("tests/Services/Shipping/Mcp.Server.Tests/ServiceToolsTests.cs", ServiceTools("shipping_count_parcels", "billing_count_invoices"));
+        project.Build();
+
+        foreach (var module in new[] { "Billing", "Shipping" })
+        {
+            var (exitCode, output) = project.Test($"tests/Services/{module}/Mcp.Server.Tests/{module}.Mcp.Server.Tests.csproj");
+            exitCode.ShouldBe(0, output);
+            output.ShouldContain("failed: 0");
+            Succeeded().IsMatch(output).ShouldBeTrue(output);
+        }
+
+        var (architectureExitCode, architectureOutput) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
+        architectureExitCode.ShouldBe(0, architectureOutput);
+        architectureOutput.ShouldContain("failed: 0");
+
+        foreach (var source in Directory.EnumerateFiles(Path.Combine(project.ProjectDirectory, "tests", "Services"), "*.cs", SearchOption.AllDirectories))
+        {
+            // The test user's AuthenticateResult.Success is ASP.NET Core's, not a result style's.
+            var text = File.ReadAllText(source).Replace("AuthenticateResult.Success(", "AuthenticateResult.", StringComparison.Ordinal);
+            foreach (var wrapper in new[] { "Success(", "Failure(", "IsSuccess", ", ApiError>" })
+            {
+                text.ShouldNotContain(wrapper, Case.Sensitive, $"{Path.GetFileName(source)} shows {wrapper}, which the union style does not have.");
+            }
+        }
+    }
+
+    /// <summary>A sample query as the union result style writes it: <c>Result&lt;int&gt;</c>, and the value as it is.</summary>
+    private static string ToUnion(string source) =>
+        source.Replace("Result<int, ApiError>", "Result<int>", StringComparison.Ordinal).Replace("(Success(0))", "(0)", StringComparison.Ordinal);
 
     /// <summary>A test of one service's MCP server: it lists that service's module's tool, and not the other module's.</summary>
     private static string ServiceTools(string own, string other) => $$"""

@@ -92,7 +92,9 @@ public sealed class AzureOpenAIGeneratesTheProjectsEmbeddings : IArchitectureRul
                 services.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>();
                 violations.Add($"Without {missing} the IEmbeddingGenerator still resolved; it must fail, naming the parameter {parameter}.");
             }
-            catch (InvalidOperationException exception) when (exception.Message.Contains(parameter, StringComparison.Ordinal))
+            catch (InvalidOperationException exception) when (exception.Message.Contains(
+                parameter,
+                StringComparison.Ordinal))
             {
             }
         }
@@ -113,10 +115,7 @@ public sealed class AzureOpenAIGeneratesTheProjectsEmbeddings : IArchitectureRul
     {
         var root = RepositoryRoot();
         var services = Path.Combine(root, ServiceHosts);
-        if (!Directory.Exists(services))
-        {
-            return [];
-        }
+        if (!Directory.Exists(services)) return [];
 
         return [.. Directory.EnumerateDirectories(services)
             .Where(service => File.Exists(Path.Combine(service, "Host", "Host.csproj")))
@@ -154,7 +153,9 @@ public sealed class AzureOpenAIGeneratesTheProjectsEmbeddings : IArchitectureRul
     }
 
 {{~ if project["backend.llm"] == "azure-openai" ~}}
-    private static ServiceProvider Services(Dictionary<string, string?> settings, bool withChat = false)
+    private static ServiceProvider Services(
+        Dictionary<string, string?> settings,
+        bool withChat = false)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         var services = new ServiceCollection().AddLogging();

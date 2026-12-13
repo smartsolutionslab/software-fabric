@@ -22,23 +22,32 @@ public static class ResultGrpcExtensions
 
             return result switch
             {
-                ApiError error => throw new RpcException(new Status(StatusOf(error.Status), error.Message), new Metadata { { ErrorCodeTrailer, error.Code } }),
+                ApiError error => throw new RpcException(
+                    new Status(StatusOf(error.Status), error.Message),
+                    new Metadata { { ErrorCodeTrailer, error.Code } }),
                 TValue value => reply(value),
             };
         }
     }
 {{~ else ~}}
-    /// <summary>
-    /// The reply built from the value, or an <see cref="RpcException"/> with the error's status mapped to gRPC's, its
-    /// message as the detail and its code in the <see cref="ErrorCodeTrailer"/> trailer.
-    /// </summary>
-    public static TReply ToGrpcReply<TValue, TError, TReply>(this Result<TValue, TError> result, Func<TValue, TReply> reply)
+    extension<TValue, TError>(Result<TValue, TError> result)
         where TValue : notnull
         where TError : ApiError
     {
-        {{ not_null "reply" }}
+        /// <summary>
+        /// The reply built from the value, or an <see cref="RpcException"/> with the error's status mapped to gRPC's, its
+        /// message as the detail and its code in the <see cref="ErrorCodeTrailer"/> trailer.
+        /// </summary>
+        public TReply ToGrpcReply<TReply>(Func<TValue, TReply> reply)
+        {
+            {{ not_null "reply" }}
 
-        return result.Match<TReply>(reply, error => throw new RpcException(new Status(StatusOf(error.Status), error.Message), new Metadata { { ErrorCodeTrailer, error.Code } }));
+            return result.Match<TReply>(
+                reply,
+                error => throw new RpcException(
+                    new Status(StatusOf(error.Status), error.Message),
+                    new Metadata { { ErrorCodeTrailer, error.Code } }));
+        }
     }
 {{~ end ~}}
 
