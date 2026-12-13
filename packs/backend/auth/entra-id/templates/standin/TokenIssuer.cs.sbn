@@ -6,15 +6,24 @@ using Microsoft.IdentityModel.Tokens;
 namespace {{ namespace }}.IdentityStandIn;
 
 /// <summary>Issues tokens shaped like Entra ID's v2.0 tokens, issued by the user's directory.</summary>
-public sealed class TokenIssuer(StandInSettings settings, SigningKey key, TimeProvider time)
+public sealed class TokenIssuer(
+    StandInSettings settings,
+    SigningKey key,
+    TimeProvider time)
 {
     private static readonly JsonWebTokenHandler Handler = new() { SetDefaultTimesOnTokenCreation = false };
 
     /// <summary>The issuer of a directory's tokens at the stand-in's address, as Entra ID's is at login.microsoftonline.com.</summary>
-    public static string Issuer(string authority, string directory) => $"{authority}/{directory}/v2.0";
+    public static string Issuer(
+        string authority,
+        string directory) => $"{authority}/{directory}/v2.0";
 
     /// <summary>An access token for the API, and the user's ID token for the web app.</summary>
-    public TokenResponse Issue(string authority, string name, TimeSpan lifetime, string? nonce)
+    public TokenResponse Issue(
+        string authority,
+        string name,
+        TimeSpan lifetime,
+        string? nonce)
     {
         {{ not_null "authority" }}
         {{ not_null "name" }}
@@ -29,7 +38,11 @@ public sealed class TokenIssuer(StandInSettings settings, SigningKey key, TimePr
 
 {{~ if project["backend.topology"] == "services" && object.has_key(project, "frontend.agent-ui") && project["frontend.agent-ui"] == "ag-ui" ~}}
     /// <summary>An access token for the API issued to an application in its own name, as Entra ID's client-credentials grant issues one.</summary>
-    public string IssueForApplication(string authority, string directory, string application, TimeSpan lifetime)
+    public string IssueForApplication(
+        string authority,
+        string directory,
+        string application,
+        TimeSpan lifetime)
     {
         {{ not_null "authority" }}
         {{ not_null "directory" }}
@@ -58,7 +71,12 @@ public sealed class TokenIssuer(StandInSettings settings, SigningKey key, TimePr
     }
 
 {{~ end ~}}
-    private string Create(string authority, string name, string audience, TimeSpan lifetime, string? nonce)
+    private string Create(
+        string authority,
+        string name,
+        string audience,
+        TimeSpan lifetime,
+        string? nonce)
     {
         var user = settings.Users[name];
         var directory = settings.Directories[user.Directory];

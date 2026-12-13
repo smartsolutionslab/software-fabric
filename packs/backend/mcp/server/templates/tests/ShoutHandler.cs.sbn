@@ -6,20 +6,22 @@ namespace {{ namespace }}.Mcp.Server.Tests;
 
 public sealed class ShoutHandler : IQueryHandler<Shout, Result<Shouted{{ api_error }}>>
 {
-    public Task<Result<Shouted{{ api_error }}>> HandleAsync(Shout query, CancellationToken cancellationToken)
+    public Task<Result<Shouted{{ api_error }}>> HandleAsync(
+        Shout query,
+        CancellationToken cancellationToken)
     {
         {{ not_null "query" }}
 
+{{~ if api_error == "" ~}}
+        if (query.Text.Length == 0) return Task.FromResult<Result<Shouted>>(new NothingToShout());
+{{~ else if typed ~}}
         if (query.Text.Length == 0)
         {
-{{~ if api_error == "" ~}}
-            return Task.FromResult<Result<Shouted>>(new NothingToShout());
-{{~ else if typed ~}}
             return Task.FromResult<Result<Shouted, ApiError>>(Failure<ApiError>(new NothingToShout()));
-{{~ else ~}}
-            return Task.FromResult(Result<Shouted, ApiError>.Failure(new NothingToShout()));
-{{~ end ~}}
         }
+{{~ else ~}}
+        if (query.Text.Length == 0) return Task.FromResult(Result<Shouted, ApiError>.Failure(new NothingToShout()));
+{{~ end ~}}
 
 {{~ if api_error == "" ~}}
         return Task.FromResult<Result<Shouted>>(new Shouted(query.Text.ToUpperInvariant()));

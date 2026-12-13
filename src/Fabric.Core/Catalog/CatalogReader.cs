@@ -124,7 +124,7 @@ public static class CatalogReader
     private static CatalogOption ReadOption(YamlSource source, string qualifiedId, string id, YamlNode node)
     {
         var owner = $"option '{qualifiedId}'";
-        var fields = source.Fields(source.Mapping(node, owner), owner, "tier", "requires", "conflicts", "note", "settings");
+        var fields = source.Fields(source.Mapping(node, owner), owner, "tier", "requires", "conflicts", "note", "settings", "changeable-from");
 
         return new CatalogOption(
             id,
@@ -134,6 +134,7 @@ public static class CatalogReader
             fields.Optional("note") is { } note ? source.Scalar(note, owner) : null)
         {
             Settings = fields.Optional("settings") is { } settings ? ReadSettings(source, owner, settings) : new OrderedDictionary<string, OptionSetting>(),
+            ChangeableFrom = fields.Optional("changeable-from") is { } changeableFrom ? source.List(changeableFrom, owner) : [],
         };
     }
 

@@ -87,21 +87,17 @@ public sealed class QueriesReadOnlyReadModels : IArchitectureRule
     /// Whether the type, or any type it is built from, matches: generic arguments (IDbContextFactory&lt;TContext&gt;,
     /// Func&lt;T&gt;, IEnumerable&lt;T&gt;), element types (T[], ref T) and a delegate's parameter and return types.
     /// </summary>
-    private static bool Reaches(Type root, Func<Type, bool> matches)
+    private static bool Reaches(
+        Type root,
+        Func<Type, bool> matches)
     {
         HashSet<Type> seen = [];
         Stack<Type> pending = new([root]);
         while (pending.TryPop(out var type))
         {
-            if (type.IsGenericParameter || !seen.Add(type))
-            {
-                continue;
-            }
+            if (type.IsGenericParameter || !seen.Add(type)) continue;
 
-            if (matches(type))
-            {
-                return true;
-            }
+            if (matches(type)) return true;
 
             if (type.HasElementType)
             {
@@ -130,7 +126,9 @@ public sealed class QueriesReadOnlyReadModels : IArchitectureRule
 
     private static bool IsServiceLocator(Type type) => IsOrDerives(type, ServiceLocators);
 
-    private static bool IsOrDerives(Type type, string[] names)
+    private static bool IsOrDerives(
+        Type type,
+        string[] names)
     {
         for (var current = type; current is not null; current = current.BaseType)
         {
@@ -146,15 +144,9 @@ public sealed class QueriesReadOnlyReadModels : IArchitectureRule
     /// <summary>IDbContextFactory&lt;DbContext&gt; rather than IDbContextFactory`1.</summary>
     private static string Display(Type type)
     {
-        if (type.IsArray)
-        {
-            return Display(type.GetElementType()!) + "[]";
-        }
+        if (type.IsArray) return Display(type.GetElementType()!) + "[]";
 
-        if (!type.IsGenericType)
-        {
-            return type.Name;
-        }
+        if (!type.IsGenericType) return type.Name;
 
         var name = type.Name[..type.Name.IndexOf('`', StringComparison.Ordinal)];
         return $"{name}<{string.Join(", ", type.GetGenericArguments().Select(Display))}>";

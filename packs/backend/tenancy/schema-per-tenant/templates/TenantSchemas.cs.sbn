@@ -18,33 +18,33 @@ public static partial class TenantSchemas
     public const int MaximumLength = 63;
 
     /// <summary>The schema of a module's context: its tenant's, for a listed tenant, otherwise the module's own.</summary>
-    public static string Of(string schema, IServiceProvider services)
+    public static string Of(
+        string schema,
+        IServiceProvider services)
     {
         {{ not_blank "schema" }}
         {{ not_null "services" }}
 
         var tenant = services.GetService<ITenantContext>()?.TenantId ?? TenantScope.TenantId;
         var configuration = services.GetService<IConfiguration>();
-        if (configuration is null)
-        {
-            return schema;
-        }
+        if (configuration is null) return schema;
 
         var tenants = Listed(configuration);
-        if (tenant is not null && tenants.Contains(tenant, StringComparer.Ordinal))
-        {
-            return For(schema, tenant);
-        }
+        if (tenant is not null && tenants.Contains(tenant, StringComparer.Ordinal)) return For(schema, tenant);
 
         // Module billing-a's own schema, billing_a, is module billing's schema for tenant a: it must not work there.
-        var claimed = tenants.FirstOrDefault(listed => schema.EndsWith($"_{listed.Replace('-', '_')}", StringComparison.Ordinal));
+        var claimed = tenants.FirstOrDefault(listed => schema.EndsWith(
+            $"_{listed.Replace('-', '_')}",
+            StringComparison.Ordinal));
         return claimed is null
             ? schema
             : throw new InvalidOperationException($"The module schema '{schema}' ends like a schema of listed tenant '{claimed}', so it could be another module's schema for that tenant; rename the module or the tenant.");
     }
 
     /// <summary>A module's schema for one tenant; a name past <see cref="MaximumLength"/> fails instead of being cut short.</summary>
-    public static string For(string schema, string tenant)
+    public static string For(
+        string schema,
+        string tenant)
     {
         {{ not_blank "schema" }}
         {{ not_blank "tenant" }}

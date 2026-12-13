@@ -5,32 +5,32 @@ namespace Microsoft.Extensions.DependencyInjection;
 
 public static class OpenApiPaging
 {
-    /// <summary>
-    /// Describes a <see cref="Page"/> or <see cref="PageSize"/> parameter as the integer range it binds, where the
-    /// OpenAPI generator would call any type it parses a string; the frontend's generated client then takes numbers.
-    /// </summary>
-    public static OpenApiOptions DescribePaging(this OpenApiOptions options)
+    extension(OpenApiOptions options)
     {
-        {{ not_null "options" }}
-
-        return options.AddOperationTransformer((operation, context, cancellationToken) =>
+        /// <summary>
+        /// Describes a <see cref="Page"/> or <see cref="PageSize"/> parameter as the integer range it binds, where the
+        /// OpenAPI generator would call any type it parses a string; the frontend's generated client then takes numbers.
+        /// </summary>
+        public OpenApiOptions DescribePaging()
         {
-            foreach (var description in context.Description.ParameterDescriptions)
+            {{ not_null "options" }}
+
+            return options.AddOperationTransformer((operation, context, cancellationToken) =>
             {
-                var schema = Describe(description.Type);
-                if (schema is null)
+                foreach (var description in context.Description.ParameterDescriptions)
                 {
-                    continue;
+                    var schema = Describe(description.Type);
+                    if (schema is null) continue;
+
+                    foreach (var parameter in (operation.Parameters ?? []).OfType<OpenApiParameter>().Where(parameter => parameter.Name == description.Name))
+                    {
+                        parameter.Schema = schema;
+                    }
                 }
 
-                foreach (var parameter in (operation.Parameters ?? []).OfType<OpenApiParameter>().Where(parameter => parameter.Name == description.Name))
-                {
-                    parameter.Schema = schema;
-                }
-            }
-
-            return Task.CompletedTask;
-        });
+                return Task.CompletedTask;
+            });
+        }
     }
 
     private static OpenApiSchema? Describe(Type? type)

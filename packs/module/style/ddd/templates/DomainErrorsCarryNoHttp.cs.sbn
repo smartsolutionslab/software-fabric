@@ -37,10 +37,7 @@ public sealed class DomainErrorsCarryNoHttp : IArchitectureRule
     {
         for (var current = type; current is not null; current = current.BaseType)
         {
-            if (current.FullName == ApiError)
-            {
-                return true;
-            }
+            if (current.FullName == ApiError) return true;
         }
 
         return false;

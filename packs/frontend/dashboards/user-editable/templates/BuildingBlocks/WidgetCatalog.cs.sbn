@@ -33,16 +33,23 @@ public sealed class WidgetCatalog
 
     public IReadOnlyList<WidgetDefinition> Widgets { get; }
 
-    public bool TryFind(string id, [NotNullWhen(true)] out WidgetDefinition? widget) => byId.TryGetValue(id, out widget);
+    public bool TryFind(
+        string id,
+        [NotNullWhen(true)] out WidgetDefinition? widget) => byId.TryGetValue(id, out widget);
 
     /// <summary>The widgets one module's Application assembly declares, and what is wrong with any of them.</summary>
     /// <param name="module">The module's name, e.g. <c>BillingFind</c>; its widgets' ids start with <c>billing-find.</c>.</param>
     /// <param name="application">The assembly holding the module's <see cref="IModuleWidgets"/>, queries and handlers.</param>
 {{~ if policies ~}}
     /// <param name="api">The assembly holding the module's <see cref="IModulePolicies"/>.</param>
-    public static WidgetScan Scan(string module, Assembly application, Assembly api)
+    public static WidgetScan Scan(
+        string module,
+        Assembly application,
+        Assembly api)
 {{~ else ~}}
-    public static WidgetScan Scan(string module, Assembly application)
+    public static WidgetScan Scan(
+        string module,
+        Assembly application)
 {{~ end ~}}
     {
         {{ not_blank "module" }}
@@ -107,10 +114,7 @@ public sealed class WidgetCatalog
         {{ not_null "assembly" }}
 
         var name = assembly.GetName().Name!;
-        if (name.EndsWith(ApplicationSuffix, StringComparison.Ordinal))
-        {
-            return [];
-        }
+        if (name.EndsWith(ApplicationSuffix, StringComparison.Ordinal)) return [];
 
         return [.. assembly.GetTypes()
             .Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IModuleWidgets).IsAssignableFrom(type))

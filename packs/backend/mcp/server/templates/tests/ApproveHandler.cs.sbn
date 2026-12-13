@@ -6,7 +6,9 @@ namespace {{ namespace }}.Mcp.Server.Tests;
 
 public sealed class ApproveHandler(Approvals approvals) : ICommandHandler<Approve, Result<Approved{{ api_error }}>>
 {
-    public Task<Result<Approved{{ api_error }}>> HandleAsync(Approve command, CancellationToken cancellationToken)
+    public Task<Result<Approved{{ api_error }}>> HandleAsync(
+        Approve command,
+        CancellationToken cancellationToken)
     {
         {{ not_null "command" }}
 

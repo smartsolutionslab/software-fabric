@@ -60,7 +60,9 @@ public class HostTests(AspireFixture aspire)
     {{ test_attribute }}
     public async Task Every_project_is_added_with_AddDotnetProject()
     {
-        await aspire.App.ResourceNotifications.WaitForResourceHealthyAsync("host", {{ test_cancellation_token }});
+        await aspire.App.ResourceNotifications.WaitForResourceHealthyAsync(
+            "host",
+            {{ test_cancellation_token }});
 
         // Aspire 17 adds a .NET project by path with AddDotnetProject and builds every one in a single build at start;
         // AddProject, which it makes obsolete, adds a project resource of the old kind instead.
@@ -78,7 +80,9 @@ public class HostTests(AspireFixture aspire)
     {
         using var client = aspire.CreateHostClient();
 
-        using var response = await client.GetAsync(new Uri("/health", UriKind.Relative), {{ test_cancellation_token }});
+        using var response = await client.GetAsync(
+            new Uri("/health", UriKind.Relative),
+            {{ test_cancellation_token }});
 
         {{ status "response" "OK" }}
     }
@@ -89,7 +93,9 @@ public class HostTests(AspireFixture aspire)
     {
         using var client = aspire.CreateHostClient();
 
-        using var response = await client.GetAsync(new Uri("/openapi/v1.json", UriKind.Relative), {{ test_cancellation_token }});
+        using var response = await client.GetAsync(
+            new Uri("/openapi/v1.json", UriKind.Relative),
+            {{ test_cancellation_token }});
 
         {{ status "response" "OK" }}
     }
@@ -101,7 +107,9 @@ public class HostTests(AspireFixture aspire)
     {
         using var client = aspire.CreateHostClient();
 
-        using var response = await client.GetAsync(new Uri("/me", UriKind.Relative), {{ test_cancellation_token }});
+        using var response = await client.GetAsync(
+            new Uri("/me", UriKind.Relative),
+            {{ test_cancellation_token }});
 
         {{ status "response" "Unauthorized" }}
     }
@@ -111,7 +119,9 @@ public class HostTests(AspireFixture aspire)
     {
         using var client = await aspire.CreateHostClientAsync("developer");
 
-        var me = await client.GetFromJsonAsync<Me>(new Uri("/me", UriKind.Relative), {{ test_cancellation_token }});
+        var me = await client.GetFromJsonAsync<Me>(
+            new Uri("/me", UriKind.Relative),
+            {{ test_cancellation_token }});
 
         {{ equal "me?.Name" "\"developer\"" }}
     }
@@ -123,10 +133,19 @@ public class HostTests(AspireFixture aspire)
     {
         var cancellationToken = {{ test_cancellation_token }};
         using var identity = new HttpClient { BaseAddress = aspire.App.GetEndpoint("keycloak", "http") };
-        identity.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", await AdminTokenAsync(identity, cancellationToken));
-        var users = await identity.GetFromJsonAsync<RealmUser[]>(new Uri("/admin/realms/{{ name }}/users?username=developer&exact=true", UriKind.Relative), cancellationToken) ?? [];
+        identity.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            await AdminTokenAsync(
+                identity,
+                cancellationToken));
+        var users = await identity.GetFromJsonAsync<RealmUser[]>(
+            new Uri("/admin/realms/{{ name }}/users?username=developer&exact=true", UriKind.Relative),
+            cancellationToken) ?? [];
 
-        using var sent = await identity.PutAsJsonAsync(new Uri($"/admin/realms/{{ name }}/users/{users.Single().Id}/execute-actions-email", UriKind.Relative), UpdatePassword, cancellationToken);
+        using var sent = await identity.PutAsJsonAsync(
+            new Uri($"/admin/realms/{{ name }}/users/{users.Single().Id}/execute-actions-email", UriKind.Relative),
+            UpdatePassword,
+            cancellationToken);
 
         {{ status "sent" "NoContent" }}
         var recipient = await RecipientAsync("developer@example.com", cancellationToken);
@@ -141,8 +160,12 @@ public class HostTests(AspireFixture aspire)
         using var first = await aspire.CreateHostClientAsync("developer");
         using var second = await aspire.CreateHostClientAsync("developer-b");
 
-        var firstTenant = await first.GetFromJsonAsync<Tenant>(new Uri("/me/tenant", UriKind.Relative), {{ test_cancellation_token }});
-        var secondTenant = await second.GetFromJsonAsync<Tenant>(new Uri("/me/tenant", UriKind.Relative), {{ test_cancellation_token }});
+        var firstTenant = await first.GetFromJsonAsync<Tenant>(
+            new Uri("/me/tenant", UriKind.Relative),
+            {{ test_cancellation_token }});
+        var secondTenant = await second.GetFromJsonAsync<Tenant>(
+            new Uri("/me/tenant", UriKind.Relative),
+            {{ test_cancellation_token }});
 
         {{ equal "firstTenant?.TenantId" "\"tenant-a\"" }}
         {{ equal "secondTenant?.TenantId" "\"tenant-b\"" }}
@@ -151,7 +174,9 @@ public class HostTests(AspireFixture aspire)
 
 {{~ if project["backend.auth"] == "keycloak" ~}}
     /// <summary>A token of the master realm's administrator: "admin", with the password the AppHost generated for it.</summary>
-    private async Task<string> AdminTokenAsync(HttpClient identity, CancellationToken cancellationToken)
+    private async Task<string> AdminTokenAsync(
+        HttpClient identity,
+        CancellationToken cancellationToken)
     {
         var password = aspire.App.Services.GetRequiredService<DistributedApplicationModel>().Resources.OfType<ParameterResource>().Single(parameter => parameter.Name == "keycloak-password");
         using var form = new FormUrlEncodedContent(new Dictionary<string, string>
@@ -161,24 +186,30 @@ public class HostTests(AspireFixture aspire)
             ["username"] = "admin",
             ["password"] = await password.GetValueAsync(cancellationToken) ?? string.Empty,
         });
-        using var response = await identity.PostAsync(new Uri("/realms/master/protocol/openid-connect/token", UriKind.Relative), form, cancellationToken);
+        using var response = await identity.PostAsync(
+            new Uri(
+                "/realms/master/protocol/openid-connect/token",
+                UriKind.Relative),
+            form,
+            cancellationToken);
         response.EnsureSuccessStatusCode();
         var token = await response.Content.ReadFromJsonAsync<AdminToken>(cancellationToken);
         return token?.AccessToken ?? throw new InvalidOperationException("The master realm returned no token.");
     }
 
     /// <summary>The recipient of the first email Mailpit caught for the address, or an empty string when none arrives.</summary>
-    private async Task<string> RecipientAsync(string address, CancellationToken cancellationToken)
+    private async Task<string> RecipientAsync(
+        string address,
+        CancellationToken cancellationToken)
     {
         using var mailpit = new HttpClient { BaseAddress = aspire.App.GetEndpoint("mailpit", "http") };
         for (var attempt = 0; attempt < 30; attempt++)
         {
-            var inbox = await mailpit.GetFromJsonAsync<Inbox>(new Uri($"/api/v1/search?query=to:{address}", UriKind.Relative), cancellationToken);
+            var inbox = await mailpit.GetFromJsonAsync<Inbox>(
+                new Uri($"/api/v1/search?query=to:{address}", UriKind.Relative),
+                cancellationToken);
             var recipient = inbox?.Messages.SelectMany(message => message.To).FirstOrDefault(to => to.Address == address);
-            if (recipient is not null)
-            {
-                return recipient.Address;
-            }
+            if (recipient is not null) return recipient.Address;
 
             await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
         }
