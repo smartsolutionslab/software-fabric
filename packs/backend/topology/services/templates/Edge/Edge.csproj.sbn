@@ -12,15 +12,16 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- src/Host holds the code packs write once for every host (wiring, host-wide types); the edge compiles it as every service host does, and calls what the edge.* slots name. -->
-    <Compile Include="../Host/**/*.cs" Exclude="../Host/bin/**;../Host/obj/**" Link="Host/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- Of the code packs write once for every host, the edge compiles only what they share with it, src/Host/Shared, and calls what the edge.* slots name; the rest is the services'. -->
+    <Compile Include="../Host/Shared/**/*.cs" Link="Host/Shared/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Yarp.ReverseProxy" />
     <PackageReference Include="Microsoft.Extensions.ServiceDiscovery.Yarp" />
-{{ slots["host.packages"] }}{{ if slots["edge.packages"] != "" }}
-{{ slots["edge.packages"] }}{{ end }}
+{{~ if slots["edge.packages"] != "" ~}}
+{{ slots["edge.packages"] }}
+{{~ end ~}}
   </ItemGroup>
 
 </Project>

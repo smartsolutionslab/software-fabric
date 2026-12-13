@@ -12,6 +12,38 @@ internal sealed class RunningHost(Process process, Uri address) : IDisposable
         return await client.PostAsync(new Uri(path, UriKind.Relative), null);
     }
 
+    /// <summary>
+    /// A POST as soon as the host listens, for a host outside Development, which maps no /alive to wait for; a host that
+    /// exits fails it with the connection's error.
+    /// </summary>
+    public async Task<HttpResponseMessage> PostOnceListeningAsync(string path)
+    {
+        for (var attempt = 0; attempt < 60; attempt++)
+        {
+            try
+            {
+                return await client.PostAsync(new Uri(path, UriKind.Relative), null);
+            }
+            catch (HttpRequestException) when (!process.HasExited)
+            {
+                await Task.Delay(500);
+            }
+        }
+
+        throw new InvalidOperationException($"The host did not listen at {address} within 30 seconds.");
+    }
+
+    /// <summary>What the host wrote, once it has exited by itself; fails when it is still running after 30 seconds.</summary>
+    public async Task<string> OutputOnceExitedAsync()
+    {
+        if (!process.WaitForExit(TimeSpan.FromSeconds(30)))
+        {
+            throw new InvalidOperationException($"The host at {address} is still running after 30 seconds.");
+        }
+
+        return await process.StandardOutput.ReadToEndAsync() + await process.StandardError.ReadToEndAsync();
+    }
+
     /// <summary>Once the host is alive, a GET that returns as soon as the headers arrive, for a stream that does not end.</summary>
     public async Task<HttpResponseMessage> OpenStreamAsync(string path)
     {

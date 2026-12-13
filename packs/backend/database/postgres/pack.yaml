@@ -8,6 +8,9 @@ files:
   - { template: templates/tests/LockContext.cs.sbn, target: tests/AdvisoryLocks.Tests/LockContext.cs }
   - { template: templates/tests/AdvisoryLockTests.cs.sbn, target: tests/AdvisoryLocks.Tests/AdvisoryLockTests.cs }
   - { template: templates/DatabaseDataSource.cs.sbn, target: src/BuildingBlocks/Persistence/DatabaseDataSource.cs }
+  - { template: templates/PostgresErrors.cs.sbn, target: src/BuildingBlocks/Persistence/PostgresErrors.cs }
+  - { template: templates/ConcurrencyConflictResponses.cs.sbn, target: src/BuildingBlocks/Persistence/Wiring/ConcurrencyConflictResponses.cs }
+  - { template: templates/LostConcurrentWritesAnswer409.cs.sbn, target: tests/Architecture.Tests/Rules/LostConcurrentWritesAnswer409.cs }
 declares-slots:
   - { slot: database.data-source, description: "Statements configuring NpgsqlDataSourceBuilder builder, the host's one data source, before it is built (builder.UseVector();), each indented eight spaces." }
 slots:
@@ -19,6 +22,8 @@ slots:
   # With backend.topology services only, the only topology that renders the slot: the service's own database (ADR-0017 D2).
   - { slot: apphost.service-resources, template: templates/apphost-service-resources.sbn, order: 10 }
   - { slot: buildingblocks.packages, template: templates/buildingblocks-package.sbn }
+  # A write that lost to a concurrent one answers 409 concurrency-conflict (#925).
+  - { slot: host.services, template: templates/host-services.sbn }
   - { slot: persistence.options, template: templates/persistence-options.sbn }
   # In the hosts and the MigrationRunner the one data source (#925); dotnet ef's design-time factory keeps persistence.options.
   - { slot: persistence.host-options, template: templates/persistence-host-options.sbn }
@@ -32,3 +37,4 @@ adr: docs/adr.md
 gates:
   - { kind: ci-step, describes: "/health reports every module's database context healthy against PostgreSQL; checked by the integration tests of the aspire-fixture pack against the running stack." }
   - { kind: unit-test, describes: "Against the application's database alone: HoldAdvisoryLockAsync makes a second transaction asking for the same key give up past its timeout with lock_not_available (55P03), or take it once the first commits; different keys do not wait; a key is a parameter, never SQL; the transaction's own lock_timeout is put back; no transaction, or a timeout of zero, is refused.", file: templates/tests/AdvisoryLockTests.cs.sbn }
+  - { kind: architecture-test, describes: "Every host answers a write PostgreSQL refused for a concurrent one (40001, 40P01, 55P03), bare or wrapped, with 409 concurrency-conflict.", file: templates/LostConcurrentWritesAnswer409.cs.sbn }

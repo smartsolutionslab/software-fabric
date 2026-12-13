@@ -8,7 +8,7 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// An extension member is declared in a C# 14 <c>extension(Receiver receiver) { ... }</c> block inside its static
 /// class, never as a static method whose first parameter carries <c>this</c>. The block names the receiver once for every
 /// member that extends it, and it is the only form that can also declare extension properties and static members.
-/// Sources under <c>src/</c> and <c>tests/</c> are parsed, not grepped; EF Core migrations are generated and exempt.
+/// Sources under <c>src/</c> and <c>tests/</c> are parsed, not grepped; code a tool writes (<see cref="GeneratedCode"/>) is exempt.
 /// </summary>
 public sealed class ExtensionMembersAreDeclaredInExtensionBlocks : IArchitectureRule
 {
@@ -54,7 +54,7 @@ public sealed class ExtensionMembersAreDeclaredInExtensionBlocks : IArchitecture
             .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
             .Where(path => !path.Contains("/bin/", StringComparison.Ordinal)
                 && !path.Contains("/obj/", StringComparison.Ordinal)
-                && !path.Contains("/Migrations/", StringComparison.Ordinal))
+                && !GeneratedCode.Holds(path))
             .Order(StringComparer.Ordinal);
 
     /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
