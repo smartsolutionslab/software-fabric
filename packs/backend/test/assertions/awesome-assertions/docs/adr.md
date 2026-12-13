@@ -23,3 +23,4 @@ itself is under a commercial licence from version 8 on. The version is pinned in
   AwesomeAssertions' own `Which` is a property.
 - `Throw<T>()` and `ThrowAsync<T>()` also accept an exception derived from `T`; use `ThrowExactly<T>()` where the exact
   type matters.
+- An assertion reached through `?.` or `?[` (`me?.Name.Should().Be("developer")`) is skipped when the value before it is null, and the test passes without checking anything. The architecture rule `NoAssertionIsReachedThroughANullConditional` names each one in a test project by file and line; the value is asserted first (`me.Should().BeOfType<Me>().Value().Name.Should().Be("developer")`) or read in parentheses (`(me?.Name).Should().Be("developer")`). The rule reads syntax, not types: it takes a call for an assertion by its name. For one minor release it is report-only (fabric's ADR-0021): until fabric 0.13.0 its findings are a skipped test that lists them, from then on they fail.

@@ -45,7 +45,7 @@ public class TalkToTheAssistantTests
         }
 
         {{ `model.Offered[0]` | should_be `["count_words"]` }};
-        {{ `updates.SelectMany(update => update.Contents).OfType<FunctionResultContent>().Single().Result?.ToString()` | should_be `"3"` }};
+        {{ ((`updates.SelectMany(update => update.Contents).OfType<FunctionResultContent>().Single().Result` | should_not_be_null) + `.ToString()`) | should_be `"3"` }};
         {{ `string.Concat(updates.Select(update => update.Text))` | should_be `"The tool said: 3"` }};
     }
 

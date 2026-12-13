@@ -195,6 +195,7 @@ library directly.
 | `actual \| should_be_in_range from to` | `actual.ShouldBeInRange(from, to)` |
 | `actual \| should_have_single_item` | the single item |
 | `actual \| should_be_of_type type`, `should_be_assignable_to type` | the value as `type` |
+| `actual \| should_not_be_null_as type` | `actual.ShouldNotBeNull()`: the value of the nullable `actual`, asserted not null, to read a member from (`(should_not_be_null_as "me" "Me") + ".Name"`); `type` is its type, for a library whose assertion forgets it. A template never asserts through `?.`, which skips the assertion when the value is null (*#918*) |
 | `should_throw type action`, `should_throw_async type action` | the exception (awaitable for the async one) |
 | `should_not_throw action` | `Should.NotThrow(action)` |
 

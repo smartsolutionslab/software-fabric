@@ -156,7 +156,7 @@ public sealed class AgentTests
             [with(new Dictionary<string, object?> { ["text"] = "a b c", ["page"] = null, ["pageSize"] = 2 })],
             {{ test_cancellation_token }});
 
-        {{ `answer?.ToString()` | should_be `"{\"items\":[\"a\",\"b\"],\"totalCount\":3,\"page\":1,\"pageSize\":2}"` }};
+        {{ ((`answer` | should_not_be_null) + `.ToString()`) | should_be `"{\"items\":[\"a\",\"b\"],\"totalCount\":3,\"page\":1,\"pageSize\":2}"` }};
         {{ ((`dispatcher.Requests.OfType<BrowseWords>()` | should_have_single_item) + `.Page`) | should_be_null }};
     }
 
@@ -212,7 +212,7 @@ public sealed class AgentTests
             [with(new Dictionary<string, object?> { ["code"] = new Dictionary<string, object?> { ["value"] = "A1" } })],
             {{ test_cancellation_token }});
 
-        {{ (`answer?.ToString()` | should_not_be_null) | should_start_with `"The arguments are not a FindShelf"` }};
+        {{ (((`answer` | should_not_be_null) + `.ToString()`) | should_not_be_null) | should_start_with `"The arguments are not a FindShelf"` }};
         {{ `dispatcher.Requests` | should_be_empty }};
     }
 
@@ -226,7 +226,7 @@ public sealed class AgentTests
             [with(new Dictionary<string, object?> { ["label"] = new Dictionary<string, object?> { ["value"] = " " } })],
             {{ test_cancellation_token }});
 
-        {{ (`answer?.ToString()` | should_not_be_null) | should_start_with `"The arguments are not a LabelShelf"` }};
+        {{ (((`answer` | should_not_be_null) + `.ToString()`) | should_not_be_null) | should_start_with `"The arguments are not a LabelShelf"` }};
         {{ `dispatcher.Requests` | should_be_empty }};
     }
 {{~ if option ~}}
@@ -343,7 +343,7 @@ public sealed class AgentTests
 
         var required = tool.JsonSchema.GetProperty("required").EnumerateArray().Select(name => name.GetString());
         {{ `required` | should_be_ignoring_order `["text", "limit"]` }};
-        {{ (`answer?.ToString()` | should_not_be_null) | should_start_with `"The arguments are not a Search"` }};
+        {{ (((`answer` | should_not_be_null) + `.ToString()`) | should_not_be_null) | should_start_with `"The arguments are not a Search"` }};
         {{ `dispatcher.Requests` | should_be_empty }};
     }
 
