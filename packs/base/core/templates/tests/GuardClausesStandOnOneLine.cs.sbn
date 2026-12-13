@@ -9,7 +9,7 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// <c>break</c>, stands on one line without braces when that line fits in <see cref="MaximumLineLength"/> characters:
 /// <c>if (learners.Count == 0) return Failure(AssignmentFailures.NoLearners());</c>. A guard too long for one line, one
 /// whose block holds a comment, and every other <c>if</c> keep their braces. Sources under <c>src/</c> and
-/// <c>tests/</c> are parsed; EF Core migrations are generated and exempt.
+/// <c>tests/</c> are parsed; code a tool writes (<see cref="GeneratedCode"/>) is exempt.
 /// </summary>
 public sealed class GuardClausesStandOnOneLine : IArchitectureRule
 {
@@ -95,7 +95,7 @@ public sealed class GuardClausesStandOnOneLine : IArchitectureRule
             .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
             .Where(path => !path.Contains("/bin/", StringComparison.Ordinal)
                 && !path.Contains("/obj/", StringComparison.Ordinal)
-                && !path.Contains("/Migrations/", StringComparison.Ordinal))
+                && !GeneratedCode.Holds(path))
             .Order(StringComparer.Ordinal);
 
     /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
