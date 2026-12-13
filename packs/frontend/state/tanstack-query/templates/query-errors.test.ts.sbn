@@ -79,16 +79,30 @@ test('a mutation that handles its own failure is not reported twice', async () =
   expect(notify.failure).not.toHaveBeenCalled();
 });
 
-test('a 401 is left to the sign-in client, for a refetch and for a mutation', async () => {
-  const query = refetchFailing(new ApiError(401, 'Signed out'));
+test('a 401 the sign-in client took over is not reported, for a refetch and for a mutation', async () => {
+  const signingIn = new ApiError(401, 'Signed out', true);
+  const query = refetchFailing(signingIn);
   await waitFor(() => expect(query.data.value).toBe('loaded'));
   await query.refetch();
   await waitFor(() => expect(query.isRefetchError.value).toBe(true));
-  const mutation = withClient(createQueryClient({ retryDelay: 0 }), failingMutation(401));
+  const mutation = withClient(createQueryClient({ retryDelay: 0 }), () =>
+    useMutation({ mutationFn: () => Promise.reject<string>(signingIn) }),
+  );
   mutation.mutate();
   await waitFor(() => expect(mutation.isError.value).toBe(true));
 
   expect(notify.failure).not.toHaveBeenCalled();
+});
+
+test('a 401 no sign-in client took over is reported like any other failure', async () => {
+  const query = refetchFailing(new ApiError(401, 'Signed out'));
+  await waitFor(() => expect(query.data.value).toBe('loaded'));
+  await query.refetch();
+  await waitFor(() => expect(notify.failure).toHaveBeenCalledWith(stale));
+  const mutation = withClient(createQueryClient({ retryDelay: 0 }), failingMutation(401));
+  mutation.mutate();
+
+  await waitFor(() => expect(notify.failure).toHaveBeenCalledWith(unsaved));
 });
 
 test("the factory's hooks replace the defaults", async () => {

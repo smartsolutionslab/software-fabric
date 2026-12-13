@@ -6,6 +6,7 @@
 
 - Read the signed-in user with `useAuth()` from `@/auth/useAuth`; never parse tokens yourself. It is a small composable over oidc-client-ts's `UserManager`; do not add a Vue OIDC library.
 - Do not add the `Authorization` header by hand; `src/api/baseApi.ts` does it for every generated endpoint.
+- When the host answers 401 to a token that still looked valid, the API client asks `reauthorize` (`src/auth/reauthorize.ts`) to renew it, one renewal for every request refused at once, then asks once more; when renewing fails, or the host refuses the new token too, `reauthorize` sends the user to sign in again, once. Never renew a token or redirect on a 401 yourself, and never make a second `UserManager`: `src/providers/auth` hands `reauthorize` the app's one.
 - Test a component that reads the user by providing `createAuth(fake)` under `authKey`, as `src/auth/SignedIn.test.ts` does; never mock oidc-client-ts itself.
 {{~ if project["frontend.ui-library"] == "shadcn-vue" && project["frontend.architecture"] == "spa" ~}}
 - Who is signed in, and Sign out, are the shell's user menu (`src/auth/UserMenu.vue`): the name is the host's `/me` answer (`useCurrentUser()` from `@/api/useCurrentUser`), not the token's.
@@ -26,6 +27,7 @@
 - Who is signed in, and Sign out, are the shell's user menu (`src/auth/UserMenu.tsx`): the name is the host's `/me` answer (`useCurrentUser()` from `@/api/useCurrentUser`), not the token's.
 {{~ end ~}}
 - Do not add the `Authorization` header by hand; `src/api/baseApi.ts` does it for every generated endpoint.
+- When the host answers 401 to a token that still looked valid, the API client asks `reauthorize` (`src/auth/reauthorize.ts`) to renew it, one renewal for every request refused at once, then asks once more; when renewing fails, or the host refuses the new token too, `reauthorize` sends the user to sign in again, once. Never renew a token or redirect on a 401 yourself, and never make a second `UserManager`: `src/providers/auth` hands `reauthorize` the app's one.
 - Local users: `developer` / `developer` (and `developer-b` with tenancy), defined in {{ local_users_source }}.
 {{~ if roles || claims ~}}
 - Hiding an element is a convenience, never protection: the backend policy decides. Every action you hide still needs its endpoint's policy (`.RequireAuthorization(...)`).

@@ -1,0 +1,108 @@
+import { afterEach, expect, test, vi } from 'vitest';
+{{ store_access_token_import }}
+import { ApiError, api } from './baseApi';
+
+// The host, as every call through the client reaches it.
+const host = vi.fn<typeof fetch>();
+vi.stubGlobal('fetch', host);
+afterEach(() => host.mockReset());
+
+// The sign-in client's own reauthorization, over an identity provider each test answers for; asked counts the requests
+// that asked it for a renewal.
+// A redirect once started stays under way until the page leaves, so every test starts with a reauthorization of its own.
+const identity = vi.hoisted(() => ({
+  asked: vi.fn(),
+  renew: vi.fn<() => Promise<boolean>>(),
+  signIn: vi.fn(() => new Promise<never>(() => undefined)),
+  startAgain: () => {},
+}));
+vi.mock('@/auth/reauthorize', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/auth/reauthorize')>();
+  const started = () =>
+    real.createReauthorization(() => {
+      identity.asked();
+      return identity;
+    });
+  let reauthorization = started();
+  identity.startAgain = () => {
+    reauthorization = started();
+  };
+  return {
+    ...real,
+    reauthorize: { renew: () => reauthorization.renew(), signIn: () => reauthorization.signIn() },
+  };
+});
+afterEach(() => {
+  vi.clearAllMocks();
+  identity.startAgain();
+});
+
+// The host accepts the renewed token alone.
+function acceptingTheRenewedToken() {
+  host.mockImplementation(async (input) =>
+    (input instanceof Request ? input.headers : new Headers()).get('Authorization') === 'Bearer renewed'
+      ? Response.json({ name: 'developer' })
+      : new Response('Expired', { status: 401 }),
+  );
+}
+
+function renewing() {
+  identity.renew.mockImplementation(async () => {
+    {{ store_access_token "'renewed'" }};
+    return true;
+  });
+}
+
+test('a 401 to a token that looked valid renews it and asks once more, with the renewed token', async () => {
+  {{ store_access_token "'refused'" }};
+  acceptingTheRenewedToken();
+  renewing();
+
+  await expect(api.GET('/me')).resolves.toEqual(expect.objectContaining({ data: { name: 'developer' } }));
+  expect(host).toHaveBeenCalledTimes(2);
+  expect(identity.signIn).not.toHaveBeenCalled();
+});
+
+test('a renewal that fails sends the user to sign in again, and the 401 says the sign-in client has it', async () => {
+  {{ store_access_token "'refused'" }};
+  acceptingTheRenewedToken();
+  identity.renew.mockResolvedValue(false);
+
+  const failure = await api.GET('/me').catch((error: unknown) => error);
+
+  expect(failure).toEqual(expect.objectContaining({ status: 401, signingIn: true }));
+  expect(failure).toBeInstanceOf(ApiError);
+  expect(host).toHaveBeenCalledTimes(1);
+  expect(identity.signIn).toHaveBeenCalledTimes(1);
+});
+
+test('a 401 to the renewed token too sends the user to sign in again', async () => {
+  {{ store_access_token "'refused'" }};
+  host.mockImplementation(async () => new Response('Refused', { status: 401 }));
+  renewing();
+
+  await expect(api.GET('/me')).rejects.toEqual(expect.objectContaining({ status: 401, signingIn: true }));
+  expect(host).toHaveBeenCalledTimes(2);
+  expect(identity.signIn).toHaveBeenCalledTimes(1);
+});
+
+test('requests the host refuses at once share one renewal', async () => {
+  {{ store_access_token "'refused'" }};
+  acceptingTheRenewedToken();
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  identity.renew.mockImplementation(async () => {
+    await released;
+    {{ store_access_token "'renewed'" }};
+    return true;
+  });
+
+  const both = Promise.all([api.GET('/me'), api.GET('/me')]);
+  await vi.waitFor(() => expect(identity.asked).toHaveBeenCalledTimes(2));
+  release();
+
+  const answers = await both;
+  expect(answers.map(({ data }) => data)).toEqual([{ name: 'developer' }, { name: 'developer' }]);
+  expect(identity.renew).toHaveBeenCalledTimes(1);
+  expect(host).toHaveBeenCalledTimes(4);
+});

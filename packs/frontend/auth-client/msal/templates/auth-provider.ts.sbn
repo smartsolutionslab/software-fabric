@@ -1,10 +1,14 @@
 import { type App, type Component, h } from 'vue';
 import { createMsal } from '@/auth/msal';
+import { reauthorizeThrough } from '@/auth/reauthorize';
 import SignedIn from '@/auth/SignedIn.vue';
 import { authKey, createAuth } from '@/auth/useAuth';
 
 /** Signs the user in through the identity provider with MSAL, and renders the app inside SignedIn. */
 export const withAuth = (app: App, root: Component): Component => {
-  app.provide(authKey, createAuth(createMsal()));
+  const msal = createMsal();
+  // The API client renews through it when the host refuses a token (src/auth/reauthorize.ts).
+  reauthorizeThrough(msal);
+  app.provide(authKey, createAuth(msal));
   return { render: () => h(SignedIn, null, { default: () => h(root) }) };
 };

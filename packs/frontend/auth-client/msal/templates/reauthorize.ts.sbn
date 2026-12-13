@@ -1,0 +1,86 @@
+import type { PublicClientApplication } from '@azure/msal-browser';
+import { loginRequest } from './msalConfig';
+
+/** What the API client (src/api/baseApi.ts) asks of the sign-in client when the host answers 401. */
+export interface Reauthorization {
+  /** Renews the access token without leaving the page; true once a new one is kept. */
+  renew: () => Promise<boolean>;
+  /** Sends the user to the identity provider to sign in again; true when that is under way. */
+  signIn: () => boolean;
+}
+
+/** How the identity provider renews an access token and signs the user in again. */
+export interface IdentityProvider {
+  renew: () => Promise<boolean>;
+  signIn: () => Promise<unknown>;
+}
+
+/**
+ * Shares one renewal among the requests the host refused at once, and starts one redirect however many ask. Without
+ * an identity provider nothing is renewed and nobody is sent away. A renewal that fails is an answer, not an error:
+ * the user signs in again.
+ */
+export function createReauthorization(identityProvider: () => IdentityProvider | undefined): Reauthorization {
+  let renewal: Promise<boolean> | undefined;
+  let redirecting = false;
+  return {
+    renew: () => {
+      const provider = identityProvider();
+      if (provider === undefined) {
+        return Promise.resolve(false);
+      }
+      renewal ??= provider
+        .renew()
+        .catch(() => false)
+        .finally(() => {
+          renewal = undefined;
+        });
+      return renewal;
+    },
+    signIn: () => {
+      const provider = identityProvider();
+      if (provider === undefined) {
+        return false;
+      }
+      if (!redirecting) {
+        redirecting = true;
+        // A redirect that cannot start rejects where it is seen, and the next 401 tries again.
+        void provider.signIn().catch((failure: unknown) => {
+          redirecting = false;
+          throw failure;
+        });
+      }
+      return true;
+    },
+  };
+}
+
+type Client = Pick<PublicClientApplication, 'getActiveAccount' | 'acquireTokenSilent' | 'loginRedirect'>;
+
+let msal: Client | undefined;
+
+/** Hands reauthorize the app's MSAL client; src/providers/auth calls it where it makes that client. */
+export function reauthorizeThrough(client: Client) {
+  msal = client;
+}
+
+/**
+ * The app's: renews silently for the active account, whose new token src/auth/msal.ts keeps, and signs in again by
+ * redirect.
+ */
+export const reauthorize = createReauthorization(() => {
+  const client = msal;
+  return (
+    client && {
+      renew: async () => {
+        const account = client.getActiveAccount();
+        if (account === null) {
+          return false;
+        }
+        await client.acquireTokenSilent({ ...loginRequest, account, forceRefresh: true });
+        return true;
+      },
+      signIn: () => client.loginRedirect(loginRequest),
+    }
+  );
+});

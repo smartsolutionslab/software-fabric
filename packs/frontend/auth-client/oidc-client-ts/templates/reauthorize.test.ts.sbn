@@ -1,0 +1,67 @@
+import type { User } from 'oidc-client-ts';
+import { expect, test, vi } from 'vitest';
+import { createReauthorization, reauthorize, reauthorizeThrough } from './reauthorize';
+
+// An identity provider each test answers for.
+function identityProvider(renewed: () => Promise<boolean>) {
+  return { renew: vi.fn(renewed), signIn: vi.fn(() => new Promise<never>(() => undefined)) };
+}
+
+test('a renewal the identity provider grants answers true', async () => {
+  const provider = identityProvider(() => Promise.resolve(true));
+
+  await expect(createReauthorization(() => provider).renew()).resolves.toBe(true);
+});
+
+test('a renewal that fails answers false, so the user signs in again', async () => {
+  const provider = identityProvider(() => Promise.reject(new Error('invalid_grant')));
+
+  await expect(createReauthorization(() => provider).renew()).resolves.toBe(false);
+});
+
+test('requests the host refused at once share one renewal, and a later one renews again', async () => {
+  let grant: (renewed: boolean) => void = () => {};
+  const provider = identityProvider(() => new Promise<boolean>((resolve) => (grant = resolve)));
+  const reauthorization = createReauthorization(() => provider);
+
+  const both = Promise.all([reauthorization.renew(), reauthorization.renew()]);
+  grant(true);
+
+  await expect(both).resolves.toEqual([true, true]);
+  expect(provider.renew).toHaveBeenCalledTimes(1);
+  const later = reauthorization.renew();
+  grant(true);
+  await expect(later).resolves.toBe(true);
+  expect(provider.renew).toHaveBeenCalledTimes(2);
+});
+
+test('however many requests ask, one redirect sends the user to sign in again', () => {
+  const provider = identityProvider(() => Promise.resolve(false));
+  const reauthorization = createReauthorization(() => provider);
+
+  expect([reauthorization.signIn(), reauthorization.signIn()]).toEqual([true, true]);
+  expect(provider.signIn).toHaveBeenCalledTimes(1);
+});
+
+test('without a sign-in client nothing is renewed and nobody is sent away', async () => {
+  const reauthorization = createReauthorization(() => undefined);
+
+  await expect(reauthorization.renew()).resolves.toBe(false);
+  expect(reauthorization.signIn()).toBe(false);
+});
+
+test("the app's renews with the UserManager's refresh token and signs in again by redirect", async () => {
+  const userManager = {
+    signinSilent: vi
+      .fn<() => Promise<User | null>>()
+      .mockResolvedValueOnce({} as User)
+      .mockResolvedValueOnce(null),
+    signinRedirect: vi.fn(() => new Promise<never>(() => undefined)),
+  };
+  reauthorizeThrough(userManager);
+
+  await expect(reauthorize.renew()).resolves.toBe(true);
+  await expect(reauthorize.renew()).resolves.toBe(false);
+  expect(reauthorize.signIn()).toBe(true);
+  expect(userManager.signinRedirect).toHaveBeenCalledTimes(1);
+});

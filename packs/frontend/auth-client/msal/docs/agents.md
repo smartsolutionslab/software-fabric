@@ -11,6 +11,7 @@
 {{~ end ~}}
 - Create no other `PublicClientApplication`: `createMsal()` in `src/auth/msal.ts` is the app's one client, and it keeps the access token that `accessToken()` (`@/auth/accessToken`) reads.
 - Do not add the `Authorization` header by hand; `src/api/baseApi.ts` does it for every generated endpoint.
+- When the host answers 401 to a token that still looked valid, the API client asks `reauthorize` (`src/auth/reauthorize.ts`) to renew it, one renewal for every request refused at once, then asks once more; when renewing fails, or the host refuses the new token too, `reauthorize` sends the user to sign in again, once. Never renew a token or redirect on a 401 yourself: `src/providers/auth` hands `reauthorize` the client `createMsal()` makes.
 - The authority must be https: msal-common refuses any other, and `src/auth/msalConfig.test.ts` fails for one. Locally, run `dotnet dev-certs https --trust` once, so the browser trusts the stand-in's https address.
 - There are no end-to-end tests of the sign-in; prove sign-in behaviour with the unit tests in `src/auth/`, against a fake client.
 - Local users: `developer` / `developer` (and `developer-b` with tenancy), defined in {{ local_users_source }}.
