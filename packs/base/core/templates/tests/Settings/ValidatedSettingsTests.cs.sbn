@@ -79,6 +79,58 @@ public class ValidatedSettingsTests
         {{ `refused.Message` | should_not_contain `"Imports:MaxRows"` }};
     }
 
+    {{ test_attribute }}
+    public async Task A_host_with_nested_settings_and_collections_of_settings_starts_and_reads_them()
+    {
+        using var host = ArchivesHost(Archives());
+
+        await host.StartAsync({{ test_cancellation_token }});
+
+        var archives = host.Services.GetRequiredService<IOptions<ArchiveSettings>>().Value;
+        {{ `archives.Limits.Retry.Delay` | should_be `TimeSpan.FromSeconds(2)` }};
+        {{ `archives.Targets.Single().Name` | should_be `"cold"` }};
+        {{ `archives.Mirrors["eu"].Timeout` | should_be `TimeSpan.FromSeconds(45)` }};
+        await host.StopAsync({{ test_cancellation_token }});
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `"Archives:Limits:Timeout"` }}
+    {{ test_case_attribute `"Archives:Limits:Retry:Delay"` }}
+    {{ test_case_attribute `"Archives:Targets:0:Timeout"` }}
+    {{ test_case_attribute `"Archives:Mirrors:eu:Name"` }}
+    public async Task A_value_missing_inside_nested_settings_stops_the_host_naming_its_path(string missing)
+    {
+        var settings = Archives();
+        settings.Remove(missing);
+        using var host = ArchivesHost(settings);
+
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `refused.Message` | should_contain `missing` }};
+        {{ `refused.Message` | should_not_contain `"Archives:Limits:MaxRows"` }};
+    }
+
+    private static Dictionary<string, string?> Archives() =>
+        new()
+        {
+            ["Archives:Limits:MaxRows"] = "500",
+            ["Archives:Limits:Timeout"] = "00:01:00",
+            ["Archives:Limits:Retry:Attempts"] = "5",
+            ["Archives:Limits:Retry:Delay"] = "00:00:02",
+            ["Archives:Targets:0:Name"] = "cold",
+            ["Archives:Targets:0:Timeout"] = "00:02:00",
+            ["Archives:Mirrors:eu:Name"] = "eu-west",
+            ["Archives:Mirrors:eu:Timeout"] = "00:00:45",
+        };
+
+    private static IHost ArchivesHost(Dictionary<string, string?> settings)
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(settings);
+        builder.Services.AddValidatedSettings<ArchiveSettings>(builder.Configuration, "Archives");
+        return builder.Build();
+    }
+
     private static IHost ImportsHost(Dictionary<string, string?> settings)
     {
         var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());

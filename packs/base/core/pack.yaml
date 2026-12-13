@@ -62,6 +62,10 @@ files:
   - { template: templates/tests/Settings/Settings.Tests.csproj.sbn, target: tests/Settings.Tests/Settings.Tests.csproj }
   - { template: templates/tests/Settings/ExportLimits.cs.sbn, target: tests/Settings.Tests/ExportLimits.cs }
   - { template: templates/tests/Settings/ImportLimits.cs.sbn, target: tests/Settings.Tests/ImportLimits.cs }
+  - { template: templates/tests/Settings/ArchiveSettings.cs.sbn, target: tests/Settings.Tests/ArchiveSettings.cs }
+  - { template: templates/tests/Settings/ArchiveLimits.cs.sbn, target: tests/Settings.Tests/ArchiveLimits.cs }
+  - { template: templates/tests/Settings/RetryLimits.cs.sbn, target: tests/Settings.Tests/RetryLimits.cs }
+  - { template: templates/tests/Settings/ArchiveTarget.cs.sbn, target: tests/Settings.Tests/ArchiveTarget.cs }
   - { template: templates/tests/Settings/ValidatedSettingsTests.cs.sbn, target: tests/Settings.Tests/ValidatedSettingsTests.cs }
   - { template: templates/Modules/Directory.Build.props.sbn, target: src/Modules/Directory.Build.props }
   - { template: templates/tests/Directory.Build.props.sbn, target: tests/Directory.Build.props }
