@@ -13,4 +13,4 @@ app.MapDefaultEndpoints();
 {{ slots["edge.endpoints"] }}
 app.MapReverseProxy();
 
-app.Run();
+{{ if slots["edge.run"] != "" }}{{ slots["edge.run"] }}{{ else }}app.Run();{{ end }}

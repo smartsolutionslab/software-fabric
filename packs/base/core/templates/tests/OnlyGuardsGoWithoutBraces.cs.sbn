@@ -11,8 +11,8 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// one line of at most 120 characters; a longer or wrapped guard keeps its braces.
 /// <c>csharp_prefer_braces = when_multiline</c> lets IDE0011 accept any body that fits on one line, so this rule refuses
 /// <c>if (ready) Save();</c> and its kind, which neither IDE0011 nor <see cref="GuardClausesStandOnOneLine"/> report. An
-/// <c>else if</c> chain and stacked <c>using</c> statements over one block stay as written, as IDE0011 leaves them. Sources under <c>src/</c> and <c>tests/</c> are parsed; EF Core migrations are
-/// generated and exempt.
+/// <c>else if</c> chain and stacked <c>using</c> statements over one block stay as written, as IDE0011 leaves them. Sources under <c>src/</c> and <c>tests/</c> are parsed;
+/// code a tool writes (<see cref="GeneratedCode"/>) is exempt.
 /// </summary>
 public sealed class OnlyGuardsGoWithoutBraces : IArchitectureRule
 {
@@ -87,7 +87,7 @@ public sealed class OnlyGuardsGoWithoutBraces : IArchitectureRule
             .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
             .Where(path => !path.Contains("/bin/", StringComparison.Ordinal)
                 && !path.Contains("/obj/", StringComparison.Ordinal)
-                && !path.Contains("/Migrations/", StringComparison.Ordinal))
+                && !GeneratedCode.Holds(path))
             .Order(StringComparer.Ordinal);
 
     /// <summary>The project root: the directory above the test output that holds build.proj.</summary>

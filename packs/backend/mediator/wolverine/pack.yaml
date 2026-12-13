@@ -11,7 +11,7 @@ files:
   - { template: templates/EveryRequestHasOneHandler.cs.sbn, target: tests/Architecture.Tests/Rules/EveryRequestHasOneHandler.cs }
 slots:
   - { slot: host.services, template: templates/host-services.sbn }
-  - { slot: modules.infrastructure, template: templates/module-infrastructure.sbn }
+  - { slot: modules.application, template: templates/module-application.sbn }
   - { slot: messaging.wolverine-options, template: templates/wolverine-options.sbn }
   - { slot: tests.packages, template: templates/tests-packages.sbn }
 agents:
