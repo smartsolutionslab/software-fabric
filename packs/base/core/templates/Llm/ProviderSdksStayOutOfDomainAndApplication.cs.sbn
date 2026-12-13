@@ -29,10 +29,14 @@ public sealed class ProviderSdksStayOutOfDomainAndApplication : IArchitectureRul
     private static bool IsDomainOrApplication(System.Reflection.Assembly assembly)
     {
         var name = assembly.GetName().Name!;
-        return name.EndsWith(".Domain", StringComparison.Ordinal) || name.EndsWith(".Application", StringComparison.Ordinal);
+        return name.EndsWith(".Domain", StringComparison.Ordinal) || name.EndsWith(
+            ".Application",
+            StringComparison.Ordinal);
     }
 
     private static bool IsModelClient(string reference) =>
         reference != Abstractions
-        && ModelClients.Any(client => reference == client || reference.StartsWith(client + ".", StringComparison.Ordinal));
+        && ModelClients.Any(client => reference == client || reference.StartsWith(
+            client + ".",
+            StringComparison.Ordinal));
 }

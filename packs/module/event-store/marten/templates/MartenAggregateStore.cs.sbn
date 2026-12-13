@@ -7,9 +7,13 @@ namespace {{ namespace }}.BuildingBlocks.EventStore;
 public abstract class MartenAggregateStore(IDocumentStore store) : IAggregateStore
 {
 {{~ if project["backend.absence"] == "option" ~}}
-    public async Task<Option<TAggregate>> LoadAsync<TAggregate>(IAggregateId id, CancellationToken cancellationToken)
+    public async Task<Option<TAggregate>> LoadAsync<TAggregate>(
+        IAggregateId id,
+        CancellationToken cancellationToken)
 {{~ else ~}}
-    public async Task<TAggregate?> LoadAsync<TAggregate>(IAggregateId id, CancellationToken cancellationToken)
+    public async Task<TAggregate?> LoadAsync<TAggregate>(
+        IAggregateId id,
+        CancellationToken cancellationToken)
 {{~ end ~}}
         where TAggregate : class, IEventSourced
     {
@@ -17,14 +21,11 @@ public abstract class MartenAggregateStore(IDocumentStore store) : IAggregateSto
 
         await using var session = store.QuerySession();
         var events = await session.Events.FetchStreamAsync(id.Value, token: cancellationToken);
-        if (events.Count == 0)
-        {
 {{~ if project["backend.absence"] == "option" ~}}
-            return Option<TAggregate>.None;
+        if (events.Count == 0) return Option<TAggregate>.None;
 {{~ else ~}}
-            return null;
+        if (events.Count == 0) return null;
 {{~ end ~}}
-        }
 
         // Aggregates keep their parameterless constructor private: only loading may create an empty one.
         var aggregate = (TAggregate)Activator.CreateInstance(typeof(TAggregate), nonPublic: true)!;
@@ -36,15 +37,14 @@ public abstract class MartenAggregateStore(IDocumentStore store) : IAggregateSto
 {{~ end ~}}
     }
 
-    public async Task SaveAsync(IEventSourced aggregate, CancellationToken cancellationToken)
+    public async Task SaveAsync(
+        IEventSourced aggregate,
+        CancellationToken cancellationToken)
     {
         {{ not_null "aggregate" }}
 
         object[] events = [.. aggregate.PendingEvents];
-        if (events.Length == 0)
-        {
-            return;
-        }
+        if (events.Length == 0) return;
 
         await using var session = store.LightweightSession();
         if (aggregate.Version == 0)

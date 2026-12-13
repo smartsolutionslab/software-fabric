@@ -6,27 +6,30 @@ namespace Microsoft.Extensions.DependencyInjection;
 
 public static class GrpcServiceRegistration
 {
-    /// <summary>gRPC, serving every service a module's Api project implements; <c>MapModuleGrpcServices</c> maps them.</summary>
-    public static IServiceCollection AddModuleGrpcServices(this IServiceCollection services, IReadOnlyList<IModule> modules)
+    extension(IServiceCollection services)
     {
-        {{ not_null "services" }}
-        {{ not_null "modules" }}
-
-        services.AddGrpc();
-        foreach (var module in modules)
+        /// <summary>gRPC, serving every service a module's Api project implements; <c>MapModuleGrpcServices</c> maps them.</summary>
+        public IServiceCollection AddModuleGrpcServices(IReadOnlyList<IModule> modules)
         {
-            services.AddGrpcServicesIn(module.GetType().Assembly);
+            {{ not_null "services" }}
+            {{ not_null "modules" }}
+
+            services.AddGrpc();
+            foreach (var module in modules)
+            {
+                services.AddGrpcServicesIn(module.GetType().Assembly);
+            }
+
+            return services;
         }
 
-        return services;
-    }
+        /// <summary>Serves the gRPC services one assembly implements, as <see cref="AddModuleGrpcServices"/> does for each module's Api.</summary>
+        public IServiceCollection AddGrpcServicesIn(Assembly assembly)
+        {
+            {{ not_null "services" }}
+            {{ not_null "assembly" }}
 
-    /// <summary>Serves the gRPC services one assembly implements, as <see cref="AddModuleGrpcServices"/> does for each module's Api.</summary>
-    public static IServiceCollection AddGrpcServicesIn(this IServiceCollection services, Assembly assembly)
-    {
-        {{ not_null "services" }}
-        {{ not_null "assembly" }}
-
-        return services.AddSingleton(new GrpcServiceAssembly(assembly));
+            return services.AddSingleton(new GrpcServiceAssembly(assembly));
+        }
     }
 }

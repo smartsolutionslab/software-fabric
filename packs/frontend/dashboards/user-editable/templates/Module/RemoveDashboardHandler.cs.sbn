@@ -18,31 +18,26 @@ using {{ namespace }}.BuildingBlocks.Messaging;
 
 namespace {{ namespace }}.Modules.Dashboards.Application.Commands.RemoveDashboard;
 
-public sealed class RemoveDashboardHandler(IDashboardStore dashboards, ICurrentUser user) : ICommandHandler<RemoveDashboard, Result<Unit, ApiError>>
+public sealed class RemoveDashboardHandler(
+    IDashboardStore dashboards,
+    ICurrentUser user) : ICommandHandler<RemoveDashboard, Result<Unit, ApiError>>
 {
-    public async Task<Result<Unit, ApiError>> HandleAsync(RemoveDashboard command, CancellationToken cancellationToken)
+    public async Task<Result<Unit, ApiError>> HandleAsync(
+        RemoveDashboard command,
+        CancellationToken cancellationToken)
     {
         {{ not_null "command" }}
 
-        if (user.Subject is not { } owner)
-        {
-            return {{ fail "Unit" "DashboardsFailures.NotSignedIn()" }};
-        }
+        if (user.Subject is not { } owner) return {{ fail "Unit" "DashboardsFailures.NotSignedIn()" }};
 
 {{~ if option ~}}
         var found = await dashboards.FindAsync(command.Id, owner, cancellationToken);
-        if (!found.HasValue)
-        {
-            return {{ fail "Unit" "DashboardsFailures.NotFound(command.Id)" }};
-        }
+        if (!found.HasValue) return {{ fail "Unit" "DashboardsFailures.NotFound(command.Id)" }};
 
         dashboards.Remove(found.Value);
 {{~ else ~}}
         var dashboard = await dashboards.FindAsync(command.Id, owner, cancellationToken);
-        if (dashboard is null)
-        {
-            return {{ fail "Unit" "DashboardsFailures.NotFound(command.Id)" }};
-        }
+        if (dashboard is null) return {{ fail "Unit" "DashboardsFailures.NotFound(command.Id)" }};
 
         dashboards.Remove(dashboard);
 {{~ end ~}}
@@ -71,32 +66,28 @@ using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
 
 namespace {{ namespace }}.Modules.Dashboards.Application.Commands.RemoveDashboard;
 
-public sealed class RemoveDashboardHandler(IDashboardStore dashboards, IDashboardsUnitOfWork unitOfWork, ICurrentUser user)
+public sealed class RemoveDashboardHandler(
+    IDashboardStore dashboards,
+    IDashboardsUnitOfWork unitOfWork,
+    ICurrentUser user)
     : ICommandHandler<RemoveDashboard, Result<Unit, ApiError>>
 {
-    public async Task<Result<Unit, ApiError>> HandleAsync(RemoveDashboard command, CancellationToken cancellationToken)
+    public async Task<Result<Unit, ApiError>> HandleAsync(
+        RemoveDashboard command,
+        CancellationToken cancellationToken)
     {
         {{ not_null "command" }}
 
-        if (user.Subject is not { } subject)
-        {
-            return {{ fail "Unit" "DashboardsFailures.NotSignedIn()" }};
-        }
+        if (user.Subject is not { } subject) return {{ fail "Unit" "DashboardsFailures.NotSignedIn()" }};
 
 {{~ if option ~}}
         var found = await dashboards.FindAsync(command.Id, DashboardOwner.From(subject), cancellationToken);
-        if (!found.HasValue)
-        {
-            return {{ fail "Unit" "DashboardsFailures.NotFound(command.Id.Value)" }};
-        }
+        if (!found.HasValue) return {{ fail "Unit" "DashboardsFailures.NotFound(command.Id.Value)" }};
 
         dashboards.Remove(found.Value);
 {{~ else ~}}
         var dashboard = await dashboards.FindAsync(command.Id, DashboardOwner.From(subject), cancellationToken);
-        if (dashboard is null)
-        {
-            return {{ fail "Unit" "DashboardsFailures.NotFound(command.Id.Value)" }};
-        }
+        if (dashboard is null) return {{ fail "Unit" "DashboardsFailures.NotFound(command.Id.Value)" }};
 
         dashboards.Remove(dashboard);
 {{~ end ~}}
@@ -133,14 +124,13 @@ public sealed class RemoveDashboardHandler(
     ICurrentUser user)
     : ICommandHandler<RemoveDashboard, Result<Unit, ApiError>>
 {
-    public async Task<Result<Unit, ApiError>> HandleAsync(RemoveDashboard command, CancellationToken cancellationToken)
+    public async Task<Result<Unit, ApiError>> HandleAsync(
+        RemoveDashboard command,
+        CancellationToken cancellationToken)
     {
         {{ not_null "command" }}
 
-        if (user.Subject is not { } subject)
-        {
-            return {{ fail "Unit" "DashboardsFailures.NotSignedIn()" }};
-        }
+        if (user.Subject is not { } subject) return {{ fail "Unit" "DashboardsFailures.NotSignedIn()" }};
 
 {{~ if option ~}}
         var found = await aggregates.LoadAsync<Dashboard>(command.Id, cancellationToken);

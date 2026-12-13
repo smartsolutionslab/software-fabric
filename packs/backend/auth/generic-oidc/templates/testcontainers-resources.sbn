@@ -7,5 +7,9 @@
                 .Build(),
             cancellationToken);
         Resources.Add("identity", "http", new Uri(identity.GetBaseAddress()));
-        settings["Authentication:Authority"] = new Uri(Resources.GetEndpoint("identity", "http"), "/realms/{{ name }}").ToString();
+        settings["Authentication:Authority"] = new Uri(
+            Resources.GetEndpoint(
+                "identity",
+                "http"),
+            "/realms/{{ name }}").ToString();
         settings["Authentication:Audience"] = "{{ name }}-api";

@@ -67,7 +67,9 @@ public sealed class OllamaIsTheProjectsModel : IArchitectureRule
                 services.GetRequiredService<IChatClient>();
                 violations.Add("Without Ollama:Endpoint the IChatClient still resolved; it must fail, naming the AppHost resource 'ollama'.");
             }
-            catch (InvalidOperationException exception) when (exception.Message.Contains("'ollama'", StringComparison.Ordinal))
+            catch (InvalidOperationException exception) when (exception.Message.Contains(
+                "'ollama'",
+                StringComparison.Ordinal))
             {
             }
         }
@@ -81,10 +83,7 @@ public sealed class OllamaIsTheProjectsModel : IArchitectureRule
     {
         var root = RepositoryRoot();
         var services = Path.Combine(root, ServiceHosts);
-        if (!Directory.Exists(services))
-        {
-            return [];
-        }
+        if (!Directory.Exists(services)) return [];
 
         return [.. Directory.EnumerateDirectories(services)
             .Where(service => File.Exists(Path.Combine(service, "Host", "Host.csproj")))

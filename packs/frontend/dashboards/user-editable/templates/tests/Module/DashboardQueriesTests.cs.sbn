@@ -30,7 +30,9 @@ public class DashboardQueriesTests
         await SavedDashboards.SaveAsync(module, "Sales", 1, {{ test_cancellation_token }});
         PageSize.TryFrom(2, out var two);
 
-        var result = await module.QueryAsync(new ListDashboards(Page.First, two!), {{ test_cancellation_token }});
+        var result = await module.QueryAsync(
+            new ListDashboards(Page.First, two!),
+            {{ test_cancellation_token }});
 
         {{ `result.Value.TotalCount` | should_be `3` }};
         {{ `result.Value.Items.Select(dashboard => $"{dashboard.Name} {dashboard.WidgetCount}")` | should_be `["Audit 0", "Costs 2"]` }};
@@ -57,7 +59,9 @@ public class DashboardQueriesTests
     {
         await using var module = new DashboardsModuleUnderTest();
 
-        var result = await module.QueryAsync(new GetDashboard(Guid.Empty), {{ test_cancellation_token }});
+        var result = await module.QueryAsync(
+            new GetDashboard(Guid.Empty),
+            {{ test_cancellation_token }});
 
         {{ `result.Error.Code` | should_be `"dashboards.dashboard-not-found"` }};
     }
@@ -68,8 +72,12 @@ public class DashboardQueriesTests
     {
         await using var module = new DashboardsModuleUnderTest(null);
 
-        var dashboard = await module.QueryAsync(new GetDashboard(Guid.CreateVersion7()), {{ test_cancellation_token }});
-        var page = await module.QueryAsync(new ListDashboards(Page.First, PageSize.Default), {{ test_cancellation_token }});
+        var dashboard = await module.QueryAsync(
+            new GetDashboard(Guid.CreateVersion7()),
+            {{ test_cancellation_token }});
+        var page = await module.QueryAsync(
+            new ListDashboards(Page.First, PageSize.Default),
+            {{ test_cancellation_token }});
         var chart = await module.QueryAsync(new CountWidgets(), {{ test_cancellation_token }});
 
         {{ `dashboard.Error.Code` | should_be `"dashboards.not-signed-in"` }};

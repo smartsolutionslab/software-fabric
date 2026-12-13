@@ -51,10 +51,10 @@ public sealed class ForTenantWritesTests
         Read(project, "src/Modules/Billing/Billing.Application/BillingPolicyNames.cs")
             .ShouldContain("public const string WriteForTenants = \"billing.write-for-tenants\";");
         Read(project, "src/Modules/Billing/Billing.Api/BillingPolicies.cs")
-            .ShouldContain("policies.AddPolicy(BillingPolicyNames.WriteForTenants, policy => policy.RequireRole(CrossTenantRole.Name));");
+            .ShouldContain("policies.AddPolicy(\n            BillingPolicyNames.WriteForTenants,\n            policy => policy.RequireRole(CrossTenantRole.Name));");
         Read(project, "src/BuildingBlocks/Tenancy/TenantScope.cs").ShouldContain("internal static IDisposable ForTenant(string tenantId)");
         Read(project, "src/BuildingBlocks/Tenancy/ConfiguredTenants.cs").ShouldContain("\"Tenancy:Tenants\"");
-        Read(project, "src/Host/Program.cs").ShouldContain("app.MapGet(\"/tenants\"");
+        Read(project, "src/Host/Program.cs").ShouldContain("app.MapGet(\n    \"/tenants\"");
         var appHost = Read(project, "src/AppHost/AppHost.cs");
         appHost.ShouldContain("string[] tenants = [\"tenant-a\", \"tenant-b\"];");
         appHost.ShouldContain(".WithTenants(tenants)");
@@ -180,7 +180,9 @@ public sealed class ForTenantWritesTests
 
             public sealed class NarrowToATenantHandler(ITenantContext tenants) : ICommandHandler<NarrowToATenant, Result<string, ApiError>>
             {
-                public Task<Result<string, ApiError>> HandleAsync(NarrowToATenant command, CancellationToken cancellationToken)
+                public Task<Result<string, ApiError>> HandleAsync(
+                    NarrowToATenant command,
+                    CancellationToken cancellationToken)
                 {
                     Ensure.That(command).IsNotNull();
 
@@ -254,13 +256,19 @@ public sealed class ForTenantWritesTests
             {
                 public void Map(IEndpointRouteBuilder endpoints)
                 {
-                    endpoints.MapPost("/tenants/{tenant}/notes", Add).RequireAuthorization(BillingPolicyNames.WriteForTenants).ForTenant();
-                    endpoints.MapPost("/tenants/{tenant}/notes/bound", AddBound).RequireAuthorization(BillingPolicyNames.WriteForTenants).ForTenant();
+                    endpoints.MapPost(
+                        "/tenants/{tenant}/notes",
+                        Add).RequireAuthorization(BillingPolicyNames.WriteForTenants).ForTenant();
+                    endpoints.MapPost(
+                        "/tenants/{tenant}/notes/bound",
+                        AddBound).RequireAuthorization(BillingPolicyNames.WriteForTenants).ForTenant();
                 }
 
                 internal static NoContent Add(NewNote note) => TypedResults.NoContent();
 
-                internal static NoContent AddBound(string tenant, NewNote note) => TypedResults.NoContent();
+                internal static NoContent AddBound(
+                    string tenant,
+                    NewNote note) => TypedResults.NoContent();
             }
             """);
         project.Build();
@@ -291,7 +299,9 @@ public sealed class ForTenantWritesTests
 
         namespace Shop.Modules.Billing.Domain;
 
-        public sealed class Note(Guid id, string text) : Entity<Guid>(id)
+        public sealed class Note(
+            Guid id,
+            string text) : Entity<Guid>(id)
         {
             public string Text { get; private set; } = text;
         }
@@ -368,7 +378,10 @@ public sealed class ForTenantWritesTests
                 var cancellationToken = TestContext.Current.CancellationToken;
                 using var staff = await aspire.CreateHostClientAsync("staff");
 
-                using var response = await staff.PostAsJsonAsync(TenantA, new { Text = "a note staff wrote for tenant a" }, cancellationToken);
+                using var response = await staff.PostAsJsonAsync(
+                    TenantA,
+                    new { Text = "a note staff wrote for tenant a" },
+                    cancellationToken);
 
                 response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
                 (await TextsAsync("developer", Notes, cancellationToken)).ShouldContain("a note staff wrote for tenant a");
@@ -379,15 +392,24 @@ public sealed class ForTenantWritesTests
             public async Task A_bulk_write_for_a_tenant_reaches_that_tenants_rows_alone()
             {
                 var cancellationToken = TestContext.Current.CancellationToken;
-                await AddAsync("developer-b", "a note of tenant b a bulk delete for tenant a must not reach", cancellationToken);
+                await AddAsync(
+                    "developer-b",
+                    "a note of tenant b a bulk delete for tenant a must not reach",
+                    cancellationToken);
                 await AddAsync("developer", "a note of tenant a a bulk delete for tenant a removes", cancellationToken);
                 using var staff = await aspire.CreateHostClientAsync("staff");
 
                 using var response = await staff.DeleteAsync(TenantA, cancellationToken);
 
                 response.StatusCode.ShouldBe(HttpStatusCode.OK);
-                (await TextsAsync("developer", Notes, cancellationToken)).ShouldNotContain("a note of tenant a a bulk delete for tenant a removes");
-                (await TextsAsync("developer-b", Notes, cancellationToken)).ShouldContain("a note of tenant b a bulk delete for tenant a must not reach");
+                (await TextsAsync(
+                    "developer",
+                    Notes,
+                    cancellationToken)).ShouldNotContain("a note of tenant a a bulk delete for tenant a removes");
+                (await TextsAsync(
+                    "developer-b",
+                    Notes,
+                    cancellationToken)).ShouldContain("a note of tenant b a bulk delete for tenant a must not reach");
             }
 
             [Fact]
@@ -396,11 +418,17 @@ public sealed class ForTenantWritesTests
                 var cancellationToken = TestContext.Current.CancellationToken;
                 using var staff = await aspire.CreateHostClientAsync("staff");
 
-                using var response = await staff.PostAsJsonAsync(new Uri("/billing/tenants/tenant-aa/notes", UriKind.Relative), new { Text = "a note for a tenant nobody listed" }, cancellationToken);
+                using var response = await staff.PostAsJsonAsync(
+                    new Uri("/billing/tenants/tenant-aa/notes", UriKind.Relative),
+                    new { Text = "a note for a tenant nobody listed" },
+                    cancellationToken);
 
                 response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
                 (await response.Content.ReadAsStringAsync(cancellationToken)).ShouldContain("tenant-not-found");
-                (await TextsAsync("staff", AllTenants, cancellationToken)).ShouldNotContain("a note for a tenant nobody listed");
+                (await TextsAsync(
+                    "staff",
+                    AllTenants,
+                    cancellationToken)).ShouldNotContain("a note for a tenant nobody listed");
             }
 
             [Fact]
@@ -409,10 +437,16 @@ public sealed class ForTenantWritesTests
                 var cancellationToken = TestContext.Current.CancellationToken;
                 using var developer = await aspire.CreateHostClientAsync("developer");
 
-                using var response = await developer.PostAsJsonAsync(TenantB, new { Text = "a note of tenant a's user for tenant b" }, cancellationToken);
+                using var response = await developer.PostAsJsonAsync(
+                    TenantB,
+                    new { Text = "a note of tenant a's user for tenant b" },
+                    cancellationToken);
 
                 response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-                (await TextsAsync("developer-b", Notes, cancellationToken)).ShouldNotContain("a note of tenant a's user for tenant b");
+                (await TextsAsync(
+                    "developer-b",
+                    Notes,
+                    cancellationToken)).ShouldNotContain("a note of tenant a's user for tenant b");
             }
 
             [Fact]
@@ -421,7 +455,10 @@ public sealed class ForTenantWritesTests
                 var cancellationToken = TestContext.Current.CancellationToken;
                 using var staff = await aspire.CreateHostClientAsync("staff");
 
-                using var response = await staff.PostAsJsonAsync(Notes, new { Text = "a note of staff without a tenant" }, cancellationToken);
+                using var response = await staff.PostAsJsonAsync(
+                    Notes,
+                    new { Text = "a note of staff without a tenant" },
+                    cancellationToken);
 
                 response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
                 (await TextsAsync("staff", AllTenants, cancellationToken)).ShouldNotContain("a note of staff without a tenant");
@@ -444,14 +481,20 @@ public sealed class ForTenantWritesTests
                 response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
             }
 
-            private async Task AddAsync(string user, string text, CancellationToken cancellationToken)
+            private async Task AddAsync(
+                string user,
+                string text,
+                CancellationToken cancellationToken)
             {
                 using var client = await aspire.CreateHostClientAsync(user);
                 using var response = await client.PostAsJsonAsync(Notes, new { Text = text }, cancellationToken);
                 response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
             }
 
-            private async Task<string[]> TextsAsync(string user, Uri uri, CancellationToken cancellationToken)
+            private async Task<string[]> TextsAsync(
+                string user,
+                Uri uri,
+                CancellationToken cancellationToken)
             {
                 using var client = await aspire.CreateHostClientAsync(user);
                 var texts = await client.GetFromJsonAsync<string[]>(uri, cancellationToken);
@@ -459,7 +502,9 @@ public sealed class ForTenantWritesTests
                 return texts;
             }
 
-            private sealed record TenantPage(string[] Items, int TotalCount);
+            private sealed record TenantPage(
+                string[] Items,
+                int TotalCount);
         }
         """;
 
