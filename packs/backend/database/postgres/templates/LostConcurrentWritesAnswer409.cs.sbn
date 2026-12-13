@@ -1,0 +1,157 @@
+{{~ if project["backend.topology"] != "modular-monolith" && project["backend.topology"] != "services" ~}}
+#error The concurrency-conflict rule starts the hosts of the modular monolith and of the services only so far.
+{{~ end ~}}
+using System.Text;
+using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Npgsql;
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// A write PostgreSQL refused because a concurrent one won answers <c>409</c> with the code <c>concurrency-conflict</c>,
+/// bare or wrapped, in every host: it hands each such error to the host's own exception handlers, in Development and in
+/// Production, and reads the answer, so a host that stops calling <c>AddConcurrencyConflictResponses()</c> fails here
+/// rather than answering 500 to a request that may be sent again.
+/// </summary>
+public sealed class LostConcurrentWritesAnswer409 : IArchitectureRule
+{
+    private const string Code = "concurrency-conflict";
+
+    private static readonly string[] States = ["40001", "40P01", "55P03"];
+
+    public string Description => $"Every host answers a write PostgreSQL refused for a concurrent one (40001, 40P01, 55P03) with 409 {Code}.";
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        return [.. Unanswered(Environments.Development)
+            .Concat(Unanswered(Environments.Production))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)];
+    }
+
+{{~ if project["backend.topology"] == "services" ~}}
+    private static List<string> Unanswered(string environment) =>
+        [.. ServiceHostEntryPoints.All.SelectMany(entryPoint => Unanswered(entryPoint, environment))];
+
+    private static List<string> Unanswered(
+        Type entryPoint,
+        string environment)
+    {
+        using var host = (IMappedHost)Activator.CreateInstance(
+            typeof(MappedHost<>).MakeGenericType(entryPoint),
+            environment)!;
+        var name = "src/Services/" + entryPoint.Assembly.GetName().Name!.Split('.')[^2] + "/Host";
+        return Unanswered(host.Services, name, environment);
+    }
+{{~ else ~}}
+    private static List<string> Unanswered(string environment)
+    {
+        using var host = new MappedHost(environment);
+        return Unanswered(host.Services, "src/Host", environment);
+    }
+{{~ end ~}}
+
+    private static List<string> Unanswered(
+        IServiceProvider services,
+        string host,
+        string environment)
+    {
+        List<string> violations = [];
+        foreach (var state in States)
+        {
+            var refused = new PostgresException("refused", "ERROR", "ERROR", state);
+            Exception[] forms = [refused, new InvalidOperationException("wrapped", refused)];
+            foreach (var exception in forms)
+            {
+                var answer = Answer(services, exception);
+                if (answer is not (StatusCodes.Status409Conflict, true))
+                {
+                    var form = exception == refused ? "bare" : "wrapped";
+                    violations.Add($"{host} ({environment}) answers PostgreSQL's {state} ({form}) with {Describe(answer)}, not 409 {Code}: a write that lost to a concurrent one may succeed when sent again. Keep builder.Services.AddConcurrencyConflictResponses(); in its Program.cs.");
+                }
+            }
+        }
+
+        return violations;
+    }
+
+    /// <summary>The status the first handler that takes the exception answers, and whether its body names the code.</summary>
+    private static (int Status, bool NamesTheCode)? Answer(
+        IServiceProvider services,
+        Exception exception)
+    {
+        using var scope = services.CreateScope();
+        using var body = new MemoryStream();
+        var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+        context.Response.Body = body;
+        foreach (var handler in scope.ServiceProvider.GetServices<IExceptionHandler>())
+        {
+            var handled = handler.TryHandleAsync(
+                context,
+                exception,
+                CancellationToken.None).AsTask().GetAwaiter().GetResult();
+            if (!handled) continue;
+
+            var written = Encoding.UTF8.GetString(body.ToArray());
+            return (context.Response.StatusCode, written.Contains($"\"code\":\"{Code}\"", StringComparison.Ordinal));
+        }
+
+        return null;
+    }
+
+    private static string Describe((int Status, bool NamesTheCode)? answer) => answer switch
+    {
+        null => "no exception handler, so 500",
+        (var status, true) => $"{status}",
+        (var status, false) => $"{status} without the code {Code}",
+    };
+
+{{~ if project["backend.topology"] == "services" ~}}
+    private interface IMappedHost : IDisposable
+    {
+        IServiceProvider Services { get; }
+    }
+
+{{~ end ~}}
+    /// <summary>
+    /// The host with its services built but nothing started: no hosted service runs, so the configuration Aspire would
+    /// provide only has to be present, never reachable.
+    /// </summary>
+{{~ if project["backend.topology"] == "services" ~}}
+    private sealed class MappedHost<TEntryPoint>(string environment) : WebApplicationFactory<TEntryPoint>, IMappedHost
+        where TEntryPoint : class
+{{~ else ~}}
+    private sealed class MappedHost(string environment) : WebApplicationFactory<Program>
+{{~ end ~}}
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.UseEnvironment(environment);
+            builder.UseSetting("ConnectionStrings:database", "Host=localhost;Database=unused");
+{{~ if project["backend.bus.transport"] == "kafka" ~}}
+            builder.UseSetting("ConnectionStrings:messaging", "localhost:9092");
+{{~ else if project["backend.bus.transport"] != "none" ~}}
+            builder.UseSetting("ConnectionStrings:messaging", "amqp://localhost");
+{{~ end ~}}
+{{~ if project["backend.topology"] == "services" && project["backend.bus.transport"] == "rabbitmq" ~}}
+            builder.UseSetting("Messaging:Queue", "unused");
+{{~ else if project["backend.topology"] == "services" && project["backend.bus.transport"] == "azure-service-bus" ~}}
+            builder.UseSetting("Messaging:Subscription", "unused");
+{{~ else if project["backend.topology"] == "services" && project["backend.bus.transport"] == "kafka" ~}}
+            builder.UseSetting("Messaging:ConsumerGroup", "unused");
+{{~ end ~}}
+{{~ if project["backend.auth"] != "none" ~}}
+            {{ unstarted_host_settings }}
+{{~ end ~}}
+            builder.ConfigureServices(services => services.RemoveAll<IHostedService>());
+        }
+    }
+}

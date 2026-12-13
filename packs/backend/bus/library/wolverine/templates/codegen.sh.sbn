@@ -39,13 +39,23 @@ export Messaging__Queue=codegen Messaging__Subscription=codegen Messaging__Consu
 {{ unstarted_host_environment }}
 {{~ end ~}}
 
+# Runs a command without its output, unless it fails: then what it wrote, a compiler's errors among it, is shown.
+quietly() {
+  local output
+  if ! output="$("$@" 2>&1)"; then
+    echo "$output" >&2
+    echo "Failed: $*" >&2
+    return 1
+  fi
+}
+
 generated=()
 for host in "${hosts[@]}"; do
   # The committed code names the handlers it was written for; a renamed or removed one would no longer compile, so the
   # host is built again without it, then writes the code of the handlers it has now.
   rm -rf "$host/Internal/Generated"
-  dotnet build "$host" -c Release --nologo -v quiet >/dev/null
-  dotnet run --project "$host" -c Release --no-build --no-launch-profile -- codegen write >/dev/null
+  quietly dotnet build "$host" -c Release --nologo -v quiet
+  quietly dotnet run --project "$host" -c Release --no-build --no-launch-profile -- codegen write
   generated+=("$host/Internal/Generated")
 done
 

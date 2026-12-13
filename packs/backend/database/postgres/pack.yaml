@@ -3,6 +3,7 @@ files:
   - { template: templates/DatabaseDataSource.cs.sbn, target: src/BuildingBlocks/Persistence/DatabaseDataSource.cs }
   - { template: templates/PostgresErrors.cs.sbn, target: src/BuildingBlocks/Persistence/PostgresErrors.cs }
   - { template: templates/ConcurrencyConflictResponses.cs.sbn, target: src/BuildingBlocks/Persistence/Wiring/ConcurrencyConflictResponses.cs }
+  - { template: templates/LostConcurrentWritesAnswer409.cs.sbn, target: tests/Architecture.Tests/Rules/LostConcurrentWritesAnswer409.cs }
 declares-slots:
   - { slot: database.data-source, description: "Statements configuring NpgsqlDataSourceBuilder builder, the host's one data source, before it is built (builder.UseVector();), each indented eight spaces." }
 slots:
@@ -27,3 +28,4 @@ agents:
 adr: docs/adr.md
 gates:
   - { kind: ci-step, describes: "/health reports every module's database context healthy against PostgreSQL; checked by the integration tests of the aspire-fixture pack against the running stack." }
+  - { kind: architecture-test, describes: "Every host answers a write PostgreSQL refused for a concurrent one (40001, 40P01, 55P03), bare or wrapped, with 409 concurrency-conflict.", file: templates/LostConcurrentWritesAnswer409.cs.sbn }
