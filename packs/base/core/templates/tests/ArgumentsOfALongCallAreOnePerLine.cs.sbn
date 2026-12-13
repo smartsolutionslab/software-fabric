@@ -10,7 +10,7 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// wherever its parentheses are: a call broken only after its opening parenthesis, or whose closing parenthesis alone
 /// moved to the next line, is checked like one on a single line. A call that fits stays on its line, and so does one of
 /// a single argument; attributes and calls inside an interpolated string are not checked. Sources under <c>src/</c> and
-/// <c>tests/</c> are parsed; EF Core migrations are generated and exempt.
+/// <c>tests/</c> are parsed; code a tool writes (<see cref="GeneratedCode"/>) is exempt.
 /// </summary>
 public sealed class ArgumentsOfALongCallAreOnePerLine : IArchitectureRule
 {
@@ -69,7 +69,7 @@ public sealed class ArgumentsOfALongCallAreOnePerLine : IArchitectureRule
             .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
             .Where(path => !path.Contains("/bin/", StringComparison.Ordinal)
                 && !path.Contains("/obj/", StringComparison.Ordinal)
-                && !path.Contains("/Migrations/", StringComparison.Ordinal))
+                && !GeneratedCode.Holds(path))
             .Order(StringComparer.Ordinal);
 
     /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
