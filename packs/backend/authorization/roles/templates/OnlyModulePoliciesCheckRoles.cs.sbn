@@ -27,7 +27,9 @@ public sealed class OnlyModulePoliciesCheckRoles : IArchitectureRule
         List<string> violations = [];
         foreach (var path in Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories)
             .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
-            .Where(path => !path.Contains("/bin/", StringComparison.Ordinal) && !path.Contains("/obj/", StringComparison.Ordinal))
+            .Where(path => !path.Contains(
+                "/bin/",
+                StringComparison.Ordinal) && !path.Contains("/obj/", StringComparison.Ordinal))
             .Where(path => path != RoleMapping)
             .Order(StringComparer.Ordinal))
         {

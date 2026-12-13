@@ -21,7 +21,9 @@ public sealed class ReadConnectionTests({{ database_fixture }})
         await using var connection = await services.GetRequiredService<IReadConnection>().OpenAsync(cancellationToken);
 
         {{ `connection.State` | should_be `System.Data.ConnectionState.Open` }};
-        {{ `(await connection.ExecuteScalarAsync<int>(new CommandDefinition("SELECT 1", cancellationToken: cancellationToken)))` | should_be `1` }};
+        {{ `(await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT 1",
+            cancellationToken: cancellationToken)))` | should_be `1` }};
     }
 
     {{ test_attribute }}
@@ -32,9 +34,15 @@ public sealed class ReadConnectionTests({{ database_fixture }})
         var reads = services.GetRequiredService<IReadConnection>();
         await using (var connection = await reads.OpenAsync(cancellationToken))
         {
-            await connection.ExecuteAsync(new CommandDefinition("CREATE SCHEMA reads_tests", cancellationToken: cancellationToken));
-            await connection.ExecuteAsync(new CommandDefinition("CREATE TABLE reads_tests.notes (id integer NOT NULL PRIMARY KEY, title varchar(100) NOT NULL)", cancellationToken: cancellationToken));
-            await connection.ExecuteAsync(new CommandDefinition("INSERT INTO reads_tests.notes (id, title) VALUES (3, 'third'), (1, 'first'), (2, 'second')", cancellationToken: cancellationToken));
+            await connection.ExecuteAsync(new CommandDefinition(
+                "CREATE SCHEMA reads_tests",
+                cancellationToken: cancellationToken));
+            await connection.ExecuteAsync(new CommandDefinition(
+                "CREATE TABLE reads_tests.notes (id integer NOT NULL PRIMARY KEY, title varchar(100) NOT NULL)",
+                cancellationToken: cancellationToken));
+            await connection.ExecuteAsync(new CommandDefinition(
+                "INSERT INTO reads_tests.notes (id, title) VALUES (3, 'third'), (1, 'first'), (2, 'second')",
+                cancellationToken: cancellationToken));
         }
 
         var notes = await new SampleNotesHandler(reads).HandleAsync(new SampleNotes(2), cancellationToken);

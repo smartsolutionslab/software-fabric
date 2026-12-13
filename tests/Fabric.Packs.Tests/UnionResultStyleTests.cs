@@ -299,6 +299,22 @@ public sealed partial class UnionResultStyleTests
         output.ShouldContain("InvoiceNumbers.Next returns an ApiError; return a DomainError and let Application map it.");
     }
 
+    [Theory]
+    [InlineData("backend.result-style=union")]
+    [InlineData("backend.result-style=typed-outcomes")]
+    public void Every_union_the_agent_rules_and_decisions_show_has_one_case_per_line(string resultStyle)
+    {
+        using var project = new GeneratedProject("saas-standard-react", resultStyle);
+        var documents = Directory.EnumerateFiles(Path.Combine(project.ProjectDirectory, "docs", "adr", "fabric"), "*.md")
+            .Prepend(Path.Combine(project.ProjectDirectory, "AGENTS.md"));
+
+        List<string> oneLine = [.. documents
+            .SelectMany(document => OneLineUnion().Matches(File.ReadAllText(document))
+                .Select(match => $"{Path.GetFileName(document)}: {match.Value}"))];
+
+        oneLine.ShouldBeEmpty("a union's cases go one per line, as a declaration's parameters do.");
+    }
+
     [Fact]
     public void Its_agents_md_shows_the_union_and_none_of_the_outcome_wrappers()
     {
@@ -344,6 +360,9 @@ public sealed partial class UnionResultStyleTests
     /// <summary>The distinct compiler and analyzer error codes in a build's output.</summary>
     private static string[] Errors(string output) =>
         [.. ErrorCode().Matches(output).Select(match => match.Groups["code"].Value).Distinct()];
+
+    [GeneratedRegex(@"union \w+(<[^>\n`]*>)?\([^)\n`]*,[^)\n`]*\)")]
+    private static partial Regex OneLineUnion();
 
     [GeneratedRegex("error (?<code>[A-Z]+[0-9]+):")]
     private static partial Regex ErrorCode();

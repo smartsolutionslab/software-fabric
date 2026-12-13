@@ -10,35 +10,45 @@ public static class PersistenceRegistration
 {
     private const string ConnectionStringName = "database";
 
-    /// <summary>Registers the DbContext of the module <paramref name="module"/> is in, if its Infrastructure project has one, with a health check.</summary>
-    public static IServiceCollection AddModuleDbContextOf(this IServiceCollection services, Type module, IConfiguration configuration)
+    extension(IServiceCollection services)
     {
-        {{ not_null "module" }}
-        var context = ModuleAssemblies.Of(module, "Infrastructure").GetTypes()
-            .SingleOrDefault(type => type is { IsClass: true, IsAbstract: false } && typeof(ModuleDbContext).IsAssignableFrom(type));
+        /// <summary>Registers the DbContext of the module <paramref name="module"/> is in, if its Infrastructure project has one, with a health check.</summary>
+        public IServiceCollection AddModuleDbContextOf(
+            Type module,
+            IConfiguration configuration)
+        {
+            {{ not_null "module" }}
+            var context = ModuleAssemblies.Of(module, "Infrastructure").GetTypes()
+                .SingleOrDefault(type => type is { IsClass: true, IsAbstract: false } && typeof(ModuleDbContext).IsAssignableFrom(type));
 
-        return context is null ? services : services.AddModuleDbContext(context, configuration);
+            return context is null ? services : services.AddModuleDbContext(context, configuration);
+        }
+
+        /// <summary>Registers one module DbContext type, with a health check.</summary>
+        public IServiceCollection AddModuleDbContext(
+            Type context,
+            IConfiguration configuration)
+        {
+            {{ not_null "context" }}
+            {{ not_null "configuration" }}
+
+            var connectionString = configuration.GetConnectionString(ConnectionStringName)
+                ?? throw new InvalidOperationException($"Connection string '{ConnectionStringName}' is missing; Aspire provides it.");
+            var schema = (string)(context.GetField("Schema")?.GetValue(null)
+                ?? throw new InvalidOperationException($"{context.Name} declares no Schema constant."));
+
+            typeof(PersistenceRegistration)
+                .GetMethod(nameof(Register), BindingFlags.NonPublic | BindingFlags.Static)!
+                .MakeGenericMethod(context)
+                .Invoke(null, [services, connectionString, schema]);
+            return services;
+        }
     }
 
-    /// <summary>Registers one module DbContext type, with a health check.</summary>
-    public static IServiceCollection AddModuleDbContext(this IServiceCollection services, Type context, IConfiguration configuration)
-    {
-        {{ not_null "context" }}
-        {{ not_null "configuration" }}
-
-        var connectionString = configuration.GetConnectionString(ConnectionStringName)
-            ?? throw new InvalidOperationException($"Connection string '{ConnectionStringName}' is missing; Aspire provides it.");
-        var schema = (string)(context.GetField("Schema")?.GetValue(null)
-            ?? throw new InvalidOperationException($"{context.Name} declares no Schema constant."));
-
-        typeof(PersistenceRegistration)
-            .GetMethod(nameof(Register), BindingFlags.NonPublic | BindingFlags.Static)!
-            .MakeGenericMethod(context)
-            .Invoke(null, [services, connectionString, schema]);
-        return services;
-    }
-
-    private static void Register<TContext>(IServiceCollection services, string connectionString, string schema)
+    private static void Register<TContext>(
+        IServiceCollection services,
+        string connectionString,
+        string schema)
         where TContext : ModuleDbContext
     {
         services.AddDbContext<TContext>(options =>

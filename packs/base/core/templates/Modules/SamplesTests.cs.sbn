@@ -38,7 +38,9 @@ public class {{ module.namespace }}SamplesTests({{ integration_fixture }})
         {{ should_be `created.Headers.Location` (`new Uri($"/` + module.name + `/samples/{id}", UriKind.Relative)`) }};
         var sample = await client.GetFromJsonAsync<Sample>(created.Headers.Location, cancellationToken);
         {{ `sample` | should_be `new Sample(id, name)` }};
-        var page = await client.GetFromJsonAsync<SamplePage>(new Uri("/{{ module.name }}/samples?page=1&pageSize=100", UriKind.Relative), cancellationToken);
+        var page = await client.GetFromJsonAsync<SamplePage>(
+            new Uri("/{{ module.name }}/samples?page=1&pageSize=100", UriKind.Relative),
+            cancellationToken);
         {{ `page!.Items` | should_contain `new Sample(id, name)` }};
         {{ `page.TotalCount` | should_be_greater_than `0` }};
         {{ `page.PageSize` | should_be `100` }};
@@ -61,7 +63,9 @@ public class {{ module.namespace }}SamplesTests({{ integration_fixture }})
     {
         using var client = {{ client "developer" }};
 
-        using var response = await client.GetAsync(new Uri("/{{ module.name }}/samples?pageSize=101", UriKind.Relative), {{ test_cancellation_token }});
+        using var response = await client.GetAsync(
+            new Uri("/{{ module.name }}/samples?pageSize=101", UriKind.Relative),
+            {{ test_cancellation_token }});
 
         {{ status "response" "BadRequest" }}
     }
@@ -74,7 +78,10 @@ public class {{ module.namespace }}SamplesTests({{ integration_fixture }})
         using var client = {{ client "visitor" }};
 
         using var listed = await client.GetAsync(Samples, cancellationToken);
-        using var created = await client.PostAsJsonAsync(Samples, new { name = "Not mine to create" }, cancellationToken);
+        using var created = await client.PostAsJsonAsync(
+            Samples,
+            new { name = "Not mine to create" },
+            cancellationToken);
 
         {{ status "listed" "OK" }}
         {{ status "created" "Forbidden" }}
@@ -108,16 +115,24 @@ public class {{ module.namespace }}SamplesTests({{ integration_fixture }})
         var id = await created.Content.ReadFromJsonAsync<Guid>(cancellationToken);
 
         using var read = await otherTenant.GetAsync(created.Headers.Location, cancellationToken);
-        var page = await otherTenant.GetFromJsonAsync<SamplePage>(new Uri("/{{ module.name }}/samples?pageSize=100", UriKind.Relative), cancellationToken);
+        var page = await otherTenant.GetFromJsonAsync<SamplePage>(
+            new Uri("/{{ module.name }}/samples?pageSize=100", UriKind.Relative),
+            cancellationToken);
 
         {{ status "read" "NotFound" }}
         {{ `page!.Items` | should_not_contain `new Sample(id, name)` }};
     }
 {{~ end ~}}
 
-    private sealed record Sample(Guid Id, string Name);
+    private sealed record Sample(
+        Guid Id,
+        string Name);
 
-    private sealed record SamplePage(IReadOnlyList<Sample> Items, int TotalCount, int Page, int PageSize);
+    private sealed record SamplePage(
+        IReadOnlyList<Sample> Items,
+        int TotalCount,
+        int Page,
+        int PageSize);
 
     private sealed record Problem(string Code);
 }

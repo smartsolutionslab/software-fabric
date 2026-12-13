@@ -13,5 +13,7 @@ public interface ITenantDirectory
     bool Contains(string tenantId);
 
     /// <summary>One page of <see cref="Tenants"/>, as <c>GET /tenants</c> answers it.</summary>
-    PagedResult<string> List(Page page, PageSize pageSize);
+    PagedResult<string> List(
+        Page page,
+        PageSize pageSize);
 }

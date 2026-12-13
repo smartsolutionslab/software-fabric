@@ -46,12 +46,11 @@ public sealed class AcrossTenantsRequiresTheCrossTenantRole : IArchitectureRule
             .Select(endpoint => $"{Name(endpoint)} reads across tenants (AcrossTenants()), but its authorization does not require the role {CrossTenantRole.Name} (CrossTenantRole.Name). Name a policy that does, such as <Module>PolicyNames.ReadAllTenants.")];
     }
 
-    private static bool RequiresTheRole(RouteEndpoint endpoint, IAuthorizationPolicyProvider policies)
+    private static bool RequiresTheRole(
+        RouteEndpoint endpoint,
+        IAuthorizationPolicyProvider policies)
     {
-        if (endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null)
-        {
-            return false;
-        }
+        if (endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null) return false;
 
         var policy = AuthorizationPolicy.CombineAsync(
             policies,

@@ -12,7 +12,9 @@ public static class UseCases
     [
         new(
             "ask-the-model",
-            (model, example, cancellationToken) => model.GetResponseAsync(EvalPrompt.Messages(example), cancellationToken: cancellationToken),
+            (model, example, cancellationToken) => model.GetResponseAsync(
+                EvalPrompt.Messages(example),
+                cancellationToken: cancellationToken),
             [
                 new("In one sentence: what does an invoice record?"),
                 new(
