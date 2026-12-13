@@ -167,7 +167,7 @@ dimensions:
     default: option
     options:
       option:   { tier: supported, note: "Option<T> for domain absences and repository lookups" }
-      nullable: { tier: supported, note: "nullable references only" }
+      nullable: { tier: supported, note: "recommended (ADR-0026): nullable references the compiler checks, with no ! under src/ and no sentinel standing for absence" }
 
   backend.auth:
     scope: project

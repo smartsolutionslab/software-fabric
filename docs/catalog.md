@@ -30,7 +30,7 @@ resolved choices contain it: set by the profile or one it extends, or taken as a
 
 | Option | Tier | Requires | Conflicts | Profiles | Note |
 |---|---|---|---|---|---|
-| `nullable` | supported | — | — | — | nullable references only |
+| `nullable` | supported | — | — | — | recommended (ADR-0026): nullable references the compiler checks, with no ! under src/ and no sentinel standing for absence |
 | `option` | supported | — | — | `industrial-event-driven-mfe`, `lean-crud`, `saas-ai-react`, `saas-services-vue`, `saas-standard-react`, `saas-standard-vue`, `saas-strict-react` | Option&lt;T> for domain absences and repository lookups |
 
 ### `backend.api-protocols`

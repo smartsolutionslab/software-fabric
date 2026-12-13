@@ -1,7 +1,14 @@
 option: backend.absence.nullable
-files: []
+files:
+  - { template: templates/AbsenceIsANullableReference.cs.sbn, target: tests/Architecture.Tests/Rules/AbsenceIsANullableReference.cs }
+  - { template: templates/NoNullForgivingOperatorInSrc.cs.sbn, target: tests/Architecture.Tests/Rules/NoNullForgivingOperatorInSrc.cs }
+  - { template: templates/NoSentinelStandsForAbsence.cs.sbn, target: tests/Architecture.Tests/Rules/NoSentinelStandsForAbsence.cs }
 agents:
   agents-md: docs/agents.md
 adr: docs/adr.md
 gates:
   - { kind: analyzer, describes: "Nullable reference types are enabled in every project and warnings are errors, so a possibly-null value used as non-null fails the build." }
+  - { kind: architecture-test, describes: "Nothing under src/ declares or names an Option<T>; absence is a nullable reference. The violation names the file and the line.", file: templates/AbsenceIsANullableReference.cs.sbn }
+  # Report-only for one minor release (ADR-0021): a project generated with nullable absence by an earlier release may hold a ! or a sentinel in many places.
+  - { kind: architecture-test, describes: "No source under src/ uses the null-forgiving operator (!); tests may. The violation names the file and the line.", file: templates/NoNullForgivingOperatorInSrc.cs.sbn, enforced-from: 0.13.0 }
+  - { kind: architecture-test, describes: "No source under src/ falls back to Guid.Empty or an empty string with ??, or uses Guid.Empty as a value; the violation names the file and the line.", file: templates/NoSentinelStandsForAbsence.cs.sbn, enforced-from: 0.13.0 }

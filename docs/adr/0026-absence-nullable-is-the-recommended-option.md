@@ -78,7 +78,7 @@ absence at all.
 - **Agent tools (D6).** `UseCaseFunction` reads a tool's arguments with `RespectRequiredConstructorParameters` and
   `RespectNullableAnnotations`, so with `nullable` a `T?` parameter without a default is required and may be null, and
   one with a default may be left out. The pack's ADR and `AGENTS.md` section say so for `nullable`, as they do for
-  `Option<T>` with `option`; `tests/Agents.Tests` holds both cases.
+  `Option<T>` with `option`; `tests/Agents.Tests` passes `null` for such an argument and leaves it out.
 
 ## Consequences
 
