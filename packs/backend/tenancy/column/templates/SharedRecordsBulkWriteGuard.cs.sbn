@@ -49,11 +49,13 @@ public sealed partial class SharedRecordsBulkWriteGuard(ModuleDbContext context)
 
         // A hierarchy and its owned types share their root's table.
         return [.. context.Model.GetEntityTypes()
-            .Where(entity => entity.GetTableName() is not null)
-            .Select(entity => new Table(
-                names.DelimitIdentifier(entity.GetTableName()!, entity.GetSchema()),
-                entity.GetRootType().ClrType.Name,
-                entity.IsSharedByAllTenants()))
+            .Select(entity => entity.GetTableName() is { } table
+                ? new Table(
+                    names.DelimitIdentifier(table, entity.GetSchema()),
+                    entity.GetRootType().ClrType.Name,
+                    entity.IsSharedByAllTenants())
+                : null)
+            .OfType<Table>()
             .DistinctBy(table => table.Name, StringComparer.Ordinal)];
     }
 

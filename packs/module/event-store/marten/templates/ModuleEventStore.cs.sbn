@@ -55,7 +55,7 @@ public sealed class ModuleEventStore
         if (adapters.Count == 0) return null;
 
         // <Namespace>.Modules.<Module>.Infrastructure: the module's Domain assembly follows from the name.
-        var name = infrastructure.GetName().Name!;
+        var name = infrastructure.GetName().Name ?? throw new InvalidOperationException($"{infrastructure} has no name.");
         var domain = Assembly.Load(name[..name.LastIndexOf('.')] + ".Domain");
         var schema = adapters
             .Select(adapter => adapter.GetField(
@@ -106,9 +106,9 @@ public sealed class ModuleEventStore
         options.Events.AddEventTypes(domainEvents);
         foreach (var projection in projections)
         {
-            options.Projections.Add(
-                (IProjectionSource<IDocumentOperations, IQuerySession>)Activator.CreateInstance(projection)!,
-                ProjectionLifecycle.Inline);
+            var source = Activator.CreateInstance(projection) as IProjectionSource<IDocumentOperations, IQuerySession>
+                ?? throw new InvalidOperationException($"{projection} cannot be created as a projection.");
+            options.Projections.Add(source, ProjectionLifecycle.Inline);
         }
     }
 }

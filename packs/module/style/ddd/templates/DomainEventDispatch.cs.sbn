@@ -33,7 +33,7 @@ public sealed partial class DomainEventDispatch(IServiceProvider services) : ISa
         InterceptionResult<int> result)
     {
         {{ not_null "eventData" }}
-        Collect(eventData.Context!, isAsync: false);
+        Collect(ContextOf(eventData), isAsync: false);
         return result;
     }
 
@@ -43,7 +43,7 @@ public sealed partial class DomainEventDispatch(IServiceProvider services) : ISa
         CancellationToken cancellationToken = default)
     {
         {{ not_null "eventData" }}
-        Collect(eventData.Context!, isAsync: true);
+        Collect(ContextOf(eventData), isAsync: true);
         return ValueTask.FromResult(result);
     }
 
@@ -64,7 +64,7 @@ public sealed partial class DomainEventDispatch(IServiceProvider services) : ISa
     {
         {{ not_null "eventData" }}
         insideSave = false;
-        await DeliverAsync(Saved(eventData.Context!), cancellationToken);
+        await DeliverAsync(Saved(ContextOf(eventData)), cancellationToken);
         return result;
     }
 
@@ -148,9 +148,11 @@ public sealed partial class DomainEventDispatch(IServiceProvider services) : ISa
 
         List<Pending> committed = [.. pending];
         ClearPending();
-        foreach (var retained in committed.Where(item => item.RetainedBy is not null).GroupBy(item => item.RetainedBy!))
+        foreach (var retained in committed.GroupBy(item => item.RetainedBy))
         {
-            retained.Key.RemoveDomainEvents([.. retained.Select(item => item.Event)]);
+            if (retained.Key is not { } aggregate) continue;
+
+            aggregate.RemoveDomainEvents([.. retained.Select(item => item.Event)]);
         }
 
         await DeliverAsync([.. committed.Select(item => item.Event)], cancellationToken);
@@ -266,6 +268,9 @@ public sealed partial class DomainEventDispatch(IServiceProvider services) : ISa
             : null;
     }
 
+    private static DbContext ContextOf(DbContextEventData eventData) =>
+        eventData.Context ?? throw new InvalidOperationException("A save without a DbContext raises no domain events.");
+
     /// <summary>The events of a successful save: delivered now without a transaction, pending its commit within one.</summary>
     private List<IDomainEvent> Saved(DbContext context)
     {
@@ -353,13 +358,16 @@ public sealed partial class DomainEventDispatch(IServiceProvider services) : ISa
         {
             await using var scope = scopes.CreateAsyncScope();
             var reaction = scope.ServiceProvider.GetRequiredService(registration.Reaction);
-            var react = typeof(IDomainEventReaction<>).MakeGenericType(registration.Event).GetMethod(nameof(IDomainEventReaction<IDomainEvent>.ReactAsync))!;
-            await (Task)react.Invoke(
+            var react = typeof(IDomainEventReaction<>).MakeGenericType(registration.Event).GetMethod(nameof(IDomainEventReaction<IDomainEvent>.ReactAsync))
+                ?? throw new InvalidOperationException($"{registration.Reaction} has no ReactAsync.");
+            var reacting = react.Invoke(
                 reaction,
                 BindingFlags.DoNotWrapExceptions,
                 null,
                 [domainEvent, cancellationToken],
-                null)!;
+                null) as Task
+                ?? throw new InvalidOperationException($"{registration.Reaction} returned no task.");
+            await reacting;
         }
         catch (Exception exception)
         {

@@ -21,7 +21,7 @@ public static class ModuleAssemblies
         Type module,
         string layer)
     {
-        var api = module.Assembly.GetName().Name!;
+        var api = module.Assembly.GetName().Name ?? throw new InvalidOperationException($"{module.Assembly} has no name.");
         return Assembly.Load(api[..api.LastIndexOf('.')] + "." + layer);
     }
 }

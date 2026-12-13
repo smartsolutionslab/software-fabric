@@ -32,7 +32,7 @@ public static class EventStoreRegistration
             if (module is null) return services;
 
             var connectionString = ModuleEventStore.ConnectionString(configuration);
-            var key = typeof(TModule).FullName!;
+            var key = typeof(TModule).FullName ?? throw new InvalidOperationException($"{typeof(TModule)} has no full name.");
             services.AddKeyedSingleton<IDocumentStore>(
                 key,
                 (_, _) => DocumentStore.For(options => module.Configure(options, connectionString, AutoCreate.None)));

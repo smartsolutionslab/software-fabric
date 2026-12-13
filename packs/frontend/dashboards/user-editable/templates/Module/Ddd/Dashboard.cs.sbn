@@ -22,6 +22,7 @@ end ~}}
   end
   ret "Result<" + type + ", DomainError>.Failure(" + error + ")"
 end ~}}
+using System.Diagnostics.CodeAnalysis;
 using {{ namespace }}.BuildingBlocks.EventSourcing;
 using {{ namespace }}.Modules.Dashboards.Domain.Dashboards.Events;
 
@@ -50,9 +51,12 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardId>
 
     private readonly List<DashboardWidget> widgets = [];
 
-    private DashboardOwner owner = null!;
+    // Filled by the dashboard's first event, which loading replays before anything reads them.
+    [AllowNull]
+    private DashboardOwner owner;
 
-    private DashboardName name = null!;
+    [AllowNull]
+    private DashboardName name;
 
     private bool removed;
 

@@ -41,7 +41,8 @@ public sealed class Dispatcher(IServiceProvider services) : IDispatcher
     private static Delegate Call(
         string handler,
         (Type Request, Type Result) key) =>
-        typeof(Dispatcher).GetMethod(handler, BindingFlags.NonPublic | BindingFlags.Static)!
+        (typeof(Dispatcher).GetMethod(handler, BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new InvalidOperationException($"{nameof(Dispatcher)} has no {handler}."))
             .MakeGenericMethod(key.Request, key.Result)
             .CreateDelegate(typeof(Func<,,,>).MakeGenericType(
                 typeof(IServiceProvider),

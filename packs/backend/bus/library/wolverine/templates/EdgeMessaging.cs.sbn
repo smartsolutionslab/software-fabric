@@ -48,7 +48,7 @@ public static class EdgeMessaging
                 var rabbitMq = options.UseRabbitMq(new Uri(broker)).AutoProvision().DisableDeadLetterQueueing();
                 foreach (var consumed in consumedMessages)
                 {
-                    rabbitMq.BindExchange(consumed.FullName!).ToQueue(queue);
+                    rabbitMq.BindExchange(TopicOf(consumed)).ToQueue(queue);
                 }
 
                 if (consumedMessages.Count > 0)
@@ -60,7 +60,7 @@ public static class EdgeMessaging
                 options.Transports.GetOrCreate<AzureServiceBusTransport>().ManagementConnectionString = management;
                 foreach (var consumed in consumedMessages)
                 {
-                    options.ListenToAzureServiceBusSubscription(subscription).FromTopic(consumed.FullName!);
+                    options.ListenToAzureServiceBusSubscription(subscription).FromTopic(TopicOf(consumed));
                 }
 {{~ else ~}}
                 options.UseKafka(broker).AutoProvision().ConfigureConsumers(consumer =>
@@ -70,7 +70,7 @@ public static class EdgeMessaging
                 });
                 foreach (var consumed in consumedMessages)
                 {
-                    options.ListenToKafkaTopic(consumed.FullName!);
+                    options.ListenToKafkaTopic(TopicOf(consumed));
                 }
 {{~ end ~}}
 
@@ -96,4 +96,8 @@ public static class EdgeMessaging
             .Select(method => method.GetParameters().FirstOrDefault()?.ParameterType)
             .OfType<Type>()
             .Distinct()];
+
+    /// <summary>The topic or exchange a message type travels on: its full name.</summary>
+    private static string TopicOf(Type message) =>
+        message.FullName ?? throw new InvalidOperationException($"{message} has no full name to name its topic by.");
 }

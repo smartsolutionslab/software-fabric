@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace {{ namespace }}.Kernel;
@@ -13,8 +14,11 @@ public sealed class Result<TValue, TError> : Result<TValue, TError>.IUnionMember
     where TValue : notnull
     where TError : notnull
 {
-    private readonly TValue? value;
-    private readonly TError? error;
+    // Only one of the two is set, which IsSuccess says; the other holds its default and is never read.
+    [AllowNull]
+    private readonly TValue value;
+    [AllowNull]
+    private readonly TError error;
 
     private Result(TValue value)
     {
@@ -48,11 +52,11 @@ public sealed class Result<TValue, TError> : Result<TValue, TError>.IUnionMember
 
     public bool IsSuccess { get; }
 
-    public TValue Value => IsSuccess ? value! : throw new InvalidOperationException("A failed result has no value.");
+    public TValue Value => IsSuccess ? value : throw new InvalidOperationException("A failed result has no value.");
 
-    public TError Error => IsSuccess ? throw new InvalidOperationException("A successful result has no error.") : error!;
+    public TError Error => IsSuccess ? throw new InvalidOperationException("A successful result has no error.") : error;
 
-    object? IUnionMembers.Value => IsSuccess ? new SuccessOutcome<TValue>(value!) : new FailureOutcome<TError>(error!);
+    object? IUnionMembers.Value => IsSuccess ? new SuccessOutcome<TValue>(value) : new FailureOutcome<TError>(error);
 
     bool IUnionMembers.HasValue => true;
 
@@ -82,7 +86,7 @@ public sealed class Result<TValue, TError> : Result<TValue, TError>.IUnionMember
         {{ not_null "success" }}
         {{ not_null "failure" }}
 
-        return IsSuccess ? success(value!) : failure(error!);
+        return IsSuccess ? success(value) : failure(error);
     }
 
     /// <summary>The same outcome with the error translated, e.g. a domain error to an <c>ApiError</c> in Application.</summary>
@@ -91,18 +95,18 @@ public sealed class Result<TValue, TError> : Result<TValue, TError>.IUnionMember
     {
         {{ not_null "map" }}
 
-        return IsSuccess ? Result<TValue, TOut>.Success(value!) : Result<TValue, TOut>.Failure(map(error!));
+        return IsSuccess ? Result<TValue, TOut>.Success(value) : Result<TValue, TOut>.Failure(map(error));
     }
 
     bool IUnionMembers.TryGetValue(out SuccessOutcome<TValue> outcome)
     {
-        outcome = IsSuccess ? new SuccessOutcome<TValue>(value!) : default;
+        outcome = IsSuccess ? new SuccessOutcome<TValue>(value) : default;
         return IsSuccess;
     }
 
     bool IUnionMembers.TryGetValue(out FailureOutcome<TError> outcome)
     {
-        outcome = IsSuccess ? default : new FailureOutcome<TError>(error!);
+        outcome = IsSuccess ? default : new FailureOutcome<TError>(error);
         return !IsSuccess;
     }
 }

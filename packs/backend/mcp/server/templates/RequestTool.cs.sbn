@@ -91,14 +91,22 @@ public sealed class RequestTool : McpServerTool
 
         if (message is null) return Failed($"The arguments are not a {definition.Request.Name}.");
 
-        var dispatcher = request.Services!.GetRequiredService<IDispatcher>();
-        var dispatch = typeof(IDispatcher)
-            .GetMethod(definition.ReadsOnly ? nameof(IDispatcher.QueryAsync) : nameof(IDispatcher.SendAsync))!
-            .MakeGenericMethod(definition.Result);
-        var handled = (Task)dispatch.Invoke(dispatcher, [message, cancellationToken])!;
+        var services = request.Services ?? throw new InvalidOperationException("The tool call has no services to dispatch with.");
+        var dispatcher = services.GetRequiredService<IDispatcher>();
+        var dispatch = typeof(IDispatcher).GetMethod(definition.ReadsOnly ? nameof(IDispatcher.QueryAsync) : nameof(IDispatcher.SendAsync))
+            ?? throw new InvalidOperationException("The dispatcher has no method to send the request with.");
+        var handled = dispatch.MakeGenericMethod(definition.Result).Invoke(dispatcher, [message, cancellationToken]) as Task
+            ?? throw new InvalidOperationException("The dispatcher returned no task.");
         await handled;
-        return Answer(handled.GetType().GetProperty(nameof(Task<object>.Result))!.GetValue(handled)!);
+        return Answer(Read(handled, nameof(Task<object>.Result)));
     }
+
+    /// <summary>A property's value, read by reflection; a property that is missing or holds null is a bug in this class.</summary>
+    private static object Read(
+        object from,
+        string property) =>
+        from.GetType().GetProperty(property)?.GetValue(from)
+            ?? throw new InvalidOperationException($"{from.GetType()} has no {property} to read.");
 
     /// <summary>A Result's value as JSON, or its ApiError as a tool error starting with the error's code.</summary>
     private static CallToolResult Answer(object result)
@@ -106,12 +114,12 @@ public sealed class RequestTool : McpServerTool
         var type = result.GetType();
         if (!type.IsGenericType || type.GetGenericTypeDefinition() != typeof(Result<,>)) return Succeeded(result);
 
-        if ((bool)type.GetProperty(nameof(Result<object, object>.IsSuccess))!.GetValue(result)!)
+        if ((bool)Read(result, nameof(Result<object, object>.IsSuccess)))
         {
-            return Succeeded(type.GetProperty(nameof(Result<object, object>.Value))!.GetValue(result)!);
+            return Succeeded(Read(result, nameof(Result<object, object>.Value)));
         }
 
-        var error = type.GetProperty(nameof(Result<object, object>.Error))!.GetValue(result)!;
+        var error = Read(result, nameof(Result<object, object>.Error));
         return Failed(error is ApiError apiError ? $"{apiError.Code}: {apiError.Message}" : JsonSerializer.Serialize(
             error,
             error.GetType(),

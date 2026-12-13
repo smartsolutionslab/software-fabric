@@ -29,7 +29,7 @@ public static class EventStoreRegistration
             if (module is null) return services;
 
             services.TryAddSingleton(_ => new KurrentDBClient(KurrentDBClientSettings.Create(ModuleEventStore.ConnectionString(configuration))));
-            var key = typeof(TModule).FullName!;
+            var key = typeof(TModule).FullName ?? throw new InvalidOperationException($"{typeof(TModule)} has no full name.");
             services.AddKeyedSingleton(key, module);
 
             var application = ModuleAssemblies.Of<TModule>("Application");

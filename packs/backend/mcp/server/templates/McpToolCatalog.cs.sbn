@@ -47,11 +47,10 @@ public static class McpToolCatalog
 {{~ end ~}}
         List<McpToolDefinition> tools = [];
         List<string> problems = [];
-        foreach (var type in types.Where(type => type.IsDefined(typeof(McpToolAttribute), inherit: false)).OrderBy(
-            type => type.FullName,
-            StringComparer.Ordinal))
+        foreach (var type in types.OrderBy(type => type.FullName, StringComparer.Ordinal))
         {
-            var marker = type.GetCustomAttribute<McpToolAttribute>()!;
+            if (type.GetCustomAttribute<McpToolAttribute>(inherit: false) is not { } marker) continue;
+
             var contracts = type.GetInterfaces().Where(contract => contract.IsGenericType && Requests.Contains(contract.GetGenericTypeDefinition())).ToList();
             if (type.IsAbstract || contracts.Count != 1)
             {
@@ -138,7 +137,8 @@ public static class McpToolCatalog
         foreach (var registration in api.GetTypes()
             .Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IModulePolicies).IsAssignableFrom(type))
             .OrderBy(type => type.FullName, StringComparer.Ordinal)
-            .Select(type => (IModulePolicies)Activator.CreateInstance(type)!))
+            .Select(type => Activator.CreateInstance(type) as IModulePolicies
+                ?? throw new InvalidOperationException($"{type} cannot be created.")))
         {
             registration.AddPolicies(builder);
         }

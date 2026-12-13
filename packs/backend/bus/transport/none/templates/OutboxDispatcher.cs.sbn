@@ -103,8 +103,10 @@ public sealed partial class OutboxDispatcher(
         {
             try
             {
-                var type = Type.GetType(message.Type, throwOnError: true)!;
-                var integrationEvent = (IIntegrationEvent)JsonSerializer.Deserialize(message.Payload, type)!;
+                var type = Type.GetType(message.Type, throwOnError: true)
+                    ?? throw new InvalidOperationException($"{message.Type} is not a type this host knows.");
+                var integrationEvent = JsonSerializer.Deserialize(message.Payload, type) as IIntegrationEvent
+                    ?? throw new InvalidOperationException($"The payload of outbox message {message.Id} is not a {type}.");
                 await consumers.DeliverAsync(integrationEvent, scopes, cancellationToken);
                 await Outbox.MarkDeliveredAsync(context, message.Id, cancellationToken);
                 delivered++;

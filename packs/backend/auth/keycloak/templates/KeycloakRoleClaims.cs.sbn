@@ -34,7 +34,9 @@ public sealed class KeycloakRoleClaims : IClaimsTransformation
         if (missing.Count == 0) return Task.FromResult(principal);
 
         var transformed = principal.Clone();
-        ((ClaimsIdentity)transformed.Identity!).AddClaims(missing.Select(role => new Claim(ClaimTypes.Role, role)));
+        var cloned = transformed.Identity as ClaimsIdentity
+            ?? throw new InvalidOperationException("The clone of a principal with a claims identity has none.");
+        cloned.AddClaims(missing.Select(role => new Claim(ClaimTypes.Role, role)));
         return Task.FromResult(transformed);
     }
 

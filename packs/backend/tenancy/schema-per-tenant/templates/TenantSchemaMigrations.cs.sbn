@@ -37,9 +37,11 @@ public static class TenantSchemaMigrations
                 }
 
                 var migrations = module.GetService<IMigrationsAssembly>();
+                var provider = module.Database.ProviderName
+                    ?? throw new InvalidOperationException($"{context.Name} has no database provider.");
                 foreach (var migration in migrations.Migrations.Values)
                 {
-                    migrations.CreateMigration(migration, module.Database.ProviderName!);
+                    migrations.CreateMigration(migration, provider);
                 }
             }
         }

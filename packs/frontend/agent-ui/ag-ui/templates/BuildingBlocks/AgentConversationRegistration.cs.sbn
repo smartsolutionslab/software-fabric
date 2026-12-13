@@ -28,8 +28,11 @@ public static class AgentConversationRegistration
             {
                 var describe = typeof(AgentConversationRegistration).GetMethod(
                     nameof(Describe),
-                    BindingFlags.NonPublic | BindingFlags.Static)!.MakeGenericMethod(conversation);
-                services.AddSingleton((AgentConversation)describe.Invoke(null, null)!);
+                    BindingFlags.NonPublic | BindingFlags.Static)
+                    ?? throw new InvalidOperationException($"{nameof(AgentConversationRegistration)} has no {nameof(Describe)}.");
+                var described = describe.MakeGenericMethod(conversation).Invoke(null, null) as AgentConversation
+                    ?? throw new InvalidOperationException($"{conversation} was not described.");
+                services.AddSingleton(described);
             }
 
             return services;

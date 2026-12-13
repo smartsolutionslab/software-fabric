@@ -1,4 +1,5 @@
 {{~ edge = project["backend.topology"] == "services" && object.has_key(project, "frontend.agent-ui") && project["frontend.agent-ui"] == "ag-ui" ~}}
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.IdentityModel.Tokens;
 
@@ -92,7 +93,7 @@ public static class StandInEndpoints
         }
 
         var redirectUri = query["redirect_uri"].ToString();
-        var code = codes.Issue(user!, redirectUri, query["code_challenge"].ToString(), query["nonce"]);
+        var code = codes.Issue(user, redirectUri, query["code_challenge"].ToString(), query["nonce"]);
         Dictionary<string, string?> answer = new(StringComparer.Ordinal) { ["code"] = code };
         if (query["state"] is [{ } state])
         {
@@ -139,7 +140,7 @@ public static class StandInEndpoints
                 var lifetime = int.TryParse(form["lifetime"], out var seconds) && seconds is > 0 and <= 3600
                     ? TimeSpan.FromSeconds(seconds)
                     : TokenLifetime;
-                return Results.Json(issuer.Issue(authority, user!, lifetime, nonce: null));
+                return Results.Json(issuer.Issue(authority, user, lifetime, nonce: null));
             case "authorization_code":
                 var sign = codes.Redeem(
                     form["code"].ToString(),
@@ -209,7 +210,7 @@ public static class StandInEndpoints
 
     private static bool SignsIn(
         StandInSettings settings,
-        string? user,
+        [NotNullWhen(true)] string? user,
         string? password) =>
         user is not null && settings.Users.ContainsKey(user) && string.Equals(password, user, StringComparison.Ordinal);
 

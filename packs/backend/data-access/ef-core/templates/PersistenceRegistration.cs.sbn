@@ -35,8 +35,9 @@ public static class PersistenceRegistration
             var schema = (string)(context.GetField("Schema")?.GetValue(null)
                 ?? throw new InvalidOperationException($"{context.Name} declares no Schema constant."));
 
-            typeof(PersistenceRegistration)
-                .GetMethod(nameof(Register), BindingFlags.NonPublic | BindingFlags.Static)!
+            var register = typeof(PersistenceRegistration).GetMethod(nameof(Register), BindingFlags.NonPublic | BindingFlags.Static)
+                ?? throw new InvalidOperationException($"{nameof(PersistenceRegistration)} has no {nameof(Register)}.");
+            register
                 .MakeGenericMethod(context)
                 .Invoke(null, [services, connectionString, schema]);
             return services;

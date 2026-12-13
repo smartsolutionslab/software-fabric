@@ -152,14 +152,14 @@ public static class Messaging
                 });
                 foreach (var integrationEvent in typeof(IIntegrationEvent).Assembly.GetTypes().Where(IsIntegrationEvent))
                 {
-                    options.PublishMessage(integrationEvent).ToKafkaTopic(integrationEvent.FullName!);
+                    options.PublishMessage(integrationEvent).ToKafkaTopic(TopicOf(integrationEvent));
                 }
 
                 foreach (var consumed in modules.SelectMany(module => ConsumedEvents(ModuleAssemblies.Of(
                     module,
                     "Application"))).Distinct())
                 {
-                    options.ListenToKafkaTopic(consumed.FullName!);
+                    options.ListenToKafkaTopic(TopicOf(consumed));
                 }
 {{~ end ~}}
 
@@ -199,5 +199,9 @@ public static class Messaging
             .Select(method => method.GetParameters().FirstOrDefault()?.ParameterType)
             .OfType<Type>()
             .Where(IsIntegrationEvent);
+
+    /// <summary>The topic or exchange a message type travels on: its full name.</summary>
+    private static string TopicOf(Type message) =>
+        message.FullName ?? throw new InvalidOperationException($"{message} has no full name to name its topic by.");
 {{~ end ~}}
 }
