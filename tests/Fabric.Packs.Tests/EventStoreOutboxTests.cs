@@ -63,12 +63,14 @@ public sealed class EventStoreOutboxTests
     /// Application interface the module's aggregate store implements; with <c>?archive=true</c> it stages through
     /// <c>IInvoiceArchive</c>, which a second adapter over the module's store implements; with <c>?interleave=true</c> it
     /// saves the new invoice through the generated adapter, an amendment through the second and another through the first
-    /// again, all before one commit. <c>GET /invoices/{id}/amount</c> answers the amount its stored events rebuild.
+    /// again, all before one commit; with <c>?unregistered=true</c> it saves through an adapter it creates itself, which no unit
+    /// of work commits. <c>GET /invoices/{id}/amount</c> answers the amount its stored events rebuild.
     /// </summary>
     private const string InvoiceEndpoints = """
         using Microsoft.AspNetCore.Builder;
         using Microsoft.AspNetCore.Http;
         using Microsoft.AspNetCore.Routing;
+        using Microsoft.Extensions.DependencyInjection;
         using Shop.BuildingBlocks.Api;
         using Shop.Contracts.Billing;
         using Shop.Modules.Billing.Application;
@@ -80,7 +82,7 @@ public sealed class EventStoreOutboxTests
         {
             public void Map(IEndpointRouteBuilder endpoints)
             {
-                endpoints.MapPost("/invoices/{id}", async (Guid id, bool? fail, bool? retry, bool? publish, bool? ledger, bool? archive, bool? interleave, IBillingAggregateStore invoices, IInvoiceLedger invoiceLedger, IInvoiceArchive invoiceArchive, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
+                endpoints.MapPost("/invoices/{id}", async (Guid id, bool? fail, bool? retry, bool? publish, bool? ledger, bool? archive, bool? interleave, bool? unregistered, IServiceProvider services, IBillingAggregateStore invoices, IInvoiceLedger invoiceLedger, IInvoiceArchive invoiceArchive, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
                 {
                     var invoice = Invoice.Issue(new InvoiceId(id), 42m);
                     if (ledger == true)
@@ -90,6 +92,11 @@ public sealed class EventStoreOutboxTests
                     else if (archive == true)
                     {
                         await invoiceArchive.ArchiveAsync(invoice, cancellationToken);
+                    }
+                    else if (unregistered == true)
+                    {
+                        var byHand = (IBillingAggregateStore)ActivatorUtilities.CreateInstance(services, invoices.GetType());
+                        await byHand.SaveAsync(invoice, cancellationToken);
                     }
                     else if (interleave == true)
                     {
@@ -192,16 +199,21 @@ public sealed class EventStoreOutboxTests
         }
         """;
 
-    /// <summary>A second adapter over the module's store, registered apart from the generated one: its own instance stages.</summary>
+    /// <summary>
+    /// A second adapter over the module's store, registered apart from the generated one: its own instance stages. It takes
+    /// the store as a plain <c>IDocumentStore</c>, so it derives from <c>MartenAggregateStore</c> over another type than the
+    /// module's <c>IBillingEventStore</c>.
+    /// </summary>
     private const string InvoiceArchiveStore = """
+        using Marten;
         using Shop.BuildingBlocks.EventStore;
         using Shop.Modules.Billing.Application;
         using Shop.Modules.Billing.Domain.Invoices;
 
         namespace Shop.Modules.Billing.Infrastructure.EventStore;
 
-        public sealed class InvoiceArchiveStore(IBillingEventStore store)
-            : MartenAggregateStore<IBillingEventStore>(store), IInvoiceArchive
+        public sealed class InvoiceArchiveStore(IDocumentStore store)
+            : MartenAggregateStore<IDocumentStore>(store), IInvoiceArchive
         {
             public Task ArchiveAsync(Invoice invoice, CancellationToken cancellationToken) => SaveAsync(invoice, cancellationToken);
         }
@@ -354,6 +366,18 @@ public sealed class EventStoreOutboxTests
         using (var response = await host.GetAsync($"/billing/invoices/{recorded}"))
         {
             response.StatusCode.ShouldBe(HttpStatusCode.NoContent, "Events staged through another interface of the aggregate store were not committed.");
+        }
+
+        // An adapter the container did not create stages where no commit reads: the save fails instead of losing the events.
+        var unregistered = Guid.CreateVersion7();
+        using (var response = await host.PostAsync($"/billing/invoices/{unregistered}?unregistered=true&publish=false"))
+        {
+            response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError, "A save through an adapter the container did not create was accepted.");
+        }
+
+        using (var response = await host.GetAsync($"/billing/invoices/{unregistered}"))
+        {
+            response.StatusCode.ShouldBe(HttpStatusCode.NotFound, "A save through an adapter the container did not create was stored.");
         }
 
         // Staged through a second adapter over the module's store, its own scoped instance: the unit of work commits those too.
