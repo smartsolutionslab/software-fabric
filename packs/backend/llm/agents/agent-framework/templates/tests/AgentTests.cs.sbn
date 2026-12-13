@@ -607,7 +607,7 @@ public sealed class AgentTests
     private static ServiceProvider Services(IChatClient model) =>
         new ServiceCollection()
             .AddSingleton(model)
-            .AddScoped<Dispatcher>()
+            .AddScoped<Dispatcher>(provider => new Dispatcher(provider.GetRequiredService))
             .AddScoped<RecordingDispatcher>(provider => new RecordingDispatcher(provider.GetRequiredService<Dispatcher>()))
             .AddScoped<IDispatcher>(provider => provider.GetRequiredService<RecordingDispatcher>())
             .AddScoped<IQueryHandler<AskAboutWords, Result<string{{ api_error }}>>, AskAboutWordsHandler>()
