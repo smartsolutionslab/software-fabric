@@ -57,7 +57,10 @@ public sealed class ConstructorDependenciesTests
             var marked = text.Contains("[ResolvesAtRunTime(\"", StringComparison.Ordinal)
                 && !path.StartsWith("Modules/", StringComparison.Ordinal);
             // EF Core's own accessor on a context's Database is not the application's provider (ADR-0028).
-            var read = text.Replace("Database.GetService<", "Database.Accessor<", StringComparison.Ordinal);
+            // Nor is IChatClient's own member of that name, which a chat client has to declare.
+            var read = text
+                .Replace("Database.GetService<", "Database.Accessor<", StringComparison.Ordinal)
+                .Replace("public object? GetService(", "public object? Member(", StringComparison.Ordinal);
             locating.AddRange(Locators
                 .Where(locator => !marked && read.Contains(locator, StringComparison.Ordinal))
                 .Select(locator => $"{path}: {locator}"));
@@ -193,6 +196,7 @@ public sealed class ConstructorDependenciesTests
         project.AddModule("billing");
         File.Exists(Path.Combine(project.ProjectDirectory, "tests", "Architecture.Tests", "Rules", $"{Rule}.cs")).ShouldBeTrue();
         project.Write("tests/Modules/Billing.Tests/DesignTimeContextTests.cs", """
+            using Microsoft.EntityFrameworkCore;
             using Shop.Modules.Billing.Infrastructure.Persistence;
 
             namespace Shop.Modules.Billing.Tests;
@@ -356,7 +360,8 @@ public sealed class ConstructorDependenciesTests
         }
 
         output.ShouldNotContain("SchemaNames.cs", customMessage: output);
-        output.ShouldNotContain("MarkedWorker.cs", customMessage: output);
+        // With its folder: UnmarkedWorker.cs, which is reported, ends in the same letters.
+        output.ShouldNotContain("Messaging/MarkedWorker.cs", customMessage: output);
         output.ShouldNotContain("ProbeRegistration.cs", customMessage: output);
 
         RecordGenerator(project, "generator: 0.13.0");
