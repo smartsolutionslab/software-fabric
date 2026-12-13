@@ -95,7 +95,8 @@ public sealed class PwaTests
 
     /// <summary>
     /// #944: a page the worker never controls failed the offline test on the test's own 30 s timeout, which says nothing of
-    /// the worker. The wait ends first, and what it last saw (registered, installing, waiting, active) is its failure.
+    /// the worker. The wait ends first, and what it last saw (controlled, registered, installing, waiting, active) is its
+    /// failure, as it is when the reload once the worker is active is not the worker's.
     /// </summary>
     [Theory]
     [InlineData()]
@@ -105,7 +106,9 @@ public sealed class PwaTests
         using var project = new GeneratedProject("saas-standard-react", [Pwa, .. overrides]);
         var spec = File.ReadAllText(Path.Combine(project.ProjectDirectory, "web", "app", "e2e", "offline.spec.ts"));
 
-        spec.ShouldContain("await expect.poll(worker, { timeout: 20_000 }).toBe('controlled');");
+        spec.ShouldContain("await expect.poll(worker, { timeout: 20_000 }).toContain('\"active\":\"activated\"');");
+        spec.ShouldContain("expect(await worker()).toContain('\"controlled\":true');");
+        spec.ShouldContain("controlled: navigator.serviceWorker.controller !== null,");
         spec.ShouldContain("registered: registration !== undefined,");
         spec.ShouldContain("installing: registration?.installing?.state ?? null,");
         spec.ShouldContain("waiting: registration?.waiting?.state ?? null,");
