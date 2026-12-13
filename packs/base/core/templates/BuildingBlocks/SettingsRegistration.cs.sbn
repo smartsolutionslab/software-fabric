@@ -12,10 +12,11 @@ public static class SettingsRegistration
         /// <summary>
         /// Binds <typeparamref name="TSettings"/> to the configuration section and checks it against its data annotations
         /// (<c>[Range]</c>, <c>[Required]</c>, ...) when the host starts: a host whose section is missing or holds a value
-        /// out of range does not start, and says which. Every property the section binds must be in it: a nullable property
-        /// or an initial value would otherwise stand in for a setting nobody made. A property the binder reads from one
-        /// value (a number, a duration, a string) needs that value; one it binds from child keys needs those. Take the
-        /// settings as <c>IOptions&lt;TSettings&gt;</c>.
+        /// out of range does not start, and says which. Every property the section binds must be in it, at every depth: a
+        /// nullable property or an initial value would otherwise stand in for a setting nobody made. A property the binder
+        /// reads from one value (a number, a duration, a string) needs that value; an object needs each of its own
+        /// properties, and a list or dictionary at least one element, each element complete. Take the settings as
+        /// <c>IOptions&lt;TSettings&gt;</c>.
         /// </summary>
         public OptionsBuilder<TSettings> AddValidatedSettings<TSettings>(
             IConfiguration configuration,
@@ -30,30 +31,99 @@ public static class SettingsRegistration
             var settings = services.AddOptions<TSettings>()
                 .Bind(bound)
                 .ValidateDataAnnotations();
-            foreach (var property in BoundProperties(typeof(TSettings)))
-            {
-                var key = property.GetCustomAttribute<ConfigurationKeyNameAttribute>()?.Name ?? property.Name;
-                var type = property.PropertyType;
-                settings.Validate(
-                    _ => IsSet(bound.GetSection(key), type),
-                    $"The setting {section}:{key} is missing.");
-            }
-
+            services.AddSingleton<IValidateOptions<TSettings>>(new CompleteSection<TSettings>(
+                settings.Name,
+                bound,
+                section));
             return settings.ValidateOnStart();
         }
+    }
+
+    private static IEnumerable<string> MissingProperties(
+        IConfigurationSection value,
+        Type type,
+        string path,
+        HashSet<Type> enclosing)
+    {
+        foreach (var property in BoundProperties(type))
+        {
+            var key = property.GetCustomAttribute<ConfigurationKeyNameAttribute>()?.Name ?? property.Name;
+            var child = value.GetSection(key);
+            foreach (var missing in MissingValues(child, property.PropertyType, $"{path}:{key}", enclosing))
+            {
+                yield return missing;
+            }
+        }
+    }
+
+    private static IEnumerable<string> MissingValues(
+        IConfigurationSection value,
+        Type type,
+        string path,
+        HashSet<Type> enclosing)
+    {
+        if (ReadsOneValue(type)) return string.IsNullOrWhiteSpace(value.Value) ? [path] : [];
+
+        List<IConfigurationSection> children = [.. value.GetChildren()];
+        if (children.Count == 0) return [path];
+
+        if (ElementType(type) is { } element)
+        {
+            return children.SelectMany(child => MissingValues(child, element, $"{path}:{child.Key}", enclosing));
+        }
+
+        // A settings class that holds itself would be checked without end: its own level is checked, and no deeper.
+        if (!enclosing.Add(type)) return [];
+
+        List<string> missing = [.. MissingProperties(value, type, path, enclosing)];
+        enclosing.Remove(type);
+        return missing;
     }
 
     private static IEnumerable<PropertyInfo> BoundProperties(Type settings) =>
         settings.GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(property => property.SetMethod is { IsPublic: true } && property.GetIndexParameters().Length == 0);
 
-    private static bool IsSet(
-        IConfigurationSection value,
-        Type type) =>
-        ReadsOneValue(type) ? !string.IsNullOrWhiteSpace(value.Value) : value.GetChildren().Any();
-
     // The binder converts a type whose converter reads a string from the section's own value, and binds any other from
     // its children.
     private static bool ReadsOneValue(Type type) =>
         TypeDescriptor.GetConverter(Nullable.GetUnderlyingType(type) ?? type).CanConvertFrom(typeof(string));
+
+    // What a list, an array or a dictionary binds each of its children to; null for an object.
+    private static Type? ElementType(Type type)
+    {
+        if (type.IsArray) return type.GetElementType();
+
+        Type[] candidates = [type, .. type.GetInterfaces()];
+        var dictionary = candidates.FirstOrDefault(candidate => IsGeneric(candidate, typeof(IDictionary<,>)))
+            ?? candidates.FirstOrDefault(candidate => IsGeneric(candidate, typeof(IReadOnlyDictionary<,>)));
+        if (dictionary is not null) return dictionary.GetGenericArguments()[1];
+
+        var sequence = candidates.FirstOrDefault(candidate => IsGeneric(candidate, typeof(IEnumerable<>)));
+        return sequence?.GetGenericArguments()[0];
+    }
+
+    private static bool IsGeneric(
+        Type candidate,
+        Type definition) =>
+        candidate.IsGenericType && candidate.GetGenericTypeDefinition() == definition;
+
+    private sealed class CompleteSection<TSettings>(
+        string name,
+        IConfigurationSection bound,
+        string section) : IValidateOptions<TSettings>
+        where TSettings : class
+    {
+        public ValidateOptionsResult Validate(
+            string? optionsName,
+            TSettings options)
+        {
+            if (optionsName != name) return ValidateOptionsResult.Skip;
+
+            List<string> missing = [.. MissingProperties(bound, typeof(TSettings), section, [])];
+            if (missing.Count == 0) return ValidateOptionsResult.Success;
+
+            return ValidateOptionsResult.Fail(missing.Select(path => $"The setting {path} is missing."));
+        }
+    }
 }
