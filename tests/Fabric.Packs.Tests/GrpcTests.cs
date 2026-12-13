@@ -81,20 +81,22 @@ public sealed class GrpcTests
 
         public sealed class CountInvoicesHandler : IQueryHandler<CountInvoices, Result<int>>
         {
-            public Task<Result<int>> HandleAsync(CountInvoices query, CancellationToken cancellationToken)
+            public Task<Result<int>> HandleAsync(
+                CountInvoices query,
+                CancellationToken cancellationToken)
             {
                 Ensure.That(query).IsNotNull();
 
-                if (query.Customer.Length == 0)
-                {
-                    return Task.FromResult<Result<int>>(new NoCustomer());
-                }
+                if (query.Customer.Length == 0) return Task.FromResult<Result<int>>(new NoCustomer());
 
                 return Task.FromResult<Result<int>>(query.Customer.Length);
             }
         }
 
-        public sealed record NoCustomer() : ApiError("billing.no-customer", "Name a customer.", System.Net.HttpStatusCode.BadRequest);
+        public sealed record NoCustomer() : ApiError(
+            "billing.no-customer",
+            "Name a customer.",
+            System.Net.HttpStatusCode.BadRequest);
         """;
 
     private const string InvoicesService = """
