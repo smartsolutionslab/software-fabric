@@ -20,9 +20,9 @@ public sealed class ValueObjectJsonConverterFactory : JsonConverterFactory
 
         var backing = BackingValue(typeToConvert)
             ?? throw new InvalidOperationException($"{typeToConvert.FullName} is not a value object over one value.");
-        return (JsonConverter)Activator.CreateInstance(typeof(ValueObjectJsonConverter<,>).MakeGenericType(
-            typeToConvert,
-            backing))!;
+        var converter = typeof(ValueObjectJsonConverter<,>).MakeGenericType(typeToConvert, backing);
+        return Activator.CreateInstance(converter) as JsonConverter
+            ?? throw new InvalidOperationException($"{converter} cannot be created.");
     }
 
     /// <summary>The <c>TValue</c> of a value object (a sealed record, so a class) over exactly one value; null for anything else.</summary>

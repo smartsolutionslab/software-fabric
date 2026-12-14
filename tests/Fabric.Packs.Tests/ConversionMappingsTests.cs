@@ -580,7 +580,7 @@ public sealed class ConversionMappingsTests
     {
         var files = WithBilling("lean-crud");
 
-        files[Api + "CreateBillingSampleRequestMappings.cs"].ShouldContain("new(request.Name ?? string.Empty)");
+        files[Api + "CreateBillingSampleRequestMappings.cs"].ShouldContain("new(request.Name)");
         files.Keys.ShouldContain(Application + "InvalidSampleName.cs");
         files[Application + "Commands/CreateSample/CreateSampleHandler.cs"].ShouldContain("SampleFailures.InvalidName(");
         files["tests/Integration.Tests/BillingSamplesTests.cs"].ShouldContain("\"billing.invalid-sample-name\"");

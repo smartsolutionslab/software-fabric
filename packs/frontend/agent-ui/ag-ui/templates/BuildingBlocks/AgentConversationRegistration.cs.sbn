@@ -44,9 +44,10 @@ public static class AgentConversationRegistration
     // into IL the runtime rejects (InvalidProgramException), and the host did not start.
     private static AgentConversation Describe(Type conversation)
     {
-        var agentName = (string)Implementation(
+        var agentName = Implementation(
             conversation,
-            "get_" + nameof(IAgentConversation<>.AgentName)).Invoke(null, null)!;
+            "get_" + nameof(IAgentConversation<>.AgentName)).Invoke(null, null) as string
+            ?? throw new InvalidOperationException($"{conversation} names no agent.");
         var start = Implementation(conversation, nameof(IAgentConversation<>.Start))
             .CreateDelegate<Func<IReadOnlyList<ChatMessage>, JsonElement?, IAgentConversation>>();
         return new AgentConversation(agentName, conversation, start);

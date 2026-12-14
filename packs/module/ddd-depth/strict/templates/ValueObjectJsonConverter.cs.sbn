@@ -15,7 +15,8 @@ public sealed class ValueObjectJsonConverter<TValueObject, TValue> : JsonConvert
         ref Utf8JsonReader reader,
         Type typeToConvert,
         JsonSerializerOptions options) =>
-        From(JsonSerializer.Deserialize<TValue>(ref reader, options)!);
+        From(JsonSerializer.Deserialize<TValue>(ref reader, options)
+            ?? throw new JsonException($"A {typeof(TValueObject).Name} is never null."));
 
     public override void Write(
         Utf8JsonWriter writer,

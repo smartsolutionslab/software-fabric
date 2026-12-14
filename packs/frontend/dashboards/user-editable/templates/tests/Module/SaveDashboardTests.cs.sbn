@@ -16,6 +16,7 @@ end ~}}
 {{~ ddd = style != "crud" ~}}
 {{~ aggregates = style == "ddd" ~}}
 {{~ if ddd ~}}
+using System.Net;
 using {{ namespace }}.Modules.Dashboards.Api.Endpoints;
 {{~ end ~}}
 {{~ if ddd ~}}
@@ -223,6 +224,23 @@ public class SaveDashboardTests
         {{ (error_of("noSource") + `.Code`) | should_be `"dashboards.unknown-widget"` }};
         {{ (error_of("noKey") + `.Code`) | should_be `"dashboards.invalid-widget"` }};
         {{ (error_of("noVisual") + `.Code`) | should_be `"dashboards.invalid-widget"` }};
+        {{ (error_of("noSource") + `.Status`) | should_be `HttpStatusCode.BadRequest` }};
+        {{ (error_of("noKey") + `.Status`) | should_be `HttpStatusCode.BadRequest` }};
+        {{ (error_of("noVisual") + `.Status`) | should_be `HttpStatusCode.BadRequest` }};
+        {{ `module.Store.Saves` | should_be `0` }};
+    }
+
+    {{ test_attribute }}
+    public async Task A_request_without_a_name_is_refused_as_an_invalid_name()
+    {
+        await using var module = new DashboardsModuleUnderTest();
+
+        var result = await module.SendAsync(
+            Save(null!, new WidgetPlacement("w-1", "dashboards.widget-counts", "bar", 0, 0, 6, 4)),
+            {{ test_cancellation_token }});
+
+        {{ (error_of("result") + `.Code`) | should_be `"dashboards.invalid-name"` }};
+        {{ (error_of("result") + `.Status`) | should_be `HttpStatusCode.BadRequest` }};
         {{ `module.Store.Saves` | should_be `0` }};
     }
 

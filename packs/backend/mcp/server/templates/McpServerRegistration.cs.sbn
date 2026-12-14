@@ -32,7 +32,7 @@ public static class McpServerRegistration
             foreach (var module in modules)
             {
                 var api = module.GetType().Assembly;
-                var name = api.GetName().Name!;
+                var name = api.GetName().Name ?? throw new InvalidOperationException($"{api} has no name.");
                 name = name[..name.LastIndexOf('.')];
 {{~ if project["backend.topology"] == "services" ~}}
                 // Every module's assembly can sit beside a service host, as in the architecture tests. The service is the MCP

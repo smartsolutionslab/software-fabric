@@ -61,7 +61,7 @@ public sealed class IntegrationEventConsumers
     {
         {{ not_null "method" }}
 
-        var consumer = method.DeclaringType!;
+        var consumer = method.DeclaringType ?? throw new InvalidOperationException($"{method.Name} is declared by no type.");
         var handler = $"{consumer.FullName}.{method.Name}";
         if (!consumer.IsVisible)
         {
@@ -73,7 +73,7 @@ public sealed class IntegrationEventConsumers
             return $"{consumer.FullName} is not a class the dispatcher can create; a consumer is a public, non-abstract class.";
         }
 
-        if (!consumer.Assembly.GetName().Name!.EndsWith(".Application", StringComparison.Ordinal))
+        if (consumer.Assembly.GetName().Name?.EndsWith(".Application", StringComparison.Ordinal) != true)
         {
             return $"{consumer.FullName} is outside an Application project; the dispatcher delivers only to consumers there.";
         }
@@ -120,7 +120,7 @@ public sealed class IntegrationEventConsumers
             await using var scope = scopes.CreateAsyncScope();
             var consumer = method.IsStatic ? null : ActivatorUtilities.CreateInstance(
                 scope.ServiceProvider,
-                method.DeclaringType!);
+                method.DeclaringType ?? throw new InvalidOperationException($"{method.Name} is declared by no type."));
             try
             {
                 // Inside the try: a parameter that cannot be resolved must not skip the consumer's disposal.

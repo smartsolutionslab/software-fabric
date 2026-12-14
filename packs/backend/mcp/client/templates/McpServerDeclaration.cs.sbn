@@ -72,7 +72,7 @@ internal sealed class McpServerDeclaration
             new StdioClientTransportOptions
             {
                 Name = Name,
-                Command = Command!,
+                Command = Command ?? throw new InvalidOperationException($"The MCP server '{Name}' has neither a Url nor a Command."),
                 Arguments = [.. Arguments],
                 InheritEnvironmentVariables = false,
                 EnvironmentVariables = environment,
@@ -96,10 +96,15 @@ internal sealed class McpServerDeclaration
 
         var arguments = server.GetSection("Arguments").GetChildren()
             .OrderBy(argument => int.Parse(argument.Key, System.Globalization.CultureInfo.InvariantCulture))
-            .Select(argument => argument.Value ?? string.Empty)
+            .Select(argument => argument.Value
+                ?? throw new InvalidOperationException($"Argument {argument.Key} of the MCP server '{server.Key}' is not a text."))
             .ToList();
         var environment = server.GetSection("Environment").GetChildren()
-            .ToDictionary(variable => variable.Key, variable => variable.Value ?? string.Empty, StringComparer.Ordinal);
+            .ToDictionary(
+                variable => variable.Key,
+                variable => variable.Value
+                    ?? throw new InvalidOperationException($"The variable {variable.Key} of the MCP server '{server.Key}' is not a text."),
+                StringComparer.Ordinal);
 
         return new McpServerDeclaration(
             server.Key,

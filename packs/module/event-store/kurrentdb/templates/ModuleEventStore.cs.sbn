@@ -51,7 +51,7 @@ public sealed class ModuleEventStore
         if (adapters.Count == 0) return null;
 
         // <Namespace>.Modules.<Module>.Infrastructure: the module's Domain assembly follows from the name.
-        var name = infrastructure.GetName().Name!;
+        var name = infrastructure.GetName().Name ?? throw new InvalidOperationException($"{infrastructure} has no name.");
         var domain = Assembly.Load(name[..name.LastIndexOf('.')] + ".Domain");
         var category = adapters
             .Select(adapter => adapter.GetField(

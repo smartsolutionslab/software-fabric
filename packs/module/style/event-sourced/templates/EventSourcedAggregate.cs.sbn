@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 
 namespace {{ namespace }}.BuildingBlocks.EventSourcing;
@@ -14,8 +15,16 @@ public abstract class EventSourcedAggregate<TId> : IEventSourced
 
     private readonly List<IDomainEvent> pendingEvents = [];
 
+    // Filled by the aggregate's first event, which loading replays before anything reads it.
+    [AllowNull]
+    private TId id;
+
     /// <summary>Set by the Apply method of the aggregate's first event.</summary>
-    public TId Id { get; protected set; } = default!;
+    public TId Id
+    {
+        get => id;
+        protected set => id = value;
+    }
 
     /// <summary>How many of the aggregate's events are stored; 0 for an aggregate that was never saved.</summary>
     public long Version { get; private set; }

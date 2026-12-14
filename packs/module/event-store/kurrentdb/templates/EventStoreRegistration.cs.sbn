@@ -32,7 +32,7 @@ public static class EventStoreRegistration
             if (eventStore is null) return services;
 
             services.TryAddSingleton(_ => new KurrentDBClient(KurrentDBClientSettings.Create(ModuleEventStore.ConnectionString(configuration))));
-            var key = infrastructure.GetName().Name!;
+            var key = infrastructure.GetName().Name ?? throw new InvalidOperationException($"{infrastructure} has no name.");
             services.AddKeyedSingleton(key, eventStore);
 
             var application = ModuleAssemblies.Of(module, "Application");

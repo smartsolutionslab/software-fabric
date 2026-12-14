@@ -32,14 +32,13 @@ public sealed class SchemaMigrationsAssembly(
     public IReadOnlyDictionary<string, TypeInfo> Migrations => migrations ??= additionalAssemblies.Prepend(Assembly).Distinct()
         .SelectMany(assembly => assembly.DefinedTypes)
         .Where(type => type.IsSubclassOf(typeof(Migration)) && !type.IsAbstract && IsForThisContext(type))
-        .Select(type => (Id: type.GetCustomAttribute<MigrationAttribute>()?.Id, Type: type))
-        .Where(migration => migration.Id is not null)
+        .SelectMany(type => type.GetCustomAttributes<MigrationAttribute>().Select(migration => (migration.Id, Type: type)))
         .OrderBy(migration => migration.Id, StringComparer.Ordinal)
-        .ToDictionary(migration => migration.Id!, migration => migration.Type, StringComparer.Ordinal);
+        .ToDictionary(migration => migration.Id, migration => migration.Type, StringComparer.Ordinal);
 
     public ModelSnapshot? ModelSnapshot => Assembly.DefinedTypes
         .Where(type => type.IsSubclassOf(typeof(ModelSnapshot)) && !type.IsAbstract && IsForThisContext(type))
-        .Select(type => (ModelSnapshot)Activator.CreateInstance(type)!)
+        .Select(type => Activator.CreateInstance(type) as ModelSnapshot)
         .FirstOrDefault();
 
     /// <summary>Migrations of this context in another assembly are found, and moved, like its own.</summary>
@@ -69,7 +68,8 @@ public sealed class SchemaMigrationsAssembly(
     {
         {{ not_null "migrationClass" }}
 
-        var migration = (Migration)Activator.CreateInstance(migrationClass.AsType())!;
+        var migration = Activator.CreateInstance(migrationClass.AsType()) as Migration
+            ?? throw new InvalidOperationException($"{migrationClass} is not a migration that can be created.");
         migration.ActiveProvider = activeProvider;
         List<string> unmovable = [];
         foreach (var operation in migration.UpOperations.Concat(DownOperationsOf(migration)))

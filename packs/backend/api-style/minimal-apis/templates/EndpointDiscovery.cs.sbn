@@ -17,7 +17,8 @@ public static class EndpointDiscovery
             foreach (var endpoint in assembly.GetTypes()
                 .Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IEndpoint).IsAssignableFrom(type))
                 .OrderBy(type => type.FullName, StringComparer.Ordinal)
-                .Select(type => (IEndpoint)Activator.CreateInstance(type)!))
+                .Select(type => Activator.CreateInstance(type) as IEndpoint
+                    ?? throw new InvalidOperationException($"{type} cannot be created.")))
             {
                 endpoint.Map(endpoints);
             }

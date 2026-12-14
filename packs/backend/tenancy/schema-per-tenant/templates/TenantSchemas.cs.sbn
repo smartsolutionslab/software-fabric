@@ -64,10 +64,9 @@ public static partial class TenantSchemas
         List<string> tenants = [];
         foreach (var entry in configuration.GetSection(Tenants).GetChildren())
         {
-            var tenant = entry.Value ?? string.Empty;
-            if (!TenantName().IsMatch(tenant))
+            if (entry.Value is not { } tenant || !TenantName().IsMatch(tenant))
             {
-                throw new InvalidOperationException($"{Tenants}:{entry.Key} is '{tenant}'; a tenant is lower-case letters and digits, joined by single hyphens, so that each has a schema of its own.");
+                throw new InvalidOperationException($"{Tenants}:{entry.Key} is '{entry.Value}'; a tenant is lower-case letters and digits, joined by single hyphens, so that each has a schema of its own.");
             }
 
             tenants.Add(tenant);
