@@ -174,7 +174,7 @@ public sealed class AgentTests
             [with(new Dictionary<string, object?> { ["text"] = "a b c", ["pageSize"] = 2 })],
             {{ test_cancellation_token }});
 
-        {{ (`answer?.ToString()` | should_not_be_null) | should_start_with `"The arguments are not a BrowseWords"` }};
+        {{ (((`answer` | should_not_be_null) + `.ToString()`) | should_not_be_null) | should_start_with `"The arguments are not a BrowseWords"` }};
         {{ `dispatcher.Requests` | should_not_contain `request => request is BrowseWords` }};
     }
 
