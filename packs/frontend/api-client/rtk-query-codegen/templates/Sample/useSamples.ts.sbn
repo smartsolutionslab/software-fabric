@@ -61,6 +61,22 @@ api.enhanceEndpoints({
         );
         try {
           await queryFulfilled;
+          // RTK Query drops a refetch while the page's read is running, and that read may predate the sample: let it
+          // answer first, then ask again.
+{{~ if fits(10, "await dispatch(api.util.getRunningQueryThunk('get" + ns + "Samples', samplesPage));") ~}}
+          await dispatch(api.util.getRunningQueryThunk('get{{ ns }}Samples', samplesPage));
+{{~ else if fits(12, "api.util.getRunningQueryThunk('get" + ns + "Samples', samplesPage),") ~}}
+          await dispatch(
+            api.util.getRunningQueryThunk('get{{ ns }}Samples', samplesPage),
+          );
+{{~ else ~}}
+          await dispatch(
+            api.util.getRunningQueryThunk(
+              'get{{ ns }}Samples',
+              samplesPage,
+            ),
+          );
+{{~ end ~}}
           void dispatch(
 {{~ if fits(12, "api.endpoints.get" + ns + "Samples.initiate(samplesPage, {") ~}}
             api.endpoints.get{{ ns }}Samples.initiate(samplesPage, {
