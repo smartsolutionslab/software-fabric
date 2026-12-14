@@ -352,6 +352,18 @@ public class ValidatedSettingsTests
         {{ `Names(refused.Message, setting)` | should_be_true `refused.Message` }};
     }
 
+    {{ test_attribute }}
+    public async Task Children_under_a_plain_object_the_binder_drops_stop_the_host_naming_it()
+    {
+        var settings = Shapes();
+        settings["Shapes:Limits:Nested:Depth"] = "3";
+        using var host = ShapesHost(settings);
+
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `Names(refused.Message, "Shapes:Limits:Nested")` | should_be_true `refused.Message` }};
+    }
+
     private static Dictionary<string, string?> Shapes() =>
         new()
         {
