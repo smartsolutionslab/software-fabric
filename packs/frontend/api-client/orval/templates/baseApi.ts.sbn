@@ -1,3 +1,4 @@
+{{~ unauthorized = slots["web.api-unauthorized"] ~}}
 {{~ if slots["web.api-imports"] != "" ~}}
 {{ slots["web.api-imports"] }}
 
@@ -5,22 +6,42 @@
 /** A response outside 2xx; {{ if project["frontend.framework"] == "vue" && project["frontend.state"] == "pinia" }}the generated functions reject with it{{ else }}the generated hooks report it as their error{{ end }}. */
 export class ApiError extends Error {
   readonly status: number;
+  /** A 401 the sign-in client took over: it is signing the user in again, so nothing else needs to say so. */
+  readonly signingIn: boolean;
 
-  constructor(status: number, body: string) {
+  constructor(status: number, body: string, signingIn = false) {
     super(`The API answered ${status}: ${body}`);
     this.name = 'ApiError';
     this.status = status;
+    this.signingIn = signingIn;
   }
+}
+
+/** Sends one request with what every request carries, read afresh for each attempt. */
+function send(url: string, init: RequestInit) {
+  const headers = new Headers(init.headers);
+{{ slots["web.api-headers"] }}
+  return fetch(`/api${url}`, { ...init, headers });
 }
 
 /** Every generated call (src/api/generated.ts) goes through here; /api reaches the host. */
 export async function apiFetch<T>(url: string, init: RequestInit): Promise<T> {
-  const headers = new Headers(init.headers);
-{{ slots["web.api-headers"] }}
-  const response = await fetch(`/api${url}`, { ...init, headers });
+{{~ if unauthorized != "" ~}}
+  let response = await send(url, init);
+  // A 401 to a token that still looked valid here: once the sign-in client renews it, the request is asked once more.
+  if (response.status === 401 && (await {{ unauthorized }}.renew())) {
+    response = await send(url, init);
+  }
+{{~ else ~}}
+  const response = await send(url, init);
+{{~ end ~}}
   const body = await response.text();
   if (!response.ok) {
+{{~ if unauthorized != "" ~}}
+    throw new ApiError(response.status, body, response.status === 401 && {{ unauthorized }}.signIn());
+{{~ else ~}}
     throw new ApiError(response.status, body);
+{{~ end ~}}
   }
 
   return (body === '' ? undefined : JSON.parse(body)) as T;
