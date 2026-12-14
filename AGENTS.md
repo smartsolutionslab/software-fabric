@@ -33,6 +33,9 @@ The generator, not a generated project. It turns a set of choices from
   class, record, struct, interface, enum or delegate, however small, gets its own file. Only types nested inside
   another type, and generated code, are exempt. A Release build fails on a violation.
 - Never silence a rule with `#pragma`, `[SuppressMessage]`, `NoWarn` or an `.editorconfig` severity; change the code.
+- In `Fabric.Packs.Tests`, hand `Generator.New`, `AddModule` and `Regenerate` `Repository.GeneratorPacks`, never
+  `Repository.Packs.Packs`: CI runs a pull request's tests by the packs each class used (#987), and a test
+  (`PackUseOfTheGeneratorTests`) fails otherwise.
 
 ## Workflow
 

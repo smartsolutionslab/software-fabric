@@ -29,7 +29,7 @@ public sealed partial class PackUseOfTheGeneratorTests
             }
         }
 
-        elsewhere.ShouldBeEmpty("the generator's packs record no reading of all of them; anything but Generator.New, AddModule and Regenerate takes the repository's other dictionary.");
+        elsewhere.ShouldBeEmpty("the generator's packs record no reading of all of them; anything but Generator.New, AddModule and Regenerate takes Repository.Packs.Packs (AGENTS.md, #987).");
         handed.ShouldBeGreaterThan(0, "no test hands the generator its packs.");
     }
 
@@ -38,7 +38,7 @@ public sealed partial class PackUseOfTheGeneratorTests
     {
         string[] recordingEveryPack = [.. SourceFiles().Where(entry => GenerationFromAllPacks().IsMatch(entry.Source)).Select(entry => $"{entry.File}: {GenerationFromAllPacks().Count(entry.Source)}")];
 
-        recordingEveryPack.ShouldBeEmpty("a generation handed the dictionary whose every reading is a use records its class for every pack.");
+        recordingEveryPack.ShouldBeEmpty("hand Generator.New, AddModule and Regenerate the repository's GeneratorPacks, not Repository.Packs.Packs: a generation handed the dictionary whose every reading is a use records its class for every pack (AGENTS.md, #987).");
     }
 
     /// <summary>The test project's sources, each with its path under the project.</summary>
