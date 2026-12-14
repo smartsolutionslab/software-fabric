@@ -16,6 +16,7 @@ end ~}}
 {{~ ddd = style != "crud" ~}}
 {{~ aggregates = style == "ddd" ~}}
 {{~ if ddd ~}}
+using System.Net;
 using {{ namespace }}.Modules.Dashboards.Api.Endpoints;
 {{~ end ~}}
 {{~ if ddd ~}}
@@ -205,20 +206,6 @@ public class SaveDashboardTests
     }
 {{~ if ddd ~}}
 
-{{~ if style == "event-sourced" && module.values["module.ddd-depth"] == "strict" ~}}
-{{~ guard_exception = project["backend.guards"] == "ensure-that" ? "GuardException" : "ArgumentException" ~}}
-    {{ test_attribute }}
-    public void A_widget_without_a_source_a_key_or_a_visual_is_refused_before_it_is_a_command()
-    {
-        var noSource = new WidgetPlacement("w-1", null!, "bar", 0, 0, 1, 1);
-        var noKey = new WidgetPlacement(null!, "dashboards.widget-counts", "bar", 0, 0, 1, 1);
-        var noVisual = new WidgetPlacement("w-1", "dashboards.widget-counts", null!, 0, 0, 1, 1);
-
-        {{ should_throw guard_exception `() => Save("Sales", noSource)` }};
-        {{ should_throw guard_exception `() => Save("Sales", noKey)` }};
-        {{ should_throw guard_exception `() => Save("Sales", noVisual)` }};
-    }
-{{~ else ~}}
     {{ test_attribute }}
     public async Task A_widget_without_a_source_is_refused_as_unknown_and_one_without_a_key_or_visual_as_invalid()
     {
@@ -237,9 +224,25 @@ public class SaveDashboardTests
         {{ (error_of("noSource") + `.Code`) | should_be `"dashboards.unknown-widget"` }};
         {{ (error_of("noKey") + `.Code`) | should_be `"dashboards.invalid-widget"` }};
         {{ (error_of("noVisual") + `.Code`) | should_be `"dashboards.invalid-widget"` }};
+        {{ (error_of("noSource") + `.Status`) | should_be `HttpStatusCode.BadRequest` }};
+        {{ (error_of("noKey") + `.Status`) | should_be `HttpStatusCode.BadRequest` }};
+        {{ (error_of("noVisual") + `.Status`) | should_be `HttpStatusCode.BadRequest` }};
         {{ `module.Store.Saves` | should_be `0` }};
     }
-{{~ end ~}}
+
+    {{ test_attribute }}
+    public async Task A_request_without_a_name_is_refused_as_an_invalid_name()
+    {
+        await using var module = new DashboardsModuleUnderTest();
+
+        var result = await module.SendAsync(
+            Save(null!, new WidgetPlacement("w-1", "dashboards.widget-counts", "bar", 0, 0, 6, 4)),
+            {{ test_cancellation_token }});
+
+        {{ (error_of("result") + `.Code`) | should_be `"dashboards.invalid-name"` }};
+        {{ (error_of("result") + `.Status`) | should_be `HttpStatusCode.BadRequest` }};
+        {{ `module.Store.Saves` | should_be `0` }};
+    }
 
     {{ test_attribute }}
     public async Task A_request_without_a_widget_list_is_refused_and_keeps_the_saved_widgets()
