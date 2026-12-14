@@ -1,6 +1,7 @@
 using {{ namespace }}.BuildingBlocks.Messaging;
 using {{ namespace }}.BuildingBlocks.Modules;
 using {{ namespace }}.BuildingBlocks.Persistence;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -18,12 +19,13 @@ public static class Messaging
                 .Where(type => type is { IsClass: true, IsAbstract: false } && typeof(ModuleDbContext).IsAssignableFrom(type))
                 .ToList();
 
+            // One signal, whoever asks first: a module's unit of work registers it too, since it takes it by constructor.
+            services.TryAddSingleton<OutboxSignal>();
             return services
                 .AddSingleton(new IntegrationEventConsumers(modules.Select(module => ModuleAssemblies.Of(
                     module,
                     "Application"))))
                 .AddSingleton(new OutboxContexts(contexts))
-                .AddSingleton<OutboxSignal>()
                 .AddHostedService<OutboxDispatcher>();
         }
     }

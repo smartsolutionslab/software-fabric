@@ -244,7 +244,7 @@ public sealed partial class PrimitiveBoundaryTests
 
     private const string CustomerModelTests = """
         using Microsoft.EntityFrameworkCore;
-        using Microsoft.Extensions.DependencyInjection;
+        using Shop.BuildingBlocks.Persistence;
         using Shop.Modules.Billing.Domain.Customers;
         using Shop.Modules.Billing.Infrastructure.Persistence;
 
@@ -255,9 +255,8 @@ public sealed partial class PrimitiveBoundaryTests
             [Fact]
             public void Value_objects_and_identifiers_map_to_their_backing_values_by_convention()
             {
-                using var services = new ServiceCollection().BuildServiceProvider();
                 var options = new DbContextOptionsBuilder<BillingDbContext>().UseNpgsql("Host=localhost").Options;
-                using var context = new BillingDbContext(options, services);
+                using var context = new BillingDbContext(options, ModuleDbContextDependencies.ForDesignTime());
 
                 var customer = context.Model.FindEntityType(typeof(Customer)).ShouldNotBeNull();
 
@@ -392,7 +391,7 @@ public sealed partial class PrimitiveBoundaryTests
 
     private const string OrderModelTests = """
         using Microsoft.EntityFrameworkCore;
-        using Microsoft.Extensions.DependencyInjection;
+        using Shop.BuildingBlocks.Persistence;
         using Shop.Modules.Billing.Infrastructure.Persistence;
 
         namespace Shop.Modules.Billing.Tests;
@@ -402,9 +401,8 @@ public sealed partial class PrimitiveBoundaryTests
             [Fact]
             public void Closed_generic_value_objects_map_to_their_backing_values_by_convention()
             {
-                using var services = new ServiceCollection().BuildServiceProvider();
                 var options = new DbContextOptionsBuilder<BillingDbContext>().UseNpgsql("Host=localhost").Options;
-                using var context = new BillingDbContext(options, services);
+                using var context = new BillingDbContext(options, ModuleDbContextDependencies.ForDesignTime());
 
                 var order = context.Model.FindEntityType("Shop.Modules.Billing.Domain.Orders.Order").ShouldNotBeNull();
 
@@ -415,9 +413,8 @@ public sealed partial class PrimitiveBoundaryTests
             [Fact]
             public void A_closed_generic_value_object_reached_only_through_a_generic_entity_maps_by_convention()
             {
-                using var services = new ServiceCollection().BuildServiceProvider();
                 var options = new DbContextOptionsBuilder<BillingDbContext>().UseNpgsql("Host=localhost").Options;
-                using var context = new BillingDbContext(options, services);
+                using var context = new BillingDbContext(options, ModuleDbContextDependencies.ForDesignTime());
 
                 var line = context.Model.GetEntityTypes().Single(type => type.ClrType.Name == "Line`1");
 

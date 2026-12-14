@@ -10,8 +10,11 @@ namespace {{ namespace }}.Rag.Tests;
 {{~ end ~}}
 public sealed class SampleTenantShelfDbContext(
     DbContextOptions<SampleTenantShelfDbContext> options,
-    IServiceProvider services)
-    : ModuleDbContext(options, services, Schema)
+    ModuleDbContextDependencies dependencies)
+    : ModuleDbContext(
+        options,
+        dependencies,
+        Schema)
 {
     public const string Schema = "rag_tests_tenant_shelf";
 }

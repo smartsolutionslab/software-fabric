@@ -19,9 +19,10 @@ public interface IMartenAggregateStore
 {{~ if project["backend.bus.transport"] != "none" ~}}
 
     /// <summary>A session of the module's event store enrolled in Wolverine's outbox through <paramref name="messages"/>.</summary>
-    IDocumentSession OpenSession(
-        IServiceProvider services,
-        MessageContext messages);
+    IDocumentSession OpenSession(MessageContext messages);
+
+    /// <summary>How such a session is opened; the module's event store registration says, when the container creates the store.</summary>
+    void OpenOutboxedSessionsWith(Func<MessageContext, IDocumentSession> open);
 {{~ end ~}}
 
     /// <summary>

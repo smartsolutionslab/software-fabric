@@ -6,7 +6,10 @@ namespace {{ namespace }}.Modules.{{ module.namespace }}.Infrastructure;
 
 public sealed class {{ module.namespace }}UnitOfWork(
     {{ module.namespace }}DbContext context,
-    IServiceProvider services)
+    IntegrationEventMetadata metadata,
+    OutboxSignal signal)
     : ModuleUnitOfWork<{{ module.namespace }}DbContext>(
         context,
-        services), I{{ module.namespace }}UnitOfWork;
+        metadata,
+        signal),
+    I{{ module.namespace }}UnitOfWork;

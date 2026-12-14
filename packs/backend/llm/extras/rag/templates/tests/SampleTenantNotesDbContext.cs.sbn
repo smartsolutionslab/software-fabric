@@ -6,8 +6,11 @@ namespace {{ namespace }}.Rag.Tests;
 /// <summary>Stands in for a module's DbContext: only its schema is used, to keep the tenant search tests apart. It is never created.</summary>
 public sealed class SampleTenantNotesDbContext(
     DbContextOptions<SampleTenantNotesDbContext> options,
-    IServiceProvider services)
-    : ModuleDbContext(options, services, Schema)
+    ModuleDbContextDependencies dependencies)
+    : ModuleDbContext(
+        options,
+        dependencies,
+        Schema)
 {
     public const string Schema = "rag_tests_tenant_notes";
 }

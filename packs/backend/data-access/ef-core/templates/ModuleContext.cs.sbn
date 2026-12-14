@@ -5,8 +5,11 @@ namespace {{ namespace }}.Modules.{{ module.namespace }}.Infrastructure.Persiste
 
 public sealed class {{ module.namespace }}DbContext(
     DbContextOptions<{{ module.namespace }}DbContext> options,
-    IServiceProvider services)
-    : ModuleDbContext(options, services, Schema)
+    ModuleDbContextDependencies dependencies)
+    : ModuleDbContext(
+        options,
+        dependencies,
+        Schema)
 {
     /// <summary>The module's tables and its migrations history live in this schema.</summary>
     public const string Schema = "{{ module.name | string.replace "-" "_" }}";

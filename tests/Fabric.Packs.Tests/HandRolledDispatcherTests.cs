@@ -59,7 +59,7 @@ public sealed class HandRolledDispatcherTests
             public async Task A_command_handler_that_throws_before_returning_a_task_throws_its_own_exception()
             {
                 using var services = Services();
-                var dispatcher = new Dispatcher(services);
+                var dispatcher = new Dispatcher(services.GetRequiredService);
 
                 var exception = await Should.ThrowAsync<GuardException>(() =>
                     dispatcher.SendAsync(new RenameInvoice(" "), TestContext.Current.CancellationToken));
@@ -71,7 +71,7 @@ public sealed class HandRolledDispatcherTests
             public async Task A_query_handler_that_throws_before_returning_a_task_throws_its_own_exception()
             {
                 using var services = Services();
-                var dispatcher = new Dispatcher(services);
+                var dispatcher = new Dispatcher(services.GetRequiredService);
 
                 var exception = await Should.ThrowAsync<GuardException>(() =>
                     dispatcher.QueryAsync(new FindInvoice(" "), TestContext.Current.CancellationToken));
@@ -83,7 +83,7 @@ public sealed class HandRolledDispatcherTests
             public async Task A_command_and_a_query_still_reach_their_handlers_every_time()
             {
                 using var services = Services();
-                var dispatcher = new Dispatcher(services);
+                var dispatcher = new Dispatcher(services.GetRequiredService);
 
                 for (var attempt = 0; attempt < 2; attempt++)
                 {

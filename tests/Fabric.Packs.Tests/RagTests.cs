@@ -287,7 +287,7 @@ public sealed class RagTests
         var store = files[$"{Store}/ModuleVectorIndex.cs"];
         store.ShouldNotContain("#error");
         store.ShouldNotContain("tenant_id");
-        store.ShouldContain("TenantSchemas.Of(ModuleSchema, services)");
+        store.ShouldContain("TenantSchemas.Of(ModuleSchema, tenants, configuration)");
         store.ShouldContain("ON CONFLICT (key)");
         store.ShouldNotContain("string tenant", Case.Sensitive, "a caller never passes the tenant");
         var tables = files[$"{Store}/VectorTables.cs"];
