@@ -18,6 +18,7 @@ namespace {{ namespace }}.BuildingBlocks.Dashboards;
 /// one definition of a valid widget; the host refuses to start on a problem it finds, and the architecture rule
 /// EveryWidgetIsADeclaredModuleQuery fails the build on the same problems.
 /// </summary>
+[ResolvesAtRunTime("it reads the modules' policies from a container of its own, built before the host's exists")]
 public sealed class WidgetCatalog
 {
     private const string ApplicationSuffix = ".Application";

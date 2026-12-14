@@ -3,7 +3,6 @@ using {{ namespace }}.BuildingBlocks.EventSourcing;
 using {{ namespace }}.BuildingBlocks.Messaging;
 using {{ namespace }}.Contracts;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 {{~ if wolverine ~}}
 using Wolverine.Runtime;
 {{~ end ~}}
@@ -20,7 +19,12 @@ namespace {{ namespace }}.BuildingBlocks.EventStore;
 public abstract class MartenUnitOfWork<TContext>(
     TContext context,
     IAggregateStore aggregates,
-    IServiceProvider services) : IUnitOfWork
+    IntegrationEventMetadata metadata,
+{{~ if wolverine ~}}
+    IWolverineRuntime runtime) : IUnitOfWork
+{{~ else ~}}
+    OutboxSignal signal) : IUnitOfWork
+{{~ end ~}}
     where TContext : DbContext
 {
     private readonly List<IntegrationEvent> queued = [];
@@ -28,7 +32,7 @@ public abstract class MartenUnitOfWork<TContext>(
     public Task PublishAsync(IntegrationEvent integrationEvent)
     {
         {{ not_null "integrationEvent" }}
-        queued.Add(IntegrationEventMetadata.Fill(integrationEvent, services));
+        queued.Add(metadata.Fill(integrationEvent));
         return Task.CompletedTask;
     }
 
@@ -42,8 +46,8 @@ public abstract class MartenUnitOfWork<TContext>(
 {{~ if wolverine ~}}
             // A message context of this attempt's own, as Wolverine's EF Core outbox has: what a failed attempt published
             // is dropped with it, so a retry does not store the failed attempt's messages a second time.
-            var messages = queued.Count > 0 ? new MessageContext(services.GetRequiredService<IWolverineRuntime>()) : null;
-            await using (var session = messages is null ? events.OpenSession() : events.OpenSession(services, messages))
+            var messages = queued.Count > 0 ? new MessageContext(runtime) : null;
+            await using (var session = messages is null ? events.OpenSession() : events.OpenSession(messages))
             {
                 events.AppendStagedEvents(session);
                 if (messages is not null)
@@ -72,7 +76,7 @@ public abstract class MartenUnitOfWork<TContext>(
             events.ClearStagedEvents();
             queued.Clear();
 {{~ if !wolverine ~}}
-            services.GetService<OutboxSignal>()?.Notify();
+            signal.Notify();
 {{~ end ~}}
         }
 

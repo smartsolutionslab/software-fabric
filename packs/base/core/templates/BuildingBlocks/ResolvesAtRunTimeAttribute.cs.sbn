@@ -1,0 +1,15 @@
+namespace {{ namespace }}.BuildingBlocks;
+
+/// <summary>
+/// Marks a type outside the modules that must ask the container for a service while it runs, and says why: the service's
+/// type is known only then (a handler by its request), or each piece of its work needs a scope of its own. Every other
+/// type takes what it needs by constructor. The architecture rule ServicesComeThroughTheConstructor lets a marked type
+/// hold the factory of scopes and resolve from a scope it created or from the request's services; it refuses the marker
+/// without a reason, on a module's type, and on a type that holds the provider itself.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, Inherited = false)]
+public sealed class ResolvesAtRunTimeAttribute(string reason) : Attribute
+{
+    /// <summary>Why the type cannot take the service by constructor.</summary>
+    public string Reason { get; } = reason;
+}

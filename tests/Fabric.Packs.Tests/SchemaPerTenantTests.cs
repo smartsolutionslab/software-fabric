@@ -21,8 +21,8 @@ public sealed class SchemaPerTenantTests
     {
         var files = Files(Profile, SchemaPerTenant);
 
-        files["src/BuildingBlocks/Persistence/ModuleDbContext.cs"].ShouldContain("public string CurrentSchema => currentSchema ??= Choose(ModuleSchema, Services);");
-        files["src/BuildingBlocks/Persistence/ModuleDbContext.cs"].ShouldContain("private static string Choose(\n        string schema,\n        IServiceProvider services) =>\n        Shop.BuildingBlocks.Tenancy.TenantSchemas.Of(\n            schema,\n            services);");
+        files["src/BuildingBlocks/Persistence/ModuleDbContext.cs"].ShouldContain("public string CurrentSchema => currentSchema ??= Choose(ModuleSchema, Dependencies);");
+        files["src/BuildingBlocks/Persistence/ModuleDbContext.cs"].ShouldContain("private static string Choose(\n        string schema,\n        ModuleDbContextDependencies dependencies) =>\n        Shop.BuildingBlocks.Tenancy.TenantSchemas.Of(\n            schema,\n            dependencies.Tenants,\n            dependencies.Configuration);");
         files["src/BuildingBlocks/Persistence/ModuleDbContext.cs"].ShouldNotContain("TenantColumn");
         files["src/MigrationRunner/Program.cs"].ShouldContain("await host.Services.MigrateTenantSchemasAsync(contexts);");
         var appHost = files["src/AppHost/AppHost.cs"];
@@ -429,8 +429,8 @@ public sealed class SchemaPerTenantTests
 
             public sealed class BillingDbContext(
                 DbContextOptions<BillingDbContext> options,
-                IServiceProvider services)
-                : ModuleDbContext(options, services, Schema)
+                ModuleDbContextDependencies dependencies)
+                : ModuleDbContext(options, dependencies, Schema)
             {
                 /// <summary>The module's tables and its migrations history live in this schema.</summary>
                 public const string Schema = "billing";
@@ -746,8 +746,8 @@ public sealed class SchemaPerTenantTests
 
             namespace Shop.Modules.Billing.Infrastructure.Persistence;
 
-            public sealed class BillingDbContext(DbContextOptions<BillingDbContext> options, IServiceProvider services)
-                : ModuleDbContext(options, services, Schema)
+            public sealed class BillingDbContext(DbContextOptions<BillingDbContext> options, ModuleDbContextDependencies dependencies)
+                : ModuleDbContext(options, dependencies, Schema)
             {
                 /// <summary>The module's tables and its migrations history live in this schema.</summary>
                 public const string Schema = "billing";

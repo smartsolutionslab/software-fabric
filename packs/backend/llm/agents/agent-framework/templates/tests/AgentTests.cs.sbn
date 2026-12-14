@@ -3,6 +3,7 @@
 {{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ said = union ? (`answer.Value` | should_be_of_type `string`) : `answer.Value` ~}}
 {{~ wolverine = project["backend.mediator"] == "wolverine" ~}}
+{{~ no_handlers = wolverine ? "new NoHandlers()" : "new Dispatcher(new ServiceCollection().BuildServiceProvider().GetRequiredService)" ~}}
 {{~ if option ~}}
 using System.Text.Json;
 {{~ end ~}}
@@ -51,7 +52,7 @@ public sealed class AgentTests
     public void A_use_case_is_offered_under_its_name_with_its_record_as_the_input_schema()
     {
         var tool = DispatcherTool.For<CountWords>(
-            new RecordingDispatcher(new Dispatcher(new ServiceCollection().BuildServiceProvider())),
+            new RecordingDispatcher({{ no_handlers }}),
             "Counts the words of a text.");
 
         {{ `tool.Name` | should_be `"count_words"` }};
@@ -95,7 +96,7 @@ public sealed class AgentTests
     public void A_paged_query_is_offered_with_its_page_and_page_size_as_whole_numbers_within_their_bounds()
     {
         var tool = DispatcherTool.For<ListWords>(
-            new RecordingDispatcher(new Dispatcher(new ServiceCollection().BuildServiceProvider())),
+            new RecordingDispatcher({{ no_handlers }}),
             "Lists the words of a text.");
 
         var properties = tool.JsonSchema.GetProperty("properties");
@@ -132,7 +133,7 @@ public sealed class AgentTests
     public void A_page_that_may_be_absent_is_offered_as_a_whole_number_within_its_bounds_or_null()
     {
         var tool = DispatcherTool.For<BrowseWords>(
-            new RecordingDispatcher(new Dispatcher(new ServiceCollection().BuildServiceProvider())),
+            new RecordingDispatcher({{ no_handlers }}),
             "Browses the words of a text.");
 
         var page = tool.JsonSchema.GetProperty("properties").GetProperty("page");
@@ -205,7 +206,7 @@ public sealed class AgentTests
     {{ test_attribute }}
     public async Task Arguments_no_json_can_build_the_request_from_are_refused_before_dispatch()
     {
-        var dispatcher = new RecordingDispatcher(new Dispatcher(new ServiceCollection().BuildServiceProvider()));
+        var dispatcher = new RecordingDispatcher({{ no_handlers }});
         var tool = DispatcherTool.For<FindShelf>(dispatcher, "Finds a shelf.");
 
         var answer = await tool.InvokeAsync(
@@ -219,7 +220,7 @@ public sealed class AgentTests
     {{ test_attribute }}
     public async Task Arguments_a_constructor_refuses_are_refused_before_dispatch()
     {
-        var dispatcher = new RecordingDispatcher(new Dispatcher(new ServiceCollection().BuildServiceProvider()));
+        var dispatcher = new RecordingDispatcher({{ no_handlers }});
         var tool = DispatcherTool.For<LabelShelf>(dispatcher, "Labels a shelf.");
 
         var answer = await tool.InvokeAsync(
@@ -292,7 +293,7 @@ public sealed class AgentTests
     {{ test_attribute }}
     public void A_request_that_contains_itself_as_an_option_is_offered_with_a_schema_that_ends()
     {
-        var dispatcher = new RecordingDispatcher(new Dispatcher(new ServiceCollection().BuildServiceProvider()));
+        var dispatcher = new RecordingDispatcher({{ no_handlers }});
 
         var schema = DispatcherTool.For<Trail>(dispatcher, "Follows a trail.").JsonSchema;
 
@@ -304,7 +305,7 @@ public sealed class AgentTests
     {{ test_attribute }}
     public void An_optional_record_with_repeated_properties_keeps_its_references_resolvable()
     {
-        var dispatcher = new RecordingDispatcher(new Dispatcher(new ServiceCollection().BuildServiceProvider()));
+        var dispatcher = new RecordingDispatcher({{ no_handlers }});
 
         var schema = DispatcherTool.For<MatchPair>(dispatcher, "Matches a pair.").JsonSchema;
 
@@ -322,7 +323,7 @@ public sealed class AgentTests
     {{ test_attribute }}
     public void A_request_with_an_option_inside_a_collection_cannot_become_a_tool()
     {
-        var dispatcher = new RecordingDispatcher(new Dispatcher(new ServiceCollection().BuildServiceProvider()));
+        var dispatcher = new RecordingDispatcher({{ no_handlers }});
 
         var refused = {{ should_throw `InvalidOperationException` `() => DispatcherTool.For<Tally>(
             dispatcher,
@@ -334,7 +335,7 @@ public sealed class AgentTests
     {{ test_attribute }}
     public async Task An_optional_argument_with_a_constructor_default_is_still_required()
     {
-        var dispatcher = new RecordingDispatcher(new Dispatcher(new ServiceCollection().BuildServiceProvider()));
+        var dispatcher = new RecordingDispatcher({{ no_handlers }});
         var tool = DispatcherTool.For<Search>(dispatcher, "Searches.");
 
         var answer = await tool.InvokeAsync(
@@ -350,7 +351,7 @@ public sealed class AgentTests
     {{ test_attribute }}
     public void A_request_with_a_collection_of_options_by_inheritance_cannot_become_a_tool()
     {
-        var dispatcher = new RecordingDispatcher(new Dispatcher(new ServiceCollection().BuildServiceProvider()));
+        var dispatcher = new RecordingDispatcher({{ no_handlers }});
 
         var refused = {{ should_throw `InvalidOperationException` `() => DispatcherTool.For<Budget>(
             dispatcher,
@@ -362,7 +363,7 @@ public sealed class AgentTests
     {{ test_attribute }}
     public void A_request_with_a_list_of_inherited_collections_of_options_cannot_become_a_tool()
     {
-        var dispatcher = new RecordingDispatcher(new Dispatcher(new ServiceCollection().BuildServiceProvider()));
+        var dispatcher = new RecordingDispatcher({{ no_handlers }});
 
         var refused = {{ should_throw `InvalidOperationException` `() => DispatcherTool.For<Ledger>(
             dispatcher,
@@ -374,7 +375,7 @@ public sealed class AgentTests
     {{ test_attribute }}
     public void An_optional_enum_admits_its_names_and_null()
     {
-        var dispatcher = new RecordingDispatcher(new Dispatcher(new ServiceCollection().BuildServiceProvider()));
+        var dispatcher = new RecordingDispatcher({{ no_handlers }});
 
         var status = DispatcherTool.For<FindByStatus>(
             dispatcher,
@@ -475,7 +476,7 @@ public sealed class AgentTests
     {{ test_attribute }}
     public void Only_a_command_or_a_query_becomes_a_tool()
     {
-        var dispatcher = new RecordingDispatcher(new Dispatcher(new ServiceCollection().BuildServiceProvider()));
+        var dispatcher = new RecordingDispatcher({{ no_handlers }});
 
         var refused = {{ should_throw `InvalidOperationException` `() => DispatcherTool.For<NothingToCount>(
             dispatcher,
@@ -586,7 +587,7 @@ public sealed class AgentTests
     {
         var services = new ServiceCollection()
             .AddSingleton(model)
-            .AddSingleton<RecordingDispatcher>(provider => new RecordingDispatcher(new Dispatcher(provider)))
+            .AddSingleton<RecordingDispatcher>(provider => new RecordingDispatcher(new Dispatcher(provider.GetRequiredService<IMessageBus>())))
             .AddSingleton<IDispatcher>(provider => provider.GetRequiredService<RecordingDispatcher>())
             .AddWolverine(options =>
             {
@@ -601,12 +602,26 @@ public sealed class AgentTests
         ((IHostedService)services.GetRequiredService<IWolverineRuntime>()).StartAsync(CancellationToken.None).GetAwaiter().GetResult();
         return services;
     }
+
+    /// <summary>The dispatcher of a test that sends nothing: Wolverine's takes a bus, which such a test has not started.</summary>
+    private sealed class NoHandlers : IDispatcher
+    {
+        public Task<TResult> SendAsync<TResult>(
+            ICommand<TResult> command,
+            CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("This test starts no Wolverine, so it sends no request.");
+
+        public Task<TResult> QueryAsync<TResult>(
+            IQuery<TResult> query,
+            CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("This test starts no Wolverine, so it sends no request.");
+    }
 {{~ else ~}}
     /// <summary>What the host provides, with the stand-in model and a dispatcher that keeps what it sends.</summary>
     private static ServiceProvider Services(IChatClient model) =>
         new ServiceCollection()
             .AddSingleton(model)
-            .AddScoped<Dispatcher>()
+            .AddScoped<Dispatcher>(provider => new Dispatcher(provider.GetRequiredService))
             .AddScoped<RecordingDispatcher>(provider => new RecordingDispatcher(provider.GetRequiredService<Dispatcher>()))
             .AddScoped<IDispatcher>(provider => provider.GetRequiredService<RecordingDispatcher>())
             .AddScoped<IQueryHandler<AskAboutWords, Result<string{{ api_error }}>>, AskAboutWordsHandler>()
