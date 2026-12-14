@@ -45,7 +45,7 @@ public sealed partial class SharedRecordsBulkWriteGuard(ModuleDbContext context)
 
     private static List<Table> TablesOf(ModuleDbContext context)
     {
-        var names = context.GetService<ISqlGenerationHelper>();
+        var names = context.Database.GetService<ISqlGenerationHelper>();
 
         // A hierarchy and its owned types share their root's table.
         return [.. context.Model.GetEntityTypes()

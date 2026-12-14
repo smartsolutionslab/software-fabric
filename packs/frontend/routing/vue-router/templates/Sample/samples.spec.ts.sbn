@@ -25,6 +25,8 @@ async function open{{ ns }}(page: Page) {
 {{~ end ~}}
   await page.goto('/{{ module.name }}');
   await expect(page.getByRole('heading', { name: 'Samples' })).toBeVisible();
+  // A sample created while the list is still loading would race the page's first read of it.
+  await expect(page.getByRole('region', { name: 'Samples' }).locator('[aria-busy="true"]')).toHaveCount(0);
 }
 
 {{ test_head ("a user creates a " + module.name + " sample and finds it in the list, after a reload too") }}

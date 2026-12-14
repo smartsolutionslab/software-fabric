@@ -13,6 +13,9 @@ using {{ namespace }}.BuildingBlocks.Persistence;
 using {{ namespace }}.BuildingBlocks.Tenancy;
 {{~ end ~}}
 using Microsoft.Extensions.AI;
+{{~ if schemas ~}}
+using Microsoft.Extensions.Configuration;
+{{~ end ~}}
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Pgvector;
@@ -39,7 +42,8 @@ public sealed class ModuleVectorIndex<TContext>(
     [FromKeyedServices(VectorTables.DataSourceKey)] Func<NpgsqlDataSource> dataSource,
     IEmbeddingGenerator<string, Embedding<float>> generator{{ if column }},
     ITenantContext tenants{{ else if schemas }},
-    IServiceProvider services{{ end }})
+    ITenantContext tenants,
+    IConfiguration configuration{{ end }})
     where TContext : ModuleDbContext
 {
     /// <summary>pgvector's bounds for hnsw.ef_search; its default is the lower one.</summary>
@@ -222,7 +226,7 @@ public sealed class ModuleVectorIndex<TContext>(
     /// </summary>
     private string? TenantTable()
     {
-        var schema = TenantSchemas.Of(ModuleSchema, services);
+        var schema = TenantSchemas.Of(ModuleSchema, tenants, configuration);
         return schema == ModuleSchema ? null : VectorTables.Table(schema);
     }
 {{~ end ~}}

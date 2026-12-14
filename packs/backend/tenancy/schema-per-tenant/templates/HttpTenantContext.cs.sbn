@@ -3,6 +3,9 @@ using Microsoft.AspNetCore.Http;
 namespace {{ namespace }}.BuildingBlocks.Tenancy;
 
 /// <summary>An explicit <see cref="TenantScope"/> first; otherwise {{ tenant_claim_description }}.</summary>
+{{~ if project["backend.auth"] == "entra-id" ~}}
+[ResolvesAtRunTime("the directory-to-tenant map is the configuration of the request it reads the token of")]
+{{~ end ~}}
 public sealed class HttpTenantContext(IHttpContextAccessor accessor) : ITenantContext
 {
     {{ tenant_claim_members }}

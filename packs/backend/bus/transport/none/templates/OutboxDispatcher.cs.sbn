@@ -24,6 +24,7 @@ namespace {{ namespace }}.BuildingBlocks.Messaging;
 /// consumers and marks it delivered. Woken by <see cref="OutboxSignal"/> after a commit, and polls in case a wake was missed.
 {{~ end ~}}
 /// </summary>
+[ResolvesAtRunTime("it delivers outside any request: each read and each consumer gets a scope of its own")]
 public sealed partial class OutboxDispatcher(
     IServiceScopeFactory scopes,
     OutboxContexts contexts,

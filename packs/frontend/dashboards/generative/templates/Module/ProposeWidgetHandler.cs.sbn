@@ -1,12 +1,20 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
 {{~ func ok(type, value)
+  if union
+    ret value
+  end
   if typed
     ret "Success(" + value + ")"
   end
   ret "Result<" + type + ", ApiError>.Success(" + value + ")"
 end ~}}
 {{~ func fail(type, error)
+  if union
+    ret error
+  end
   if typed
     ret "Failure(" + error + ")"
   end
@@ -24,14 +32,14 @@ namespace {{ namespace }}.Modules.Dashboards.Application.Queries.ProposeWidget;
 /// </summary>
 public sealed class ProposeWidgetHandler(
     WidgetCatalog catalog,
-    IWidgetAccess access) : IQueryHandler<ProposeWidget, Result<WidgetProposalDto, ApiError>>
+    IWidgetAccess access) : IQueryHandler<ProposeWidget, Result<WidgetProposalDto{{ api_error }}>>
 {
     /// <summary>The longest key a dashboard's widget may have.</summary>
     public const int MaximumKeyLength = 64;
 
     private static readonly string[] ChartVisuals = ["bar", "line", "pie"];
 
-    public async Task<Result<WidgetProposalDto, ApiError>> HandleAsync(
+    public async Task<Result<WidgetProposalDto{{ api_error }}>> HandleAsync(
         ProposeWidget query,
         CancellationToken cancellationToken)
     {

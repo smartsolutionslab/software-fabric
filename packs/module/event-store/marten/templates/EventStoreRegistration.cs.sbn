@@ -109,6 +109,12 @@ public static class EventStoreRegistration
                     if (instance is IMartenAggregateStore writer)
                     {
                         writer.StageIn(provider.GetRequiredKeyedService<MartenStagedEvents>(typeof(TStore)));
+{{~ if project["backend.bus.transport"] != "none" ~}}
+                        // Asked for only when a commit publishes: the host's messaging registers the factory, a module alone does not.
+                        writer.OpenOutboxedSessionsWith(messages => provider
+                            .GetRequiredService<Wolverine.Marten.Publishing.OutboxedSessionFactory<TStore>>()
+                            .OpenSession(messages));
+{{~ end ~}}
                     }
 
                     return instance;

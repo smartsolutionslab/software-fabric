@@ -27,7 +27,7 @@ public sealed class TanStackQueryVueTests
     {
         var files = Files(TanStackQuery);
 
-        files[Provider].ShouldContain("import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';");
+        files[Provider].ShouldMatch(@"import \{[^}]*\bQueryClient,[^}]*\bVueQueryPlugin,?\s*\} from '@tanstack/vue-query';");
         files[Provider].ShouldContain("app.use(VueQueryPlugin, { queryClient });");
         files["web/app/src/main.ts"].ShouldContain("import { withQueryClient } from './providers/query';");
         files["web/app/src/main.ts"].ShouldContain("withQueryClient");

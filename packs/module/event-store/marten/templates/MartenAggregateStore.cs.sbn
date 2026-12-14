@@ -2,8 +2,6 @@
 using {{ namespace }}.BuildingBlocks.EventSourcing;
 using Marten;
 {{~ if wolverine ~}}
-using Microsoft.Extensions.DependencyInjection;
-using Wolverine.Marten.Publishing;
 using Wolverine.Runtime;
 {{~ end ~}}
 
@@ -20,6 +18,11 @@ public abstract class MartenAggregateStore<TStore>(TStore store) : IAggregateSto
     // Set by the module's event store registration when the container creates the store; no other log exists, so a store
     // created another way fails its first save instead of staging where no unit of work commits.
     private MartenStagedEvents? staged;
+{{~ if wolverine ~}}
+
+    // Set there too: the host integrates the store with Wolverine's outbox, which a module's own registrations lack.
+    private Func<MessageContext, IDocumentSession>? outboxed;
+{{~ end ~}}
 
     public bool HasStagedEvents => staged?.HasEvents ?? false;
 
@@ -95,15 +98,22 @@ public abstract class MartenAggregateStore<TStore>(TStore store) : IAggregateSto
     public IDocumentSession OpenSession() => store.LightweightSession();
 {{~ if wolverine ~}}
 
-    public IDocumentSession OpenSession(
-        IServiceProvider services,
-        MessageContext messages)
+    // Enrolled in Wolverine's outbox (IntegrateWithWolverine): what messages publishes is stored in this session's
+    // transaction and sent once it commits.
+    public IDocumentSession OpenSession(MessageContext messages)
     {
-        {{ not_null "services" }}
+        {{ not_null "messages" }}
 
-        // Enrolled in Wolverine's outbox (IntegrateWithWolverine): what messages publishes is stored in this session's
-        // transaction and sent once it commits.
-        return services.GetRequiredService<OutboxedSessionFactory<TStore>>().OpenSession(messages);
+        var open = outboxed
+            ?? throw new InvalidOperationException($"{GetType().Name} was not created by its module's event store registration, so it has no session of Wolverine's outbox to publish in.");
+        return open(messages);
+    }
+
+    public void OpenOutboxedSessionsWith(Func<MessageContext, IDocumentSession> open)
+    {
+        {{ not_null "open" }}
+
+        outboxed = open;
     }
 {{~ end ~}}
 

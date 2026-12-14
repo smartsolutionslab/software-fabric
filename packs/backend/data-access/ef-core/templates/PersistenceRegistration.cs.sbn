@@ -3,6 +3,7 @@ using {{ namespace }}.BuildingBlocks.Modules;
 using {{ namespace }}.BuildingBlocks.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -24,7 +25,11 @@ public static class PersistenceRegistration
             return context is null ? services : services.AddModuleDbContext(context, configuration);
         }
 
-        /// <summary>Registers one module DbContext type, with a health check.</summary>
+        /// <summary>
+        /// Registers one module DbContext type, with a health check, and what its constructor takes beside its options:
+        /// <see cref="ModuleDbContextDependencies"/>, one per context, and the services the project's choices put in it. So
+        /// a context resolves wherever it is registered: in a host, in the MigrationRunner and in a test's container.
+        /// </summary>
         public IServiceCollection AddModuleDbContext(
             Type context,
             IConfiguration configuration)
@@ -37,6 +42,11 @@ public static class PersistenceRegistration
             var schema = (string)(context.GetField("Schema")?.GetValue(null)
                 ?? throw new InvalidOperationException($"{context.Name} declares no Schema constant."));
 
+            // One per context instance: a dependency may keep state for the context it belongs to.
+            services.TryAddTransient<ModuleDbContextDependencies>();
+{{~ if slots["persistence.dependency-services"] != "" ~}}
+{{ slots["persistence.dependency-services"] }}
+{{~ end ~}}
             var register = typeof(PersistenceRegistration).GetMethod(
                 nameof(Register),
                 BindingFlags.NonPublic | BindingFlags.Static)

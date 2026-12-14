@@ -367,7 +367,7 @@ public sealed class AgentFrameworkTests
 
                 var answer = await tool.InvokeAsync([], TestContext.Current.CancellationToken);
 
-                answer?.ToString().ShouldBe("Refused: CanManage, which sends CanManage, requires the policy billing.manage, and the caller does not meet it.");
+                answer.ShouldNotBeNull().ToString().ShouldBe("Refused: CanManage, which sends CanManage, requires the policy billing.manage, and the caller does not meet it.");
             }
         }
 

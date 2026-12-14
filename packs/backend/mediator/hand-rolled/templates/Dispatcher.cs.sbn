@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Reflection;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace {{ namespace }}.BuildingBlocks.Messaging;
 
@@ -8,8 +7,11 @@ namespace {{ namespace }}.BuildingBlocks.Messaging;
 /// Resolves the one handler registered for the request's runtime type. The typed call to it is made once per request
 /// type and kept, so a handler's exception reaches the caller as itself, with its stack trace, and is not wrapped in a
 /// <see cref="TargetInvocationException"/> the host's exception handlers do not recognise.
+/// It takes the way to a handler of its own scope, which the registration hands it: a handler shares the scope, and
+/// the DbContext, of whoever sent the request.
 /// </summary>
-public sealed class Dispatcher(IServiceProvider services) : IDispatcher
+[ResolvesAtRunTime("the handler's type is known only by the request sent")]
+public sealed class Dispatcher(Func<Type, object> handlers) : IDispatcher
 {
     private static readonly ConcurrentDictionary<(Type Request, Type Result), Delegate> Commands = new();
     private static readonly ConcurrentDictionary<(Type Request, Type Result), Delegate> Queries = new();
@@ -20,10 +22,10 @@ public sealed class Dispatcher(IServiceProvider services) : IDispatcher
     {
         {{ not_null "command" }}
 
-        var handle = (Func<IServiceProvider, object, CancellationToken, Task<TResult>>)Commands.GetOrAdd(
+        var handle = (Func<Func<Type, object>, object, CancellationToken, Task<TResult>>)Commands.GetOrAdd(
             (command.GetType(), typeof(TResult)),
             static key => Call(nameof(HandleCommandAsync), key));
-        return handle(services, command, cancellationToken);
+        return handle(handlers, command, cancellationToken);
     }
 
     public Task<TResult> QueryAsync<TResult>(
@@ -32,10 +34,10 @@ public sealed class Dispatcher(IServiceProvider services) : IDispatcher
     {
         {{ not_null "query" }}
 
-        var handle = (Func<IServiceProvider, object, CancellationToken, Task<TResult>>)Queries.GetOrAdd(
+        var handle = (Func<Func<Type, object>, object, CancellationToken, Task<TResult>>)Queries.GetOrAdd(
             (query.GetType(), typeof(TResult)),
             static key => Call(nameof(HandleQueryAsync), key));
-        return handle(services, query, cancellationToken);
+        return handle(handlers, query, cancellationToken);
     }
 
     private static Delegate Call(
@@ -45,24 +47,26 @@ public sealed class Dispatcher(IServiceProvider services) : IDispatcher
             ?? throw new InvalidOperationException($"{nameof(Dispatcher)} has no {handler}."))
             .MakeGenericMethod(key.Request, key.Result)
             .CreateDelegate(typeof(Func<,,,>).MakeGenericType(
-                typeof(IServiceProvider),
+                typeof(Func<Type, object>),
                 typeof(object),
                 typeof(CancellationToken),
                 typeof(Task<>).MakeGenericType(key.Result)));
 
     private static Task<TResult> HandleCommandAsync<TCommand, TResult>(
-        IServiceProvider services,
+        Func<Type, object> handlers,
         object command,
         CancellationToken cancellationToken)
         where TCommand : ICommand<TResult> =>
-        services.GetRequiredService<ICommandHandler<TCommand, TResult>>().HandleAsync(
+        ((ICommandHandler<TCommand, TResult>)handlers(typeof(ICommandHandler<TCommand, TResult>))).HandleAsync(
             (TCommand)command,
             cancellationToken);
 
     private static Task<TResult> HandleQueryAsync<TQuery, TResult>(
-        IServiceProvider services,
+        Func<Type, object> handlers,
         object query,
         CancellationToken cancellationToken)
         where TQuery : IQuery<TResult> =>
-        services.GetRequiredService<IQueryHandler<TQuery, TResult>>().HandleAsync((TQuery)query, cancellationToken);
+        ((IQueryHandler<TQuery, TResult>)handlers(typeof(IQueryHandler<TQuery, TResult>))).HandleAsync(
+            (TQuery)query,
+            cancellationToken);
 }

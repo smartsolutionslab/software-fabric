@@ -1,12 +1,20 @@
-import type { AccountInfo, PublicClientApplication } from '@azure/msal-browser';
+import { type AccountInfo, EventType, type PublicClientApplication } from '@azure/msal-browser';
 import { computed, type ComputedRef, inject, type InjectionKey, shallowRef } from 'vue';
 import { accessToken, accessTokenExpiresOn, forgetAccessToken } from './accessToken';
 import { loginRequest } from './msalConfig';
+import { renewThrough, signInAgainThrough } from './reauthorize';
 
 /** What the app needs of MSAL's PublicClientApplication; tests hand createAuth a fake of it. */
 export type AuthClient = Pick<
   PublicClientApplication,
-  'initialize' | 'handleRedirectPromise' | 'getActiveAccount' | 'getAllAccounts' | 'loginRedirect' | 'logoutRedirect'
+  | 'initialize'
+  | 'handleRedirectPromise'
+  | 'getActiveAccount'
+  | 'getAllAccounts'
+  | 'loginRedirect'
+  | 'logoutRedirect'
+  | 'addEventCallback'
+  | 'acquireTokenSilent'
 >;
 
 /** The signed-in account and the two ways out of and into the app; read it with useAuth(). */
@@ -27,8 +35,8 @@ const asError = (failure: unknown) => (failure instanceof Error ? failure : new 
 
 /**
  * Starts MSAL, completes a sign-in when the identity provider has just answered, and reads the signed-in account, whose
- * access token src/auth/msal.ts keeps. The token is not renewed silently (the stand-in issues no refresh token): once it
- * expires, the user signs in again. Created once, by src/providers/auth.ts.
+ * access token src/auth/msal.ts keeps. A token renewed silently (src/auth/reauthorize.ts) is followed to its own expiry;
+ * once the kept one expires, the user signs in again. Created once, by src/providers/auth.ts.
  */
 export function createAuth(client: AuthClient): Auth {
   const account = shallowRef<AccountInfo | null>(null);
@@ -37,8 +45,11 @@ export function createAuth(client: AuthClient): Auth {
   const activeNavigator = shallowRef<'loginRedirect' | 'logoutRedirect' | null>(null);
 
   // A redirect that cannot start (the identity provider unreachable, say) is shown, never left to reject unseen. While
-  // one is under way no other starts: signing out must not start a sign-in on its way out.
+  // one is under way no other starts: signing out must not start a sign-in on its way out, nor a second sign-in start.
   const redirect = async (navigator: 'loginRedirect' | 'logoutRedirect') => {
+    if (activeNavigator.value !== null) {
+      return;
+    }
     activeNavigator.value = navigator;
     try {
       if (navigator === 'loginRedirect') {
@@ -53,19 +64,35 @@ export function createAuth(client: AuthClient): Auth {
     }
   };
 
+  // Signed in while the kept access token lasts, and signed out when it expires.
+  let expiry: ReturnType<typeof setTimeout> | undefined;
+  const follow = (signedIn: AccountInfo | null) => {
+    const expiresOn = accessTokenExpiresOn();
+    if (signedIn && accessToken() !== undefined && expiresOn !== undefined && expiresOn > Date.now()) {
+      clearTimeout(expiry);
+      account.value = signedIn;
+      expiry = setTimeout(() => {
+        account.value = null;
+      }, expiresOn - Date.now());
+    }
+  };
+  client.addEventCallback(({ eventType }) => {
+    if (eventType === EventType.ACQUIRE_TOKEN_SUCCESS) {
+      follow(client.getActiveAccount());
+    }
+  });
+
+  // When the host refuses a token (src/auth/reauthorize.ts), the API client renews through the client, whose new token
+  // is followed above, and failing that signs in again here.
+  renewThrough(client);
+  signInAgainThrough(() => void redirect('loginRedirect'));
+
   const load = async () => {
     try {
       await client.initialize();
       const result = await client.handleRedirectPromise();
       // The active account is the one the kept access token was issued to (src/auth/msal.ts); others may be cached.
-      const signedIn = result?.account ?? client.getActiveAccount();
-      const expiresOn = accessTokenExpiresOn();
-      if (signedIn && accessToken() !== undefined && expiresOn !== undefined && expiresOn > Date.now()) {
-        account.value = signedIn;
-        setTimeout(() => {
-          account.value = null;
-        }, expiresOn - Date.now());
-      }
+      follow(result?.account ?? client.getActiveAccount());
     } catch (failure) {
       error.value = asError(failure);
     } finally {

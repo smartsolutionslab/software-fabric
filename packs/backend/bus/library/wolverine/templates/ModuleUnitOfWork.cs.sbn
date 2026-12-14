@@ -1,8 +1,14 @@
 using {{ namespace }}.BuildingBlocks.Messaging;
 using {{ namespace }}.Modules.{{ module.namespace }}.Application;
 using {{ namespace }}.Modules.{{ module.namespace }}.Infrastructure.Persistence;
+using Wolverine.EntityFrameworkCore;
 
 namespace {{ namespace }}.Modules.{{ module.namespace }}.Infrastructure;
 
-public sealed class {{ module.namespace }}UnitOfWork(IServiceProvider services)
-    : ModuleUnitOfWork<{{ module.namespace }}DbContext>(services), I{{ module.namespace }}UnitOfWork;
+public sealed class {{ module.namespace }}UnitOfWork(
+    IDbContextOutbox<{{ module.namespace }}DbContext> outbox,
+    IntegrationEventMetadata metadata)
+    : ModuleUnitOfWork<{{ module.namespace }}DbContext>(
+        outbox,
+        metadata),
+    I{{ module.namespace }}UnitOfWork;

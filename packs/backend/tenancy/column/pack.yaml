@@ -33,6 +33,10 @@ slots:
   - { slot: host.services, template: templates/host-services.sbn, order: 10 }
   # With writes for a named tenant only: ForTenant() describes the route's {tenant} in the OpenAPI document (#668).
   - { slot: buildingblocks.packages, template: templates/buildingblocks-package.sbn }
+  # A context takes the tenant by constructor (ADR-0028), registered wherever a context is.
+  - { slot: persistence.dependencies, template: templates/persistence-dependency.sbn }
+  - { slot: persistence.dependency-services, template: templates/persistence-dependency-services.sbn }
+  - { slot: persistence.design-time-dependencies, template: templates/persistence-design-time-dependency.sbn }
   - { slot: persistence.context-members, template: templates/context-members.sbn }
   - { slot: persistence.model-conventions, template: templates/model-conventions.sbn }
   - { slot: persistence.save-changes, template: templates/save-changes.sbn }

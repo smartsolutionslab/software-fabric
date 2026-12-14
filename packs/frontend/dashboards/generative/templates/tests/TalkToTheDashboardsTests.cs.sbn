@@ -1,3 +1,4 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
 using System.Text.Json;
 using {{ namespace }}.BuildingBlocks.Messaging;
 using {{ namespace }}.Modules.Dashboards.Application.Queries.ListWidgets;
@@ -82,8 +83,12 @@ public class TalkToTheDashboardsTests
                 JsonElement.Parse(draft)),
             {{ test_cancellation_token }});
 
+{{~ if union ~}}
+        {{ ((`result.Value` | should_be_assignable_to "ApiError") + ".Code") | should_be `"dashboards.invalid-draft"` }};
+{{~ else ~}}
         {{ `result.IsSuccess` | should_be_false }};
         {{ `result.Error.Code` | should_be `"dashboards.invalid-draft"` }};
+{{~ end ~}}
     }
 
     {{ test_attribute }}
@@ -104,7 +109,11 @@ public class TalkToTheDashboardsTests
                 JsonElement.Parse("{ \"widgets\": [" + widgets + "] }")),
             {{ test_cancellation_token }});
 
+{{~ if union ~}}
+        {{ ((`result.Value` | should_be_assignable_to "ApiError") + ".Code") | should_be `"dashboards.invalid-draft"` }};
+{{~ else ~}}
         {{ `result.Error.Code` | should_be `"dashboards.invalid-draft"` }};
+{{~ end ~}}
     }
 
     private static async Task<List<ChatResponseUpdate>> RunAsync(
@@ -119,9 +128,15 @@ public class TalkToTheDashboardsTests
             TalkToTheDashboards.Start([new ChatMessage(ChatRole.User, "Make the chart a pie.")], draft),
             cancellationToken);
 
+{{~ if union ~}}
+        var stream = {{ `result.Value` | should_be_assignable_to "IAsyncEnumerable<ChatResponseUpdate>" }};
+        List<ChatResponseUpdate> updates = [];
+        await foreach (var update in stream.WithCancellation(cancellationToken))
+{{~ else ~}}
         {{ `result.IsSuccess` | should_be_true }};
         List<ChatResponseUpdate> updates = [];
         await foreach (var update in result.Value.WithCancellation(cancellationToken))
+{{~ end ~}}
         {
             updates.Add(update);
         }

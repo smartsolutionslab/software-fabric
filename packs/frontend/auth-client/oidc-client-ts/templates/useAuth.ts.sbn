@@ -1,8 +1,12 @@
 import type { User, UserManager } from 'oidc-client-ts';
 import { computed, type ComputedRef, inject, type InjectionKey, shallowRef } from 'vue';
+import { renewThrough, signInAgainThrough } from './reauthorize';
 
 /** What the app needs of oidc-client-ts's UserManager; tests hand createAuth a fake of it. */
-export type AuthClient = Pick<UserManager, 'getUser' | 'signinCallback' | 'signinRedirect' | 'signoutRedirect'> & {
+export type AuthClient = Pick<
+  UserManager,
+  'getUser' | 'signinCallback' | 'signinRedirect' | 'signoutRedirect' | 'signinSilent'
+> & {
   events: Pick<
     UserManager['events'],
     'addUserLoaded' | 'addUserUnloaded' | 'addAccessTokenExpired' | 'addSilentRenewError'
@@ -57,8 +61,12 @@ export function createAuth(client: AuthClient): Auth {
   });
 
   // A redirect that cannot start (the identity provider unreachable, say) is shown, never left to reject unseen. While
-  // one is under way no other starts: signing out unloads the user before it leaves, which must not start a sign-in.
+  // one is under way no other starts: signing out unloads the user before it leaves, which must not start a sign-in,
+  // and the requests the host refused at once (src/auth/reauthorize.ts) start one sign-in.
   const redirect = async (navigator: 'signinRedirect' | 'signoutRedirect') => {
+    if (activeNavigator.value !== null) {
+      return;
+    }
     activeNavigator.value = navigator;
     try {
       await client[navigator]();
@@ -67,6 +75,11 @@ export function createAuth(client: AuthClient): Auth {
       error.value = asError(failure);
     }
   };
+
+  // When the host refuses a token (src/auth/reauthorize.ts), the API client renews through the client, whose new user
+  // arrives as userLoaded and re-arms the expiry, and failing that signs in again here.
+  renewThrough(client);
+  signInAgainThrough(() => void redirect('signinRedirect'));
 
   const load = async () => {
     try {

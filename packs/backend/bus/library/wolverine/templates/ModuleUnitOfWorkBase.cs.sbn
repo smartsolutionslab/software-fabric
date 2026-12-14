@@ -1,26 +1,24 @@
 using {{ namespace }}.Contracts;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Wolverine.EntityFrameworkCore;
 
 namespace {{ namespace }}.BuildingBlocks.Messaging;
 
 /// <summary>
-/// A module's unit of work over Wolverine's EF Core outbox. The outbox is the host's (messaging is host-wide), so it
-/// is resolved on first use; a module's own registrations stay valid without a running host.
+/// A module's unit of work over Wolverine's EF Core outbox, which it takes by constructor with the metadata it
+/// stamps on published events (ADR-0028). The outbox is the host's (messaging is host-wide); a module's tests
+/// register Wolverine beside the module, without starting it.
 /// </summary>
-public abstract class ModuleUnitOfWork<TContext>(IServiceProvider services) : IUnitOfWork
+public abstract class ModuleUnitOfWork<TContext>(
+    IDbContextOutbox<TContext> outbox,
+    IntegrationEventMetadata metadata) : IUnitOfWork
     where TContext : DbContext
 {
-    private IDbContextOutbox<TContext>? outbox;
-
-    private IDbContextOutbox<TContext> Outbox => outbox ??= services.GetRequiredService<IDbContextOutbox<TContext>>();
-
     public async Task PublishAsync(IntegrationEvent integrationEvent)
     {
         {{ not_null "integrationEvent" }}
-        await Outbox.PublishAsync(IntegrationEventMetadata.Fill(integrationEvent, services));
+        await outbox.PublishAsync(metadata.Fill(integrationEvent));
     }
 
-    public Task CommitAsync(CancellationToken cancellationToken) => Outbox.SaveChangesAndFlushMessagesAsync(cancellationToken);
+    public Task CommitAsync(CancellationToken cancellationToken) => outbox.SaveChangesAndFlushMessagesAsync(cancellationToken);
 }

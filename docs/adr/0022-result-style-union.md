@@ -100,6 +100,8 @@ Kernel, `backend/errors/result`, the mediators, the module styles, the base's mo
 does not branch yet (`backend/llm/agents/agent-framework`, `backend/mcp/server`, `backend/api-protocols/grpc`,
 `frontend/dashboards/user-editable`, `frontend/dashboards/generative`, `frontend/agent-ui/ag-ui`) are refused beside it
 by catalog conflicts on the option, one per choice, each removed by the follow-up issue that branches its pack.
+All six follow-ups have landed (#973, #974, #976, #977, #978, and #1004 for generative dashboards): the option has
+no conflict left and is fully delivered. It stays `experimental` until the nightly matrix passes it (O3).
 
 A conflict rather than an `#error` in each pack: both fail loudly (ADR-0006, rule 2), but an `#error` fails only when the
 generated project builds, and the pairwise matrix would keep generating such combinations. With the packs as they are,
@@ -128,5 +130,5 @@ style and need no branch.
 - Some code has to change: `typed-outcomes` and `minimal` projects keep their option, and moving to `union` rewrites every
   result in a project. Whether `fabric change` offers the move is not part of this decision.
 - A value-type success allocates (O2).
-- Until the follow-ups of D7 land, `union` cannot be combined with agent-framework, the MCP server, gRPC, the
-  dashboards or AG-UI: `fabric new` refuses the choice set and names the conflict.
+- Until the follow-ups of D7 landed, `union` could not be combined with agent-framework, the MCP server, gRPC, the
+  dashboards or AG-UI. Since #1004 it combines with every choice.
