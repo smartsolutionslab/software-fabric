@@ -164,13 +164,13 @@ public sealed partial class AppHostRunsItsOwnBuildTests
 
     private static Dictionary<string, string> NamedWithModules(string name, string profile, params string[] modules)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, name, profile, []);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, name, profile, []);
         generated.Errors.ShouldBeEmpty();
         var files = generated.Files.ToDictionary(file => file.Path, file => file.Content, StringComparer.Ordinal);
         foreach (var module in modules)
         {
             var record = FabricFile.Read(new StringReader(files[FabricFile.FileName]), FabricFile.FileName);
-            var addition = Generator.AddModule(Repository.Catalog, Repository.Packs.Packs, record, module, []);
+            var addition = Generator.AddModule(Repository.Catalog, Repository.GeneratorPacks, record, module, []);
             addition.Errors.ShouldBeEmpty();
             foreach (var file in addition.Created)
             {

@@ -110,7 +110,7 @@ public sealed class EdgeSharedHostCodeTests
 
     private static Dictionary<string, string> Generate(string profile, string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content, StringComparer.Ordinal);
     }

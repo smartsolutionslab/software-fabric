@@ -179,7 +179,7 @@ public sealed class ServicesOllamaTests
 
     private static Dictionary<string, string> Files(params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [.. Services, .. overrides]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [.. Services, .. overrides]);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

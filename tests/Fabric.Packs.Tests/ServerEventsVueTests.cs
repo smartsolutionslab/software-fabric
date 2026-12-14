@@ -34,10 +34,10 @@ public sealed class ServerEventsVueTests
     {
         foreach (var overrides in new[] { new[] { SignalR }, [SignalR, "frontend.state=tanstack-query"], [SignalR, "frontend.test.extras="] })
         {
-            Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, overrides).Errors.ShouldBeEmpty(string.Join(' ', overrides));
+            Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, overrides).Errors.ShouldBeEmpty(string.Join(' ', overrides));
         }
 
-        Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", "lean-crud", [.. Vue, SignalR, "backend.auth=none"]).Errors.ShouldBeEmpty();
+        Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", "lean-crud", [.. Vue, SignalR, "backend.auth=none"]).Errors.ShouldBeEmpty();
     }
 
     [Theory]
@@ -122,7 +122,7 @@ public sealed class ServerEventsVueTests
 
     private static Dictionary<string, string> Files(string profile, string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

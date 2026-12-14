@@ -18,7 +18,7 @@ public sealed class ReactHookFormResolversTests
     [MemberData(nameof(ReactValidators))]
     public void React_hook_form_resolves_with_hookform_resolvers_7(string profile, string validation)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, [validation]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, [validation]);
         generated.Errors.ShouldBeEmpty();
 
         generated.Files.Single(file => file.Path == "web/app/package.json").Content.ShouldContain("\"@hookform/resolvers\": \"7.0.6\"");

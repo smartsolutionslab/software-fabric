@@ -127,13 +127,13 @@ public sealed partial class DataTableDetailsTests
 
     private static Dictionary<string, string> Files(string profile, bool withModule = false, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         var files = generated.Files.ToDictionary(file => file.Path, file => file.Content);
         if (withModule)
         {
             var record = FabricFile.Read(new StringReader(files[FabricFile.FileName]), FabricFile.FileName);
-            var addition = Generator.AddModule(Repository.Catalog, Repository.Packs.Packs, record, "billing", []);
+            var addition = Generator.AddModule(Repository.Catalog, Repository.GeneratorPacks, record, "billing", []);
             addition.Errors.ShouldBeEmpty();
             foreach (var file in addition.Created)
             {

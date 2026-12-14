@@ -45,7 +45,7 @@ public sealed partial class RekaUiDashboardsTests
     {
         foreach (var overrides in new[] { [RekaUi, .. AgentsAndDashboards], [RekaUi, .. AgentsAndDashboards, "frontend.validation=valibot"], new[] { RekaUi, "frontend.dashboards=user-editable" }, [RekaUi, TanStackForm, .. AgentsAndDashboards], [RekaUi, TanStackForm, "frontend.styling=css-modules", .. AgentsAndDashboards] })
         {
-            Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, overrides).Errors.ShouldBeEmpty(string.Join(' ', overrides));
+            Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, overrides).Errors.ShouldBeEmpty(string.Join(' ', overrides));
         }
     }
 

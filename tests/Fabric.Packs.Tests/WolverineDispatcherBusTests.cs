@@ -52,7 +52,7 @@ public sealed class WolverineDispatcherBusTests
     [InlineData("industrial-event-driven-mfe")]
     public void The_dispatcher_takes_the_bus_as_a_required_constructor_dependency(string profile)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, [Mediator]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, [Mediator]);
         generated.Errors.ShouldBeEmpty();
         var files = generated.Files.ToDictionary(file => file.Path, file => file.Content);
 
@@ -73,7 +73,7 @@ public sealed class WolverineDispatcherBusTests
     [Fact]
     public void Without_a_broker_the_wolverine_mediator_cannot_be_chosen_so_no_dispatcher_goes_without_a_bus()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", "lean-crud", [Mediator]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", "lean-crud", [Mediator]);
 
         generated.Errors.ShouldNotBeEmpty();
     }

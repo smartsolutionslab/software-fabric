@@ -505,7 +505,7 @@ public sealed partial class VuetifyTests
 
     private static Dictionary<string, string> Files(params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Vue, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Vue, overrides);
         generated.Errors.ShouldBeEmpty($"{Vue} {string.Join(' ', overrides)}");
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

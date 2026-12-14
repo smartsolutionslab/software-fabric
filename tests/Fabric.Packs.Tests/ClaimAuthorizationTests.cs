@@ -19,7 +19,7 @@ public sealed class ClaimAuthorizationTests
     [Fact]
     public void A_project_with_claims_generates_from_the_real_packs_alone()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [Claims]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [Claims]);
 
         generated.Errors.ShouldBeEmpty();
     }
@@ -27,7 +27,7 @@ public sealed class ClaimAuthorizationTests
     [Fact]
     public void A_project_with_roles_and_claims_generates_from_the_real_packs_alone()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [RolesAndClaims]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [RolesAndClaims]);
 
         generated.Errors.ShouldBeEmpty();
     }
@@ -35,7 +35,7 @@ public sealed class ClaimAuthorizationTests
     [Fact]
     public void Claims_without_authentication_are_refused_saying_why()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, ["backend.auth=none", Claims]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, ["backend.auth=none", Claims]);
 
         generated.Errors.ShouldContain("backend.authorization is set to claims, but it only applies when backend.auth != none, and backend.auth is none.");
     }
@@ -231,7 +231,7 @@ public sealed class ClaimAuthorizationTests
 
     private static JsonNode Realm(string profile, string authorization)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, [authorization]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, [authorization]);
         generated.Errors.ShouldBeEmpty();
         return JsonNode.Parse(generated.Files.Single(file => file.Path == "src/AppHost/realms/realm.json").Content)!;
     }

@@ -86,7 +86,7 @@ public sealed partial class DependabotTests
     [MemberData(nameof(Workspaces))]
     public void The_npm_entry_waits_at_least_a_day_as_minimum_release_age_does(string workspace)
     {
-        var generated = Fabric.Core.Generation.Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", "saas-standard-react", [$"frontend.workspace={workspace}"]);
+        var generated = Fabric.Core.Generation.Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", "saas-standard-react", [$"frontend.workspace={workspace}"]);
         generated.Errors.ShouldBeEmpty();
         var text = generated.Files.Single(file => file.Path == ".github/dependabot.yml").Content;
         var stream = new YamlStream();

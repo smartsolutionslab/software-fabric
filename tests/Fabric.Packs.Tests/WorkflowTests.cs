@@ -67,7 +67,7 @@ public sealed partial class WorkflowTests
 
     /// <summary>The profiles the real packs generate alone, which profile CI builds (ADR-0003).</summary>
     public static TheoryData<string> Profiles => new(
-        Repository.Catalog.Profiles.Keys.Where(profile => Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, []).Errors.Count == 0));
+        Repository.Catalog.Profiles.Keys.Where(profile => Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, []).Errors.Count == 0));
 
     [Theory]
     [MemberData(nameof(Profiles))]
