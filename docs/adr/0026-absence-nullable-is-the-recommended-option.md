@@ -76,14 +76,22 @@ absence at all.
   a private field marked `[AllowNull]` behind its property, where `= null!` or `default!` stood: the attribute says
   the same to the compiler without the operator, and it is the one place the generator still vouches for a value the
   compiler cannot follow.
-- **Two answers of generated code changed with it,** because a sentinel carried them. A declared MCP server whose
+- **One answer of generated code changed with it,** because a sentinel carried it. A declared MCP server whose
   command, argument or environment value is missing in the configuration now fails at startup naming the key, where
-  an empty string was passed on. With the user-editable dashboards under `ddd` or `event-sourced`,
-  `PUT /dashboards/{id}` without a `name` is refused by `DashboardName.From`'s guard (`400`, `invalid-argument`), where
-  an empty name went on to be refused as `dashboards.invalid-name`; with `event-sourced` and strict depth, the same
-  holds for a widget without a key, source or visual, whose value objects guard them. The errors that name a widget
-  (`InvalidWidget`, `UnknownWidget`, `MisplacedWidget`) hold a `string?` for a key or source that was not given; their
-  messages read as before.
+  an empty string was passed on.
+- **A dashboard's answers did not change, under either guard style.** With the user-editable dashboards under `ddd`
+  or `event-sourced`, `PUT /dashboards/{id}` without a `name` answers `400` with `dashboards.invalid-name`, with
+  `backend.guards: ensure-that` and with `bcl` alike, as it did when an empty name stood for the missing one. The
+  request's mapping makes a `DashboardName` only of a name it was given and passes none on otherwise; the command
+  holds a `DashboardName?`, and the dashboard refuses a missing name by the rule that refuses a blank one, so no
+  value object's guard meets a null (ADR-0027 D7's `500` under `bcl` is for a value a guard refuses, not for these).
+  With `event-sourced` and strict depth, where a placed widget holds a value object per part, the same holds for a
+  widget without a key, source or visual: the command holds a `RequestedWidget`, whose key, source and visual may be
+  none, the use case refuses one without a source as `dashboards.unknown-widget` and one whose visual does not suit
+  it as `dashboards.invalid-widget`, and only a request's widget that has all three becomes a `DashboardWidget`; any
+  other reaches the dashboard as none and is refused as `dashboards.invalid-widget`, all with `400`, under both guard
+  styles. The errors that name a widget (`InvalidWidget`, `UnknownWidget`, `MisplacedWidget`) hold a `string?` for a
+  key or source that was not given; their messages read as before.
 - **D2 and D5 are stated, not checked.** The `nullable` section of a project's `AGENTS.md` holds D2's table, and its
   ADR the reasons. No rule can tell an optional attribute from a lifecycle written as nullable fields; review does.
   Nothing generates the "small type of its own" of the third row: a project writes it where it needs the distinction.

@@ -4,6 +4,9 @@
 {{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
 {{~ # Under strict a placed widget holds value objects, each over its one value. ~}}
 {{~ value = strict ? ".Value" : "" ~}}
+{{~ # Under strict a widget the request left a part out of arrives as none, for the dashboard to refuse. ~}}
+{{~ placed = strict ? "DashboardWidget?" : "DashboardWidget" ~}}
+{{~ kept = strict ? "[.. widgets.OfType<DashboardWidget>()]" : "[.. widgets]" ~}}
 {{~ func ok(type, value)
   if union
     ret value
@@ -21,6 +24,10 @@ end ~}}
     ret "Failure(" + error + ")"
   end
   ret "Result<" + type + ", DomainError>.Failure(" + error + ")"
+end ~}}
+{{~ # A missing name breaks the rule a blank one does; the request's mapping makes no name of a value it was not given. ~}}
+{{~ func missing_name(type)
+  ret "if (name is null) return " + fail(type, "DashboardErrors.InvalidName(MaximumNameLength)") + ";"
 end ~}}
 using System.Diagnostics.CodeAnalysis;
 using {{ namespace }}.BuildingBlocks.EventSourcing;
@@ -72,15 +79,19 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardId>
 
     public IReadOnlyList<DashboardWidget> Widgets => widgets;
 
-    /// <summary>A new dashboard of the owner's with this name and these widgets, or the first rule they break.</summary>
+    /// <summary>
+    /// A new dashboard of the owner's with this name and these widgets, or the first rule they break. A missing name
+    /// breaks the rule a blank one does.
+    /// </summary>
     public static Result<Dashboard, DomainError> Create(
         DashboardId id,
         DashboardOwner owner,
-        DashboardName name,
-        IReadOnlyList<DashboardWidget> widgets)
+        DashboardName? name,
+        IReadOnlyList<{{ placed }}> widgets)
     {
         {{ not_null "id" }}
         {{ not_null "owner" }}
+        {{ missing_name "Dashboard" }}
 
         var problem = Problem(name, widgets);
         if (problem is not null) return {{ fail "Dashboard" "problem" }};
@@ -95,9 +106,11 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardId>
     /// break. A removed dashboard is created again, for the same owner.
     /// </summary>
     public Result<Unit, DomainError> Rearrange(
-        DashboardName name,
-        IReadOnlyList<DashboardWidget> widgets)
+        DashboardName? name,
+        IReadOnlyList<{{ placed }}> widgets)
     {
+        {{ missing_name "Unit" }}
+
         var problem = Problem(name, widgets);
         if (problem is not null) return {{ fail "Unit" "problem" }};
 
@@ -108,9 +121,11 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardId>
         else
         {
 {{~ if strict ~}}
-            Raise(new DashboardRearranged(DashboardName.From(name.Value.Trim()), [.. widgets]));
+            Raise(new DashboardRearranged(
+                DashboardName.From(name.Value.Trim()),
+                {{ kept }}));
 {{~ else ~}}
-            Raise(new DashboardRearranged(name.Value.Trim(), [.. widgets]));
+            Raise(new DashboardRearranged(name.Value.Trim(), {{ kept }}));
 {{~ end ~}}
         }
 
@@ -133,17 +148,17 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardId>
         DashboardId id,
         DashboardOwner owner,
         DashboardName name,
-        IReadOnlyList<DashboardWidget> widgets) =>
+        IReadOnlyList<{{ placed }}> widgets) =>
 {{~ if strict ~}}
-        new(id, owner, DashboardName.From(name.Value.Trim()), [.. widgets]);
+        new(id, owner, DashboardName.From(name.Value.Trim()), {{ kept }});
 {{~ else ~}}
-        new(id.Value, owner.Value, name.Value.Trim(), [.. widgets]);
+        new(id.Value, owner.Value, name.Value.Trim(), {{ kept }});
 {{~ end ~}}
 
     /// <summary>The first rule of a dashboard that this name and these widgets break, or null.</summary>
     private static DomainError? Problem(
         DashboardName name,
-        IReadOnlyList<DashboardWidget> widgets)
+        IReadOnlyList<{{ placed }}> widgets)
     {
         {{ not_null "name" }}
         {{ not_null "widgets" }}
@@ -237,6 +252,10 @@ end ~}}
   end
   ret "Result<" + type + ", DomainError>.Failure(" + error + ")"
 end ~}}
+{{~ # A missing name breaks the rule a blank one does; the request's mapping makes no name of a value it was not given. ~}}
+{{~ func missing_name(type)
+  ret "if (name is null) return " + fail(type, "DashboardErrors.InvalidName(MaximumNameLength)") + ";"
+end ~}}
 using {{ namespace }}.BuildingBlocks.Domain;
 
 namespace {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
@@ -283,15 +302,19 @@ public sealed class Dashboard : AggregateRoot<DashboardId>
 
     public IReadOnlyList<DashboardWidget> Widgets => widgets;
 
-    /// <summary>A new dashboard of the owner's with this name and these widgets, or the first rule they break.</summary>
+    /// <summary>
+    /// A new dashboard of the owner's with this name and these widgets, or the first rule they break. A missing name
+    /// breaks the rule a blank one does.
+    /// </summary>
     public static Result<Dashboard, DomainError> Create(
         DashboardId id,
         DashboardOwner owner,
-        DashboardName name,
+        DashboardName? name,
         IReadOnlyList<DashboardWidget> widgets)
     {
         {{ not_null "id" }}
         {{ not_null "owner" }}
+        {{ missing_name "Dashboard" }}
 
         var dashboard = new Dashboard(id, owner, name);
 {{~ if union ~}}
@@ -306,10 +329,10 @@ public sealed class Dashboard : AggregateRoot<DashboardId>
 
     /// <summary>Renames the dashboard and puts these widgets in place of its own, or changes nothing and names the first rule they break.</summary>
     public Result<Unit, DomainError> Rearrange(
-        DashboardName name,
+        DashboardName? name,
         IReadOnlyList<DashboardWidget> widgets)
     {
-        {{ not_null "name" }}
+        {{ missing_name "Unit" }}
         {{ not_null "widgets" }}
 
         var trimmed = name.Value.Trim();

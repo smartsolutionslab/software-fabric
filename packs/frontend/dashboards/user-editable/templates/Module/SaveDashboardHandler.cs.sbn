@@ -312,7 +312,10 @@ public sealed class SaveDashboardHandler(
 {{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
-{{~ value = module.values["module.ddd-depth"] == "strict" ? ".Value" : "" ~}}
+{{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
+{{~ value = strict ? ".Value" : "" ~}}
+{{~ # Under strict the request's widget holds a value object per part, or none where the request left the part out. ~}}
+{{~ absent = strict ? "?.Value" : "" ~}}
 {{~ func ok(type, value)
   if union
     ret value
@@ -366,6 +369,21 @@ public sealed class SaveDashboardHandler(
         if (user.Subject is not { } subject) return {{ fail "Guid" "DashboardsFailures.NotSignedIn()" }};
 
         // A request without a list of widgets is refused, as one with too many is: an empty list is the way to clear them.
+{{~ if strict ~}}
+        if (command.Widgets is not { } requested)
+        {
+            return {{ fail "Guid" "DashboardsFailures.From(DashboardErrors.TooManyWidgets(Dashboard.MaximumWidgets))" }};
+        }
+
+        var problem = await ProblemAsync(requested, cancellationToken);
+        if (problem is not null) return {{ fail "Guid" "problem" }};
+
+        // A widget the request left a part out of is passed on as none, for the dashboard to refuse.
+        IReadOnlyList<DashboardWidget?> widgets = [.. requested.Select(widget =>
+            widget is { Key: { } key, Source: { } source, Visual: { } visual }
+                ? new DashboardWidget(key, source, visual, widget.X, widget.Y, widget.Width, widget.Height)
+                : null)];
+{{~ else ~}}
         if (command.Widgets is not { } widgets)
         {
             return {{ fail "Guid" "DashboardsFailures.From(DashboardErrors.TooManyWidgets(Dashboard.MaximumWidgets))" }};
@@ -373,6 +391,7 @@ public sealed class SaveDashboardHandler(
 
         var problem = await ProblemAsync(widgets, cancellationToken);
         if (problem is not null) return {{ fail "Guid" "problem" }};
+{{~ end ~}}
 
         var owner = DashboardOwner.From(subject);
 {{~ if option ~}}
@@ -445,26 +464,34 @@ public sealed class SaveDashboardHandler(
 {{~ end ~}}
     /// <summary>The first widget that is not one the modules declare for the caller, or shows what it cannot, or null.</summary>
     private async Task<ApiError?> ProblemAsync(
+{{~ if strict ~}}
+        IReadOnlyList<RequestedWidget?> widgets,
+        CancellationToken cancellationToken)
+    {
+        // A missing widget, or one without a key, is the dashboard's to refuse.
+        foreach (var placed in widgets.OfType<RequestedWidget>().Where(widget => !string.IsNullOrWhiteSpace(widget.Key?.Value)))
+{{~ else ~}}
         IReadOnlyList<DashboardWidget> widgets,
         CancellationToken cancellationToken)
     {
         // A missing widget, or one without a key, is the dashboard's to refuse.
-        foreach (var placed in widgets.Where(widget => widget is not null && !string.IsNullOrWhiteSpace(widget.Key{{ value }})))
+        foreach (var placed in widgets.Where(widget => widget is not null && !string.IsNullOrWhiteSpace(widget.Key)))
+{{~ end ~}}
         {
-            if (placed.Source{{ value }} is null || !catalog.TryFind(
+            if (placed.Source{{ absent }} is null || !catalog.TryFind(
                 placed.Source{{ value }},
                 out var widget) || !await access.AllowsAsync(widget, cancellationToken))
             {
-                return DashboardsFailures.UnknownWidget(placed.Source{{ value }});
+                return DashboardsFailures.UnknownWidget(placed.Source{{ absent }});
             }
 
             var fits = widget.Kind == WidgetKind.Chart ? ChartVisuals.Contains(
-                placed.Visual{{ value }},
-                StringComparer.Ordinal) : placed.Visual{{ value }} == "table";
+                placed.Visual{{ absent }},
+                StringComparer.Ordinal) : placed.Visual{{ absent }} == "table";
             if (!fits)
             {
                 return DashboardsFailures.InvalidWidget(
-                    placed.Key{{ value }},
+                    placed.Key{{ absent }},
                     widget.Kind == WidgetKind.Chart ? "shows a chart: bar, line or pie." : "shows a table: table.");
             }
         }

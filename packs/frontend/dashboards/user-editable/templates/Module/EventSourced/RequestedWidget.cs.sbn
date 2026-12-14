@@ -1,0 +1,16 @@
+using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
+
+namespace {{ namespace }}.Modules.Dashboards.Application.Commands.SaveDashboard;
+
+/// <summary>
+/// A widget as a request placed it: its key, source or visual is null where the request left it out. Only one that has
+/// all three becomes a <see cref="DashboardWidget"/>; the use case and the dashboard refuse any other.
+/// </summary>
+public sealed record RequestedWidget(
+    WidgetKey? Key,
+    WidgetSource? Source,
+    WidgetVisual? Visual,
+    GridCells X,
+    GridCells Y,
+    GridCells Width,
+    GridCells Height);

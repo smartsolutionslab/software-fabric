@@ -1,3 +1,4 @@
+{{~ strict_events = module.values["module.style"] == "event-sourced" && module.values["module.ddd-depth"] == "strict" ~}}
 using {{ namespace }}.Modules.Dashboards.Application.Commands.SaveDashboard;
 using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
 
@@ -8,11 +9,10 @@ public static class SaveDashboardRequestMappings
     extension(SaveDashboardRequest request)
     {
         /// <summary>
-        /// The command, its values made from the body's. A missing name, or a widget's field a value object refuses to
-        /// be made without, fails the value object's guard; any other missing field of a widget is the dashboard's or
-        /// the use case's to refuse with its own code, as a missing widget is, and a missing list of widgets is passed
-        /// on as none, for the use case to refuse. The id must not be the empty Guid; the endpoint refuses that before
-        /// it calls this.
+        /// The command, its values made from the body's. No value object is made of a value the body left out: a
+        /// missing name, widget or widget's field is passed on as none, for the dashboard or the use case to refuse
+        /// with its own code, and so is a missing list of widgets. The id must not be the empty Guid; the endpoint
+        /// refuses that before it calls this.
         /// </summary>
         public SaveDashboard ToSaveDashboard(Guid id)
         {
@@ -20,7 +20,19 @@ public static class SaveDashboardRequestMappings
 
             return new(
                 DashboardId.From(id),
-                DashboardName.From(request.Name),
+                request.Name is { } name ? DashboardName.From(name) : null,
+{{~ if strict_events ~}}
+                request.Widgets is null ? null : [.. request.Widgets.Select(placement => placement is null
+                    ? null
+                    : new RequestedWidget(
+                        placement.Key is { } key ? WidgetKey.From(key) : null,
+                        placement.Source is { } source ? WidgetSource.From(source) : null,
+                        placement.Visual is { } visual ? WidgetVisual.From(visual) : null,
+                        GridCells.From(placement.X),
+                        GridCells.From(placement.Y),
+                        GridCells.From(placement.Width),
+                        GridCells.From(placement.Height)))]);
+{{~ else ~}}
                 request.Widgets is null ? null : [.. request.Widgets.Select(placement => placement is null
                     ? DashboardWidget.From(string.Empty, string.Empty, string.Empty, 0, 0, 0, 0)
                     : DashboardWidget.From(
@@ -31,6 +43,7 @@ public static class SaveDashboardRequestMappings
                         placement.Y,
                         placement.Width,
                         placement.Height))]);
+{{~ end ~}}
         }
     }
 }
