@@ -55,11 +55,13 @@ public static class SettingsRegistration
         var built = prior ?? Build(settings.GetType(), constructor, value);
         foreach (var parameter in parameters)
         {
-            var key = parameter.Name ?? string.Empty;
+            // Keys are read without regard to case; the path names the property a user sets, where there is one.
+            var property = Named(settings, parameter.Name ?? string.Empty);
+            var key = property?.Name ?? parameter.Name ?? string.Empty;
             var missing = MissingValues(
                 value.GetSection(key),
                 parameter.ParameterType,
-                Named(settings, key),
+                property?.GetValue(settings),
                 null,
                 $"{path}:{key}",
                 enclosing);
@@ -73,7 +75,7 @@ public static class SettingsRegistration
         {
             var key = property.GetCustomAttribute<ConfigurationKeyNameAttribute>()?.Name ?? property.Name;
             var bound = property.GetValue(settings);
-            var before = property.SetMethod is { IsPublic: true } ? property.GetValue(built) : bound;
+            var before = property.GetValue(built);
             var missing = MissingValues(
                 value.GetSection(key),
                 property.PropertyType,
@@ -96,22 +98,22 @@ public static class SettingsRegistration
         string path,
         IReadOnlyList<Type> enclosing)
     {
-        if (ReadsOneValue(type)) return string.IsNullOrWhiteSpace(value.Value) ? [path] : [];
-
         List<IConfigurationSection> children = [.. value.GetChildren()];
+        if (type == typeof(IConfigurationSection)) return children.Count == 0 ? Blank(value, path) : [];
+        if (ReadsOneValue(type, value)) return Blank(value, path);
+
         var element = ElementType(type);
 
         // A tree ends where its configuration ends: a node of a type that encloses it may be left out.
-        if (children.Count == 0) return enclosing.Contains(Underlying(element ?? type)) ? [] : [path];
+        if (children.Count == 0) return enclosing.Contains(Underlying(element ?? type)) ? [] : [Missing(path)];
 
         if (element is not null)
         {
             var keyed = DictionaryType(type) is not null;
-            return children.SelectMany((child, index) => MissingValues(
+            return children.SelectMany((child, index) => MissingElements(
                 child,
                 element,
-                keyed ? Entry(bound, child.Key) : Item(bound, children, index, element),
-                keyed ? Entry(prior, child.Key) : null,
+                keyed ? Entry(bound, prior, child, element) : Item(bound, prior, children, index, element),
                 $"{path}:{child.Key}",
                 enclosing));
         }
@@ -120,6 +122,25 @@ public static class SettingsRegistration
 
         return MissingMembers(value, bound, prior, path, [.. enclosing, Underlying(type)]);
     }
+
+    private static IEnumerable<string> MissingElements(
+        IConfigurationSection child,
+        Type element,
+        BoundElement? bound,
+        string path,
+        IReadOnlyList<Type> enclosing)
+    {
+        if (bound is null) return [$"The setting {path} could not be read."];
+
+        return MissingValues(child, element, bound.Value, bound.Prior, path, enclosing);
+    }
+
+    private static IEnumerable<string> Blank(
+        IConfigurationSection value,
+        string path) =>
+        string.IsNullOrWhiteSpace(value.Value) ? [Missing(path)] : [];
+
+    private static string Missing(string path) => $"The setting {path} is missing.";
 
     // The binder builds a type through its constructor when it has no parameterless one: its one public constructor.
     private static ConstructorInfo? Constructor(Type type)
@@ -161,50 +182,85 @@ public static class SettingsRegistration
         string name) =>
         parameters.Any(parameter => string.Equals(parameter.Name, name, StringComparison.OrdinalIgnoreCase));
 
-    private static object? Named(
+    private static PropertyInfo? Named(
         object settings,
-        string name)
-    {
-        var property = settings.GetType()
+        string name) =>
+        settings.GetType()
             .GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase)
                 && candidate.GetMethod is { IsPublic: true }
                 && candidate.GetIndexParameters().Length == 0);
-        return property?.GetValue(settings);
+
+    // The binder leaves out an element it cannot read rather than failing: a dictionary's entry is then not in it, and
+    // a list, set or array holds fewer elements than its children; reading such a child again says whether it was one.
+    private static BoundElement? Entry(
+        object? dictionary,
+        object? prior,
+        IConfigurationSection child,
+        Type element)
+    {
+        if (!TryEntry(dictionary, child.Key, out var value)) return null;
+        if (!TryEntry(prior, child.Key, out var before)) return new(value, null);
+
+        return Reads(child, element) ? new(value, before) : null;
     }
 
-    private static object? Entry(
+    private static bool TryEntry(
         object? dictionary,
-        string key)
+        string key,
+        out object? value)
     {
-        if (dictionary is not System.Collections.IEnumerable entries) return null;
+        value = null;
+        if (dictionary is not System.Collections.IEnumerable entries) return false;
 
         foreach (var entry in entries)
         {
             var type = entry?.GetType();
-            if (type is null || !IsGeneric(type, typeof(KeyValuePair<,>))) return null;
+            if (type is null || !IsGeneric(type, typeof(KeyValuePair<,>))) return false;
 
             var entryKey = Convert.ToString(type.GetProperty("Key")?.GetValue(entry), CultureInfo.InvariantCulture);
-            var value = type.GetProperty("Value")?.GetValue(entry);
-            if (string.Equals(entryKey, key, StringComparison.OrdinalIgnoreCase)) return value;
+            if (string.Equals(entryKey, key, StringComparison.OrdinalIgnoreCase))
+            {
+                value = type.GetProperty("Value")?.GetValue(entry);
+                return true;
+            }
         }
 
-        return null;
+        return false;
     }
 
-    // The binder appends one element per child, in the children's order, after the elements the collection held; a set
-    // that merged equal elements is bound again from the child, as the binder bound it.
-    private static object? Item(
+    // The binder appends one element per child it reads, in the children's order, after the elements the collection
+    // held before binding; a set that merged equal elements, like one with an element left out, reads each child again.
+    private static BoundElement? Item(
         object? collection,
+        object? prior,
         List<IConfigurationSection> children,
         int index,
         Type element)
     {
-        if (collection is not System.Collections.IEnumerable items) return null;
+        List<object?> elements = [.. Elements(collection)];
+        var first = Elements(prior).Count();
+        if (elements.Count - first == children.Count) return new(elements[first + index], null);
 
-        List<object?> elements = [.. items.Cast<object?>()];
-        var first = elements.Count - children.Count;
-        return first >= 0 ? elements[first + index] : children[index].Get(element);
+        return Reads(children[index], element) ? new(children[index].Get(element), null) : null;
+    }
+
+    private static IEnumerable<object?> Elements(object? collection) =>
+        collection is System.Collections.IEnumerable items ? items.Cast<object?>() : [];
+
+    private static bool Reads(
+        IConfigurationSection child,
+        Type element)
+    {
+        try
+        {
+            child.Get(element);
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
     }
 
     private static Type Underlying(Type type) => Nullable.GetUnderlyingType(type) ?? type;
@@ -244,10 +300,15 @@ public static class SettingsRegistration
         return collectionType.GetProperty(nameof(ICollection<object>.IsReadOnly))?.GetValue(collection) is false;
     }
 
-    // The binder converts a type whose converter reads a string from the section's own value, and binds any other from
-    // its children.
+    // The binder reads a section's own value into a type whose converter reads a string, and into an object or a
+    // byte[] (as Base64) when the section has one; it binds any other from its children.
     private static bool ReadsOneValue(Type type) =>
         TypeDescriptor.GetConverter(Nullable.GetUnderlyingType(type) ?? type).CanConvertFrom(typeof(string));
+
+    private static bool ReadsOneValue(
+        Type type,
+        IConfigurationSection value) =>
+        ReadsOneValue(type) || (value.Value is not null && (type == typeof(object) || type == typeof(byte[])));
 
     // What a list, an array or a dictionary binds each of its children to; null for an object.
     private static Type? ElementType(Type type)
@@ -277,6 +338,11 @@ public static class SettingsRegistration
         Type definition) =>
         candidate.IsGenericType && candidate.GetGenericTypeDefinition() == definition;
 
+    // An element the binder read, and what its collection held under the same key before binding.
+    private sealed record BoundElement(
+        object? Value,
+        object? Prior);
+
     private sealed class CompleteSection<TSettings>(
         string name,
         IConfigurationSection bound,
@@ -294,7 +360,7 @@ public static class SettingsRegistration
             List<string> missing = [.. MissingMembers(bound, options, prior, section, [options.GetType()])];
             if (missing.Count == 0) return ValidateOptionsResult.Success;
 
-            return ValidateOptionsResult.Fail(missing.Select(path => $"The setting {path} is missing."));
+            return ValidateOptionsResult.Fail(missing);
         }
     }
 }
