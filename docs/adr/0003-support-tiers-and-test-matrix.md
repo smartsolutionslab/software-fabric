@@ -104,7 +104,7 @@ Release build run on every push, first, as the fast stage. Of
 asked for that pack, by a record of the packs each class asked for that a
 full run on `main` uploads as an artifact of its run; a change to a test
 class runs it, the classes that name it and the classes that read the test
-sources; documentation runs none; anything else, the generator, the catalog,
+sources or the test assembly; documentation runs none; anything else, the generator, the catalog,
 a base pack, the build scripts and the workflows among them, runs every
 class, and so does a record that is missing or of another state of the
 repository. The profile jobs already ran only the profiles a change affects

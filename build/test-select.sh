@@ -9,9 +9,11 @@
 #   2. tests/Fabric.Packs.Tests/<Name>Tests.cs, directly in that directory: selects that class and every test class
 #      whose source names it, since classes call each other's helpers; those are followed in turn, to the last. A
 #      deleted file selects only the classes that name it. A file that holds no test ([Fact] or [Theory]) is a helper
-#      under a test's name, and selects everything. Any such path also selects the test classes that read the test
-#      sources themselves, the guards that scan them (PackUseOfTheGeneratorTests): those whose source holds the
-#      pattern they scan with, "*.cs" in double quotes.
+#      under a test's name, and selects everything. Any such path, a deleted file's too, also selects the guards any
+#      test class's file can alter: the test classes that read the test sources (PackUseOfTheGeneratorTests), those
+#      whose source holds a pattern of C# files in double quotes, "*.cs", "*Tests.cs", in general an asterisk, then
+#      letters, digits and dots, then .cs; and the test classes that read the test assembly's own tests
+#      (TestShardTests, TestSplitTests), those whose source takes it through a test class, typeof(<Name>Tests).Assembly.
 #   3. A file of an option's pack, one with a pack.yaml above it outside packs/base/ (as build/complete-profiles.sh
 #      finds it): selects the classes the pack record says asked for that option's pack, or read every pack (*), and
 #      every test class the record does not know. A pack asked for outside any test class (the record's * line)
@@ -157,9 +159,9 @@ while [ -s "$work/queue" ]; do
   sort -u "$work/next" > "$work/queue"
 done
 
-# A guard that scans the test sources can be altered by any of them.
+# A guard that scans the test sources, or lists the test assembly's tests, can be altered by any test class's file.
 if [ -s "$work/files" ]; then
-  named_like_tests -F -e '"*.cs"' >> "$work/namers"
+  named_like_tests -E -e '"\*[A-Za-z0-9.]*\.cs"|typeof\([A-Za-z0-9_]+Tests\)\.Assembly' >> "$work/namers"
 fi
 
 # What changed, for the reason: the options, then the test classes' files; the first ten, and how many more.
