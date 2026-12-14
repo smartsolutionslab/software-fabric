@@ -4,8 +4,9 @@ namespace Fabric.Packs.Tests;
 /// A pull request runs the tests its change can alter (#987, rule 5). build/test-select.sh places each changed path:
 /// documentation selects nothing, a test class's file selects that class and every class whose source names it, an
 /// option's pack selects the classes the pack record says used it, and anything else, or anything the record cannot
-/// answer, selects everything. A changed test class also selects the classes that read the test sources themselves.
-/// Each case runs the script on a small tree of its own.
+/// answer, selects everything. A changed test class also selects the classes that read the test sources themselves,
+/// by a glob of C# sources, or the test assembly, taken through one of its own test classes.
+/// Each case runs the script on a small tree of its own, but the last ones, which ask about this repository's guards.
 /// </summary>
 public sealed class TestSelectTests : IDisposable
 {
@@ -13,6 +14,7 @@ public sealed class TestSelectTests : IDisposable
     private const string B = "Fabric.Packs.Tests.BTests";
     private const string C = "Fabric.Packs.Tests.CTests";
     private const string Scan = "Fabric.Packs.Tests.ScanTests";
+    private const string Guard = "Fabric.Packs.Tests.GuardTests";
     private const string Inputs = "1111111111111111111111111111111111111111111111111111111111111111";
     private const string StaleRecord = "everything the pack record is missing or of another state of the repository";
 
@@ -141,6 +143,140 @@ public sealed class TestSelectTests : IDisposable
         exitCode.ShouldBe(0, errors);
         lines[0].ShouldStartWith("selected ", Case.Sensitive, errors);
         lines[1..].ShouldBe([A, B], "no test source changed, so a class that reads them is selected only by the packs it used.");
+    }
+
+    [Theory]
+    [InlineData("Tests.cs")]
+    [InlineData(".Tests.cs")]
+    [InlineData("V2.g.cs")]
+    public void A_changed_test_class_also_selects_the_classes_that_read_the_sources_with_another_pattern_of_CSharp_files(string ending)
+    {
+        // TestSplitTests lists the test classes' files by the end of their names: a guard is known by any double-quoted
+        // glob of C# sources, an asterisk, then letters, digits and dots, then .cs.
+        WriteGuard($"Directory.GetFiles(Sources, \"*{ending}\").ShouldNotBeEmpty()");
+
+        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/CTests.cs"), Record(Inputs), "--inputs", Inputs);
+
+        exitCode.ShouldBe(0, errors);
+        lines[0].ShouldStartWith("selected ", Case.Sensitive, errors);
+        lines[1..].ShouldBe([C, Guard], errors);
+    }
+
+    [Theory]
+    [InlineData("GuardTests")]
+    [InlineData("ATests")]
+    public void A_changed_test_class_also_selects_the_classes_that_take_the_test_assembly_through_a_test_class(string through)
+    {
+        // TestShardTests and TestSplitTests list the assembly's own tests (-list methods): adding, removing or
+        // renaming any test alters them.
+        WriteGuard($"DotNet.Run(Root, typeof({through}).Assembly.Location, \"-list\", \"methods\").ShouldNotBeNull()");
+
+        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/CTests.cs"), Record(Inputs), "--inputs", Inputs);
+
+        exitCode.ShouldBe(0, errors);
+        lines[0].ShouldStartWith("selected ", Case.Sensitive, errors);
+        lines[1..].ShouldBe([C, Guard], errors);
+    }
+
+    [Theory]
+    [InlineData("glob")]
+    [InlineData("assembly")]
+    public void A_deleted_test_class_also_selects_the_classes_that_read_the_test_sources_or_the_test_assembly(string reading)
+    {
+        // The case of #987's review: the deleted class is still named in build/test-shards.txt, and only the guard
+        // that lists the assembly's tests says so.
+        WriteGuard(reading == "glob" ? "Directory.GetFiles(Sources, \"*Tests.cs\").ShouldNotBeEmpty()" : $"DotNet.Run(Root, typeof({nameof(Guard)}Tests).Assembly.Location).ShouldNotBeNull()");
+        File.Delete(Path.Combine(tree, "tests", "Fabric.Packs.Tests", "CTests.cs"));
+
+        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/CTests.cs"), Record(Inputs), "--inputs", Inputs);
+
+        exitCode.ShouldBe(0, errors);
+        lines[0].ShouldStartWith("selected ", Case.Sensitive, errors);
+        lines[1..].ShouldBe([Guard], errors);
+    }
+
+    [Theory]
+    [InlineData("Directory.GetFiles(Sources, \"*.csproj\").ShouldNotBeEmpty()")]
+    [InlineData("Directory.GetFiles(Sources, \"*.cshtml\").ShouldNotBeEmpty()")]
+    [InlineData("Directory.GetFiles(Sources, \"*.ts\").ShouldNotBeEmpty()")]
+    [InlineData("Directory.GetFiles(Sources, \"Tests.cs\").ShouldNotBeEmpty()")]
+    [InlineData("Helper.Help(); // reads *Tests.cs files of '*Tests.cs' kind")]
+    [InlineData("typeof(Helper).Assembly.Location.ShouldNotBeNull()")]
+    [InlineData("typeof(string).Assembly.Location.ShouldNotBeNull()")]
+    [InlineData("typeof(TestsOfHelper).Assembly.Location.ShouldNotBeNull()")]
+    [InlineData("Helper.Assembly.Location.ShouldNotBeNull()")]
+    public void A_class_that_reads_neither_the_CSharp_sources_nor_the_test_assembly_is_not_selected_with_a_changed_test_class(string body)
+    {
+        WriteGuard(body);
+
+        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/CTests.cs"), Record(Inputs), "--inputs", Inputs);
+
+        exitCode.ShouldBe(0, errors);
+        lines[0].ShouldStartWith("selected ", Case.Sensitive, errors);
+        lines[1..].ShouldBe([C], errors);
+    }
+
+    [Fact]
+    public void A_helper_that_takes_the_test_assembly_is_no_test_class_to_select()
+    {
+        WriteTree("tests/Fabric.Packs.Tests/Lister.cs", $"internal static class Lister\n{{\n    public static string Tests => typeof({nameof(A)}Tests).Assembly.Location + \"*Tests.cs\";\n}}\n");
+
+        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/CTests.cs"), Record(Inputs), "--inputs", Inputs);
+
+        exitCode.ShouldBe(0, errors);
+        lines[1..].ShouldBe([C], errors);
+    }
+
+    [Fact]
+    public void A_changed_pack_or_documentation_alone_does_not_select_the_classes_that_read_the_test_assembly()
+    {
+        WriteGuard($"DotNet.Run(Root, typeof({nameof(Guard)}Tests).Assembly.Location, Directory.GetFiles(Sources, \"*Tests.cs\")).ShouldNotBeNull()");
+        var record = Record(Inputs, $"{A}\tbackend.x", $"{B}\t", $"{C}\t", $"{Guard}\tbackend.y");
+
+        var (exitCode, lines, errors) = Select(Changed("packs/backend/x/t", "docs/a.md"), record, "--inputs", Inputs);
+
+        exitCode.ShouldBe(0, errors);
+        lines[0].ShouldStartWith("selected ", Case.Sensitive, errors);
+        lines[1..].ShouldBe([A], "no test source changed, so a class that reads the test assembly is selected only by the packs it used.");
+    }
+
+    [Fact]
+    public void In_this_repository_a_changed_test_class_selects_the_guards_of_the_shards_and_the_split()
+    {
+        // CoverageGateTests is a class no other names; build/test-shards.txt and the split's times name every class.
+        const string Changes = "tests/Fabric.Packs.Tests/CoverageGateTests.cs";
+        File.Exists(Path.Combine(Repository.Root, Changes)).ShouldBeTrue();
+
+        var (exitCode, lines, errors) = SelectIn(Repository.Root, Changed(Changes), Record(Inputs), "--inputs", Inputs);
+
+        exitCode.ShouldBe(0, errors);
+        lines[0].ShouldBe("selected CoverageGateTests.cs changed", errors);
+        lines[1..].ShouldContain("Fabric.Packs.Tests.CoverageGateTests", errors);
+        lines[1..].ShouldContain("Fabric.Packs.Tests.PackUseOfTheGeneratorTests", errors);
+        lines[1..].ShouldContain("Fabric.Packs.Tests.TestShardTests", errors);
+        lines[1..].ShouldContain("Fabric.Packs.Tests.TestSplitTests", errors);
+    }
+
+    [Fact]
+    public void In_this_repository_a_deleted_test_class_selects_the_guards_of_the_shards_and_the_split()
+    {
+        // This repository's test classes without the one the change deletes: the copy stands for the pull request.
+        const string Deleted = "CoverageGateTests.cs";
+        var sources = Path.Combine(Repository.Root, "tests", "Fabric.Packs.Tests");
+        var copy = Directory.CreateDirectory(Path.Combine(work, "repository", "tests", "Fabric.Packs.Tests")).FullName;
+        foreach (var source in Directory.GetFiles(sources).Where(source => Path.GetExtension(source) == ".cs" && Path.GetFileName(source) != Deleted))
+        {
+            File.Copy(source, Path.Combine(copy, Path.GetFileName(source)));
+        }
+
+        var (exitCode, lines, errors) = SelectIn(Path.Combine(work, "repository"), Changed($"tests/Fabric.Packs.Tests/{Deleted}"), Record(Inputs), "--inputs", Inputs);
+
+        exitCode.ShouldBe(0, errors);
+        lines[0].ShouldBe("selected CoverageGateTests.cs changed", errors);
+        lines[1..].ShouldNotContain("Fabric.Packs.Tests.CoverageGateTests", errors);
+        lines[1..].ShouldContain("Fabric.Packs.Tests.PackUseOfTheGeneratorTests", errors);
+        lines[1..].ShouldContain("Fabric.Packs.Tests.TestShardTests", errors);
+        lines[1..].ShouldContain("Fabric.Packs.Tests.TestSplitTests", errors);
     }
 
     [Fact]
@@ -295,13 +431,17 @@ public sealed class TestSelectTests : IDisposable
     private static string Errors(string stderr) => File.Exists(stderr) ? File.ReadAllText(stderr) : string.Empty;
 
     /// <summary>Runs the script on the tree with the changed paths, the options before the record, and the record.</summary>
-    private (int ExitCode, string[] Lines, string Errors) Select(string changed, string record, params string[] options)
+    private (int ExitCode, string[] Lines, string Errors) Select(string changed, string record, params string[] options) =>
+        SelectIn(tree, changed, record, options);
+
+    /// <summary>Runs the script on a repository with the changed paths, the options before the record, and the record.</summary>
+    private (int ExitCode, string[] Lines, string Errors) SelectIn(string repository, string changed, string record, params string[] options)
     {
         var stderr = Path.Combine(work, "stderr.txt");
         var (exitCode, output) = Shell.Run(
             Repository.Root,
             "bash",
-            ["-c", "build/test-select.sh \"$@\" 2> \"$0\"", stderr, "--repository", tree, "--changed", changed, .. options, record]);
+            ["-c", "build/test-select.sh \"$@\" 2> \"$0\"", stderr, "--repository", repository, "--changed", changed, .. options, record]);
         var errors = Errors(stderr);
         string[] lines = [.. output.Split('\n').Where(line => line.Length > 0)];
         lines.ShouldNotBeEmpty($"exit code {exitCode}: {errors}");
@@ -328,6 +468,10 @@ public sealed class TestSelectTests : IDisposable
         WriteTree(
             "tests/Fabric.Packs.Tests/ScanTests.cs",
             "public sealed class ScanTests\n{\n    [Fact]\n    public void It_runs() => Directory.EnumerateFiles(Sources, \"*.cs\", SearchOption.AllDirectories).ShouldNotBeEmpty();\n}\n");
+
+    /// <summary>GuardTests, a test class whose one test is the statement; no class of the tree names it, nor it one of them.</summary>
+    private void WriteGuard(string statement) =>
+        WriteTree("tests/Fabric.Packs.Tests/GuardTests.cs", $"public sealed class GuardTests\n{{\n    [Fact]\n    public void It_runs() => {statement};\n}}\n");
 
     private void WriteTree(string relativePath, string content)
     {

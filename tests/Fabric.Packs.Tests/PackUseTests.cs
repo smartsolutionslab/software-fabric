@@ -113,6 +113,47 @@ public sealed class PackUseTests : IDisposable
         Directory.EnumerateFileSystemEntries(work).ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task Several_logs_on_one_file_written_at_the_same_time_lose_no_line_and_tear_none()
+    {
+        // The stand-in for several processes (a test runner and the runners it starts inherit FABRIC_PACK_USE): each
+        // log has its own lock and opens the file itself, so nothing in this process orders their writes.
+        const int Writers = 8;
+        const int PairsEach = 2000;
+        var path = Path.Combine(work, "pack-use-shared.tsv");
+        var logs = Enumerable.Range(0, Writers).Select(_ => new PackUseLog(path)).ToArray();
+        using var together = new Barrier(Writers);
+
+        var writers = logs
+            .Select((log, writer) => Task.Factory.StartNew(
+                () =>
+                {
+                    together.SignalAndWait();
+                    for (var pair = 0; pair < PairsEach; pair++)
+                    {
+                        log.Record($"Fabric.Packs.Tests.Writer{writer}Tests", $"backend.option-{writer}-{pair}");
+                    }
+                },
+                CancellationToken.None,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default))
+            .ToArray();
+        await Task.WhenAll(writers).WaitAsync(TestContext.Current.CancellationToken);
+
+        var recorded = Enumerable.Range(0, Writers)
+            .SelectMany(writer => Enumerable.Range(0, PairsEach).Select(pair => $"Fabric.Packs.Tests.Writer{writer}Tests\tbackend.option-{writer}-{pair}"))
+            .ToHashSet(StringComparer.Ordinal);
+        var content = File.ReadAllText(path);
+        var lines = content.Split('\n')[..^1];
+        string[] torn = [.. lines.Where(line => !recorded.Contains(line))];
+        string[] lost = [.. recorded.Except(lines, StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+
+        content.ShouldEndWith("\n");
+        torn.Length.ShouldBe(0, $"{torn.Length} of {lines.Length} lines are no pair that was recorded; the first: {string.Join(" | ", torn.Take(3))}");
+        lost.Length.ShouldBe(0, $"{lost.Length} of {recorded.Count} recorded pairs are not in the file; the first: {string.Join(" | ", lost.Take(3))}");
+        lines.Length.ShouldBe(recorded.Count, "each pair is in the file once.");
+    }
+
     /// <summary>Reads all of the packs in one of the ways a dictionary offers, and returns how many there are.</summary>
     private static int Read(RecordedPacks packs, string reading) => reading switch
     {

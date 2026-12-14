@@ -4,7 +4,9 @@ namespace Fabric.Packs.Tests;
 /// The pack record says which packs each test class used (#987, rule 5); it holds only for the state of the repository
 /// it was recorded from. build/test-inputs.sh prints the fingerprint of everything that can change which packs a class
 /// uses: every tracked file but documentation, the Markdown files at the root and the option packs, whose changes the
-/// record itself answers. Each case commits one change in a repository of its own.
+/// record itself answers. An option pack's manifest (pack.yaml) is in it all the same: it decides which other packs a
+/// selection brings, which the record of an earlier state cannot answer. Each case commits one change in a repository
+/// of its own.
 /// </summary>
 public sealed class TestInputsTests : IDisposable
 {
@@ -17,7 +19,15 @@ public sealed class TestInputsTests : IDisposable
     {
         repository = Directory.CreateDirectory(Path.Combine(work, "repository")).FullName;
         Git("init", "--quiet");
-        foreach (var path in (string[])["docs/x", "README.md", "packs/backend/x/t", "packs/backend/x/pack.yaml", "src/x", "src/notes.md", "packs/base/core/t", "tests/a", "build/x"])
+        string[] paths =
+        [
+            "docs/x", "README.md", "src/x", "src/notes.md", "tests/a", "build/x",
+            "packs/base/core/t", "packs/base/core/pack.yaml",
+            "packs/backend/x/pack.yaml", "packs/backend/x/t", "packs/backend/x/templates/a.cs", "packs/backend/x/docs/adr.md", "packs/backend/x/gates/gate.sh",
+            "packs/backend/x/docs/not-pack.yaml",
+            "packs/frontend/z/pack.yaml", "packs/frontend/z/t",
+        ];
+        foreach (var path in paths)
         {
             Write(path, "first\n");
         }
@@ -50,7 +60,11 @@ public sealed class TestInputsTests : IDisposable
     [InlineData("docs/x")]
     [InlineData("README.md")]
     [InlineData("packs/backend/x/t")]
-    [InlineData("packs/backend/x/pack.yaml")]
+    [InlineData("packs/backend/x/templates/a.cs")]
+    [InlineData("packs/backend/x/docs/adr.md")]
+    [InlineData("packs/backend/x/gates/gate.sh")]
+    [InlineData("packs/backend/x/docs/not-pack.yaml")]
+    [InlineData("packs/frontend/z/t")]
     public void A_commit_that_changes_only_what_the_record_answers_or_no_test_reads_keeps_the_fingerprint(string path)
     {
         var before = Inputs();
@@ -64,6 +78,7 @@ public sealed class TestInputsTests : IDisposable
     [InlineData("src/x")]
     [InlineData("src/notes.md")]
     [InlineData("packs/base/core/t")]
+    [InlineData("packs/base/core/pack.yaml")]
     [InlineData("tests/a")]
     [InlineData("build/x")]
     public void A_commit_that_changes_anything_else_changes_the_fingerprint(string path)
@@ -73,6 +88,60 @@ public sealed class TestInputsTests : IDisposable
         Commit();
 
         Inputs().ShouldNotBe(before, $"{path} changed");
+    }
+
+    [Theory]
+    [InlineData("packs/backend/x/pack.yaml")]
+    [InlineData("packs/frontend/z/pack.yaml")]
+    public void A_commit_that_changes_an_option_packs_manifest_changes_the_fingerprint(string path)
+    {
+        // The manifest says which other packs a selection brings (#987): a record of the state before it changed
+        // does not know the classes that use a pack through it now.
+        var before = Inputs();
+        Write(path, "option: x\nbrings: [backend.y]\n");
+        Commit();
+
+        Inputs().ShouldNotBe(before, $"{path} changed");
+    }
+
+    [Fact]
+    public void A_commit_that_adds_an_option_packs_manifest_changes_the_fingerprint_and_its_other_files_do_not()
+    {
+        var before = Inputs();
+        Write("packs/frontend/y/t", "first\n");
+        Write("packs/frontend/y/docs/adr.md", "first\n");
+        Commit();
+        var beside = Inputs();
+        Write("packs/frontend/y/pack.yaml", "first\n");
+        Commit();
+
+        beside.ShouldBe(before, "a template and a document of a new pack");
+        Inputs().ShouldNotBe(before, "packs/frontend/y/pack.yaml was added");
+    }
+
+    [Fact]
+    public void A_commit_that_removes_an_option_packs_manifest_changes_the_fingerprint_and_its_other_files_do_not()
+    {
+        var before = Inputs();
+        File.Delete(Path.Combine(repository, "packs", "frontend", "z", "t"));
+        Commit();
+        var beside = Inputs();
+        File.Delete(Path.Combine(repository, "packs", "frontend", "z", "pack.yaml"));
+        Commit();
+
+        beside.ShouldBe(before, "a template of the pack was removed");
+        Inputs().ShouldNotBe(before, "packs/frontend/z/pack.yaml was removed");
+    }
+
+    [Fact]
+    public void A_manifest_that_moves_to_another_option_changes_the_fingerprint()
+    {
+        var before = Inputs();
+        File.Delete(Path.Combine(repository, "packs", "frontend", "z", "pack.yaml"));
+        Write("packs/frontend/w/pack.yaml", "first\n");
+        Commit();
+
+        Inputs().ShouldNotBe(before, "the same manifest is another option's now");
     }
 
     [Fact]
