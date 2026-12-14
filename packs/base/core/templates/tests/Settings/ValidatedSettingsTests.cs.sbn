@@ -314,7 +314,7 @@ public class ValidatedSettingsTests
     }
 
     {{ test_attribute }}
-    public async Task A_read_only_set_keeps_one_of_two_equal_elements_and_one_the_binder_never_fills_needs_none()
+    public async Task A_read_only_set_keeps_one_of_two_equal_elements_and_what_the_binder_never_fills_needs_none()
     {
         using var host = ShapesHost(Shapes());
 
@@ -323,6 +323,7 @@ public class ValidatedSettingsTests
         var shapes = host.Services.GetRequiredService<IOptions<ShapeSettings>>().Value;
         {{ `shapes.Tags.Count` | should_be `1` }};
         {{ `shapes.Codes.Count` | should_be `0` }};
+        {{ `shapes.Pending.Count` | should_be `0` }};
         await host.StopAsync({{ test_cancellation_token }});
     }
 
