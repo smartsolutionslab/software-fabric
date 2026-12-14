@@ -1,0 +1,534 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+
+namespace {{ namespace }}.Settings.Tests;
+
+/// <summary>
+/// Limits and durations from configuration: bound to a settings class, checked against its data annotations when the host
+/// starts, so a host with a missing or wrong value does not start, naming it, rather than failing at its first use.
+/// </summary>
+public class ValidatedSettingsTests
+{
+    {{ test_attribute }}
+    public async Task A_host_with_values_in_range_starts_and_reads_them()
+    {
+        using var host = Host(new() { ["Exports:MaxRows"] = "500", ["Exports:Timeout"] = "00:00:30" });
+
+        await host.StartAsync({{ test_cancellation_token }});
+
+        var limits = host.Services.GetRequiredService<IOptions<ExportLimits>>().Value;
+        {{ `limits.MaxRows` | should_be `500` }};
+        {{ `limits.Timeout` | should_be `TimeSpan.FromSeconds(30)` }};
+        await host.StopAsync({{ test_cancellation_token }});
+    }
+
+    {{ test_attribute }}
+    public async Task A_host_without_the_section_does_not_start_and_names_what_is_missing()
+    {
+        using var host = Host([]);
+
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `Names(refused.Message, "MaxRows")` | should_be_true `refused.Message` }};
+        {{ `Names(refused.Message, "Timeout")` | should_be_true `refused.Message` }};
+    }
+
+    {{ test_attribute }}
+    public async Task A_duration_out_of_range_stops_the_host_naming_it()
+    {
+        using var host = Host(new() { ["Exports:MaxRows"] = "500", ["Exports:Timeout"] = "01:00:00" });
+
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `Names(refused.Message, "Timeout")` | should_be_true `refused.Message` }};
+        {{ `Names(refused.Message, "MaxRows")` | should_be_false `refused.Message` }};
+    }
+
+    {{ test_attribute }}
+    public async Task A_host_without_the_section_does_not_start_even_when_the_annotations_would_accept_the_defaults()
+    {
+        using var host = ImportsHost([]);
+
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `Names(refused.Message, "Imports:MaxRows")` | should_be_true `refused.Message` }};
+        {{ `Names(refused.Message, "Imports:Timeout")` | should_be_true `refused.Message` }};
+    }
+
+    {{ test_attribute }}
+    public async Task A_host_missing_one_value_does_not_start_and_names_only_that_value()
+    {
+        using var host = ImportsHost(new() { ["Imports:MaxRows"] = "100" });
+
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `Names(refused.Message, "Imports:Timeout")` | should_be_true `refused.Message` }};
+        {{ `Names(refused.Message, "Imports:MaxRows")` | should_be_false `refused.Message` }};
+    }
+
+    {{ test_attribute }}
+    public async Task A_duration_given_only_as_a_child_key_is_missing()
+    {
+        using var host = ImportsHost(new() { ["Imports:MaxRows"] = "100", ["Imports:Timeout:Unexpected"] = "x" });
+
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `Names(refused.Message, "Imports:Timeout")` | should_be_true `refused.Message` }};
+        {{ `Names(refused.Message, "Imports:MaxRows")` | should_be_false `refused.Message` }};
+    }
+
+    {{ test_attribute }}
+    public async Task A_host_with_nested_settings_and_collections_of_settings_starts_and_reads_them()
+    {
+        using var host = ArchivesHost(Archives());
+
+        await host.StartAsync({{ test_cancellation_token }});
+
+        var archives = host.Services.GetRequiredService<IOptions<ArchiveSettings>>().Value;
+        {{ `archives.Limits.Retry.Delay` | should_be `TimeSpan.FromSeconds(2)` }};
+        {{ `archives.Targets.Single().Name` | should_be `"cold"` }};
+        {{ `archives.Mirrors["eu"].Timeout` | should_be `TimeSpan.FromSeconds(45)` }};
+        await host.StopAsync({{ test_cancellation_token }});
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `"Archives:Limits:Timeout"` }}
+    {{ test_case_attribute `"Archives:Limits:Retry:Delay"` }}
+    {{ test_case_attribute `"Archives:Targets:0:Timeout"` }}
+    {{ test_case_attribute `"Archives:Mirrors:eu:Name"` }}
+    public async Task A_value_missing_inside_nested_settings_stops_the_host_naming_its_path(string missing)
+    {
+        var settings = Archives();
+        settings.Remove(missing);
+        using var host = ArchivesHost(settings);
+
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `Names(refused.Message, missing)` | should_be_true `refused.Message` }};
+        {{ `Names(refused.Message, "Archives:Limits:MaxRows")` | should_be_false `refused.Message` }};
+    }
+
+    {{ test_attribute }}
+    public async Task Settings_the_binder_fills_without_a_setter_are_read_and_those_it_cannot_fill_need_no_value()
+    {
+        using var host = BatchesHost(Batches());
+
+        await host.StartAsync({{ test_cancellation_token }});
+
+        var batches = host.Services.GetRequiredService<IOptions<BatchSettings>>().Value;
+        {{ `batches.Retry.Delay` | should_be `TimeSpan.FromSeconds(2)` }};
+        {{ `batches.Backoff.Delay` | should_be `TimeSpan.FromSeconds(5)` }};
+        {{ `batches.Targets.Single().Name` | should_be `"cold"` }};
+        {{ `batches.Mirrors["eu"].Name` | should_be `"eu-west"` }};
+        {{ `batches.Replicas.Single().Name` | should_be `"warm"` }};
+        await host.StopAsync({{ test_cancellation_token }});
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `"Batches:Retry:Delay"` }}
+    {{ test_case_attribute `"Batches:Backoff:Delay"` }}
+    {{ test_case_attribute `"Batches:Targets:0:Timeout"` }}
+    {{ test_case_attribute `"Batches:Mirrors:eu:Timeout"` }}
+    {{ test_case_attribute `"Batches:Replicas:0:Timeout"` }}
+    public async Task A_value_missing_inside_settings_the_binder_fills_without_a_setter_stops_the_host(string missing)
+    {
+        var settings = Batches();
+        settings.Remove(missing);
+        using var host = BatchesHost(settings);
+
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `Names(refused.Message, missing)` | should_be_true `refused.Message` }};
+        {{ `Names(refused.Message, "Batches:Retry:Attempts")` | should_be_false `refused.Message` }};
+    }
+
+    {{ test_attribute }}
+    public async Task A_tree_of_settings_ends_where_its_configuration_ends()
+    {
+        using var host = TreeHost(Tree());
+
+        await host.StartAsync({{ test_cancellation_token }});
+
+        var tree = host.Services.GetRequiredService<IOptions<SettingsNode>>().Value;
+        {{ `(tree.Child?.Child?.Limit)` | should_be `3` }};
+        {{ `(tree.Child?.Child?.Child)` | should_be_null }};
+        {{ `tree.Branches.Single().Branches.Single().Limit` | should_be `6` }};
+        await host.StopAsync({{ test_cancellation_token }});
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `"Tree:Child:Child:Limit"` }}
+    {{ test_case_attribute `"Tree:Child:Branches:0:Limit"` }}
+    {{ test_case_attribute `"Tree:Branches:0:Branches:0:Limit"` }}
+    public async Task A_value_missing_below_a_repeated_settings_type_stops_the_host(string missing)
+    {
+        var settings = Tree();
+        settings.Remove(missing);
+        using var host = TreeHost(settings);
+
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `Names(refused.Message, missing)` | should_be_true `refused.Message` }};
+        {{ `Names(refused.Message, "Tree:Limit")` | should_be_false `refused.Message` }};
+    }
+
+    {{ test_attribute }}
+    public async Task Settings_built_through_a_constructor_are_read()
+    {
+        using var host = FleetHost(Fleet());
+
+        await host.StartAsync({{ test_cancellation_token }});
+
+        var fleet = host.Services.GetRequiredService<IOptions<FleetSettings>>().Value;
+        {{ `(fleet.Primary?.Name)` | should_be `"main"` }};
+        {{ `(fleet.Gateway?.Host)` | should_be `"gateway.local"` }};
+        {{ `fleet.Targets.Single().Limit` | should_be `4` }};
+        {{ `fleet.Archive.Single().Name` | should_be `"cold"` }};
+        {{ `fleet.Mirrors["eu"].Limit` | should_be `6` }};
+        {{ `(fleet.Station?.Relay.Host)` | should_be `"relay.local"` }};
+        {{ `(fleet.Station?.Relay.Port)` | should_be `8443` }};
+        await host.StopAsync({{ test_cancellation_token }});
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `"Fleet:Primary:Name"` }}
+    {{ test_case_attribute `"Fleet:Primary:Limit"` }}
+    {{ test_case_attribute `"Fleet:Gateway:Host"` }}
+    {{ test_case_attribute `"Fleet:Gateway:Port"` }}
+    {{ test_case_attribute `"Fleet:Targets:0:Name"` }}
+    {{ test_case_attribute `"Fleet:Targets:0:Limit"` }}
+    {{ test_case_attribute `"Fleet:Archive:0:Limit"` }}
+    {{ test_case_attribute `"Fleet:Mirrors:eu:Limit"` }}
+    public async Task A_value_missing_from_settings_built_through_a_constructor_stops_the_host(string missing)
+    {
+        var settings = Fleet();
+        settings.Remove(missing);
+        using var host = FleetHost(settings);
+
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `Names(refused.Message, missing)` | should_be_true `refused.Message` }};
+        {{ `Names(refused.Message, "Fleet:Mirrors:eu:Name")` | should_be_false `refused.Message` }};
+    }
+
+    {{ test_attribute }}
+    public async Task A_section_present_but_empty_is_missing()
+    {
+        var settings = Fleet();
+        settings.Remove("Fleet:Primary:Name");
+        settings.Remove("Fleet:Primary:Limit");
+        settings["Fleet:Primary"] = string.Empty;
+        using var host = FleetHost(settings);
+
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `Names(refused.Message, "Fleet:Primary")` | should_be_true `refused.Message` }};
+    }
+
+    {{ test_attribute }}
+    public async Task Settings_only_a_constructor_can_build_do_not_start_the_host()
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Endpoint:Name"] = "main" });
+        builder.Services.AddValidatedSettings<Endpoint>(builder.Configuration, "Endpoint");
+        using var host = builder.Build();
+
+        await {{ should_throw_async "MissingMethodException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+    }
+
+    {{ test_attribute }}
+    public async Task A_key_given_as_one_Base64_value_is_read()
+    {
+        using var host = CodecHost(Codec());
+
+        await host.StartAsync({{ test_cancellation_token }});
+
+        var codec = host.Services.GetRequiredService<IOptions<CodecSettings>>().Value;
+        {{ `string.Join(",", codec.Key)` | should_be `"1,2,3"` }};
+        {{ `codec.Quotas["eu"]` | should_be `5` }};
+        {{ `codec.Sizes.Single()` | should_be `7` }};
+        await host.StopAsync({{ test_cancellation_token }});
+    }
+
+    {{ test_attribute }}
+    public async Task A_key_that_is_not_Base64_stops_the_host_naming_it()
+    {
+        var settings = Codec();
+        settings["Codec:Key"] = "not Base64!";
+        using var host = CodecHost(settings);
+
+        var refused = await {{ should_throw_async "InvalidOperationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `Names(refused.Message, "Codec:Key")` | should_be_true `refused.Message` }};
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `"Codec:Quotas:eu", "not-an-int"` }}
+    {{ test_case_attribute `"Codec:Sizes:0", "seven"` }}
+    public async Task An_element_the_binder_cannot_read_stops_the_host_naming_it(
+        string setting,
+        string value)
+    {
+        var settings = Codec();
+        settings[setting] = value;
+        using var host = CodecHost(settings);
+
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `Names(refused.Message, setting)` | should_be_true `refused.Message` }};
+    }
+
+    {{ test_attribute }}
+    public async Task An_entry_held_before_binding_and_keys_the_binder_converts_are_read()
+    {
+        using var host = RegionsHost(Regions());
+
+        await host.StartAsync({{ test_cancellation_token }});
+
+        var regions = host.Services.GetRequiredService<IOptions<RegionSettings>>().Value;
+        {{ `regions.Relays["eu"].Host` | should_be `"relay.local"` }};
+        {{ `regions.Relays["eu"].Port` | should_be `8443` }};
+        {{ `regions.Shards[1]` | should_be `5` }};
+        {{ `regions.Shards[2]` | should_be `6` }};
+        {{ `regions.Windows[DayOfWeek.Friday]` | should_be `2` }};
+        await host.StopAsync({{ test_cancellation_token }});
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `"Regions:Relays:eu:Port", "x"` }}
+    {{ test_case_attribute `"Regions:Shards:one", "5"` }}
+    {{ test_case_attribute `"Regions:Windows:someday", "2"` }}
+    public async Task An_entry_the_binder_cannot_read_stops_the_host_naming_it(
+        string setting,
+        string value)
+    {
+        var settings = Regions();
+        settings[setting] = value;
+        using var host = RegionsHost(settings);
+
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `Names(refused.Message, setting)` | should_be_true `refused.Message` }};
+    }
+
+    {{ test_attribute }}
+    public async Task A_read_only_set_keeps_one_of_two_equal_elements_and_what_the_binder_never_fills_needs_none()
+    {
+        using var host = ShapesHost(Shapes());
+
+        await host.StartAsync({{ test_cancellation_token }});
+
+        var shapes = host.Services.GetRequiredService<IOptions<ShapeSettings>>().Value;
+        {{ `shapes.Tags.Count` | should_be `1` }};
+        {{ `shapes.Codes.Count` | should_be `0` }};
+        {{ `shapes.Pending.Count` | should_be `0` }};
+        await host.StopAsync({{ test_cancellation_token }});
+    }
+
+    {{ test_attribute }}
+    public async Task A_dictionary_known_only_by_its_generic_interface_is_read()
+    {
+        using var host = ShapesHost(Shapes());
+
+        await host.StartAsync({{ test_cancellation_token }});
+
+        IDictionary<string, object?> limits = host.Services.GetRequiredService<IOptions<ShapeSettings>>().Value.Limits;
+        {{ `limits["Maximum"]` | should_be `"5"` }};
+        await host.StopAsync({{ test_cancellation_token }});
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `"Shapes:Tags:1"` }}
+    {{ test_case_attribute `"Shapes:Limits:Maximum"` }}
+    public async Task A_blank_value_in_a_set_or_a_generic_dictionary_stops_the_host_naming_it(string setting)
+    {
+        var settings = Shapes();
+        settings[setting] = string.Empty;
+        using var host = ShapesHost(settings);
+
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `Names(refused.Message, setting)` | should_be_true `refused.Message` }};
+    }
+
+    {{ test_attribute }}
+    public async Task Children_under_a_plain_object_the_binder_drops_stop_the_host_naming_it()
+    {
+        var settings = Shapes();
+        settings["Shapes:Limits:Nested:Depth"] = "3";
+        using var host = ShapesHost(settings);
+
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `Names(refused.Message, "Shapes:Limits:Nested")` | should_be_true `refused.Message` }};
+    }
+
+    private static Dictionary<string, string?> Shapes() =>
+        new()
+        {
+            ["Shapes:Tags:0"] = "a",
+            ["Shapes:Tags:1"] = "a",
+            ["Shapes:Codes:0"] = "5",
+            ["Shapes:Codes:1"] = "5",
+            ["Shapes:Limits:Maximum"] = "5",
+        };
+
+    private static IHost ShapesHost(Dictionary<string, string?> settings)
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(settings);
+        builder.Services.AddValidatedSettings<ShapeSettings>(builder.Configuration, "Shapes");
+        return builder.Build();
+    }
+
+    private static Dictionary<string, string?> Regions() =>
+        new()
+        {
+            ["Regions:Relays:eu:Port"] = "8443",
+            ["Regions:Shards:01"] = "5",
+            ["Regions:Shards:+2"] = "6",
+            ["Regions:Windows:friday"] = "2",
+        };
+
+    private static IHost RegionsHost(Dictionary<string, string?> settings)
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(settings);
+        builder.Services.AddValidatedSettings<RegionSettings>(builder.Configuration, "Regions");
+        return builder.Build();
+    }
+
+    // Compared by ordinal, as every assertion library compares: a path named in another case is not the path a user sets.
+    private static bool Names(
+        string message,
+        string setting) =>
+        message.Contains(setting, StringComparison.Ordinal);
+
+    private static Dictionary<string, string?> Codec() =>
+        new()
+        {
+            ["Codec:Key"] = "AQID",
+            ["Codec:Quotas:eu"] = "5",
+            ["Codec:Sizes:0"] = "7",
+        };
+
+    private static IHost CodecHost(Dictionary<string, string?> settings)
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(settings);
+        builder.Services.AddValidatedSettings<CodecSettings>(builder.Configuration, "Codec");
+        return builder.Build();
+    }
+
+    private static Dictionary<string, string?> Tree() =>
+        new()
+        {
+            ["Tree:Label"] = "root",
+            ["Tree:Limit"] = "1",
+            ["Tree:Child:Label"] = "child",
+            ["Tree:Child:Limit"] = "2",
+            ["Tree:Child:Child:Label"] = "grandchild",
+            ["Tree:Child:Child:Limit"] = "3",
+            ["Tree:Child:Branches:0:Label"] = "child branch",
+            ["Tree:Child:Branches:0:Limit"] = "4",
+            ["Tree:Branches:0:Label"] = "branch",
+            ["Tree:Branches:0:Limit"] = "5",
+            ["Tree:Branches:0:Branches:0:Label"] = "twig",
+            ["Tree:Branches:0:Branches:0:Limit"] = "6",
+        };
+
+    private static IHost TreeHost(Dictionary<string, string?> settings)
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(settings);
+        builder.Services.AddValidatedSettings<SettingsNode>(builder.Configuration, "Tree");
+        return builder.Build();
+    }
+
+    private static Dictionary<string, string?> Fleet() =>
+        new()
+        {
+            ["Fleet:Primary:Name"] = "main",
+            ["Fleet:Primary:Limit"] = "2",
+            ["Fleet:Gateway:Host"] = "gateway.local",
+            ["Fleet:Gateway:Port"] = "8080",
+            ["Fleet:Targets:0:Name"] = "warm",
+            ["Fleet:Targets:0:Limit"] = "4",
+            ["Fleet:Archive:0:Name"] = "cold",
+            ["Fleet:Archive:0:Limit"] = "5",
+            ["Fleet:Mirrors:eu:Name"] = "eu-west",
+            ["Fleet:Mirrors:eu:Limit"] = "6",
+            ["Fleet:Station:Name"] = "north",
+            ["Fleet:Station:Relay:Port"] = "8443",
+        };
+
+    private static IHost FleetHost(Dictionary<string, string?> settings)
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(settings);
+        builder.Services.AddValidatedSettings<FleetSettings>(builder.Configuration, "Fleet");
+        return builder.Build();
+    }
+
+    private static Dictionary<string, string?> Batches() =>
+        new()
+        {
+            ["Batches:Retry:Attempts"] = "4",
+            ["Batches:Retry:Delay"] = "00:00:02",
+            ["Batches:Backoff:Attempts"] = "2",
+            ["Batches:Backoff:Delay"] = "00:00:05",
+            ["Batches:Targets:0:Name"] = "cold",
+            ["Batches:Targets:0:Timeout"] = "00:02:00",
+            ["Batches:Mirrors:eu:Name"] = "eu-west",
+            ["Batches:Mirrors:eu:Timeout"] = "00:00:45",
+            ["Batches:Replicas:0:Name"] = "warm",
+            ["Batches:Replicas:0:Timeout"] = "00:01:00",
+        };
+
+    private static IHost BatchesHost(Dictionary<string, string?> settings)
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(settings);
+        builder.Services.AddValidatedSettings<BatchSettings>(builder.Configuration, "Batches");
+        return builder.Build();
+    }
+
+    private static Dictionary<string, string?> Archives() =>
+        new()
+        {
+            ["Archives:Limits:MaxRows"] = "500",
+            ["Archives:Limits:Timeout"] = "00:01:00",
+            ["Archives:Limits:Retry:Attempts"] = "5",
+            ["Archives:Limits:Retry:Delay"] = "00:00:02",
+            ["Archives:Targets:0:Name"] = "cold",
+            ["Archives:Targets:0:Timeout"] = "00:02:00",
+            ["Archives:Mirrors:eu:Name"] = "eu-west",
+            ["Archives:Mirrors:eu:Timeout"] = "00:00:45",
+        };
+
+    private static IHost ArchivesHost(Dictionary<string, string?> settings)
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(settings);
+        builder.Services.AddValidatedSettings<ArchiveSettings>(builder.Configuration, "Archives");
+        return builder.Build();
+    }
+
+    private static IHost ImportsHost(Dictionary<string, string?> settings)
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(settings);
+        builder.Services.AddValidatedSettings<ImportLimits>(builder.Configuration, "Imports");
+        return builder.Build();
+    }
+
+    private static IHost Host(Dictionary<string, string?> settings)
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(settings);
+        builder.Services.AddValidatedSettings<ExportLimits>(builder.Configuration, "Exports");
+        return builder.Build();
+    }
+}

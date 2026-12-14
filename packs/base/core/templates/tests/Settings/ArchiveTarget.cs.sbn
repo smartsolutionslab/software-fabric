@@ -1,0 +1,10 @@
+namespace {{ namespace }}.Settings.Tests;
+
+/// <summary>Where an archive goes, an element of a list or a dictionary of settings.</summary>
+public sealed class ArchiveTarget
+{
+    public string Name { get; init; } = "default";
+
+    [System.ComponentModel.DataAnnotations.Range(typeof(TimeSpan), "00:00:01", "00:10:00")]
+    public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(30);
+}

@@ -1,0 +1,12 @@
+namespace {{ namespace }}.Settings.Tests;
+
+/// <summary>A class whose constructor refuses to build it without a host, as a value object's factory would.</summary>
+public sealed class Relay(string host)
+{
+    public string Host { get; } = string.IsNullOrWhiteSpace(host)
+        ? throw new InvalidOperationException("A relay needs a host.")
+        : host;
+
+    [System.ComponentModel.DataAnnotations.Range(1, 65535)]
+    public int Port { get; init; } = 80;
+}
