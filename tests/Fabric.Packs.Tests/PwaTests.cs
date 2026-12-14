@@ -121,47 +121,86 @@ public sealed class PwaTests
     /// The sign-in's way back to the app, in the order CI met (#944), put where the offline test signs in: the page that
     /// registered the worker leaves for the identity provider while the worker installs, and the page the provider sends
     /// back to is still loading when the worker activates. clients.claim() passes over a page that is still loading.
-    /// The worker's precache request is held to keep it installing; that needs Playwright to route a worker's requests.
+    /// The dev server holds the worker's precache request (<see cref="SignInRaceRun"/>), so the worker stays installing
+    /// for as long as the race needs; every wait is for an event, none for a while.
     /// </summary>
     private const string SignInReturnsWhileTheWorkerInstalls = """
-          let installed = () => {};
-          const installing = new Promise<void>((resolve) => (installed = resolve));
-          await context.route('**/index.html', async (route) => {
-            if (route.request().serviceWorker() !== null) {
-              await installing;
-            }
-            await route.continue();
-          });
-          await page.goto('/');
+          const signInRace = (step: string) => fetch(new URL(`/__sign-in-race/${step}`, process.env.E2E_BASE_URL));
           const registration = () =>
-            page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.installing?.state ?? null);
-          await expect.poll(registration).toBe('installing');
+            page.evaluate(async () => {
+              const registration = await navigator.serviceWorker.getRegistration();
+              return JSON.stringify({
+                registered: registration !== undefined,
+                installing: registration?.installing?.state ?? null,
+                waiting: registration?.waiting?.state ?? null,
+                active: registration?.active?.state ?? null,
+              });
+            });
+          await page.goto('/');
+          await signInRace('precache-requested');
+          await expect.poll(registration).toContain('"installing":"installing"');
           await page.route('**/?code=stand-in', async (route) => {
-            installed();
+            await signInRace('release-precache');
             const [serviceWorker] = context.serviceWorkers();
-            const active = () =>
-              serviceWorker.evaluate(
-                () => (self as unknown as { registration: ServiceWorkerRegistration }).registration.active?.state ?? null,
-              );
-            await expect.poll(active).toBe('activated');
+            await serviceWorker.evaluate(
+              () =>
+                new Promise<void>((resolve) => {
+                  const { registration } = self as unknown as { registration: ServiceWorkerRegistration };
+                  const activated = () => registration.active?.state === 'activated' && resolve();
+                  [registration.installing, registration.waiting, registration.active].forEach((worker) =>
+                    worker?.addEventListener('statechange', activated),
+                  );
+                  activated();
+                }),
+            );
             await route.continue();
           });
           await page.goto('/?code=stand-in');
 
         """;
 
-    /// <summary>Runs the harness spec against the dev server, as the generated CI's e2e step runs the AppHost's.</summary>
+    /// <summary>
+    /// Runs the harness spec against the dev server, as the generated CI's e2e step runs the AppHost's. The server holds
+    /// the worker's precache request, the one request for /index.html (a navigation asks for /), until the spec releases
+    /// it, and tells the spec when it arrives.
+    /// </summary>
     private const string SignInRaceRun = """
         import { spawn } from 'node:child_process';
         import { once } from 'node:events';
         import { createServer } from 'vite';
 
-        const server = await createServer({ server: { port: 0, strictPort: true }, logLevel: 'silent' });
+        let precacheRequested = () => {};
+        const requested = new Promise((resolve) => (precacheRequested = resolve));
+        let releasePrecache = () => {};
+        const released = new Promise((resolve) => (releasePrecache = resolve));
+        const holdThePrecache = {
+          name: 'sign-in-race',
+          configureServer(server) {
+            server.middlewares.use(async (request, response, next) => {
+              const path = new URL(request.url, 'http://localhost').pathname;
+              if (path === '/__sign-in-race/precache-requested') {
+                await requested;
+                response.end();
+              } else if (path === '/__sign-in-race/release-precache') {
+                releasePrecache();
+                response.end();
+              } else {
+                if (path === '/index.html') {
+                  precacheRequested();
+                  await released;
+                }
+                next();
+              }
+            });
+          },
+        };
+
+        const server = await createServer({ plugins: [holdThePrecache], server: { port: 0, strictPort: true }, logLevel: 'silent' });
         await server.listen();
         // Not spawnSync: the dev server answers from this process's event loop.
         const run = spawn('pnpm', ['exec', 'playwright', 'test', 'e2e/sign-in-race.spec.ts', '--reporter=line'], {
           stdio: 'inherit',
-          env: { ...process.env, E2E_BASE_URL: server.resolvedUrls.local[0], PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS: '1' },
+          env: { ...process.env, E2E_BASE_URL: server.resolvedUrls.local[0] },
         });
         const [status] = await once(run, 'exit');
         await server.close();
