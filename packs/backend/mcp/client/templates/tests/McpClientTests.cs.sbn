@@ -172,7 +172,7 @@ public sealed class McpClientTests
         var refused = {{ `checkedCalls` | should_have_single_item }};
         {{ `refused.Server` | should_be `"echo-server"` }};
         {{ `refused.Tool` | should_be `"echo"` }};
-        {{ `refused.Arguments["text"]?.ToString()` | should_be `"hello"` }};
+        {{ ((`refused.Arguments["text"]` | should_not_be_null) + `.ToString()`) | should_be `"hello"` }};
         {{ `response.Text` | should_not_contain `"echo: hello"` }};
         {{ `response.Text` | should_contain `"refused"` }};
     }
