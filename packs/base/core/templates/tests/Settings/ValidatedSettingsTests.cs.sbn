@@ -31,8 +31,8 @@ public class ValidatedSettingsTests
 
         var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
 
-        {{ `refused.Message` | should_contain `"MaxRows"` }};
-        {{ `refused.Message` | should_contain `"Timeout"` }};
+        {{ `refused.Message.Contains("MaxRows", StringComparison.Ordinal)` | should_be_true `refused.Message` }};
+        {{ `refused.Message.Contains("Timeout", StringComparison.Ordinal)` | should_be_true `refused.Message` }};
     }
 
     {{ test_attribute }}
@@ -42,8 +42,8 @@ public class ValidatedSettingsTests
 
         var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
 
-        {{ `refused.Message` | should_contain `"Timeout"` }};
-        {{ `refused.Message` | should_not_contain `"MaxRows"` }};
+        {{ `refused.Message.Contains("Timeout", StringComparison.Ordinal)` | should_be_true `refused.Message` }};
+        {{ `refused.Message.Contains("MaxRows", StringComparison.Ordinal)` | should_be_false `refused.Message` }};
     }
 
     {{ test_attribute }}
@@ -53,8 +53,8 @@ public class ValidatedSettingsTests
 
         var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
 
-        {{ `refused.Message` | should_contain `"Imports:MaxRows"` }};
-        {{ `refused.Message` | should_contain `"Imports:Timeout"` }};
+        {{ `refused.Message.Contains("Imports:MaxRows", StringComparison.Ordinal)` | should_be_true `refused.Message` }};
+        {{ `refused.Message.Contains("Imports:Timeout", StringComparison.Ordinal)` | should_be_true `refused.Message` }};
     }
 
     {{ test_attribute }}
@@ -64,8 +64,8 @@ public class ValidatedSettingsTests
 
         var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
 
-        {{ `refused.Message` | should_contain `"Imports:Timeout"` }};
-        {{ `refused.Message` | should_not_contain `"Imports:MaxRows"` }};
+        {{ `refused.Message.Contains("Imports:Timeout", StringComparison.Ordinal)` | should_be_true `refused.Message` }};
+        {{ `refused.Message.Contains("Imports:MaxRows", StringComparison.Ordinal)` | should_be_false `refused.Message` }};
     }
 
     {{ test_attribute }}
@@ -75,8 +75,8 @@ public class ValidatedSettingsTests
 
         var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
 
-        {{ `refused.Message` | should_contain `"Imports:Timeout"` }};
-        {{ `refused.Message` | should_not_contain `"Imports:MaxRows"` }};
+        {{ `refused.Message.Contains("Imports:Timeout", StringComparison.Ordinal)` | should_be_true `refused.Message` }};
+        {{ `refused.Message.Contains("Imports:MaxRows", StringComparison.Ordinal)` | should_be_false `refused.Message` }};
     }
 
     {{ test_attribute }}
@@ -106,8 +106,8 @@ public class ValidatedSettingsTests
 
         var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
 
-        {{ `refused.Message` | should_contain `missing` }};
-        {{ `refused.Message` | should_not_contain `"Archives:Limits:MaxRows"` }};
+        {{ `refused.Message.Contains(missing, StringComparison.Ordinal)` | should_be_true `refused.Message` }};
+        {{ `refused.Message.Contains("Archives:Limits:MaxRows", StringComparison.Ordinal)` | should_be_false `refused.Message` }};
     }
 
     {{ test_attribute }}
@@ -140,8 +140,8 @@ public class ValidatedSettingsTests
 
         var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
 
-        {{ `refused.Message` | should_contain `missing` }};
-        {{ `refused.Message` | should_not_contain `"Batches:Retry:Attempts"` }};
+        {{ `refused.Message.Contains(missing, StringComparison.Ordinal)` | should_be_true `refused.Message` }};
+        {{ `refused.Message.Contains("Batches:Retry:Attempts", StringComparison.Ordinal)` | should_be_false `refused.Message` }};
     }
 
     {{ test_attribute }}
@@ -170,8 +170,8 @@ public class ValidatedSettingsTests
 
         var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
 
-        {{ `refused.Message` | should_contain `missing` }};
-        {{ `refused.Message` | should_not_contain `"Tree:Limit"` }};
+        {{ `refused.Message.Contains(missing, StringComparison.Ordinal)` | should_be_true `refused.Message` }};
+        {{ `refused.Message.Contains("Tree:Limit", StringComparison.Ordinal)` | should_be_false `refused.Message` }};
     }
 
     {{ test_attribute }}
@@ -209,8 +209,8 @@ public class ValidatedSettingsTests
 
         var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
 
-        {{ `refused.Message` | should_contain `missing` }};
-        {{ `refused.Message` | should_not_contain `"Fleet:Mirrors:eu:Name"` }};
+        {{ `refused.Message.Contains(missing, StringComparison.Ordinal)` | should_be_true `refused.Message` }};
+        {{ `refused.Message.Contains("Fleet:Mirrors:eu:Name", StringComparison.Ordinal)` | should_be_false `refused.Message` }};
     }
 
     {{ test_attribute }}
@@ -224,7 +224,7 @@ public class ValidatedSettingsTests
 
         var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
 
-        {{ `refused.Message` | should_contain `"Fleet:Primary"` }};
+        {{ `refused.Message.Contains("Fleet:Primary", StringComparison.Ordinal)` | should_be_true `refused.Message` }};
     }
 
     {{ test_attribute }}
@@ -261,7 +261,7 @@ public class ValidatedSettingsTests
 
         var refused = await {{ should_throw_async "InvalidOperationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
 
-        {{ `refused.Message` | should_contain `"Codec:Key"` }};
+        {{ `refused.Message.Contains("Codec:Key", StringComparison.Ordinal)` | should_be_true `refused.Message` }};
     }
 
     {{ test_cases_attribute }}
@@ -277,7 +277,7 @@ public class ValidatedSettingsTests
 
         var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
 
-        {{ `refused.Message` | should_contain `setting` }};
+        {{ `refused.Message.Contains(setting, StringComparison.Ordinal)` | should_be_true `refused.Message` }};
     }
 
     private static Dictionary<string, string?> Codec() =>
