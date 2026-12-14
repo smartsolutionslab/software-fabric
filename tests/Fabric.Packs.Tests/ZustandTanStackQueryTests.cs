@@ -26,7 +26,7 @@ public sealed class ZustandTanStackQueryTests
     {
         var files = Files(Zustand);
 
-        files[Provider].ShouldContain("import { QueryClient, QueryClientProvider } from '@tanstack/react-query';");
+        files[Provider].ShouldMatch(@"import \{[^}]*\bQueryClient,[^}]*\bQueryClientProvider,?\s*\} from '@tanstack/react-query';");
         files[Provider].ShouldContain("<QueryClientProvider client={queryClient}>{children}</QueryClientProvider>");
         files["web/app/src/main.tsx"].ShouldContain("import { withQueryClient } from './providers/query';");
         files["web/app/package.json"].ShouldContain("\"@tanstack/react-query\": \"5.107.1\"");

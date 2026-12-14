@@ -34,6 +34,9 @@ func should_not_be_null(actual, message = null)
   end
   ret actual + ".Should().NotBeNull(because: " + message + ").And.Value()"
 end
+func should_not_be_null_as(actual, type)
+  ret actual + ".Should().BeOfType<" + type + ">().Value()"
+end
 func should_be_empty(actual, message = null)
   if message == null
     ret actual + ".Should().BeEmpty()"

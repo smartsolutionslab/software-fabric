@@ -1,3 +1,5 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
 using System.ComponentModel;
 using {{ namespace }}.BuildingBlocks.Messaging;
@@ -15,4 +17,4 @@ public sealed record ProposeWidget(
     [property: Description("How to show it: bar, line or pie for a chart; table for a table.")]
     string Visual,
     [property: Description("The key of the open dashboard's widget this one takes the place of, or null for a new widget.")]
-    {{ if option }}Option<string>{{ else }}string?{{ end }} Replaces) : IQuery<Result<WidgetProposalDto, ApiError>>;
+    {{ if option }}Option<string>{{ else }}string?{{ end }} Replaces) : IQuery<Result<WidgetProposalDto{{ api_error }}>>;

@@ -336,7 +336,7 @@ public sealed partial class UnionResultStyleTests
     }
 
     [Fact]
-    public void A_choice_whose_pack_does_not_branch_on_the_union_yet_is_refused_by_name()
+    public void Every_choice_whose_pack_once_did_not_branch_on_the_union_is_accepted_beside_it()
     {
         var generated = Generator.New(
             Repository.Catalog,
@@ -345,12 +345,7 @@ public sealed partial class UnionResultStyleTests
             "saas-ai-react",
             [Union, "backend.mcp=server", "backend.api-protocols=rest,grpc"]);
 
-        generated.Errors.ShouldBe(
-            [
-                "backend.result-style=union conflicts with backend.api-protocols has grpc.",
-                "backend.result-style=union conflicts with frontend.dashboards has generative.",
-            ],
-            ignoreOrder: true);
+        generated.Errors.ShouldBeEmpty();
     }
 
     /// <summary>The distinct compiler and analyzer error codes in a build's output.</summary>

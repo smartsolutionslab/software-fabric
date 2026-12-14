@@ -1,3 +1,5 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
 {{~ func none
   if option
@@ -27,11 +29,19 @@ public class ProposeWidgetTests
     {
         var result = await ProposeAsync(new ProposeWidget("dashboards.widget-counts", "line", {{ none }}));
 
+{{~ if union ~}}
+        var proposal = {{ `result.Value` | should_be_of_type "WidgetProposalDto" }};
+        {{ `proposal.Source` | should_be `"dashboards.widget-counts"` }};
+        {{ `proposal.Title` | should_be `"Widgets per dashboard"` }};
+        {{ `proposal.Visual` | should_be `"line"` }};
+        {{ `proposal.Replaces` | should_be_null }};
+{{~ else ~}}
         {{ `result.IsSuccess` | should_be_true }};
         {{ `result.Value.Source` | should_be `"dashboards.widget-counts"` }};
         {{ `result.Value.Title` | should_be `"Widgets per dashboard"` }};
         {{ `result.Value.Visual` | should_be `"line"` }};
         {{ `result.Value.Replaces` | should_be_null }};
+{{~ end ~}}
     }
 
     {{ test_attribute }}
@@ -42,8 +52,12 @@ public class ProposeWidgetTests
             "table",
             {{ some "\"w-1\"" }}));
 
+{{~ if union ~}}
+        {{ ((`result.Value` | should_be_of_type "WidgetProposalDto") + ".Replaces") | should_be `"w-1"` }};
+{{~ else ~}}
         {{ `result.IsSuccess` | should_be_true }};
         {{ `result.Value.Replaces` | should_be `"w-1"` }};
+{{~ end ~}}
     }
 
     {{ test_attribute }}
@@ -51,8 +65,12 @@ public class ProposeWidgetTests
     {
         var result = await ProposeAsync(new ProposeWidget("billing.everything", "bar", {{ none }}));
 
+{{~ if union ~}}
+        {{ ((`result.Value` | should_be_assignable_to "ApiError") + ".Code") | should_be `"dashboards.unknown-widget"` }};
+{{~ else ~}}
         {{ `result.IsSuccess` | should_be_false }};
         {{ `result.Error.Code` | should_be `"dashboards.unknown-widget"` }};
+{{~ end ~}}
     }
 
     {{ test_cases_attribute }}
@@ -65,8 +83,12 @@ public class ProposeWidgetTests
     {
         var result = await ProposeAsync(new ProposeWidget(source, visual, {{ none }}));
 
+{{~ if union ~}}
+        {{ ((`result.Value` | should_be_assignable_to "ApiError") + ".Code") | should_be `"dashboards.invalid-widget"` }};
+{{~ else ~}}
         {{ `result.IsSuccess` | should_be_false }};
         {{ `result.Error.Code` | should_be `"dashboards.invalid-widget"` }};
+{{~ end ~}}
     }
 
     {{ test_cases_attribute }}
@@ -77,11 +99,15 @@ public class ProposeWidgetTests
     {
         var result = await ProposeAsync(new ProposeWidget("dashboards.widget-counts", "bar", {{ some "key" }}));
 
+{{~ if union ~}}
+        {{ ((`result.Value` | should_be_assignable_to "ApiError") + ".Code") | should_be `"dashboards.invalid-widget"` }};
+{{~ else ~}}
         {{ `result.IsSuccess` | should_be_false }};
         {{ `result.Error.Code` | should_be `"dashboards.invalid-widget"` }};
+{{~ end ~}}
     }
 
-    private static async Task<Result<WidgetProposalDto, ApiError>> ProposeAsync(ProposeWidget query)
+    private static async Task<Result<WidgetProposalDto{{ api_error }}>> ProposeAsync(ProposeWidget query)
     {
         using var model = new FakeChatClient("unused");
         await using var services = DashboardServices.Build(model);

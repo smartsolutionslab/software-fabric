@@ -32,6 +32,7 @@ public sealed partial class TestVocabularyTests
         "should_be_false",
         "should_be_null",
         "should_not_be_null",
+        "should_not_be_null_as",
         "should_be_empty",
         "should_not_be_empty",
         "should_contain",
