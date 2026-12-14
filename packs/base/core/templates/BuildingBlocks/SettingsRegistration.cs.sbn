@@ -135,8 +135,12 @@ public static class SettingsRegistration
         var dictionary = Keyed(type);
         var element = dictionary?.GetGenericArguments()[1] ?? Sequence(type);
 
-        // A tree ends where its configuration ends: a node of a type that encloses it may be left out.
-        if (children.Count == 0) return enclosing.Contains(Underlying(element ?? type)) ? [] : [Missing(path)];
+        // A tree ends where its configuration ends: a node of a type that encloses it may be left out; and an object
+        // the binder fills nothing in (a queue, a stack) needs nothing.
+        if (children.Count == 0)
+        {
+            return enclosing.Contains(Underlying(element ?? type)) || FillsNothing(type, bound) ? [] : [Missing(path)];
+        }
 
         if (dictionary is not null)
         {
@@ -150,6 +154,9 @@ public static class SettingsRegistration
         }
 
         if (element is not null) return MissingItems(children, element, path, enclosing);
+
+        // The binder makes a plain object of children it is given for one, and drops what they hold.
+        if (type == typeof(object)) return [$"The setting {path} could not be read."];
         if (bound is null) return [];
 
         return MissingMembers(value, bound, prior, path, [.. enclosing, Underlying(type)]);
@@ -308,6 +315,16 @@ public static class SettingsRegistration
 
         return bound is not null && !Rebuilt(type) && IsReadOnly(bound);
     }
+
+    private static bool FillsNothing(
+        Type type,
+        object? bound) =>
+        bound is not null
+            && type != typeof(object)
+            && Keyed(type) is null
+            && Sequence(type) is null
+            && Constructor(type) is null
+            && !BoundProperties(bound).Any();
 
     private static bool SetsHold(Type element) => element == typeof(string) || element.IsEnum;
 
