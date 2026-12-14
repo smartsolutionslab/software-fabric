@@ -9,8 +9,11 @@ namespace {{ namespace }}.Tenancy.Tests;
 /// </summary>
 public sealed class LedgerArchiveDbContext(
     DbContextOptions<LedgerArchiveDbContext> options,
-    IServiceProvider services)
-    : ModuleDbContext(options, services, Schema)
+    ModuleDbContextDependencies dependencies)
+    : ModuleDbContext(
+        options,
+        dependencies,
+        Schema)
 {
     public const string Schema = "tenancy_tests_ledger_a";
 }

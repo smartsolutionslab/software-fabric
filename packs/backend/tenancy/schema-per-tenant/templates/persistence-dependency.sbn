@@ -1,0 +1,2 @@
+    {{ namespace }}.BuildingBlocks.Tenancy.ITenantContext Tenants,
+    Microsoft.Extensions.Configuration.IConfiguration Configuration

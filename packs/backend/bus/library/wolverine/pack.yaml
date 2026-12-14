@@ -23,6 +23,8 @@ slots:
   - { slot: ci.backend-steps, template: templates/ci-step.sbn, order: 7 }
   - { slot: readme.first-steps, template: templates/first-steps.sbn }
   - { slot: modules.infrastructure, template: templates/module-infrastructure.sbn, order: 20 }
+  # A unit of work takes Wolverine's outbox by constructor (ADR-0028), so a module's test registers Wolverine beside the module.
+  - { slot: tests.module-host-services, template: templates/module-host-services.sbn }
   # edge.* is declared only by the services topology; the contribution renders only with a realtime option.
   - { slot: edge.services, template: templates/edge-services.sbn, order: 20, optional: true }
   - { slot: edge.packages, template: templates/edge-packages.sbn, optional: true }

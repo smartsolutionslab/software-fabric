@@ -16,6 +16,7 @@ namespace {{ namespace }}.BuildingBlocks.Mcp;
 /// The one definition of a valid MCP tool. The host offers what <see cref="Scan"/> finds and refuses to start on a
 /// problem; the architecture rule EveryMcpToolIsValid fails the build on the same problems, so the two never disagree.
 /// </summary>
+[ResolvesAtRunTime("it reads the modules' policies from a container of its own, built before the host's exists")]
 public static class McpToolCatalog
 {
     private static readonly Type[] Requests = [typeof(ICommand<>), typeof(IQuery<>)];

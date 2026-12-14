@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using {{ namespace }}.BuildingBlocks.Tenancy;
 
 namespace Microsoft.Extensions.DependencyInjection;
@@ -6,7 +7,11 @@ public static class TenancyRegistration
 {
     extension(IServiceCollection services)
     {
-        public IServiceCollection AddTenancy() =>
-            services.AddHttpContextAccessor().AddScoped<ITenantContext, HttpTenantContext>();
+        /// <summary>Once, however often it is asked for: the host asks, and so does every module's context registration.</summary>
+        public IServiceCollection AddTenancy()
+        {
+            services.AddHttpContextAccessor().TryAddScoped<ITenantContext, HttpTenantContext>();
+            return services;
+        }
     }
 }

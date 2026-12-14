@@ -16,6 +16,6 @@ public sealed class {{ module.namespace }}DbContextFactory : IDesignTimeDbContex
 {{ slots["persistence.options"] | string.slice 4 | string.replace "\n    " "\n" }}
         return new {{ module.namespace }}DbContext(
             options.Options,
-            NoServices.Instance);
+            ModuleDbContextDependencies.ForDesignTime());
     }
 }

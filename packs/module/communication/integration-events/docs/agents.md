@@ -13,3 +13,4 @@
 - An integration event becomes the consuming module's model in `<Event>Mappings`, in that module's Application project, with `To<Model>()` (`message.ToShipment()`); a model becomes the event it announces with `To<Event>()` in the model's mappings (`invoice.ToInvoicePaidV1()`). A consumer never calls a value object's factory (`From`, `TryFrom`) itself.
 - Never edit a published event; add `V2` beside it.
 - Name consumers `...Consumer`, never `...Handler`: handlers are for your own commands and queries.
+- A unit of work takes `IntegrationEventMetadata` (`src/BuildingBlocks/Messaging`) by constructor and calls its `Fill`; it is registered with the unit of work. To stamp metadata of your own, change that class, which takes what it needs by constructor too; never fill metadata in a handler.

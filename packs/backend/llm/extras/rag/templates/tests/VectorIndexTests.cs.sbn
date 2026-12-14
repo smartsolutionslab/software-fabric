@@ -3,7 +3,7 @@ tenant_argument = ""
 if project["backend.tenancy"] == "column"
   tenant_argument = ", tenant"
 else if schemas
-  tenant_argument = ", Services"
+  tenant_argument = ", Tenants, Configuration"
 end
 func in_tenant(schema)
   if schemas
@@ -51,6 +51,10 @@ public sealed class VectorIndexTests({{ database_fixture }}) : {{ test_lifetime 
 
     /// <summary>The tenant source fixed to one listed tenant, for the tests that are not about tenants.</summary>
     private ServiceProvider Services => services ?? throw new InvalidOperationException("The services have not been built.");
+
+    private ITenantContext Tenants => Services.GetRequiredService<ITenantContext>();
+
+    private IConfiguration Configuration => Services.GetRequiredService<IConfiguration>();
 {{~ end ~}}
 
     {{ test_setup }}

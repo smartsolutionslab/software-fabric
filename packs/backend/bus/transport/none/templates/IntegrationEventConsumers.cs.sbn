@@ -12,6 +12,7 @@ namespace {{ namespace }}.BuildingBlocks.Messaging;
 /// handler this dispatcher would skip. Further handler parameters are a CancellationToken or services; the consumer
 /// itself is created per message with its constructor's dependencies.
 /// </summary>
+[ResolvesAtRunTime("a consumer and its handler's parameters are known only by the event delivered, and each delivery has a scope of its own")]
 public sealed class IntegrationEventConsumers
 {
     private const BindingFlags HandleMethods = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;

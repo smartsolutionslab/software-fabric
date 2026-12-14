@@ -31,6 +31,10 @@ slots:
   - { slot: host.services, template: templates/host-services.sbn, order: 10 }
   - { slot: host.endpoints, template: templates/host-endpoints.sbn, order: 20 }
   - { slot: persistence.schema, template: templates/persistence-schema.sbn }
+  # A context takes the tenant by constructor (ADR-0028), registered wherever a context is.
+  - { slot: persistence.dependencies, template: templates/persistence-dependency.sbn }
+  - { slot: persistence.dependency-services, template: templates/persistence-dependency-services.sbn }
+  - { slot: persistence.design-time-dependencies, template: templates/persistence-design-time-dependency.sbn }
   - { slot: persistence.model-conventions, template: templates/model-conventions.sbn }
   - { slot: persistence.save-changes, template: templates/save-changes.sbn }
   - { slot: migration-runner.preflight, template: templates/migration-runner-preflight.sbn }
