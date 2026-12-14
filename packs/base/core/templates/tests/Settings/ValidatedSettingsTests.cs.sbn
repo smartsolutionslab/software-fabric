@@ -238,6 +238,64 @@ public class ValidatedSettingsTests
         await {{ should_throw_async "MissingMethodException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
     }
 
+    {{ test_attribute }}
+    public async Task A_key_given_as_one_Base64_value_is_read()
+    {
+        using var host = CodecHost(Codec());
+
+        await host.StartAsync({{ test_cancellation_token }});
+
+        var codec = host.Services.GetRequiredService<IOptions<CodecSettings>>().Value;
+        {{ `string.Join(",", codec.Key)` | should_be `"1,2,3"` }};
+        {{ `codec.Quotas["eu"]` | should_be `5` }};
+        {{ `codec.Sizes.Single()` | should_be `7` }};
+        await host.StopAsync({{ test_cancellation_token }});
+    }
+
+    {{ test_attribute }}
+    public async Task A_key_that_is_not_Base64_stops_the_host_naming_it()
+    {
+        var settings = Codec();
+        settings["Codec:Key"] = "not Base64!";
+        using var host = CodecHost(settings);
+
+        var refused = await {{ should_throw_async "InvalidOperationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `refused.Message` | should_contain `"Codec:Key"` }};
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `"Codec:Quotas:eu", "not-an-int"` }}
+    {{ test_case_attribute `"Codec:Sizes:0", "seven"` }}
+    public async Task An_element_the_binder_cannot_read_stops_the_host_naming_it(
+        string setting,
+        string value)
+    {
+        var settings = Codec();
+        settings[setting] = value;
+        using var host = CodecHost(settings);
+
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `refused.Message` | should_contain `setting` }};
+    }
+
+    private static Dictionary<string, string?> Codec() =>
+        new()
+        {
+            ["Codec:Key"] = "AQID",
+            ["Codec:Quotas:eu"] = "5",
+            ["Codec:Sizes:0"] = "7",
+        };
+
+    private static IHost CodecHost(Dictionary<string, string?> settings)
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(settings);
+        builder.Services.AddValidatedSettings<CodecSettings>(builder.Configuration, "Codec");
+        return builder.Build();
+    }
+
     private static Dictionary<string, string?> Tree() =>
         new()
         {
