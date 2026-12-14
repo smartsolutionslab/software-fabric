@@ -313,6 +313,63 @@ public class ValidatedSettingsTests
         {{ `Names(refused.Message, setting)` | should_be_true `refused.Message` }};
     }
 
+    {{ test_attribute }}
+    public async Task A_read_only_set_keeps_one_of_two_equal_elements_and_one_the_binder_never_fills_needs_none()
+    {
+        using var host = ShapesHost(Shapes());
+
+        await host.StartAsync({{ test_cancellation_token }});
+
+        var shapes = host.Services.GetRequiredService<IOptions<ShapeSettings>>().Value;
+        {{ `shapes.Tags.Count` | should_be `1` }};
+        {{ `shapes.Codes.Count` | should_be `0` }};
+        await host.StopAsync({{ test_cancellation_token }});
+    }
+
+    {{ test_attribute }}
+    public async Task A_dictionary_known_only_by_its_generic_interface_is_read()
+    {
+        using var host = ShapesHost(Shapes());
+
+        await host.StartAsync({{ test_cancellation_token }});
+
+        IDictionary<string, object?> limits = host.Services.GetRequiredService<IOptions<ShapeSettings>>().Value.Limits;
+        {{ `limits["Maximum"]` | should_be `"5"` }};
+        await host.StopAsync({{ test_cancellation_token }});
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `"Shapes:Tags:1"` }}
+    {{ test_case_attribute `"Shapes:Limits:Maximum"` }}
+    public async Task A_blank_value_in_a_set_or_a_generic_dictionary_stops_the_host_naming_it(string setting)
+    {
+        var settings = Shapes();
+        settings[setting] = string.Empty;
+        using var host = ShapesHost(settings);
+
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `Names(refused.Message, setting)` | should_be_true `refused.Message` }};
+    }
+
+    private static Dictionary<string, string?> Shapes() =>
+        new()
+        {
+            ["Shapes:Tags:0"] = "a",
+            ["Shapes:Tags:1"] = "a",
+            ["Shapes:Codes:0"] = "5",
+            ["Shapes:Codes:1"] = "5",
+            ["Shapes:Limits:Maximum"] = "5",
+        };
+
+    private static IHost ShapesHost(Dictionary<string, string?> settings)
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(settings);
+        builder.Services.AddValidatedSettings<ShapeSettings>(builder.Configuration, "Shapes");
+        return builder.Build();
+    }
+
     private static Dictionary<string, string?> Regions() =>
         new()
         {
