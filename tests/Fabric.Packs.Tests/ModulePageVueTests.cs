@@ -157,6 +157,7 @@ public sealed partial class ModulePageVueTests
             $"BillingPageSamples.test.{test} > a sample the server refuses is reported as a failure",
             $"BillingPageSamples.test.{test} > a blank name is refused before anything is sent",
             $"useBillingSamples.test.{test} > a created sample is in the list before the server answers and stays once it is created",
+            $"useBillingSamples.test.{test} > a sample created while the first list is on its way is in the list once both have answered",
             $"useBillingSamples.test.{test} > a sample the server refuses is taken out of the list again",
             $"BillingPage.axe.test.{test} > the Billing page has no accessibility violations axe can find",
             $"BillingPage.axe.test.{test} > the Billing page passes axe when it has nothing to show",
