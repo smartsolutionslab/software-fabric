@@ -19,6 +19,9 @@ end
 func should_not_be_null(actual, message = null)
   ret actual + ".ShouldNotBeNull(" + ([message] | array.compact | array.join ", ") + ")"
 end
+func should_not_be_null_as(actual, type)
+  ret actual + ".ShouldNotBeNull()"
+end
 func should_be_empty(actual, message = null)
   ret actual + ".ShouldBeEmpty(" + ([message] | array.compact | array.join ", ") + ")"
 end

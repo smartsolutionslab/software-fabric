@@ -60,7 +60,7 @@ public class HostTests(ContainerFixture containers)
             new Uri("/me", UriKind.Relative),
             {{ test_cancellation_token }});
 
-        {{ equal "me?.Name" "\"developer\"" }}
+        {{ equal ((should_not_be_null_as "me" "Me") + ".Name") "\"developer\"" }}
     }
 {{~ end ~}}
 {{~ if project["backend.tenancy"] != "none" && project["backend.auth"] != "none" ~}}
@@ -78,8 +78,8 @@ public class HostTests(ContainerFixture containers)
             new Uri("/me/tenant", UriKind.Relative),
             {{ test_cancellation_token }});
 
-        {{ equal "firstTenant?.TenantId" "\"tenant-a\"" }}
-        {{ equal "secondTenant?.TenantId" "\"tenant-b\"" }}
+        {{ equal ((should_not_be_null_as "firstTenant" "Tenant") + ".TenantId") "\"tenant-a\"" }}
+        {{ equal ((should_not_be_null_as "secondTenant" "Tenant") + ".TenantId") "\"tenant-b\"" }}
     }
 {{~ end ~}}
 

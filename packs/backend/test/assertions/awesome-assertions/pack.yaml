@@ -1,6 +1,7 @@
 option: backend.test.assertions.awesome-assertions
 files:
   - { template: templates/BannedSymbols.txt.sbn, target: tests/BannedSymbols.txt }
+  - { template: templates/NoAssertionIsReachedThroughANullConditional.cs.sbn, target: tests/Architecture.Tests/Rules/NoAssertionIsReachedThroughANullConditional.cs }
   - { template: templates/AssertionExtensions.cs.sbn, target: tests/Assertions/AssertionExtensions.cs }
 slots:
   - { slot: templates.functions, template: templates/functions.sbn }
@@ -12,3 +13,5 @@ agents:
 adr: docs/adr.md
 gates:
   - { kind: analyzer, describes: "The test framework's own Assert class is banned in tests (RS0030), so assertions read the same everywhere.", file: templates/BannedSymbols.txt.sbn }
+  # Report-only for one minor release (ADR-0021): a project's own tests of the release before may assert through ?. in many places.
+  - { kind: architecture-test, describes: "No assertion in a test project is reached through ?. or ?[, which skips it when the value before it is null; the violation names the file and the line.", file: templates/NoAssertionIsReachedThroughANullConditional.cs.sbn, enforced-from: 0.13.0 }
