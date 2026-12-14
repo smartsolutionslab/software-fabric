@@ -73,6 +73,8 @@ files:
   - { template: templates/tests/Settings/FleetSettings.cs.sbn, target: tests/Settings.Tests/FleetSettings.cs }
   - { template: templates/tests/Settings/Station.cs.sbn, target: tests/Settings.Tests/Station.cs }
   - { template: templates/tests/Settings/CodecSettings.cs.sbn, target: tests/Settings.Tests/CodecSettings.cs }
+  - { template: templates/tests/Settings/RegionSettings.cs.sbn, target: tests/Settings.Tests/RegionSettings.cs }
+  - { template: templates/tests/Settings/Relay.cs.sbn, target: tests/Settings.Tests/Relay.cs }
   - { template: templates/tests/Settings/ValidatedSettingsTests.cs.sbn, target: tests/Settings.Tests/ValidatedSettingsTests.cs }
   - { template: templates/Modules/Directory.Build.props.sbn, target: src/Modules/Directory.Build.props }
   - { template: templates/tests/Directory.Build.props.sbn, target: tests/Directory.Build.props }

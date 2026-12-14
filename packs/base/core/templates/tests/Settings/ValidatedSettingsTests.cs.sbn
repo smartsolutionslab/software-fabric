@@ -280,6 +280,56 @@ public class ValidatedSettingsTests
         {{ `Names(refused.Message, setting)` | should_be_true `refused.Message` }};
     }
 
+    {{ test_attribute }}
+    public async Task An_entry_held_before_binding_and_keys_the_binder_converts_are_read()
+    {
+        using var host = RegionsHost(Regions());
+
+        await host.StartAsync({{ test_cancellation_token }});
+
+        var regions = host.Services.GetRequiredService<IOptions<RegionSettings>>().Value;
+        {{ `regions.Relays["eu"].Host` | should_be `"relay.local"` }};
+        {{ `regions.Relays["eu"].Port` | should_be `8443` }};
+        {{ `regions.Shards[1]` | should_be `5` }};
+        {{ `regions.Shards[2]` | should_be `6` }};
+        {{ `regions.Windows[DayOfWeek.Friday]` | should_be `2` }};
+        await host.StopAsync({{ test_cancellation_token }});
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `"Regions:Relays:eu:Port", "x"` }}
+    {{ test_case_attribute `"Regions:Shards:one", "5"` }}
+    {{ test_case_attribute `"Regions:Windows:someday", "2"` }}
+    public async Task An_entry_the_binder_cannot_read_stops_the_host_naming_it(
+        string setting,
+        string value)
+    {
+        var settings = Regions();
+        settings[setting] = value;
+        using var host = RegionsHost(settings);
+
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `Names(refused.Message, setting)` | should_be_true `refused.Message` }};
+    }
+
+    private static Dictionary<string, string?> Regions() =>
+        new()
+        {
+            ["Regions:Relays:eu:Port"] = "8443",
+            ["Regions:Shards:01"] = "5",
+            ["Regions:Shards:+2"] = "6",
+            ["Regions:Windows:friday"] = "2",
+        };
+
+    private static IHost RegionsHost(Dictionary<string, string?> settings)
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(settings);
+        builder.Services.AddValidatedSettings<RegionSettings>(builder.Configuration, "Regions");
+        return builder.Build();
+    }
+
     // Compared by ordinal, as every assertion library compares: a path named in another case is not the path a user sets.
     private static bool Names(
         string message,

@@ -1,0 +1,14 @@
+namespace {{ namespace }}.Settings.Tests;
+
+/// <summary>
+/// Dictionaries the binder fills in its own ways: an entry it binds into as it is, keys it converts to a number or an
+/// enum, however they are spelled.
+/// </summary>
+public sealed class RegionSettings
+{
+    public Dictionary<string, Relay> Relays { get; init; } = new() { ["eu"] = new Relay("relay.local") };
+
+    public Dictionary<int, int> Shards { get; init; } = [];
+
+    public Dictionary<DayOfWeek, int> Windows { get; init; } = [];
+}
