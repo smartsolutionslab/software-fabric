@@ -13,6 +13,9 @@
         skipWaiting: true,
         clientsClaim: true,
         globPatterns: ['**/*.{js,css,html,svg,woff2}'],
+        // The whole shell is precached, a chunk past Workbox's default 2 MiB included: an app's libraries can make one
+        // that large, and a file left out would not load offline (docs/adr). Past 5 MiB the build fails.
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         navigateFallback: 'index.html',
         // Everything the dev server's proxy forwards to the host starts with /api; none of it is the shell.
         navigateFallbackDenylist: [/^\/api/],
