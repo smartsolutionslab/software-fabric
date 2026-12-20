@@ -66,7 +66,8 @@ public static class Extensions
                     .AddSource(ModelTelemetry)
 {{~ end ~}}
 {{~ if slots["service-defaults.activity-sources"] != "" ~}}
-                    .AddSource({{ slots["service-defaults.activity-sources"] }})
+                    .AddSource(
+                        {{ slots["service-defaults.activity-sources"] }})
 {{~ end ~}}
                     .AddAspNetCoreInstrumentation(options =>
                         options.Filter = context =>

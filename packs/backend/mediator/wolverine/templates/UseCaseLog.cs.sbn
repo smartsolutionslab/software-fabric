@@ -269,7 +269,7 @@ public static partial class UseCaseLog
 
         public static (string? Code, int? Status)? Of(TResult result)
         {
-            if (IsSuccess is null || Error is null || result is null || (bool)IsSuccess.GetValue(result)!) return null;
+            if (IsSuccess is null || Error is null || result is null || IsSuccess.GetValue(result) is true) return null;
 
             return Error.GetValue(result) is ApiError error ? (error.Code, (int)error.Status) : (null, null);
         }

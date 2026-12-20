@@ -69,7 +69,9 @@ public sealed class ConsumerEntryPolicy : IHandlerPolicy
         {
             {{ not_null "writer" }}
 
-            writer.Write($"var consumerEntry = {typeof(ConsumerEntry).FullNameInCode()}.{nameof(ConsumerEntry.Start)}({context!.Usage}.{nameof(MessageContext.Runtime)}, {Literal(useCase)}, {Literal(name)}, {cancellation!.Usage});");
+            var messageContext = context ?? throw new InvalidOperationException($"{nameof(FindVariables)} has not found the message's context.");
+            var cancellationToken = cancellation ?? throw new InvalidOperationException($"{nameof(FindVariables)} has not found the cancellation token.");
+            writer.Write($"var consumerEntry = {typeof(ConsumerEntry).FullNameInCode()}.{nameof(ConsumerEntry.Start)}({messageContext.Usage}.{nameof(MessageContext.Runtime)}, {Literal(useCase)}, {Literal(name)}, {cancellationToken.Usage});");
             writer.Write("BLOCK:try");
             Next?.GenerateCode(method, writer);
             writer.FinishBlock();

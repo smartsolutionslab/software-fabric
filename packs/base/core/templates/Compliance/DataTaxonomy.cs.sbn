@@ -9,5 +9,7 @@ namespace {{ namespace }}.Compliance;
 public static class DataTaxonomy
 {
     /// <summary>Anything that names or reaches a person: a name, an e-mail address, a phone number, an address.</summary>
-    public static DataClassification PersonalData { get; } = new("{{ namespace }}", nameof(PersonalData));
+    public static DataClassification PersonalData { get; } = new(
+        "{{ namespace }}",
+        nameof(PersonalData));
 }
