@@ -1,5 +1,5 @@
 using {{ namespace }}.BuildingBlocks.Http;
-using Marten.Exceptions;
+using JasperFx.Events;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
@@ -27,7 +27,7 @@ public static partial class DuplicateStreamResponses
     /// <summary>
     /// The backstop for two creates of one aggregate id, the event store's counterpart of a unique index. Both can find
     /// no aggregate before either saves; Marten then refuses the second stream (<see cref="ExistingStreamIdCollisionException"/>,
-    /// Marten's own, not JasperFx's of the same name), and this answers <c>409</c> instead of <c>500</c>.
+    /// JasperFx's, which Marten throws since version 10), and this answers <c>409</c> instead of <c>500</c>.
     /// </summary>
     private sealed partial class DuplicateStreamExceptionHandler(
         IProblemDetailsService problemDetails,
@@ -38,7 +38,7 @@ public static partial class DuplicateStreamResponses
 
         /// <summary>
         /// Only a stream that had to be new: an append that loses to another on a stream that exists
-        /// (<see cref="JasperFx.Events.EventStreamUnexpectedMaxEventIdException"/>) is a lost update, not a duplicate, and stays a <c>500</c>.
+        /// (<see cref="EventStreamUnexpectedMaxEventIdException"/>) is a lost update, not a duplicate, and stays a <c>500</c>.
         /// </summary>
         protected override bool Recognises(Exception exception) => IsDuplicateStream(exception);
 

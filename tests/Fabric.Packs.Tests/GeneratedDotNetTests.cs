@@ -1,18 +1,18 @@
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Fabric.Core.Choices;
 using Fabric.Core.Generation;
 
 namespace Fabric.Packs.Tests;
 
 /// <summary>
 /// Generated projects are .NET 11 projects (#550): SDK 11.0.100, net11.0, and the 11.0.0 release of every Microsoft
-/// package that has one. A PostgreSQL project takes EF Core 11.0.0-rc.3.26522.148 instead, the exact build that
-/// Npgsql.EntityFrameworkCore.PostgreSQL 11.0.0-rc.3 requires, until Npgsql 11.0.0 ships (#551).
+/// package that has one. A PostgreSQL project takes Npgsql.EntityFrameworkCore.PostgreSQL 11.0.0 and EF Core 11.0.0 like
+/// every other project, and no generated project depends on a prerelease package (#551).
 /// </summary>
 public sealed partial class GeneratedDotNetTests
 {
     private const string Release = "11.0.0";
-    private const string EfCoreForNpgsql = "11.0.0-rc.3.26522.148";
 
     private static readonly string[] EfCore =
     [
@@ -25,6 +25,13 @@ public sealed partial class GeneratedDotNetTests
     public static TheoryData<string> Profiles => [.. Repository.Catalog.Profiles.Keys];
 
     public static TheoryData<string> PostgresProfiles => [.. Repository.ProfilesChoosing("backend.database", "postgres")];
+
+    /// <summary>
+    /// The PostgreSQL profiles whose modules have an EF Core migration: every one but an event-sourced module with physical
+    /// CQRS, whose state is its event stream (the ef-core pack's sample migration is not written for it).
+    /// </summary>
+    public static TheoryData<string> PostgresProfilesWithMigrations => [.. Repository.ProfilesChoosing("backend.database", "postgres")
+        .Where(profile => !(ModuleDefault(profile, "module.style") == "event-sourced" && ModuleDefault(profile, "module.cqrs") == "physical"))];
 
     public static TheoryData<string, string[]> AuthenticationPackages => new()
     {
@@ -70,17 +77,45 @@ public sealed partial class GeneratedDotNetTests
 
     [Theory]
     [MemberData(nameof(PostgresProfiles))]
-    public void A_postgres_profile_takes_the_EF_Core_build_Npgsql_11_0_0_rc_3_requires(string profile)
+    public void A_postgres_profile_takes_Npgsql_11_0_0_and_EF_Core_11_0_0(string profile)
     {
         var versions = PackageVersions(Files(profile));
 
-        versions["Npgsql.EntityFrameworkCore.PostgreSQL"].ShouldBe("11.0.0-rc.3");
+        versions["Npgsql.EntityFrameworkCore.PostgreSQL"].ShouldBe(Release);
         foreach (var package in EfCore)
         {
-            versions[package].ShouldBe(EfCoreForNpgsql, package);
+            versions[package].ShouldBe(Release, package);
         }
 
         versions["Microsoft.AspNetCore.OpenApi"].ShouldBe(Release);
+    }
+
+    [Theory]
+    [MemberData(nameof(Profiles))]
+    public void No_profile_depends_on_a_prerelease_package(string profile)
+    {
+        PackageVersions(Files(profile))
+            .Where(package => package.Value.Contains('-', StringComparison.Ordinal))
+            .Select(package => $"{package.Key} {package.Value}")
+            .ShouldBeEmpty();
+    }
+
+    [Theory]
+    [MemberData(nameof(PostgresProfilesWithMigrations))]
+    public void A_postgres_modules_migration_records_EF_Core_11_0_0(string profile)
+    {
+        using var project = new GeneratedProject(profile);
+        project.AddModule("billing");
+
+        var recorded = Directory.EnumerateFiles(Path.Combine(project.ProjectDirectory, "src", "Modules", "Billing"), "*.cs", SearchOption.AllDirectories)
+            .Select(File.ReadAllText)
+            .Select(source => ProductVersion().Match(source))
+            .Where(match => match.Success)
+            .Select(match => match.Groups["version"].Value)
+            .ToList();
+
+        recorded.Count.ShouldBe(2, "the module's migration and its model snapshot");
+        recorded.ShouldAllBe(version => version == Release);
     }
 
     [Fact]
@@ -137,6 +172,9 @@ public sealed partial class GeneratedDotNetTests
         ((string?)tools["tools"]?["dotnet-ef"]?["version"]).ShouldBe(Release);
     }
 
+    private static string? ModuleDefault(string profile, string dimension) =>
+        ChoiceResolver.Resolve(Repository.Catalog, profile, []).Choices!.ModuleDefaults.TryGetValue(dimension, out var options) ? options.Single() : null;
+
     private static Dictionary<string, string> Files(string profile, params string[] overrides)
     {
         var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
@@ -149,6 +187,9 @@ public sealed partial class GeneratedDotNetTests
 
     [GeneratedRegex("""<PackageVersion Include="(?<id>[^"]+)" Version="(?<version>[^"]+)" />""")]
     private static partial Regex PackageVersion();
+
+    [GeneratedRegex(@"\.HasAnnotation\(""ProductVersion"", ""(?<version>[^""]+)""\)")]
+    private static partial Regex ProductVersion();
 
     [GeneratedRegex(@"mcr\.microsoft\.com/dotnet/[a-z-]+:(?<tag>[0-9][^""\s]*)")]
     private static partial Regex DotNetImage();
