@@ -17,7 +17,7 @@ public sealed class WorkflowsDeclareTheirPermissions : IArchitectureRule
     {
         {{ not_null "model" }}
 
-        var root = RepositoryRoot();
+        var root = Repository.Root;
         var workflows = Path.Combine(root, ".github", "workflows");
         if (!Directory.Exists(workflows)) return [];
 
@@ -51,16 +51,4 @@ public sealed class WorkflowsDeclareTheirPermissions : IArchitectureRule
 
     private static bool IsWorkflow(string path) =>
         path.EndsWith(".yml", StringComparison.Ordinal) || path.EndsWith(".yaml", StringComparison.Ordinal);
-
-    /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
-    private static string RepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "build.proj")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName ?? throw new InvalidOperationException("build.proj not found above the test output directory.");
-    }
 }

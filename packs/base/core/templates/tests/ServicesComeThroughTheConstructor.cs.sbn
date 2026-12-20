@@ -32,29 +32,22 @@ public sealed class ServicesComeThroughTheConstructor : IArchitectureRule
         "GetKeyedServices",
     ];
 
-    private static readonly CSharpParseOptions ParseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
-
     public string Description => "A type takes its services by constructor; only Wiring, Program.cs and a type marked [ResolvesAtRunTime] ask a provider.";
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
-        var root = RepositoryRoot();
-        return SourceFiles(root).SelectMany(path => Violations(
-            path,
-            File.ReadAllText(Path.Combine(root, path)))).ToList();
+        return Sources.All
+            .Where(tree => IsChecked(tree.FilePath))
+            .SelectMany(Violations)
+            .ToList();
     }
 
-    /// <summary>The violations in one source file; <paramref name="path"/> is relative to the repository root.</summary>
-    public static IEnumerable<string> Violations(
-        string path,
-        string source)
+    /// <summary>The violations in one source file, its path relative to the project root.</summary>
+    private static IEnumerable<string> Violations(SyntaxTree tree)
     {
-        {{ not_null "path" }}
-        {{ not_null "source" }}
-
-        var tree = CSharpSyntaxTree.ParseText(source, ParseOptions);
+        var path = tree.FilePath;
         var inModule = path.StartsWith("src/Modules/", StringComparison.Ordinal);
         List<(int Position, string Message)> findings = [];
         HashSet<TypeDeclarationSyntax> excused = [];
@@ -169,26 +162,10 @@ public sealed class ServicesComeThroughTheConstructor : IArchitectureRule
         return argument.Expression is not LiteralExpressionSyntax literal || !string.IsNullOrWhiteSpace(literal.Token.ValueText);
     }
 
-    private static IEnumerable<string> SourceFiles(string root) =>
-        Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories)
-            .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
-            .Where(path => !path.Contains("/bin/", StringComparison.Ordinal)
-                && !path.Contains("/obj/", StringComparison.Ordinal)
-                && !path.StartsWith("src/AppHost/", StringComparison.Ordinal)
-                && !path.Contains("/Wiring/", StringComparison.Ordinal)
-                && !path.EndsWith("/Program.cs", StringComparison.Ordinal)
-                && !GeneratedCode.Holds(path))
-            .Order(StringComparer.Ordinal);
-
-    /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
-    private static string RepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "build.proj")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName ?? throw new InvalidOperationException("build.proj not found above the test output directory.");
-    }
+    private static bool IsChecked(string path) =>
+        path.StartsWith("src/", StringComparison.Ordinal)
+        && !path.StartsWith("src/AppHost/", StringComparison.Ordinal)
+        && !path.Contains("/Wiring/", StringComparison.Ordinal)
+        && !path.EndsWith("/Program.cs", StringComparison.Ordinal)
+        && !GeneratedCode.Holds(path);
 }

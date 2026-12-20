@@ -1,0 +1,24 @@
+namespace {{ namespace }}.Architecture.Tests;
+
+/// <summary>
+/// The project's root: the directory above the test output that holds build.proj. Every rule that reads the project's
+/// files starts from it, so the lookup is written once.
+/// </summary>
+public static class Repository
+{
+    private static readonly Lazy<string> Found = new(Find);
+
+    /// <summary>The absolute path of the project root, looked up once per test run.</summary>
+    public static string Root => Found.Value;
+
+    private static string Find()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "build.proj")))
+        {
+            directory = directory.Parent;
+        }
+
+        return directory?.FullName ?? throw new InvalidOperationException("build.proj not found above the test output directory.");
+    }
+}

@@ -84,6 +84,8 @@ files:
   - { template: templates/tests/GuardClausesStandOnOneLine.cs.sbn, target: tests/Architecture.Tests/Rules/GuardClausesStandOnOneLine.cs }
   - { template: templates/tests/OnlyGuardsGoWithoutBraces.cs.sbn, target: tests/Architecture.Tests/Rules/OnlyGuardsGoWithoutBraces.cs }
   - { template: templates/tests/GeneratedCode.cs.sbn, target: tests/Architecture.Tests/GeneratedCode.cs }
+  - { template: templates/tests/Repository.cs.sbn, target: tests/Architecture.Tests/Repository.cs }
+  - { template: templates/tests/Sources.cs.sbn, target: tests/Architecture.Tests/Sources.cs }
   - { template: templates/Host/CurrentUser.cs.sbn, target: src/Host/CurrentUser.cs, when: '(project["backend.auth"] != "none") && project["backend.topology"] != "services"' }
   - { template: templates/Host/CurrentUser.cs.sbn, target: src/Host/Shared/CurrentUser.cs, when: '(project["backend.auth"] != "none") && project["backend.topology"] == "services"' }
   - { template: templates/tests/EveryEndpointDeclaresItsAuthorization.cs.sbn, target: tests/Architecture.Tests/Rules/EveryEndpointDeclaresItsAuthorization.cs, when: 'project["backend.auth"] != "none"' }
