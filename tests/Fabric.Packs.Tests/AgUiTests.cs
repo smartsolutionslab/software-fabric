@@ -359,8 +359,9 @@ public sealed class AgUiTests
     {
         var files = Files(Profile, Anthropic, AgentFramework, AgUi);
 
-        // The slot joins every contributor's source into one AddSource call, the mediator's use-case source among them.
-        files["src/ServiceDefaults/Wiring/Extensions.cs"].ShouldMatch("""\.AddSource\(("[^"]*", )*"Experimental\.AGUI\.Server"(, "[^"]*")*\)""");
+        // The slot joins every contributor's source into one AddSource call, the mediator's use-case source among them,
+        // one source per line (ArgumentsOfALongCallAreOnePerLine).
+        files["src/ServiceDefaults/Wiring/Extensions.cs"].ShouldMatch("""\.AddSource\(\n(\s+"[^"]*",\n)*\s+"Experimental\.AGUI\.Server"(,\n\s+"[^"]*")*\)""");
     }
 
     [Fact]
