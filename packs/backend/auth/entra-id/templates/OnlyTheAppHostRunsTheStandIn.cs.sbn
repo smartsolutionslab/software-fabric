@@ -1,5 +1,4 @@
 using System.Xml.Linq;
-using Microsoft.CodeAnalysis.CSharp;
 
 namespace {{ namespace }}.Architecture.Tests.Rules;
 
@@ -24,9 +23,9 @@ public sealed class OnlyTheAppHostRunsTheStandIn : IArchitectureRule
     {
         {{ not_null "model" }}
 
-        var root = RepositoryRoot();
+        var root = Repository.Root;
         List<string> violations = [];
-        foreach (var path in Files(root, "*.csproj").Where(path => path != "src/AppHost/AppHost.csproj"))
+        foreach (var path in Projects(root).Where(path => path != "src/AppHost/AppHost.csproj"))
         {
             var references = XDocument.Load(Path.Combine(root, path)).Descendants("ProjectReference")
                 .Select(reference => ((string?)reference.Attribute("Include") ?? string.Empty).Replace('\\', '/'));
@@ -38,11 +37,10 @@ public sealed class OnlyTheAppHostRunsTheStandIn : IArchitectureRule
             }
         }
 
-        foreach (var path in Files(root, "*.cs").Where(path => path.StartsWith(
-            "src/",
-            StringComparison.Ordinal) && !Knowing.Any(owner => path.StartsWith(owner, StringComparison.Ordinal))))
+        foreach (var tree in Sources.All.Where(tree => IsChecked(tree.FilePath)))
         {
-            var source = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, path))).GetRoot();
+            var path = tree.FilePath;
+            var source = tree.GetRoot();
             foreach (var token in source.DescendantTokens())
             {
                 var named = ProviderSpecific.FirstOrDefault(name => token.Text.Contains(
@@ -58,29 +56,19 @@ public sealed class OnlyTheAppHostRunsTheStandIn : IArchitectureRule
         return violations;
     }
 
-    /// <summary>The files under src/ and tests/ matching the pattern, relative to the root, build output left out.</summary>
-    private static IEnumerable<string> Files(
-        string root,
-        string pattern) =>
+    private static bool IsChecked(string path) =>
+        path.StartsWith("src/", StringComparison.Ordinal)
+        && !Knowing.Any(owner => path.StartsWith(owner, StringComparison.Ordinal));
+
+    /// <summary>The project files under src/ and tests/, relative to the root, build output left out.</summary>
+    private static IEnumerable<string> Projects(string root) =>
         Checked
             .Select(directory => Path.Combine(root, directory))
             .Where(Directory.Exists)
-            .SelectMany(directory => Directory.EnumerateFiles(directory, pattern, SearchOption.AllDirectories))
+            .SelectMany(directory => Directory.EnumerateFiles(directory, "*.csproj", SearchOption.AllDirectories))
             .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
             .Where(path => !path.Contains(
                 "/bin/",
                 StringComparison.Ordinal) && !path.Contains("/obj/", StringComparison.Ordinal))
             .Order(StringComparer.Ordinal);
-
-    /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
-    private static string RepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "build.proj")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName ?? throw new InvalidOperationException("build.proj not found above the test output directory.");
-    }
 }

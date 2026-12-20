@@ -12,7 +12,7 @@ public static class ServiceHostReferences
     /// <summary>Every service, by its directory name, with the projects under src/Modules its host references, as paths relative to the repository.</summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Read()
     {
-        var root = RepositoryRoot();
+        var root = Repository.Root;
         var services = Path.Combine(root, "src", "Services");
         if (!Directory.Exists(services)) return new Dictionary<string, IReadOnlyList<string>>();
 
@@ -78,16 +78,5 @@ public static class ServiceHostReferences
         return Directory.Exists(directory)
             ? Directory.EnumerateDirectories(directory, segment).SelectMany(match => Expand(match, rest))
             : [];
-    }
-
-    private static string RepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "build.proj")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName ?? throw new InvalidOperationException("build.proj not found above the test output directory.");
     }
 }

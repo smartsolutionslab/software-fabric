@@ -24,7 +24,7 @@ public sealed class GuardBanReachesEveryProject : IArchitectureRule
     {
         {{ not_null "model" }}
 
-        var root = RepositoryRoot();
+        var root = Repository.Root;
         var configuration = typeof(GuardBanReachesEveryProject).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration
             ?? throw new InvalidOperationException("The architecture tests carry no AssemblyConfiguration to evaluate projects in.");
         var banList = Path.GetFullPath(Path.Combine(root, BanList));
@@ -92,17 +92,5 @@ public sealed class GuardBanReachesEveryProject : IArchitectureRule
         process.WaitForExit();
         var errors = standardError.Result;
         return (process.ExitCode, process.ExitCode == 0 ? standardOutput : standardOutput + errors);
-    }
-
-    /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
-    private static string RepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "build.proj")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName ?? throw new InvalidOperationException("build.proj not found above the test output directory.");
     }
 }
