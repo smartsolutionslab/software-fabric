@@ -5,12 +5,13 @@
   ret 'className="' + tailwind + '"'
 end ~}}
 {{~ if project["frontend.ui-library"] == "mui" ~}}
-{%{import { EventType, InteractionStatus } from '@azure/msal-browser';
+{%{import { EventType, InteractionStatus, InteractionType } from '@azure/msal-browser';
 import { useMsal } from '@azure/msal-react';
 import { Button, Stack, Typography } from '@mui/material';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { accessToken, accessTokenExpiresOn } from './accessToken';
 import { loginRequest } from './msalConfig';
+import { signInAgainThrough } from './reauthorize';
 
 const asError = (failure: unknown) => (failure instanceof Error ? failure : new Error(String(failure)));
 
@@ -19,6 +20,8 @@ export function SignedIn({ children }: { children: ReactNode }) {
   const { instance, inProgress, accounts } = useMsal();
   const [error, setError] = useState<Error | null>(null);
   const [expired, setExpired] = useState(false);
+  // Counts the tokens acquired, so the expiry below follows the newest.
+  const [renewals, setRenewals] = useState(0);
   // Started once: StrictMode runs effects twice, and MSAL refuses a second sign-in while one is under way.
   const started = useRef(false);
   // The active account is the one the kept access token was issued to (src/auth/msal.ts); others may be cached.
@@ -26,11 +29,16 @@ export function SignedIn({ children }: { children: ReactNode }) {
   const signedIn = account !== undefined && !expired && accessToken() !== undefined;
   const mustSignIn = !signedIn && inProgress === InteractionStatus.None && !error;
 
-  // A sign-in that failed on the way back from the identity provider is shown, not retried.
+  // A sign-in that failed on the way back from the identity provider is shown, not retried. A silent renewal that
+  // failed is not a failed sign-in: the API client asks for one then (src/auth/reauthorize.ts). A token renewed
+  // silently is followed to its own expiry.
   useEffect(() => {
-    const callback = instance.addEventCallback(({ eventType, error: failure }) => {
-      if (eventType === EventType.ACQUIRE_TOKEN_FAILURE && failure) {
+    const callback = instance.addEventCallback(({ eventType, interactionType, error: failure }) => {
+      if (eventType === EventType.ACQUIRE_TOKEN_FAILURE && failure && interactionType !== InteractionType.Silent) {
         setError(failure);
+      }
+      if (eventType === EventType.ACQUIRE_TOKEN_SUCCESS) {
+        setRenewals((count) => count + 1);
       }
     });
     return () => {
@@ -40,7 +48,10 @@ export function SignedIn({ children }: { children: ReactNode }) {
     };
   }, [instance]);
 
-  // The access token is not renewed silently (the stand-in issues no refresh token): once it expires, sign in again.
+  // When the host refuses a token no renewal cures, the API client asks for a sign-in, which starts here like any other.
+  useEffect(() => signInAgainThrough(() => setExpired(true)), []);
+
+  // Once the kept access token expires without a renewal, sign in again.
   const accountId = account?.homeAccountId;
   useEffect(() => {
     const expiresOn = accessTokenExpiresOn();
@@ -49,7 +60,7 @@ export function SignedIn({ children }: { children: ReactNode }) {
     }
     const timer = setTimeout(() => setExpired(true), Math.max(0, expiresOn - Date.now()));
     return () => clearTimeout(timer);
-  }, [accountId]);
+  }, [accountId, renewals]);
 
   useEffect(() => {
     if (mustSignIn && !started.current) {
@@ -93,11 +104,12 @@ export function SignedIn({ children }: { children: ReactNode }) {
   );
 }
 }%}{{~ else ~}}
-import { EventType, InteractionStatus } from '@azure/msal-browser';
+import { EventType, InteractionStatus, InteractionType } from '@azure/msal-browser';
 import { useMsal } from '@azure/msal-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { accessToken, accessTokenExpiresOn } from './accessToken';
 import { loginRequest } from './msalConfig';
+import { signInAgainThrough } from './reauthorize';
 {{~ if project["frontend.styling"] == "css-modules" ~}}
 import styles from './SignedIn.module.css';
 {{~ end ~}}
@@ -109,6 +121,8 @@ export function SignedIn({ children }: { children: ReactNode }) {
   const { instance, inProgress, accounts } = useMsal();
   const [error, setError] = useState<Error | null>(null);
   const [expired, setExpired] = useState(false);
+  // Counts the tokens acquired, so the expiry below follows the newest.
+  const [renewals, setRenewals] = useState(0);
   // Started once: StrictMode runs effects twice, and MSAL refuses a second sign-in while one is under way.
   const started = useRef(false);
   // The active account is the one the kept access token was issued to (src/auth/msal.ts); others may be cached.
@@ -116,11 +130,16 @@ export function SignedIn({ children }: { children: ReactNode }) {
   const signedIn = account !== undefined && !expired && accessToken() !== undefined;
   const mustSignIn = !signedIn && inProgress === InteractionStatus.None && !error;
 
-  // A sign-in that failed on the way back from the identity provider is shown, not retried.
+  // A sign-in that failed on the way back from the identity provider is shown, not retried. A silent renewal that
+  // failed is not a failed sign-in: the API client asks for one then (src/auth/reauthorize.ts). A token renewed
+  // silently is followed to its own expiry.
   useEffect(() => {
-    const callback = instance.addEventCallback(({ eventType, error: failure }) => {
-      if (eventType === EventType.ACQUIRE_TOKEN_FAILURE && failure) {
+    const callback = instance.addEventCallback(({ eventType, interactionType, error: failure }) => {
+      if (eventType === EventType.ACQUIRE_TOKEN_FAILURE && failure && interactionType !== InteractionType.Silent) {
         setError(failure);
+      }
+      if (eventType === EventType.ACQUIRE_TOKEN_SUCCESS) {
+        setRenewals((count) => count + 1);
       }
     });
     return () => {
@@ -130,7 +149,10 @@ export function SignedIn({ children }: { children: ReactNode }) {
     };
   }, [instance]);
 
-  // The access token is not renewed silently (the stand-in issues no refresh token): once it expires, sign in again.
+  // When the host refuses a token no renewal cures, the API client asks for a sign-in, which starts here like any other.
+  useEffect(() => signInAgainThrough(() => setExpired(true)), []);
+
+  // Once the kept access token expires without a renewal, sign in again.
   const accountId = account?.homeAccountId;
   useEffect(() => {
     const expiresOn = accessTokenExpiresOn();
@@ -139,7 +161,7 @@ export function SignedIn({ children }: { children: ReactNode }) {
     }
     const timer = setTimeout(() => setExpired(true), Math.max(0, expiresOn - Date.now()));
     return () => clearTimeout(timer);
-  }, [accountId]);
+  }, [accountId, renewals]);
 
   useEffect(() => {
     if (mustSignIn && !started.current) {

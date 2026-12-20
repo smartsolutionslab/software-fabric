@@ -1,0 +1,29 @@
+using {{ namespace }}.BuildingBlocks.EventStore;
+using {{ namespace }}.BuildingBlocks.Messaging;
+using {{ namespace }}.Modules.{{ module.namespace }}.Application;
+using {{ namespace }}.Modules.{{ module.namespace }}.Infrastructure.Persistence;
+{{~ if project["backend.bus.transport"] != "none" ~}}
+using Wolverine.Runtime;
+{{~ end ~}}
+
+namespace {{ namespace }}.Modules.{{ module.namespace }}.Infrastructure.EventStore;
+
+public sealed class {{ module.namespace }}UnitOfWork(
+    {{ module.namespace }}DbContext context,
+    I{{ module.namespace }}AggregateStore aggregates,
+    IntegrationEventMetadata metadata,
+{{~ if project["backend.bus.transport"] != "none" ~}}
+    IWolverineRuntime runtime)
+{{~ else ~}}
+    OutboxSignal signal)
+{{~ end ~}}
+    : MartenUnitOfWork<{{ module.namespace }}DbContext>(
+        context,
+        aggregates,
+        metadata,
+{{~ if project["backend.bus.transport"] != "none" ~}}
+        runtime),
+{{~ else ~}}
+        signal),
+{{~ end ~}}
+    I{{ module.namespace }}UnitOfWork;

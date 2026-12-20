@@ -20,6 +20,20 @@ internal sealed partial class GeneratedProject : IDisposable
 
     /// <param name="replacements">Packs that take the place of the real pack or stand-in for their option.</param>
     public GeneratedProject(string profile, IReadOnlyList<Core.Packs.PackManifest> replacements, params string[] overrides)
+        : this(profile, replacements, "shop", null, overrides)
+    {
+    }
+
+    /// <summary>A project generated under a name and root namespace of its own, as <c>fabric new --name --namespace</c> does.</summary>
+    public static GeneratedProject Named(string profile, string name, string rootNamespace, params string[] overrides) =>
+        new(profile, [], name, rootNamespace, overrides);
+
+    private GeneratedProject(
+        string profile,
+        IReadOnlyList<Core.Packs.PackManifest> replacements,
+        string name,
+        string? rootNamespace,
+        string[] overrides)
     {
         var completed = standIns.Complete(Repository.Catalog, Repository.Packs.Packs, profile, overrides).ToDictionary();
         foreach (var replacement in replacements)
@@ -28,9 +42,9 @@ internal sealed partial class GeneratedProject : IDisposable
         }
 
         packs = completed;
-        ProjectDirectory = Path.Combine(root, "shop");
+        ProjectDirectory = Path.Combine(root, name);
 
-        var generated = Generator.New(Repository.Catalog, packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, packs, name, profile, overrides, rootNamespace);
         generated.Errors.ShouldBeEmpty();
         ProjectWriter.Write(ProjectDirectory, generated.Files).ShouldBeNull();
     }
@@ -182,12 +196,13 @@ internal sealed partial class GeneratedProject : IDisposable
         DotNet.Run(ProjectDirectory, environment ?? new Dictionary<string, string>(), "test", "--project", project, "-c", "Release", "--no-build", "--no-ansi");
 
     /// <summary>Starts the built host on a free port, outside Aspire, with the given configuration.</summary>
-    public RunningHost StartHost(IReadOnlyDictionary<string, string> environment)
+    /// <param name="project">The host's project directory: src/Host, or src/Edge (whose assembly is named Host too).</param>
+    public RunningHost StartHost(IReadOnlyDictionary<string, string> environment, string project = "src/Host")
     {
         var port = FreePort();
         var start = new ProcessStartInfo("dotnet")
         {
-            WorkingDirectory = Path.Combine(ProjectDirectory, "src", "Host", "bin", "Release", TargetFramework),
+            WorkingDirectory = Path.Combine(ProjectDirectory, project, "bin", "Release", TargetFramework),
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };

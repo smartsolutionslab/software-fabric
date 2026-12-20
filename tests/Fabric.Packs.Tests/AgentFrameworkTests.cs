@@ -27,7 +27,9 @@ public sealed class AgentFrameworkTests
 
         public static class BillingAgent
         {
-            public static AIAgent Create(IChatClient model, IDispatcher dispatcher) =>
+            public static AIAgent Create(
+                IChatClient model,
+                IDispatcher dispatcher) =>
                 model.AsAIAgent(
                     instructions: "Answer questions about invoices with the tools.",
                     name: "billing",
@@ -68,7 +70,9 @@ public sealed class AgentFrameworkTests
         {
             public void Map(IEndpointRouteBuilder endpoints) =>
                 endpoints.MapGet("/ask", async (string question, IChatClient model, CancellationToken cancellationToken) =>
-                    TypedResults.Ok((await model.AsAIAgent(instructions: "Answer.").RunAsync(question, cancellationToken: cancellationToken)).Text));
+                    TypedResults.Ok((await model.AsAIAgent(instructions: "Answer.").RunAsync(
+                        question,
+                        cancellationToken: cancellationToken)).Text));
         }
         """;
 
@@ -97,7 +101,10 @@ public sealed class AgentFrameworkTests
 
         public static class DocsAgent
         {
-            public static async Task<AIAgent> CreateAsync(IChatClient model, IAgentMcpTools mcpTools, CancellationToken cancellationToken)
+            public static async Task<AIAgent> CreateAsync(
+                IChatClient model,
+                IAgentMcpTools mcpTools,
+                CancellationToken cancellationToken)
             {
                 var tools = await mcpTools.ToolsAsync(AllowSearch, cancellationToken);
                 var first = tools[0];
@@ -117,18 +124,26 @@ public sealed class AgentFrameworkTests
 
         namespace Shop.Modules.Billing.Application.Agents;
 
-        public sealed record FilterInvoices(IReadOnlyList<Option<int>> Amounts, IReadOnlyDictionary<string, Option<string>> Notes) : IQuery<Result<int, ApiError>>;
+        public sealed record FilterInvoices(
+            IReadOnlyList<Option<int>> Amounts,
+            IReadOnlyDictionary<string, Option<string>> Notes) : IQuery<Result<int, ApiError>>;
 
         public sealed class FilterInvoicesHandler : IQueryHandler<FilterInvoices, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(FilterInvoices query, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> HandleAsync(
+                FilterInvoices query,
+                CancellationToken cancellationToken) =>
                 Task.FromResult<Result<int, ApiError>>(Success(0));
         }
 
         public static class FilterAgent
         {
-            public static AIAgent Create(IChatClient model, IDispatcher dispatcher) =>
-                model.AsAIAgent(instructions: "Filter the invoices.", tools: [DispatcherTool.For<FilterInvoices>(dispatcher, "Filters the invoices.")]);
+            public static AIAgent Create(
+                IChatClient model,
+                IDispatcher dispatcher) =>
+                model.AsAIAgent(
+                    instructions: "Filter the invoices.",
+                    tools: [DispatcherTool.For<FilterInvoices>(dispatcher, "Filters the invoices.")]);
         }
         """;
 
@@ -146,14 +161,20 @@ public sealed class AgentFrameworkTests
 
         public sealed class CheckBudgetHandler : IQueryHandler<CheckBudget, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(CheckBudget query, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> HandleAsync(
+                CheckBudget query,
+                CancellationToken cancellationToken) =>
                 Task.FromResult<Result<int, ApiError>>(Success(0));
         }
 
         public static class BudgetAgent
         {
-            public static AIAgent Create(IChatClient model, IDispatcher dispatcher) =>
-                model.AsAIAgent(instructions: "Check the budget.", tools: [DispatcherTool.For<CheckBudget>(dispatcher, "Checks the budget.")]);
+            public static AIAgent Create(
+                IChatClient model,
+                IDispatcher dispatcher) =>
+                model.AsAIAgent(
+                    instructions: "Check the budget.",
+                    tools: [DispatcherTool.For<CheckBudget>(dispatcher, "Checks the budget.")]);
         }
         """;
 
@@ -171,14 +192,20 @@ public sealed class AgentFrameworkTests
 
         public sealed class CheckBudgetsHandler : IQueryHandler<CheckBudgets, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(CheckBudgets query, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> HandleAsync(
+                CheckBudgets query,
+                CancellationToken cancellationToken) =>
                 Task.FromResult<Result<int, ApiError>>(Success(0));
         }
 
         public static class BudgetsAgent
         {
-            public static AIAgent Create(IChatClient model, IDispatcher dispatcher) =>
-                model.AsAIAgent(instructions: "Check the budgets.", tools: [DispatcherTool.For<CheckBudgets>(dispatcher, "Checks the budgets.")]);
+            public static AIAgent Create(
+                IChatClient model,
+                IDispatcher dispatcher) =>
+                model.AsAIAgent(
+                    instructions: "Check the budgets.",
+                    tools: [DispatcherTool.For<CheckBudgets>(dispatcher, "Checks the budgets.")]);
         }
         """;
 
@@ -291,10 +318,14 @@ public sealed class AgentFrameworkTests
 
             private sealed class NoDispatcher : IDispatcher
             {
-                public Task<TResult> SendAsync<TResult>(ICommand<TResult> command, CancellationToken cancellationToken) =>
+                public Task<TResult> SendAsync<TResult>(
+                    ICommand<TResult> command,
+                    CancellationToken cancellationToken) =>
                     throw new InvalidOperationException("Building a tool never dispatches.");
 
-                public Task<TResult> QueryAsync<TResult>(IQuery<TResult> query, CancellationToken cancellationToken) =>
+                public Task<TResult> QueryAsync<TResult>(
+                    IQuery<TResult> query,
+                    CancellationToken cancellationToken) =>
                     throw new InvalidOperationException("Building a tool never dispatches.");
             }
         }
@@ -336,16 +367,20 @@ public sealed class AgentFrameworkTests
 
                 var answer = await tool.InvokeAsync([], TestContext.Current.CancellationToken);
 
-                answer?.ToString().ShouldBe("Refused: CanManage, which sends CanManage, requires the policy billing.manage, and the caller does not meet it.");
+                answer.ShouldNotBeNull().ToString().ShouldBe("Refused: CanManage, which sends CanManage, requires the policy billing.manage, and the caller does not meet it.");
             }
         }
 
         public sealed class UnusedDispatcher : IDispatcher
         {
-            public Task<TResult> SendAsync<TResult>(ICommand<TResult> command, CancellationToken cancellationToken) =>
+            public Task<TResult> SendAsync<TResult>(
+                ICommand<TResult> command,
+                CancellationToken cancellationToken) =>
                 throw new InvalidOperationException("A refused tool never dispatches.");
 
-            public Task<TResult> QueryAsync<TResult>(IQuery<TResult> query, CancellationToken cancellationToken) =>
+            public Task<TResult> QueryAsync<TResult>(
+                IQuery<TResult> query,
+                CancellationToken cancellationToken) =>
                 throw new InvalidOperationException("A refused tool never dispatches.");
         }
         """;
@@ -437,7 +472,7 @@ public sealed class AgentFrameworkTests
         var (agentsExitCode, agentsOutput) = project.Test("tests/Agents.Tests/Agents.Tests.csproj");
         agentsExitCode.ShouldBe(0, agentsOutput);
         agentsOutput.ShouldContain("failed: 0");
-        agentsOutput.ShouldContain("succeeded: 30");
+        agentsOutput.ShouldContain("succeeded: 31");
 
         var (architectureExitCode, architectureOutput) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
         architectureExitCode.ShouldBe(0, architectureOutput);
@@ -471,7 +506,7 @@ public sealed class AgentFrameworkTests
         var (agentsExitCode, agentsOutput) = project.Test("tests/Agents.Tests/Agents.Tests.csproj");
         agentsExitCode.ShouldBe(0, agentsOutput);
         agentsOutput.ShouldContain("failed: 0");
-        agentsOutput.ShouldContain("succeeded: 31");
+        agentsOutput.ShouldContain("succeeded: 32");
 
         var (mcpExitCode, mcpOutput) = project.Test("tests/Mcp.Tests/Mcp.Tests.csproj");
         mcpExitCode.ShouldBe(0, mcpOutput);
@@ -488,7 +523,7 @@ public sealed class AgentFrameworkTests
 
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
-        output.ShouldContain("succeeded: 30");
+        output.ShouldContain("succeeded: 31");
         output.ShouldNotContain("Without_an_http_caller_a_tool_is_refused");
     }
 
@@ -523,7 +558,45 @@ public sealed class AgentFrameworkTests
 
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
-        output.ShouldContain("succeeded: 20");
+        output.ShouldContain("succeeded: 21");
+    }
+
+    [Fact]
+    public void With_union_results_the_generated_agent_tests_and_an_agent_in_application_pass_and_agents_md_shows_no_wrapper()
+    {
+        using var project = NewProject(Anthropic, AgentFramework, "backend.result-style=union");
+        project.AddModule("billing");
+        project.WriteTypes("src/Modules/Billing/Billing.Application/Agents", AgentInApplication);
+        project.WriteTypes("src/Modules/Billing/Billing.Api/Endpoints", EndpointSendingTheToolsRequest);
+        project.Build();
+
+        var (agentsExitCode, agentsOutput) = project.Test("tests/Agents.Tests/Agents.Tests.csproj");
+        agentsExitCode.ShouldBe(0, agentsOutput);
+        agentsOutput.ShouldContain("failed: 0");
+        agentsOutput.ShouldContain("succeeded: 31");
+
+        var (architectureExitCode, architectureOutput) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
+        architectureExitCode.ShouldBe(0, architectureOutput);
+        architectureOutput.ShouldContain("failed: 0");
+
+        var (moduleExitCode, moduleOutput) = project.Test("tests/Modules/Billing.Tests/Billing.Tests.csproj");
+        moduleExitCode.ShouldBe(0, moduleOutput);
+        moduleOutput.ShouldContain("failed: 0");
+
+        var agents = File.ReadAllText(Path.Combine(project.ProjectDirectory, "AGENTS.md"));
+        foreach (var wrapper in new[] { "Success(", "Failure(", "SuccessOutcome", "FailureOutcome" })
+        {
+            agents.ShouldNotContain(wrapper, Case.Sensitive, $"AGENTS.md shows {wrapper}, which the union style does not have.");
+        }
+
+        foreach (var source in Directory.EnumerateFiles(Path.Combine(project.ProjectDirectory, "tests", "Agents.Tests"), "*.cs"))
+        {
+            var text = File.ReadAllText(source);
+            foreach (var wrapper in new[] { "Success(", "Failure(", "IsSuccess", ", ApiError>" })
+            {
+                text.ShouldNotContain(wrapper, Case.Sensitive, $"{Path.GetFileName(source)} shows {wrapper}, which the union style does not have.");
+            }
+        }
     }
 
     [Fact]

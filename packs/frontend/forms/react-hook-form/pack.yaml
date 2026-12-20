@@ -2,6 +2,12 @@ option: frontend.forms.react-hook-form
 files:
   # The module's sample on its page (#734), in a React single-page app with shadcn and a cached client.
   - { template: templates/CreateSampleForm.tsx.sbn, target: "web/app/src/modules/{{ module.name }}/Create{{ module.namespace }}SampleForm.tsx", per-module: true, when: 'project["frontend.framework"] == "react" && project["frontend.architecture"] == "spa" && object.has_key(project, "frontend.ui-library") && (project["frontend.ui-library"] == "shadcn" || project["frontend.ui-library"] == "shadcn-vue") && object.has_key(project, "frontend.api-client") && (project["frontend.api-client"] == "rtk-query-codegen" || project["frontend.api-client"] == "orval" || project["frontend.api-client"] == "openapi-fetch") && module.name != "dashboards" && module.name != "assistant"' }
+  # A form field's label, hint and error around its control, and the registry's textarea and native select (#929).
+  - { template: templates/fields/form-field.tsx.sbn, target: web/app/src/components/ui/form-field.tsx, when: 'project["frontend.framework"] == "react" && project["frontend.ui-library"] == "shadcn"' }
+  - { template: templates/fields/textarea.tsx.sbn, target: web/app/src/components/ui/textarea.tsx, when: 'project["frontend.framework"] == "react" && project["frontend.ui-library"] == "shadcn"' }
+  - { template: templates/fields/native-select.tsx.sbn, target: web/app/src/components/ui/native-select.tsx, when: 'project["frontend.framework"] == "react" && project["frontend.ui-library"] == "shadcn"' }
+  - { template: templates/fields/form-field.test.tsx.sbn, target: web/app/src/components/ui/form-field.test.tsx, when: 'project["frontend.framework"] == "react" && project["frontend.ui-library"] == "shadcn"' }
+  - { template: templates/fields/form-field.axe.test.tsx.sbn, target: web/app/src/components/ui/form-field.axe.test.tsx, when: 'project["frontend.framework"] == "react" && project["frontend.ui-library"] == "shadcn" && object.has_key(project, "frontend.test.extras") && array.contains(project["frontend.test.extras"], "accessibility")' }
 slots:
   - { slot: web.dependencies, template: templates/dependencies.sbn }
   - { slot: web.restricted-imports, template: templates/restricted.sbn, order: 30 }
@@ -10,3 +16,4 @@ agents:
 adr: docs/adr.md
 gates:
   - { kind: lint-rule, describes: "Importing another form library (Formik, React Final Form) fails lint.", file: templates/restricted.sbn }
+  - { kind: unit-test, describes: "With shadcn, FormField labels its control, announces its error and ties hint and error to the control (aria-describedby, aria-invalid), a NativeSelect chooses its options, and a registered Textarea shows the schema's message and takes focus (src/components/ui/form-field.test.tsx); with the accessibility tests axe checks the fields in both themes.", file: templates/fields/form-field.test.tsx.sbn }

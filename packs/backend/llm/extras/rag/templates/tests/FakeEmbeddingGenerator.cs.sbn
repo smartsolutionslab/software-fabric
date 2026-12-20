@@ -9,7 +9,10 @@ namespace {{ namespace }}.Tests.Fakes;
 /// </summary>
 public sealed class FakeEmbeddingGenerator(int dimensions) : IEmbeddingGenerator<string, Embedding<float>>
 {
-    private readonly EmbeddingGeneratorMetadata metadata = new("fake", defaultModelId: "fake-embeddings", defaultModelDimensions: dimensions);
+    private readonly EmbeddingGeneratorMetadata metadata = new(
+        "fake",
+        defaultModelId: "fake-embeddings",
+        defaultModelDimensions: dimensions);
 
     public Task<GeneratedEmbeddings<Embedding<float>>> GenerateAsync(
         IEnumerable<string> values,
@@ -21,19 +24,15 @@ public sealed class FakeEmbeddingGenerator(int dimensions) : IEmbeddingGenerator
         return Task.FromResult(new GeneratedEmbeddings<Embedding<float>>(values.Select(value => new Embedding<float>(Embed(value)))));
     }
 
-    public object? GetService(Type serviceType, object? serviceKey = null)
+    public object? GetService(
+        Type serviceType,
+        object? serviceKey = null)
     {
         {{ not_null "serviceType" }}
 
-        if (serviceKey is not null)
-        {
-            return null;
-        }
+        if (serviceKey is not null) return null;
 
-        if (serviceType == typeof(EmbeddingGeneratorMetadata))
-        {
-            return metadata;
-        }
+        if (serviceType == typeof(EmbeddingGeneratorMetadata)) return metadata;
 
         return serviceType.IsInstanceOfType(this) ? this : null;
     }

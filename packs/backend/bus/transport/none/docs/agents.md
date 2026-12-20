@@ -7,3 +7,4 @@
 - Each tenant's events are saved and delivered in its own schema of the module; publish inside the tenant's request or `TenantScope`, never without one. A consumer is called inside the event's tenant scope.
 {{~ end ~}}
 - The MigrationRunner creates each module's outbox table; do not map it in a DbContext, add it to a migration, or create it from the host. A test that uses a unit of work runs the MigrationRunner first.
+- A module's unit of work is `<Module>UnitOfWork(<Module>DbContext context, IntegrationEventMetadata metadata, OutboxSignal signal)`. A dependency of your own goes in that constructor, beside them, and is registered by the module; never resolve it from a provider.

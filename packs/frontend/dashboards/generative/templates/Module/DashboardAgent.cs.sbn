@@ -14,7 +14,9 @@ namespace {{ namespace }}.Modules.Dashboards.Application.Agents;
 /// </summary>
 public static class DashboardAgent
 {
-    public static AIAgent Create(IChatClient model, IDispatcher dispatcher) =>
+    public static AIAgent Create(
+        IChatClient model,
+        IDispatcher dispatcher) =>
         model.AsAIAgent(
             instructions: "You help the user put widgets on the dashboard open in their browser. Find widgets with list_widgets and propose each with propose_widget; never name a widget list_widgets did not list. "
                 + "The user accepts or discards a proposal and saves the dashboard; never say a widget was added or saved.",
@@ -22,7 +24,11 @@ public static class DashboardAgent
             description: "Proposes widgets for the user's dashboard from the widgets the modules declare.",
             tools:
             [
-                DispatcherTool.For<ListWidgets>(dispatcher, "Lists the widgets the user may put on a dashboard, a page at a time: each one's id, title and kind (Chart or Table)."),
-                DispatcherTool.For<ProposeWidget>(dispatcher, "Proposes one widget for the open dashboard, which the user then accepts or discards; it saves nothing."),
+                DispatcherTool.For<ListWidgets>(
+                    dispatcher,
+                    "Lists the widgets the user may put on a dashboard, a page at a time: each one's id, title and kind (Chart or Table)."),
+                DispatcherTool.For<ProposeWidget>(
+                    dispatcher,
+                    "Proposes one widget for the open dashboard, which the user then accepts or discards; it saves nothing."),
             ]);
 }

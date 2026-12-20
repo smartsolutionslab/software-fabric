@@ -1,0 +1,4 @@
+        // The host adds Wolverine, whose outbox every unit of work takes by constructor; registered here, never started.
+        Wolverine.HostBuilderExtensions.AddWolverine(
+            services,
+            options => Wolverine.EntityFrameworkCore.WolverineEntityCoreExtensions.UseEntityFrameworkCoreTransactions(options));

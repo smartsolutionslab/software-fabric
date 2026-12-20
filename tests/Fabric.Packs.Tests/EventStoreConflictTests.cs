@@ -78,19 +78,22 @@ public sealed class EventStoreConflictTests
         {
             public void Map(IEndpointRouteBuilder endpoints)
             {
-                endpoints.MapPost("/invoices/{id}", async (Guid id, IBillingAggregateStore invoices, CancellationToken cancellationToken) =>
+                endpoints.MapPost("/invoices/{id}", async (Guid id, IBillingAggregateStore invoices, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
                 {
                     await invoices.SaveAsync(Invoice.Issue(new InvoiceId(id), 42m), cancellationToken);
+                    await unitOfWork.CommitAsync(cancellationToken);
                     return Results.NoContent();
                 }).AllowAnonymous();
-                endpoints.MapPost("/invoices/{id}/pay-twice", async (Guid id, IBillingAggregateStore invoices, CancellationToken cancellationToken) =>
+                endpoints.MapPost("/invoices/{id}/pay-twice", async (Guid id, IBillingAggregateStore invoices, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
                 {
                     var first = (await invoices.LoadAsync<Invoice>(new InvoiceId(id), cancellationToken)).Value;
                     var second = (await invoices.LoadAsync<Invoice>(new InvoiceId(id), cancellationToken)).Value;
                     first.Pay();
                     await invoices.SaveAsync(first, cancellationToken);
+                    await unitOfWork.CommitAsync(cancellationToken);
                     second.Pay();
                     await invoices.SaveAsync(second, cancellationToken);
+                    await unitOfWork.CommitAsync(cancellationToken);
                     return Results.NoContent();
                 }).AllowAnonymous();
             }

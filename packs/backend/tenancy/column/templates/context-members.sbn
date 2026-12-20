@@ -1,11 +1,11 @@
 
     /// <summary>The tenant whose rows this context sees (tenancy: column).</summary>
-    public string? CurrentTenantId => Services.GetService<{{ namespace }}.BuildingBlocks.Tenancy.ITenantContext>()?.TenantId;
+    public string? CurrentTenantId => Dependencies.Tenants.TenantId;
 {{~ if cross_tenant_reads ~}}
 
     /// <summary>Whether this context sees every tenant's rows: inside an endpoint mapped with AcrossTenants(). It then saves nothing.</summary>
-    public bool ReadsAllTenants => Services.GetService<{{ namespace }}.BuildingBlocks.Tenancy.ITenantContext>()?.ReadsAllTenants ?? false;
+    public bool ReadsAllTenants => Dependencies.Tenants.ReadsAllTenants;
 
     /// <summary>Whether this context writes the records shared by all tenants: inside an endpoint mapped with WritesSharedRecords(). It then saves nothing else.</summary>
-    public bool WritesSharedRecords => Services.GetService<{{ namespace }}.BuildingBlocks.Tenancy.ITenantContext>()?.WritesSharedRecords ?? false;
+    public bool WritesSharedRecords => Dependencies.Tenants.WritesSharedRecords;
 {{~ end ~}}

@@ -1,3 +1,4 @@
+using Fabric.Core.Packs;
 using Fabric.Core.Rendering;
 
 namespace Fabric.Core.Generation;
@@ -27,4 +28,9 @@ public sealed record ModuleAddition(IReadOnlyList<RenderedFile> Created, string?
     /// merges a choice (ADR-0016 C3). <c>null</c> when the module only creates files.
     /// </summary>
     public IReadOnlyList<RenderedFile>? Project { get; init; }
+
+    /// <summary>
+    /// The report-only rules among the files written (ADR-0021): the module's, or the whole project's with <see cref="Project"/>.
+    /// </summary>
+    public IReadOnlyList<ReportOnlyRule> ReportOnlyRules { get; init; } = [];
 }

@@ -95,6 +95,26 @@ internal sealed class GitRepository
             .Split('\0', StringSplitOptions.RemoveEmptyEntries);
 
     /// <summary>
+    /// The regular files (not symlinks or submodules) the index holds under <paramref name="directories"/>, at any stage,
+    /// each once, in ordinal order.
+    /// </summary>
+    public IReadOnlyList<string> IndexedFiles(params string[] directories)
+    {
+        SortedSet<string> paths = new(StringComparer.Ordinal);
+        foreach (var entry in Required(Git(top, ["ls-files", "-s", "-z", "--", .. directories.Select(directory => $":(literal){directory}")]))
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var tab = entry.IndexOf('\t', StringComparison.Ordinal);
+            if (entry[..entry.IndexOf(' ', StringComparison.Ordinal)] is "100644" or "100755")
+            {
+                paths.Add(entry[(tab + 1)..]);
+            }
+        }
+
+        return [.. paths];
+    }
+
+    /// <summary>
     /// Merges <paramref name="theirs"/> into HEAD with <paramref name="mergeBase"/> as the merge base. Paths one side
     /// changed are resolved by <c>read-tree --aggressive</c>; paths both changed, or both added, are merged with
     /// <c>git merge-file</c>, labelled as <paramref name="labels"/> says, and left unmerged where the edits overlap.

@@ -1,3 +1,5 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
 {{~ physical = module.values["module.cqrs"] == "physical" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
@@ -6,15 +8,22 @@ using {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples;
 namespace {{ namespace }}.Modules.{{ module.namespace }}.Application.Commands.CreateSample;
 
 {{~ if physical ~}}
-/// <summary>Stores the new sample's events; its projection writes the read model the queries read, in the same save.</summary>
-public sealed class CreateSampleHandler(I{{ module.namespace }}AggregateStore samples)
+/// <summary>Stores the new sample's events; its projection writes the read model the queries read, in the same commit.</summary>
+public sealed class CreateSampleHandler(
+    I{{ module.namespace }}AggregateStore samples,
+    I{{ module.namespace }}UnitOfWork unitOfWork)
 {{~ else ~}}
 /// <summary>Stores the new sample's events, then writes its row of the samples' table, which the queries read.</summary>
-public sealed class CreateSampleHandler(I{{ module.namespace }}AggregateStore samples, ISampleSummaries summaries, I{{ module.namespace }}UnitOfWork unitOfWork)
+public sealed class CreateSampleHandler(
+    I{{ module.namespace }}AggregateStore samples,
+    ISampleSummaries summaries,
+    I{{ module.namespace }}UnitOfWork unitOfWork)
 {{~ end ~}}
-    : ICommandHandler<CreateSample, Result<Guid, ApiError>>
+    : ICommandHandler<CreateSample, Result<Guid{{ api_error }}>>
 {
-    public async Task<Result<Guid, ApiError>> HandleAsync(CreateSample command, CancellationToken cancellationToken)
+    public async Task<Result<Guid{{ api_error }}>> HandleAsync(
+        CreateSample command,
+        CancellationToken cancellationToken)
     {
         {{ not_null "command" }}
 
@@ -22,8 +31,8 @@ public sealed class CreateSampleHandler(I{{ module.namespace }}AggregateStore sa
         await samples.SaveAsync(sample, cancellationToken);
 {{~ if !physical ~}}
         await summaries.RecordAsync(sample, cancellationToken);
-        await unitOfWork.CommitAsync(cancellationToken);
 {{~ end ~}}
-        return {{ if typed }}Success(sample.Id.Value){{ else }}Result<Guid, ApiError>.Success(sample.Id.Value){{ end }};
+        await unitOfWork.CommitAsync(cancellationToken);
+        return {{ if union }}sample.Id.Value{{ else if typed }}Success(sample.Id.Value){{ else }}Result<Guid, ApiError>.Success(sample.Id.Value){{ end }};
     }
 }

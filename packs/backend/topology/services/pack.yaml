@@ -24,6 +24,7 @@ files:
 declares-slots:
   - { slot: host.packages, description: "<PackageReference> lines for every service host." }
   - { slot: host.services, description: "Statements registering services on every service host's builder; IReadOnlyList<IModule> modules (the host's one module) is in scope." }
+  - { slot: host.run, description: "The statements that end every service host's Program.cs and run its built WebApplication app, given string[] args, in place of app.Run(); (Wolverine's codegen command beside it).", cardinality: at-most-one }
   - { slot: host.middleware, description: "Statements adding middleware to every service host's built app, before endpoints are mapped." }
   - { slot: host.endpoints, description: "Host-wide endpoints mapped on WebApplication app in every service host, beside its module's; what the application has once goes to edge.endpoints." }
   - { slot: host.kestrel-endpoints, description: "JSON entries \"<name>\": { \"Url\": \"http://localhost:<port>\", \"Protocols\": \"...\" } under Kestrel:Endpoints of every service host's appsettings.json, each indented six spaces, beside the host's own http endpoint (launchSettings' http://localhost:5080). Rendered only with a contribution; Aspire turns every Kestrel endpoint into an endpoint of the service's resource, by its name.", separator: ",\n" }
@@ -31,10 +32,11 @@ declares-slots:
   # What exists once per application goes to the edge, src/Edge, instead (ADR-0017): /me, a hub, the route table to the
   # agents. Each service is its own MCP server, at /<module>/mcp, and speaks AG-UI for its own agents, at
   # /<module>/agents/{name}, which the edge forwards /agents/{name} to (ADR-0017, amended 2026-11-18).
-  - { slot: edge.packages, description: "<PackageReference> lines for the edge (src/Edge/Edge.csproj) alone, beside host.packages, which it renders too: the edge compiles src/Host as every service host does." }
+  - { slot: edge.packages, description: "<PackageReference> lines for the edge (src/Edge/Edge.csproj): it renders none of host.packages, so a pack whose code in src/Host/Shared or src/Edge needs a package names it here too." }
   - { slot: edge.services, description: "Statements registering services on the edge's builder, for what the edge maps itself (authentication, the OpenAPI document, the hub or the event stream) and the broker it listens on." }
   - { slot: edge.middleware, description: "Statements adding middleware to the edge's built app, before the edge's own endpoints and the module routes are mapped." }
   - { slot: edge.endpoints, description: "Endpoints the application has once, mapped on WebApplication app in the edge alone (/me, the hub or the event stream); never in a service host (SingletonsLiveOnTheEdge)." }
+  - { slot: edge.run, description: "The statement that ends the edge's Program.cs and runs its built WebApplication app, given string[] args, in place of app.Run();.", cardinality: at-most-one }
 slots:
   - { slot: dotnet.package-versions, template: templates/package-versions.sbn }
   - { slot: apphost.host, template: templates/apphost-host.sbn }

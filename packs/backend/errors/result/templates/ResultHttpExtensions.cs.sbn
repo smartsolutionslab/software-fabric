@@ -1,33 +1,90 @@
+{{~ if project["backend.result-style"] == "union" ~}}
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Microsoft.AspNetCore.Http;
 
 public static class ResultHttpExtensions
 {
-    /// <summary>200 with the value, or problem details carrying the error's status and code.</summary>
-    /// <remarks>The typed union tells the OpenAPI document what a success returns, so clients are generated with its type.</remarks>
-    public static Results<Ok<TValue>, ProblemHttpResult> ToHttpResult<TValue, TError>(this Result<TValue, TError> result)
+    /// <remarks>The typed unions tell the OpenAPI document what a success returns, so clients are generated with its type.
+    /// The error is matched first: a value type such as <c>object</c> would match an error too.</remarks>
+    extension<TValue>(Result<TValue> result)
         where TValue : notnull
-        where TError : ApiError =>
-        result.Match<Results<Ok<TValue>, ProblemHttpResult>>(
-            value => TypedResults.Ok(value),
-            error => TypedResults.Problem(
+    {
+        /// <summary>200 with the value, or the error's problem answer.</summary>
+        public Results<Ok<TValue>, ProblemHttpResult> ToHttpResult() =>
+            result switch
+            {
+                ApiError error => error.ToProblem(),
+                TValue value => TypedResults.Ok(value),
+            };
+
+        /// <summary>201 with the value and its location, or the error's problem answer: for a create.</summary>
+        public Results<Created<TValue>, ProblemHttpResult> ToCreatedHttpResult(Func<TValue, string> location)
+        {
+            {{ not_null "location" }}
+
+            return result switch
+            {
+                ApiError error => error.ToProblem(),
+                TValue value => TypedResults.Created(location(value), value),
+            };
+        }
+    }
+
+    extension(Result<Unit> result)
+    {
+        /// <summary>204, or the error's problem answer: for a command that returns nothing.</summary>
+        public Results<NoContent, ProblemHttpResult> ToNoContentHttpResult() =>
+            result switch
+            {
+                Unit => TypedResults.NoContent(),
+                ApiError error => error.ToProblem(),
+            };
+    }
+
+    extension(ApiError error)
+    {
+        /// <summary>The problem details answer of an error: its status, its message as the title, and its code.</summary>
+        public ProblemHttpResult ToProblem() =>
+            TypedResults.Problem(
                 title: error.Message,
                 statusCode: (int)error.Status,
-                extensions: new Dictionary<string, object?> { ["code"] = error.Code }));
+                extensions: new Dictionary<string, object?> { ["code"] = error.Code });
+    }
+}
+{{~ else ~}}
+using Microsoft.AspNetCore.Http.HttpResults;
 
-    /// <summary>201 with the value and its location, or problem details carrying the error's status and code: for a create.</summary>
-    public static Results<Created<TValue>, ProblemHttpResult> ToCreatedHttpResult<TValue, TError>(this Result<TValue, TError> result, Func<TValue, string> location)
+namespace Microsoft.AspNetCore.Http;
+
+public static class ResultHttpExtensions
+{
+    extension<TValue, TError>(Result<TValue, TError> result)
         where TValue : notnull
         where TError : ApiError
     {
-        {{ not_null "location" }}
+        /// <summary>200 with the value, or problem details carrying the error's status and code.</summary>
+        /// <remarks>The typed union tells the OpenAPI document what a success returns, so clients are generated with its type.</remarks>
+        public Results<Ok<TValue>, ProblemHttpResult> ToHttpResult() =>
+            result.Match<Results<Ok<TValue>, ProblemHttpResult>>(
+                value => TypedResults.Ok(value),
+                error => TypedResults.Problem(
+                    title: error.Message,
+                    statusCode: (int)error.Status,
+                    extensions: new Dictionary<string, object?> { ["code"] = error.Code }));
 
-        return result.Match<Results<Created<TValue>, ProblemHttpResult>>(
-            value => TypedResults.Created(location(value), value),
-            error => TypedResults.Problem(
-                title: error.Message,
-                statusCode: (int)error.Status,
-                extensions: new Dictionary<string, object?> { ["code"] = error.Code }));
+        /// <summary>201 with the value and its location, or problem details carrying the error's status and code: for a create.</summary>
+        public Results<Created<TValue>, ProblemHttpResult> ToCreatedHttpResult(Func<TValue, string> location)
+        {
+            {{ not_null "location" }}
+
+            return result.Match<Results<Created<TValue>, ProblemHttpResult>>(
+                value => TypedResults.Created(location(value), value),
+                error => TypedResults.Problem(
+                    title: error.Message,
+                    statusCode: (int)error.Status,
+                    extensions: new Dictionary<string, object?> { ["code"] = error.Code }));
+        }
     }
 }
+{{~ end ~}}

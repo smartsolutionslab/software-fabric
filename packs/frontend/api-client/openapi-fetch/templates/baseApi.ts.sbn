@@ -1,3 +1,4 @@
+{{~ unauthorized = slots["web.api-unauthorized"] ~}}
 import createClient from 'openapi-fetch';
 {{~ if slots["web.api-imports"] != "" ~}}
 {{ slots["web.api-imports"] }}
@@ -7,11 +8,14 @@ import type { paths } from './generated';
 /** A response outside 2xx; every call through api rejects with it. */
 export class ApiError extends Error {
   readonly status: number;
+  /** A 401 the sign-in client took over: it is signing the user in again, so nothing else needs to say so. */
+  readonly signingIn: boolean;
 
-  constructor(status: number, body: string) {
+  constructor(status: number, body: string, signingIn = false) {
     super(`The API answered ${status}: ${body}`);
     this.name = 'ApiError';
     this.status = status;
+    this.signingIn = signingIn;
   }
 }
 
@@ -19,13 +23,35 @@ export class ApiError extends Error {
 export const api = createClient<paths>({
   baseUrl: `${globalThis.location.origin}/api`,
   // fetch is looked up for every call, not once here, so a test that stubs it reaches this client too.
+{{~ if unauthorized != "" ~}}
+  fetch: (request) => send(request),
+{{~ else ~}}
   fetch: (request) => fetch(request),
+{{~ end ~}}
 });
 {{~ if slots["web.api-headers"] != "" ~}}
 
 /** Sets what every request carries. */
 function prepareHeaders(headers: Headers) {
 {{ slots["web.api-headers"] }}
+}
+{{~ end ~}}
+{{~ if unauthorized != "" ~}}
+
+/**
+ * Sends a request, and once more when the host answers 401 to a token that still looked valid here and the sign-in
+ * client renews it.
+ */
+async function send(request: Request) {
+  const again = request.clone();
+  const response = await fetch(request);
+  if (response.status !== 401 || !(await {{ unauthorized }}.renew())) {
+    return response;
+  }
+{{~ if slots["web.api-headers"] != "" ~}}
+  prepareHeaders(again.headers);
+{{~ end ~}}
+  return fetch(again);
 }
 {{~ end ~}}
 
@@ -37,7 +63,11 @@ api.use({
 {{~ end ~}}
   async onResponse({ response }) {
     if (!response.ok) {
+{{~ if unauthorized != "" ~}}
+      throw new ApiError(response.status, await response.text(), response.status === 401 && {{ unauthorized }}.signIn());
+{{~ else ~}}
       throw new ApiError(response.status, await response.text());
+{{~ end ~}}
     }
   },
 });

@@ -9,7 +9,9 @@ namespace {{ namespace }}.Integration.Tests;
 {{~ integration_fixture_attributes ~}}
 public class {{ module.namespace }}RoleTests({{ integration_fixture }})
 {
-    private static readonly Uri ManagePermission = new("/{{ module.name }}/permissions/manage", UriKind.Relative);
+    private static readonly Uri ManagePermission = new(
+        "/{{ module.name }}/permissions/manage",
+        UriKind.Relative);
 
     {{ test_attribute }}
     public async Task A_user_with_the_manager_role_is_allowed()

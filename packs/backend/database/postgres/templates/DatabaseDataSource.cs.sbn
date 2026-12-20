@@ -1,0 +1,34 @@
+using System.Collections.Concurrent;
+using System.Reflection;
+using Npgsql;
+
+namespace {{ namespace }}.BuildingBlocks.Persistence;
+
+/// <summary>
+/// The process's one <see cref="NpgsqlDataSource"/>, and so its one connection pool, for a connection string: EF Core,
+/// the outbox, the event store and every other part of the host take their connections from it, rather than each
+/// keeping a pool of its own of up to Maximum Pool Size connections against the one server. Its connections are named
+/// after the host's assembly (<c>application_name</c> in <c>pg_stat_activity</c>) unless the connection string names
+/// them. It lives as long as the process; nothing disposes it.
+/// </summary>
+public static class DatabaseDataSource
+{
+    private static readonly ConcurrentDictionary<string, Lazy<NpgsqlDataSource>> DataSources = new(StringComparer.Ordinal);
+
+    public static NpgsqlDataSource For(string connectionString)
+    {
+        {{ not_blank "connectionString" }}
+
+        return DataSources.GetOrAdd(connectionString, key => new Lazy<NpgsqlDataSource>(() => Build(key))).Value;
+    }
+
+    private static NpgsqlDataSource Build(string connectionString)
+    {
+        var builder = new NpgsqlDataSourceBuilder(connectionString);
+        builder.ConnectionStringBuilder.ApplicationName ??= Assembly.GetEntryAssembly()?.GetName().Name;
+{{~ if slots["database.data-source"] != "" ~}}
+{{ slots["database.data-source"] }}
+{{~ end ~}}
+        return builder.Build();
+    }
+}

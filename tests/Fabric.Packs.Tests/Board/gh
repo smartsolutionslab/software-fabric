@@ -136,6 +136,12 @@ case "${positional[0]} ${positional[1]:-}" in
         jq --argjson review "$payload" '. + [$review]' "$file" > "$file.tmp" && mv "$file.tmp" "$file"
         echo '{"id":1}'
         ;;
+      # One pull request, as $state/pulls/<number>.json holds it.
+      "GET pulls/"[0-9]*)
+        n="${path#pulls/}"
+        if [[ "$n" == */* ]] || [ ! -e "$state/pulls/$n.json" ]; then echo '{"message":"Not Found"}' >&2; exit 1; fi
+        cat "$state/pulls/$n.json"
+        ;;
       "GET pulls?"*)
         if [ -e "$state/fail-pulls" ]; then echo '{"message":"Service Unavailable"}' >&2; exit 1; fi
         head="$(tr '&' '\n' <<< "${path#pulls?}" | sed -n 's/^head=//p' | sed 's/%3A/:/g; s/%2F/\//g; s/^[^:]*://')"

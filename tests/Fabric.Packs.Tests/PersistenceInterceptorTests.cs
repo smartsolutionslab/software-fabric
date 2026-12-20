@@ -9,7 +9,7 @@ public sealed class PersistenceInterceptorTests
         // mantine is deferred and has no pack, so the probe stands in for it and fills the slot; shadcn, which it displaces, writes only under web/.
         using var probe = new ProbePack("frontend.ui-library.mantine", new Dictionary<string, string>
         {
-            ["persistence.interceptors"] = "new Shop.BuildingBlocks.Persistence.ProbeInterceptor(Services)",
+            ["persistence.interceptors"] = "new Shop.BuildingBlocks.Persistence.ProbeInterceptor(Dependencies)",
         });
         using var project = new GeneratedProject("lean-crud", [probe.Manifest], "frontend.ui-library=mantine");
         project.AddModule("billing");
@@ -18,9 +18,9 @@ public sealed class PersistenceInterceptorTests
 
             namespace Shop.BuildingBlocks.Persistence;
 
-            public sealed class ProbeInterceptor(IServiceProvider services) : SaveChangesInterceptor
+            public sealed class ProbeInterceptor(ModuleDbContextDependencies dependencies) : SaveChangesInterceptor
             {
-                public IServiceProvider Services { get; } = services;
+                public ModuleDbContextDependencies Dependencies { get; } = dependencies;
             }
             """);
         project.Write("tests/Modules/Billing.Tests/InterceptorTests.cs", """
@@ -34,7 +34,7 @@ public sealed class PersistenceInterceptorTests
             public class InterceptorTests
             {
                 [Fact]
-                public void Every_context_instance_gets_its_own_interceptor_with_its_services()
+                public void Every_context_instance_gets_its_own_interceptor_with_its_dependencies()
                 {
                     // EF Core fails a process that builds more than twenty internal service providers; interceptors must not.
                     for (var instance = 0; instance < 25; instance++)
@@ -44,7 +44,7 @@ public sealed class PersistenceInterceptorTests
 
                         var interceptor = context.GetService<IDbContextOptions>().FindExtension<CoreOptionsExtension>()
                             .ShouldNotBeNull().Interceptors.ShouldNotBeNull().OfType<ProbeInterceptor>().ShouldHaveSingleItem();
-                        interceptor.Services.ShouldBeSameAs(context.Services);
+                        interceptor.Dependencies.ShouldBeSameAs(context.Dependencies);
                     }
                 }
             }

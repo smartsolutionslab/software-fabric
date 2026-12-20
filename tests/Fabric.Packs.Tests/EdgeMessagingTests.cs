@@ -40,7 +40,8 @@ public sealed class EdgeMessagingTests
 
         files.Keys.ShouldContain(EdgeMessaging);
         var messaging = files[EdgeMessaging];
-        messaging.ShouldContain("public static IServiceCollection AddEdgeMessaging(this IServiceCollection services, IConfiguration configuration)");
+        messaging.ShouldContain("extension(IServiceCollection services)");
+        messaging.ShouldContain("public IServiceCollection AddEdgeMessaging(IConfiguration configuration)");
         messaging.ShouldContain("""configuration.GetConnectionString("messaging")""");
         messaging.ShouldNotContain("\"database\"", customMessage: "the edge has no database.");
         messaging.ShouldNotContain("PersistMessagesWith", customMessage: "the edge stores no message: a browser event is not durable.");
@@ -71,10 +72,11 @@ public sealed class EdgeMessagingTests
         messaging.ShouldNotContain("IModule", customMessage: "the edge runs no module code.");
         messaging.ShouldContain(transport switch
         {
-            "rabbitmq" => "rabbitMq.BindExchange(consumed.FullName!).ToQueue(queue);",
-            "azure-service-bus" => "options.ListenToAzureServiceBusSubscription(subscription).FromTopic(consumed.FullName!);",
-            _ => "options.ListenToKafkaTopic(consumed.FullName!);",
+            "rabbitmq" => "rabbitMq.BindExchange(TopicOf(consumed)).ToQueue(queue);",
+            "azure-service-bus" => "options.ListenToAzureServiceBusSubscription(subscription).FromTopic(TopicOf(consumed));",
+            _ => "options.ListenToKafkaTopic(TopicOf(consumed));",
         });
+        messaging.ShouldContain("private static string TopicOf(Type message) =>\n        message.FullName ?? throw new InvalidOperationException(");
         messaging.ShouldContain(transport switch
         {
             "rabbitmq" => """configuration["Messaging:Queue"]""",
@@ -114,17 +116,18 @@ public sealed class EdgeMessagingTests
 
         var browserEvent = files[BrowserEvent];
         browserEvent.ShouldContain("namespace Shop.BuildingBlocks.Realtime;");
-        browserEvent.ShouldContain("public sealed record BrowserEventV1(string Type, JsonElement Payload);");
+        browserEvent.ShouldContain("public sealed record BrowserEventV1(\n    string Type,\n    JsonElement Payload);");
         browserEvent.ShouldNotContain("IntegrationEvent", customMessage: "a browser event is not an integration event.");
 
         var messaging = files["src/Host/Wiring/Messaging.cs"];
         messaging.ShouldContain($"options.PublishMessage<{Message}>()");
         messaging.ShouldContain(transport switch
         {
-            "rabbitmq" => $".ToRabbitExchange(typeof({Message}).FullName!)",
-            "azure-service-bus" => $".ToAzureServiceBusTopic(typeof({Message}).FullName!)",
-            _ => $".ToKafkaTopic(typeof({Message}).FullName!)",
+            "rabbitmq" => $".ToRabbitExchange(typeof({Message}).FullName\n",
+            "azure-service-bus" => $".ToAzureServiceBusTopic(typeof({Message}).FullName\n",
+            _ => $".ToKafkaTopic(typeof({Message}).FullName\n",
         });
+        messaging.ShouldContain("""?? throw new InvalidOperationException("BrowserEventV1 has no full name."))""");
         messaging.ShouldContain(".BufferedInMemory();", customMessage: "a browser event is not durable: the outbox policy does not store it.");
     }
 

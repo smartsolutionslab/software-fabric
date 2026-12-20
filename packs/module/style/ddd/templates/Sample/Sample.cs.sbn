@@ -10,13 +10,17 @@ namespace {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples;
 /// </summary>
 public sealed class Sample : AggregateRoot<SampleId>
 {
-    private Sample(SampleId id, SampleName name)
+    private Sample(
+        SampleId id,
+        SampleName name)
         : base(id) => Name = name;
 
     public SampleName Name { get; }
 
     /// <summary>A new sample, raising <see cref="SampleCreated"/>.</summary>
-    public static Sample Create(SampleId id, SampleName name)
+    public static Sample Create(
+        SampleId id,
+        SampleName name)
     {
         {{ not_null "id" }}
         {{ not_null "name" }}

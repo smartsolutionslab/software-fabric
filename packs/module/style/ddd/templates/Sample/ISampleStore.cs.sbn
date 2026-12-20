@@ -12,8 +12,13 @@ public interface ISampleStore
     void Add(Sample sample);
 
     /// <summary>The sample as it is stored, for a query: nothing that changes it is saved.</summary>
-    Task<{{ if option }}Option<Sample>{{ else }}Sample?{{ end }}> FindAsync(SampleId id, CancellationToken cancellationToken);
+    Task<{{ if option }}Option<Sample>{{ else }}Sample?{{ end }}> FindAsync(
+        SampleId id,
+        CancellationToken cancellationToken);
 
     /// <summary>One page of the samples, by name.</summary>
-    Task<PagedResult<Sample>> ListAsync(Page page, PageSize pageSize, CancellationToken cancellationToken);
+    Task<PagedResult<Sample>> ListAsync(
+        Page page,
+        PageSize pageSize,
+        CancellationToken cancellationToken);
 }

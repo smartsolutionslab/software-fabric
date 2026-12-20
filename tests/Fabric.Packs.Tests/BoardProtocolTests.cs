@@ -1601,7 +1601,10 @@ public sealed class BoardProtocolTests(BoardProject board) : IClassFixture<Board
     {
         var workflow = File.ReadAllText(Path.Combine(ProjectDirectory, ".github", "workflows", "cross-model-review.yml"));
 
-        workflow.ShouldContain("ref: ${{ github.event.pull_request.base.sha }}");
+        // The gate's checkout is the target job's: on a pull request event, the event's base SHA.
+        workflow.ShouldContain("ref: ${{ needs.target.outputs.gate }}");
+        workflow.ShouldContain("EVENT_BASE: ${{ github.event.pull_request.base.sha }}");
+        workflow.ShouldContain("echo \"gate=$EVENT_BASE\"");
         workflow.ShouldNotContain("bash .github/scripts/board/");
         workflow.ShouldNotContain("output-schema-file: .github/");
     }

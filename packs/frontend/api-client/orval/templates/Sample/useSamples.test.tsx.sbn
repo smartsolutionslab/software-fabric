@@ -19,7 +19,8 @@ end ~}}
   pad = "  "
   ret before + "{\n" + pad + (entries | array.join (",\n" + pad)) + ",\n}" + after
 end ~}}
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createQueryClient } from '@/providers/query';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -39,10 +40,10 @@ function page(items: (typeof ada)[]) {
   return Response.json({ items, totalCount: items.length, page: 1, pageSize: 20 });
 }
 
-// A query client of its own per test, so no answer is cached from the test before; it does not retry, so a failure
-// shows at once.
+// The app's query client, one of its own per test, so no answer is cached from the test before; it asks again without
+// waiting, so a failure shows at once.
 function renderSamples() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createQueryClient({ retryDelay: 0 });
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
@@ -76,6 +77,37 @@ test('a created sample is in the list before the server answers and stays once i
   answer(Response.json(bea.id, { status: 201 }));
   await expect(creating).resolves.toBe(true);
   await waitFor(() => expect(samples.current.list.samples?.map((sample) => sample.id)).toEqual([ada.id, bea.id]));
+});
+
+test('a sample created while the first list is on its way is in the list once both have answered', async () => {
+  let answerList: (response: Response) => void = () => undefined;
+  let lists = 0;
+  host.mockImplementation(async (_input, init) => {
+    if (init?.method === 'POST') {
+      return Response.json(bea.id, { status: 201 });
+    }
+    lists += 1;
+    if (lists === 1) {
+      return new Promise<Response>((resolve) => {
+        answerList = resolve;
+      });
+    }
+    return page([ada, bea]);
+  });
+  const samples = renderSamples();
+  await waitFor(() => expect(lists).toBe(1));
+
+  let creating: Promise<boolean> = Promise.resolve(false);
+  act(() => {
+    creating = samples.current.creation.create('Bea');
+  });
+  await expect(creating).resolves.toBe(true);
+  // The first list was read before the sample was created, and answers after it.
+  const first = page([ada]);
+  answerList(first);
+  await waitFor(() => expect(first.bodyUsed).toBe(true));
+
+  await waitFor(() => expect(names(samples.current.list.samples)).toEqual(['Ada', 'Bea']));
 });
 
 test('a sample the server refuses is taken out of the list again', async () => {

@@ -11,13 +11,36 @@ public sealed class FakeChatClient(string answer) : IChatClient
 {
     private readonly List<IReadOnlyList<ChatMessage>> requests = [];
 
-    /// <summary>The messages of every request, in the order they came.</summary>
-    public IReadOnlyList<IReadOnlyList<ChatMessage>> Requests => requests;
+    private readonly Lock recording = new();
 
-    public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// The messages of every request, in the order they came: a copy taken when read, so requests asked at the same time
+    /// (a host serving several at once) are each kept.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<ChatMessage>> Requests
     {
-        requests.Add([.. messages]);
-        return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, answer)) { ModelId = Metadata.DefaultModelId });
+        get
+        {
+            lock (recording)
+            {
+                return [.. requests];
+            }
+        }
+    }
+
+    public Task<ChatResponse> GetResponseAsync(
+        IEnumerable<ChatMessage> messages,
+        ChatOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<ChatMessage> request = [.. messages];
+        lock (recording)
+        {
+            requests.Add(request);
+        }
+
+        var message = new ChatMessage(ChatRole.Assistant, answer);
+        return Task.FromResult(new ChatResponse(message) { ModelId = Metadata.DefaultModelId });
     }
 
     public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
@@ -32,19 +55,15 @@ public sealed class FakeChatClient(string answer) : IChatClient
         }
     }
 
-    public object? GetService(Type serviceType, object? serviceKey = null)
+    public object? GetService(
+        Type serviceType,
+        object? serviceKey = null)
     {
         {{ not_null "serviceType" }}
 
-        if (serviceKey is not null)
-        {
-            return null;
-        }
+        if (serviceKey is not null) return null;
 
-        if (serviceType == typeof(ChatClientMetadata))
-        {
-            return Metadata;
-        }
+        if (serviceType == typeof(ChatClientMetadata)) return Metadata;
 
         return serviceType.IsInstanceOfType(this) ? this : null;
     }

@@ -5,10 +5,13 @@ namespace Microsoft.Extensions.DependencyInjection;
 
 public static class BrowserEventsRegistration
 {
-    /// <summary>
-    /// <see cref="IBrowserEvents"/> for a service: it publishes the event on the broker, and the edge, which holds the
-    /// hub at /hubs/events, pushes it to the browsers.
-    /// </summary>
-    public static IServiceCollection AddBrowserEvents(this IServiceCollection services) =>
-        services.AddScoped<IBrowserEvents, BusBrowserEvents>();
+    extension(IServiceCollection services)
+    {
+        /// <summary>
+        /// <see cref="IBrowserEvents"/> for a service: it publishes the event on the broker, and the edge, which holds the
+        /// hub at /hubs/events, pushes it to the browsers.
+        /// </summary>
+        public IServiceCollection AddBrowserEvents() =>
+            services.AddScoped<IBrowserEvents, BusBrowserEvents>();
+    }
 }

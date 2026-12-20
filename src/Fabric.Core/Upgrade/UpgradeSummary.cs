@@ -28,7 +28,9 @@ public static class UpgradeSummary
     /// Writes the summary. <paramref name="hasOpenApiDocument"/> and <paramref name="hasBaseApi"/> say whether the
     /// project's choices write <see cref="OpenApiDocument"/> and <see cref="BaseApi"/>, so the summary names each only
     /// for a project that has it. <paramref name="skippedProbeTests"/> are the probe tests the upgrade left out beside a
-    /// page the project rewrote (#676).
+    /// page the project rewrote (#676). <paramref name="legacyAspireCode"/> are the project's own AppHost and test files
+    /// that use the API for .NET projects Aspire 17 drops (#900), each named with what it uses. <paramref name="reportOnlyRules"/>
+    /// are the rules the upgraded project's packs ship report-only at the new version (ADR-0021).
     /// </summary>
     public static string Write(
         string name,
@@ -37,12 +39,16 @@ public static class UpgradeSummary
         UpgradeOutcome outcome,
         bool hasOpenApiDocument,
         bool hasBaseApi,
-        IReadOnlyList<string> skippedProbeTests)
+        IReadOnlyList<string> skippedProbeTests,
+        IReadOnlyList<LegacyAspireFile> legacyAspireCode,
+        IReadOnlyList<ReportOnlyRule> reportOnlyRules)
     {
         ArgumentNullException.ThrowIfNull(outcome);
         ArgumentNullException.ThrowIfNull(skippedProbeTests);
+        ArgumentNullException.ThrowIfNull(legacyAspireCode);
+        ArgumentNullException.ThrowIfNull(reportOnlyRules);
 
-        return Write(
+        var summary = Write(
             $"upgraded {name} from fabric {oldVersion} to fabric {newVersion}; nothing is committed.",
             $"fabric {newVersion}",
             outcome,
@@ -50,7 +56,36 @@ public static class UpgradeSummary
             hasBaseApi,
             [.. skippedProbeTests.Select(path =>
                 $"- that {path} is added: the project's page beside it differs from what fabric {oldVersion} wrote, and the test asserts " +
-                "the generated page; generate it with fabric and add it by hand if the page keeps a Manage section.")]);
+                "the generated page; generate it with fabric and add it by hand if the page keeps a Manage section."),
+                .. LegacyAspireNotes(legacyAspireCode)]);
+        var text = new StringBuilder(summary);
+        Section(
+            text,
+            "rules report-only until a later release, which fails on their findings; dotnet test --project tests/Architecture.Tests " +
+            "lists them, each as a skipped test (ADR-0021)",
+            [.. reportOnlyRules.Select(rule => $"{rule.Name}: fails from fabric {rule.Release}")]);
+        return text.ToString();
+    }
+
+    /// <summary>
+    /// The note on the project's own code that uses the API for .NET projects Aspire 17 drops (#900), then one line per
+    /// file with what it uses; nothing when there is none. The generated code moved with #899; the project's own does not.
+    /// </summary>
+    private static IEnumerable<string> LegacyAspireNotes(IReadOnlyList<LegacyAspireFile> files)
+    {
+        if (files.Count == 0)
+        {
+            yield break;
+        }
+
+        yield return "- that the project's own code uses Aspire 17's API for .NET projects: AddProject and AddCSharpApp are obsolete (CS0618), " +
+            "AddBuiltProject and the Projects types of the AppHost's project references are gone, and a ProjectResource builder or model query " +
+            "matches nothing AddDotnetProject adds; add projects with AddDotnetProject(name, path), use DotnetProjectResource (namespace " +
+            "Aspire.Hosting.Dotnet) for builders and model queries, and assert such a query is not empty. Files:";
+        foreach (var file in files)
+        {
+            yield return $"    {file.Path}: {string.Join(", ", file.Usages)}";
+        }
     }
 
     /// <summary>
@@ -75,6 +110,35 @@ public static class UpgradeSummary
             hasOpenApiDocument,
             hasBaseApi,
             []);
+    }
+
+    /// <summary>
+    /// Writes the summary of <c>fabric change --module</c> (ADR-0016 C4): the same sections as <see cref="WriteChange"/>,
+    /// and what the project migrates itself, since the module's own code was written for its old choices.
+    /// </summary>
+    public static string WriteModuleChange(
+        string name,
+        string module,
+        IReadOnlyList<ChoiceChange> changes,
+        UpgradeOutcome outcome,
+        bool hasOpenApiDocument,
+        bool hasBaseApi)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        ArgumentNullException.ThrowIfNull(outcome);
+
+        var described = string.Join(", ", changes.Select(change => $"{change.Dimension} from {change.From} to {change.To}"));
+        return Write(
+            $"changed {name}'s module {module}: {described}; nothing is committed.",
+            string.Join(' ', changes.Select(change => $"{change.Dimension}={change.To}")),
+            outcome,
+            hasOpenApiDocument,
+            hasBaseApi,
+            [
+                $"- that the code of module {module} is migrated to its new choices (ADR-0016 C4): its entities to aggregates and value objects,",
+                "  its mappings, and its migrations (add the module's EF Core migration for the changed persistence model);",
+                $"- that module {module} complies with the rules the new style brings: they fail until its code does.",
+            ]);
     }
 
     /// <summary>

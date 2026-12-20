@@ -70,7 +70,7 @@ public sealed class ErrorHandlingTests
                 var body = await response.Content.ReadAsStringAsync(cancellationToken);
 
                 response.StatusCode.ShouldBe(HttpStatusCode.BadRequest, body);
-                response.Content.Headers.ContentType?.MediaType.ShouldBe("application/problem+json", body);
+                (response.Content.Headers.ContentType?.MediaType).ShouldBe("application/problem+json", body);
                 using var problem = JsonDocument.Parse(body);
                 problem.RootElement.GetProperty("status").GetInt32().ShouldBe(400, body);
                 problem.RootElement.GetProperty("code").GetString().ShouldBe("invalid-argument", body);
@@ -97,7 +97,7 @@ public sealed class ErrorHandlingTests
                 var body = await response.Content.ReadAsStringAsync(cancellationToken);
 
                 response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError, body);
-                response.Content.Headers.ContentType?.MediaType.ShouldBe("application/problem+json", body);
+                (response.Content.Headers.ContentType?.MediaType).ShouldBe("application/problem+json", body);
                 body.ShouldNotContain("hunter2");
                 body.ShouldNotContain("InvalidOperationException");
             }
@@ -126,7 +126,7 @@ public sealed class ErrorHandlingTests
                 var body = await response.Content.ReadAsStringAsync(cancellationToken);
 
                 response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError, body);
-                response.Content.Headers.ContentType?.MediaType.ShouldBe("application/problem+json", body);
+                (response.Content.Headers.ContentType?.MediaType).ShouldBe("application/problem+json", body);
                 body.ShouldNotContain("hunter2");
                 body.ShouldNotContain("ArgumentException");
             }
@@ -187,7 +187,7 @@ public sealed class ErrorHandlingTests
                 var body = await response.Content.ReadAsStringAsync(cancellationToken);
 
                 response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError, body);
-                response.Content.Headers.ContentType?.MediaType.ShouldBe("application/problem+json", body);
+                (response.Content.Headers.ContentType?.MediaType).ShouldBe("application/problem+json", body);
                 body.ShouldNotContain("non-negative");
                 body.ShouldNotContain("ArgumentOutOfRangeException");
             }

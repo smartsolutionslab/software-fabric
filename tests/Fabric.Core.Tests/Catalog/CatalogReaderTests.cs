@@ -17,7 +17,7 @@ public class CatalogReaderTests
 
         catalog.Version.ShouldBe(1);
         catalog.Dimensions.Count.ShouldBe(57);
-        catalog.Dimensions.Values.Sum(dimension => dimension.Options.Count).ShouldBe(150);
+        catalog.Dimensions.Values.Sum(dimension => dimension.Options.Count).ShouldBe(151);
         catalog.Profiles.Keys.ShouldBe(
             ["saas-standard-react", "saas-standard-vue", "industrial-event-driven-mfe", "lean-crud", "saas-strict-react", "saas-ai-react", "saas-services-vue"],
             ignoreOrder: false);

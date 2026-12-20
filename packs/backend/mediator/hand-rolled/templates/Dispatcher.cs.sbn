@@ -1,28 +1,72 @@
-using Microsoft.Extensions.DependencyInjection;
+using System.Collections.Concurrent;
+using System.Reflection;
 
 namespace {{ namespace }}.BuildingBlocks.Messaging;
 
-/// <summary>Resolves the one handler registered for the request's runtime type.</summary>
-public sealed class Dispatcher(IServiceProvider services) : IDispatcher
+/// <summary>
+/// Resolves the one handler registered for the request's runtime type. The typed call to it is made once per request
+/// type and kept, so a handler's exception reaches the caller as itself, with its stack trace, and is not wrapped in a
+/// <see cref="TargetInvocationException"/> the host's exception handlers do not recognise.
+/// It takes the way to a handler of its own scope, which the registration hands it: a handler shares the scope, and
+/// the DbContext, of whoever sent the request.
+/// </summary>
+[ResolvesAtRunTime("the handler's type is known only by the request sent")]
+public sealed class Dispatcher(Func<Type, object> handlers) : IDispatcher
 {
-    public Task<TResult> SendAsync<TResult>(ICommand<TResult> command, CancellationToken cancellationToken)
+    private static readonly ConcurrentDictionary<(Type Request, Type Result), Delegate> Commands = new();
+    private static readonly ConcurrentDictionary<(Type Request, Type Result), Delegate> Queries = new();
+
+    public Task<TResult> SendAsync<TResult>(
+        ICommand<TResult> command,
+        CancellationToken cancellationToken)
     {
         {{ not_null "command" }}
 
-        return Handle<TResult>(typeof(ICommandHandler<,>), command, cancellationToken);
+        var handle = (Func<Func<Type, object>, object, CancellationToken, Task<TResult>>)Commands.GetOrAdd(
+            (command.GetType(), typeof(TResult)),
+            static key => Call(nameof(HandleCommandAsync), key));
+        return handle(handlers, command, cancellationToken);
     }
 
-    public Task<TResult> QueryAsync<TResult>(IQuery<TResult> query, CancellationToken cancellationToken)
+    public Task<TResult> QueryAsync<TResult>(
+        IQuery<TResult> query,
+        CancellationToken cancellationToken)
     {
         {{ not_null "query" }}
 
-        return Handle<TResult>(typeof(IQueryHandler<,>), query, cancellationToken);
+        var handle = (Func<Func<Type, object>, object, CancellationToken, Task<TResult>>)Queries.GetOrAdd(
+            (query.GetType(), typeof(TResult)),
+            static key => Call(nameof(HandleQueryAsync), key));
+        return handle(handlers, query, cancellationToken);
     }
 
-    private Task<TResult> Handle<TResult>(Type handlerDefinition, object request, CancellationToken cancellationToken)
-    {
-        var handlerType = handlerDefinition.MakeGenericType(request.GetType(), typeof(TResult));
-        var handler = services.GetRequiredService(handlerType);
-        return (Task<TResult>)handlerType.GetMethod("HandleAsync")!.Invoke(handler, [request, cancellationToken])!;
-    }
+    private static Delegate Call(
+        string handler,
+        (Type Request, Type Result) key) =>
+        (typeof(Dispatcher).GetMethod(handler, BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new InvalidOperationException($"{nameof(Dispatcher)} has no {handler}."))
+            .MakeGenericMethod(key.Request, key.Result)
+            .CreateDelegate(typeof(Func<,,,>).MakeGenericType(
+                typeof(Func<Type, object>),
+                typeof(object),
+                typeof(CancellationToken),
+                typeof(Task<>).MakeGenericType(key.Result)));
+
+    private static Task<TResult> HandleCommandAsync<TCommand, TResult>(
+        Func<Type, object> handlers,
+        object command,
+        CancellationToken cancellationToken)
+        where TCommand : ICommand<TResult> =>
+        ((ICommandHandler<TCommand, TResult>)handlers(typeof(ICommandHandler<TCommand, TResult>))).HandleAsync(
+            (TCommand)command,
+            cancellationToken);
+
+    private static Task<TResult> HandleQueryAsync<TQuery, TResult>(
+        Func<Type, object> handlers,
+        object query,
+        CancellationToken cancellationToken)
+        where TQuery : IQuery<TResult> =>
+        ((IQueryHandler<TQuery, TResult>)handlers(typeof(IQueryHandler<TQuery, TResult>))).HandleAsync(
+            (TQuery)query,
+            cancellationToken);
 }

@@ -45,7 +45,10 @@ public sealed class SettingsSecretsTests
                 "ApiKey": "not-a-real-payments-key"
               },
               "Reports": {
-                "ConnectionString": "Host=db;Username=shop;Password=not-a-real-db-password"
+                "ConnectionString": "Host=db;Username=shop;Password=not-a-real-db-password",
+                "Quoted": "Server=db;Password=\"not-a-real;quoted-password\"",
+                "QuotedEmpty": "Server=db;Integrated Security=true;Password=\"\";",
+                "QuotedName": "Server=db;Application Name=\"demo;Password=label\""
               },
               "ConnectionStrings": {
                 "messaging": "amqp://shop:not-a-real-broker-password@broker:5672",
@@ -84,6 +87,9 @@ public sealed class SettingsSecretsTests
         output.ShouldContain("src/AppHost/appsettings.Development.json: 'Parameters:rabbitmq-password' holds a secret");
         output.ShouldContain("src/Host/appsettings.Development.json: 'Sources:Repository' holds a credential in a URI");
         output.ShouldContain("src/Host/appsettings.Development.json: 'Sources:Mirror' holds a credential in a URI");
+        output.ShouldContain("src/Host/appsettings.Development.json: 'Reports:Quoted' holds a password in a connection string");
+        output.ShouldNotContain("'Reports:QuotedEmpty'");
+        output.ShouldNotContain("'Reports:QuotedName'");
         output.ShouldNotContain("'Sources:Upstream'");
         output.ShouldNotContain("in a URI; a connection string comes from Aspire");
         output.ShouldNotContain("'Keycloak:TokenEndpoint'");

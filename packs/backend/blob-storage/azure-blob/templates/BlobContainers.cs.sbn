@@ -1,4 +1,5 @@
 {{~ services = project["backend.topology"] == "services" ~}}
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using Azure.Identity;
@@ -18,8 +19,9 @@ namespace {{ namespace }}.BuildingBlocks.Blobs;
 /// Each module keeps its files in a container named after the module, as its tables are in a schema of its own; the
 /// store creates it on its first write, so no shared file names a module.
 {{~ end ~}}
-/// The connection is read when a container is first needed: registering connects to nothing. Only the module stores
-/// use this; a module takes its <see cref="ModuleBlobStore{TModule}"/>, never the account.
+/// The connection is read when a container is first needed: registering connects to nothing. The host holds one client
+/// of the account, with one credential, and one client per container, whatever the stores' lifetime. Only the module
+/// stores use this; a module takes its <see cref="ModuleBlobStore{TModule}"/>, never the account.
 /// </summary>
 public sealed class BlobContainers
 {
@@ -32,6 +34,8 @@ public sealed class BlobContainers
     private const string ModulesPrefix = "{{ namespace }}.Modules.";
 
     private readonly Lazy<(BlobServiceClient Service, string? Container)> account;
+
+    private readonly ConcurrentDictionary<string, BlobContainerClient> containers = new(StringComparer.Ordinal);
 
     public BlobContainers(IConfiguration configuration)
     {
@@ -48,10 +52,13 @@ public sealed class BlobContainers
 
 {{~ if services ~}}
         var (service, container) = account.Value;
-        return service.GetBlobContainerClient(container
-            ?? throw new InvalidOperationException($"Connection string '{ConnectionStringName}' names no container ({ContainerNameKey}=...); it must be the service's own '<module>-blobs' resource from the AppHost, not the storage account."));
+        return containers.GetOrAdd(
+            container ?? throw new InvalidOperationException($"Connection string '{ConnectionStringName}' names no container ({ContainerNameKey}=...); it must be the service's own '<module>-blobs' resource from the AppHost, not the storage account."),
+            service.GetBlobContainerClient);
 {{~ else ~}}
-        return account.Value.Service.GetBlobContainerClient(NameOf(module.Assembly.GetName().Name ?? string.Empty));
+        return containers.GetOrAdd(
+            NameOf(module.Assembly.GetName().Name ?? throw new InvalidOperationException($"{module.Assembly} has no name.")),
+            account.Value.Service.GetBlobContainerClient);
 {{~ end ~}}
     }
 
@@ -72,7 +79,10 @@ public sealed class BlobContainers
         var parts = connection.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var container = parts.Where(part => IsKey(part, ContainerNameKey)).Select(ValueOf).FirstOrDefault();
         var rest = parts.Where(part => !IsKey(part, ContainerNameKey)).ToList();
-        if (rest is [var only] && IsKey(only, EndpointKey) && Uri.TryCreate(ValueOf(only), UriKind.Absolute, out var accountEndpoint))
+        if (rest is [var only] && IsKey(only, EndpointKey) && Uri.TryCreate(
+            ValueOf(only),
+            UriKind.Absolute,
+            out var accountEndpoint))
         {
             return (new BlobServiceClient(accountEndpoint, new DefaultAzureCredential()), container);
         }
@@ -87,7 +97,9 @@ public sealed class BlobContainers
     /// </summary>
     internal static string NameOf(string assembly)
     {
-        var dot = assembly.StartsWith(ModulesPrefix, StringComparison.Ordinal) ? assembly.IndexOf('.', ModulesPrefix.Length) : -1;
+        var dot = assembly.StartsWith(
+            ModulesPrefix,
+            StringComparison.Ordinal) ? assembly.IndexOf('.', ModulesPrefix.Length) : -1;
         if (dot < 0)
         {
             throw new InvalidOperationException($"{assembly} is not a module's assembly ({ModulesPrefix}<Module>.<Layer>): a module's blob store names a type of its own module.");
@@ -110,7 +122,9 @@ public sealed class BlobContainers
             : throw new InvalidOperationException($"Module {module} cannot have a blob container: Azure names a container with 3 to 63 characters, and '{name}' has {name.Length}.");
     }
 
-    private static bool IsKey(string part, string key) =>
+    private static bool IsKey(
+        string part,
+        string key) =>
         part.IndexOf('=', StringComparison.Ordinal) is var separator and > 0
             && string.Equals(part[..separator].Trim(), key, StringComparison.OrdinalIgnoreCase);
 

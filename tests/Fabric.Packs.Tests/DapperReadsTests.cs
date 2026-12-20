@@ -30,10 +30,14 @@ public sealed class DapperReadsTests
 
         public sealed class InvoiceCountHandler(IReadConnection reads) : IQueryHandler<InvoiceCount, Result<int, ApiError>>
         {
-            public async Task<Result<int, ApiError>> HandleAsync(InvoiceCount query, CancellationToken cancellationToken)
+            public async Task<Result<int, ApiError>> HandleAsync(
+                InvoiceCount query,
+                CancellationToken cancellationToken)
             {
                 await using var connection = await reads.OpenAsync(cancellationToken);
-                return Success(await connection.ExecuteScalarAsync<int>(new CommandDefinition("SELECT count(*) FROM billing.invoices", cancellationToken: cancellationToken)));
+                return Success(await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+                    "SELECT count(*) FROM billing.invoices",
+                    cancellationToken: cancellationToken)));
             }
         }
         """;
@@ -49,7 +53,9 @@ public sealed class DapperReadsTests
 
         public sealed class CloseInvoicesHandler(IReadConnection reads) : ICommandHandler<CloseInvoices, Result<int, ApiError>>
         {
-            public async Task<Result<int, ApiError>> HandleAsync(CloseInvoices command, CancellationToken cancellationToken)
+            public async Task<Result<int, ApiError>> HandleAsync(
+                CloseInvoices command,
+                CancellationToken cancellationToken)
             {
                 await using var connection = await reads.OpenAsync(cancellationToken);
                 return Success(0);
@@ -72,7 +78,7 @@ public sealed class DapperReadsTests
 
     public static TheoryData<string, string> Drivers { get; } = new()
     {
-        { "postgres", "Npgsql.NpgsqlDataSource.Create(connectionString)" },
+        { "postgres", "Shop.BuildingBlocks.Persistence.DatabaseDataSource.For(connectionString)" },
         { "sqlserver", "Microsoft.Data.SqlClient.SqlClientFactory.Instance.CreateDataSource(connectionString)" },
     };
 
@@ -102,7 +108,8 @@ public sealed class DapperReadsTests
 
         files["src/BuildingBlocks/Persistence/IReadConnection.cs"].ShouldContain("ValueTask<DbConnection> OpenAsync(CancellationToken cancellationToken);");
         files["src/BuildingBlocks/Persistence/Wiring/ReadConnectionRegistration.cs"].ShouldContain($"new ReadConnection({driver})");
-        files["src/BuildingBlocks/Modules/ModuleInfrastructure.cs"].ShouldContain("        services.AddReadConnection(configuration);\n");
+        ModuleRegistrationTests.WithBilling(Profile, Overrides(database))["src/Modules/Billing/Billing.Infrastructure/BillingInfrastructureModule.cs"]
+            .ShouldContain("                .AddReadConnection(configuration)");
         files["Solution.slnx"].ShouldContain("<Project Path=\"tests/Reads.Tests/Reads.Tests.csproj\" />");
         files.Keys.ShouldContain("tests/Architecture.Tests/Rules/DapperReadsOnlyInQueryHandlers.cs");
         files.Keys.ShouldNotContain("tests/Architecture.Tests/Rules/NoDapper.cs");

@@ -1,14 +1,31 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ func value_of(result, type)
+  if union
+    ret (result + ".Value") | should_be_of_type type
+  end
+  ret result + ".Value"
+end ~}}
+{{~ func error_of(result)
+  if union
+    ret (result + ".Value") | should_be_assignable_to "ApiError"
+  end
+  ret result + ".Error"
+end ~}}
 {{~ style = module.values["module.style"] ~}}
 {{~ # Under ddd and event-sourced a command carries the module's value objects; the store holds aggregates under ddd only, rows otherwise. ~}}
 {{~ ddd = style != "crud" ~}}
 {{~ aggregates = style == "ddd" ~}}
 {{~ if ddd ~}}
+using System.Net;
 using {{ namespace }}.Modules.Dashboards.Api.Endpoints;
 {{~ end ~}}
 {{~ if ddd ~}}
 using {{ namespace }}.Modules.Dashboards.Application.Commands.RemoveDashboard;
 {{~ end ~}}
 using {{ namespace }}.Modules.Dashboards.Application.Commands.SaveDashboard;
+{{~ if union ~}}
+using {{ namespace }}.Modules.Dashboards.Application.DTOs;
+{{~ end ~}}
 using {{ namespace }}.Modules.Dashboards.Application.Queries.GetDashboard;
 {{~ if ddd ~}}
 using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
@@ -26,13 +43,18 @@ public class SaveDashboardTests
     {
         await using var module = new DashboardsModuleUnderTest();
 
-        var saved = await module.SendAsync(Save(" Sales ", new WidgetPlacement("w-1", "dashboards.widget-counts", "pie", 2, 3, 4, 5), new WidgetPlacement("w-2", "dashboards.my-dashboards", "table", 0, 8, 12, 6)), {{ test_cancellation_token }});
+        var saved = await module.SendAsync(
+            Save(
+                " Sales ",
+                new WidgetPlacement("w-1", "dashboards.widget-counts", "pie", 2, 3, 4, 5),
+                new WidgetPlacement("w-2", "dashboards.my-dashboards", "table", 0, 8, 12, 6)),
+            {{ test_cancellation_token }});
         var read = await module.QueryAsync(new GetDashboard(Id), {{ test_cancellation_token }});
 
-        {{ `saved.Value` | should_be `Id` }};
-        {{ `read.Value.Id` | should_be `Id` }};
-        {{ `read.Value.Name` | should_be `"Sales"` }};
-        {{ `read.Value.Widgets.Select(widget => $"{widget.Key} {widget.Source} {widget.Visual} {widget.X},{widget.Y} {widget.Width}x{widget.Height}")` | should_be `["w-1 dashboards.widget-counts pie 2,3 4x5", "w-2 dashboards.my-dashboards table 0,8 12x6"]` }};
+        {{ value_of("saved", "Guid") | should_be `Id` }};
+        {{ (value_of("read", "DashboardDto") + `.Id`) | should_be `Id` }};
+        {{ (value_of("read", "DashboardDto") + `.Name`) | should_be `"Sales"` }};
+        {{ (value_of("read", "DashboardDto") + `.Widgets.Select(widget => $"{widget.Key} {widget.Source} {widget.Visual} {widget.X},{widget.Y} {widget.Width}x{widget.Height}")`) | should_be `["w-1 dashboards.widget-counts pie 2,3 4x5", "w-2 dashboards.my-dashboards table 0,8 12x6"]` }};
         {{ (aggregates ? `module.Store.Stored.Single().Owner.Value` : `module.Store.Stored.Single().Owner`) | should_be `DashboardsModuleUnderTest.Owner` }};
     }
 
@@ -40,9 +62,13 @@ public class SaveDashboardTests
     public async Task Saving_the_same_id_again_replaces_the_name_and_the_widgets_of_the_one_dashboard()
     {
         await using var module = new DashboardsModuleUnderTest();
-        await module.SendAsync(Save("Sales", new WidgetPlacement("w-1", "dashboards.widget-counts", "bar", 0, 0, 6, 4)), {{ test_cancellation_token }});
+        await module.SendAsync(
+            Save("Sales", new WidgetPlacement("w-1", "dashboards.widget-counts", "bar", 0, 0, 6, 4)),
+            {{ test_cancellation_token }});
 
-        await module.SendAsync(Save("Costs", new WidgetPlacement("w-2", "dashboards.widget-counts", "line", 6, 0, 6, 4)), {{ test_cancellation_token }});
+        await module.SendAsync(
+            Save("Costs", new WidgetPlacement("w-2", "dashboards.widget-counts", "line", 6, 0, 6, 4)),
+            {{ test_cancellation_token }});
 
         var dashboard = module.Store.Stored.Single();
         {{ (aggregates ? `dashboard.Name.Value` : `dashboard.Name`) | should_be `"Costs"` }};
@@ -54,15 +80,21 @@ public class SaveDashboardTests
     public async Task The_owner_saves_a_removed_dashboards_id_again()
     {
         await using var module = new DashboardsModuleUnderTest();
-        await module.SendAsync(Save("Before", new WidgetPlacement("w-1", "dashboards.widget-counts", "bar", 0, 0, 6, 4)), {{ test_cancellation_token }});
-        await module.SendAsync(new RemoveDashboard(DashboardId.From(Id)), {{ test_cancellation_token }});
+        await module.SendAsync(
+            Save("Before", new WidgetPlacement("w-1", "dashboards.widget-counts", "bar", 0, 0, 6, 4)),
+            {{ test_cancellation_token }});
+        await module.SendAsync(
+            new RemoveDashboard(DashboardId.From(Id)),
+            {{ test_cancellation_token }});
 
-        var saved = await module.SendAsync(Save("After", new WidgetPlacement("w-2", "dashboards.widget-counts", "pie", 6, 0, 6, 4)), {{ test_cancellation_token }});
+        var saved = await module.SendAsync(
+            Save("After", new WidgetPlacement("w-2", "dashboards.widget-counts", "pie", 6, 0, 6, 4)),
+            {{ test_cancellation_token }});
         var read = await module.QueryAsync(new GetDashboard(Id), {{ test_cancellation_token }});
 
-        {{ `saved.Value` | should_be `Id` }};
-        {{ `read.Value.Name` | should_be `"After"` }};
-        {{ `read.Value.Widgets.Select(widget => widget.Key)` | should_be `["w-2"]` }};
+        {{ value_of("saved", "Guid") | should_be `Id` }};
+        {{ (value_of("read", "DashboardDto") + `.Name`) | should_be `"After"` }};
+        {{ (value_of("read", "DashboardDto") + `.Widgets.Select(widget => widget.Key)`) | should_be `["w-2"]` }};
         {{ (aggregates ? `module.Store.Stored.Single().Name.Value` : `module.Store.Stored.Single().Name`) | should_be `"After"` }};
     }
 {{~ end ~}}
@@ -73,11 +105,15 @@ public class SaveDashboardTests
     {
         await using var module = new DashboardsModuleUnderTest();
         await using var other = module.SignedInAs(DashboardsModuleUnderTest.OtherOwner);
-        await other.SendAsync(Save("Theirs", new WidgetPlacement("w-1", "dashboards.widget-counts", "bar", 0, 0, 6, 4)), {{ test_cancellation_token }});
+        await other.SendAsync(
+            Save("Theirs", new WidgetPlacement("w-1", "dashboards.widget-counts", "bar", 0, 0, 6, 4)),
+            {{ test_cancellation_token }});
 
-        var result = await module.SendAsync(Save("Mine", new WidgetPlacement("w-1", "dashboards.widget-counts", "pie", 0, 0, 6, 4)), {{ test_cancellation_token }});
+        var result = await module.SendAsync(
+            Save("Mine", new WidgetPlacement("w-1", "dashboards.widget-counts", "pie", 0, 0, 6, 4)),
+            {{ test_cancellation_token }});
 
-        {{ `result.Error.Code` | should_be `"dashboards.already-exists"` }};
+        {{ (error_of("result") + `.Code`) | should_be `"dashboards.already-exists"` }};
         {{ `module.Store.Stored.Single().Owner` | should_be `DashboardsModuleUnderTest.OtherOwner` }};
         {{ `module.Store.Stored.Single().Name` | should_be `"Theirs"` }};
     }
@@ -87,12 +123,18 @@ public class SaveDashboardTests
     {
         await using var module = new DashboardsModuleUnderTest();
         await using var other = module.SignedInAs(DashboardsModuleUnderTest.OtherOwner);
-        await other.SendAsync(Save("Theirs", new WidgetPlacement("w-1", "dashboards.widget-counts", "bar", 0, 0, 6, 4)), {{ test_cancellation_token }});
-        await other.SendAsync(new RemoveDashboard(DashboardId.From(Id)), {{ test_cancellation_token }});
+        await other.SendAsync(
+            Save("Theirs", new WidgetPlacement("w-1", "dashboards.widget-counts", "bar", 0, 0, 6, 4)),
+            {{ test_cancellation_token }});
+        await other.SendAsync(
+            new RemoveDashboard(DashboardId.From(Id)),
+            {{ test_cancellation_token }});
 
-        var result = await module.SendAsync(Save("Mine", new WidgetPlacement("w-1", "dashboards.widget-counts", "pie", 0, 0, 6, 4)), {{ test_cancellation_token }});
+        var result = await module.SendAsync(
+            Save("Mine", new WidgetPlacement("w-1", "dashboards.widget-counts", "pie", 0, 0, 6, 4)),
+            {{ test_cancellation_token }});
 
-        {{ `result.Error.Code` | should_be `"dashboards.already-exists"` }};
+        {{ (error_of("result") + `.Code`) | should_be `"dashboards.already-exists"` }};
         {{ `module.Store.Stored` | should_be_empty }};
     }
 {{~ end ~}}
@@ -106,7 +148,7 @@ public class SaveDashboardTests
 
         var result = await module.SendAsync(Save("Sales"), {{ test_cancellation_token }});
 
-        {{ `result.Error.Code` | should_be `"dashboards.not-signed-in"` }};
+        {{ (error_of("result") + `.Code`) | should_be `"dashboards.not-signed-in"` }};
         {{ `module.Store.Saves` | should_be `0` }};
     }
 
@@ -116,11 +158,15 @@ public class SaveDashboardTests
         await using var module = new DashboardsModuleUnderTest();
 
 {{~ if ddd ~}}
-        {{ should_throw (project["backend.guards"] == "ensure-that" ? "GuardException" : "ArgumentException") `() => new SaveDashboardRequest("Sales", []).ToCommand(Guid.Empty)` }};
+        {{ should_throw (project["backend.guards"] == "ensure-that" ? "GuardException" : "ArgumentException") `() => new SaveDashboardRequest(
+            "Sales",
+            []).ToSaveDashboard(Guid.Empty)` }};
 {{~ else ~}}
-        var result = await module.SendAsync(new SaveDashboard(Guid.Empty, "Sales", []), {{ test_cancellation_token }});
+        var result = await module.SendAsync(
+            new SaveDashboard(Guid.Empty, "Sales", []),
+            {{ test_cancellation_token }});
 
-        {{ `result.Error.Code` | should_be `"dashboards.invalid-id"` }};
+        {{ (error_of("result") + `.Code`) | should_be `"dashboards.invalid-id"` }};
 {{~ end ~}}
         {{ `module.Store.Saves` | should_be `0` }};
     }
@@ -135,7 +181,7 @@ public class SaveDashboardTests
 
         var result = await module.SendAsync(Save(name), {{ test_cancellation_token }});
 
-        {{ `result.Error.Code` | should_be `"dashboards.invalid-name"` }};
+        {{ (error_of("result") + `.Code`) | should_be `"dashboards.invalid-name"` }};
         {{ `module.Store.Saves` | should_be `0` }};
     }
 
@@ -143,11 +189,20 @@ public class SaveDashboardTests
     public async Task More_widgets_than_a_dashboard_holds_are_refused()
     {
         await using var module = new DashboardsModuleUnderTest();
-        WidgetPlacement[] widgets = [.. Enumerable.Range(0, SaveDashboardHandler.MaximumWidgets + 1).Select(index => new WidgetPlacement($"w-{index}", "dashboards.widget-counts", "bar", 0, index, 1, 1))];
+        WidgetPlacement[] widgets = [.. Enumerable.Range(
+            0,
+            SaveDashboardHandler.MaximumWidgets + 1).Select(index => new WidgetPlacement(
+            $"w-{index}",
+            "dashboards.widget-counts",
+            "bar",
+            0,
+            index,
+            1,
+            1))];
 
         var result = await module.SendAsync(Save("Sales", widgets), {{ test_cancellation_token }});
 
-        {{ `result.Error.Code` | should_be `"dashboards.too-many-widgets"` }};
+        {{ (error_of("result") + `.Code`) | should_be `"dashboards.too-many-widgets"` }};
     }
 {{~ if ddd ~}}
 
@@ -156,13 +211,36 @@ public class SaveDashboardTests
     {
         await using var module = new DashboardsModuleUnderTest();
 
-        var noSource = await module.SendAsync(Save("Sales", new WidgetPlacement("w-1", null!, "bar", 0, 0, 1, 1)), {{ test_cancellation_token }});
-        var noKey = await module.SendAsync(Save("Sales", new WidgetPlacement(null!, "dashboards.widget-counts", "bar", 0, 0, 1, 1)), {{ test_cancellation_token }});
-        var noVisual = await module.SendAsync(Save("Sales", new WidgetPlacement("w-1", "dashboards.widget-counts", null!, 0, 0, 1, 1)), {{ test_cancellation_token }});
+        var noSource = await module.SendAsync(
+            Save("Sales", new WidgetPlacement("w-1", null!, "bar", 0, 0, 1, 1)),
+            {{ test_cancellation_token }});
+        var noKey = await module.SendAsync(
+            Save("Sales", new WidgetPlacement(null!, "dashboards.widget-counts", "bar", 0, 0, 1, 1)),
+            {{ test_cancellation_token }});
+        var noVisual = await module.SendAsync(
+            Save("Sales", new WidgetPlacement("w-1", "dashboards.widget-counts", null!, 0, 0, 1, 1)),
+            {{ test_cancellation_token }});
 
-        {{ `noSource.Error.Code` | should_be `"dashboards.unknown-widget"` }};
-        {{ `noKey.Error.Code` | should_be `"dashboards.invalid-widget"` }};
-        {{ `noVisual.Error.Code` | should_be `"dashboards.invalid-widget"` }};
+        {{ (error_of("noSource") + `.Code`) | should_be `"dashboards.unknown-widget"` }};
+        {{ (error_of("noKey") + `.Code`) | should_be `"dashboards.invalid-widget"` }};
+        {{ (error_of("noVisual") + `.Code`) | should_be `"dashboards.invalid-widget"` }};
+        {{ (error_of("noSource") + `.Status`) | should_be `HttpStatusCode.BadRequest` }};
+        {{ (error_of("noKey") + `.Status`) | should_be `HttpStatusCode.BadRequest` }};
+        {{ (error_of("noVisual") + `.Status`) | should_be `HttpStatusCode.BadRequest` }};
+        {{ `module.Store.Saves` | should_be `0` }};
+    }
+
+    {{ test_attribute }}
+    public async Task A_request_without_a_name_is_refused_as_an_invalid_name()
+    {
+        await using var module = new DashboardsModuleUnderTest();
+
+        var result = await module.SendAsync(
+            Save(null!, new WidgetPlacement("w-1", "dashboards.widget-counts", "bar", 0, 0, 6, 4)),
+            {{ test_cancellation_token }});
+
+        {{ (error_of("result") + `.Code`) | should_be `"dashboards.invalid-name"` }};
+        {{ (error_of("result") + `.Status`) | should_be `HttpStatusCode.BadRequest` }};
         {{ `module.Store.Saves` | should_be `0` }};
     }
 
@@ -170,11 +248,15 @@ public class SaveDashboardTests
     public async Task A_request_without_a_widget_list_is_refused_and_keeps_the_saved_widgets()
     {
         await using var module = new DashboardsModuleUnderTest();
-        await module.SendAsync(Save("Sales", new WidgetPlacement("w-1", "dashboards.widget-counts", "bar", 0, 0, 6, 4)), {{ test_cancellation_token }});
+        await module.SendAsync(
+            Save("Sales", new WidgetPlacement("w-1", "dashboards.widget-counts", "bar", 0, 0, 6, 4)),
+            {{ test_cancellation_token }});
 
-        var result = await module.SendAsync(new SaveDashboardRequest("Sales", null!).ToCommand(Id), {{ test_cancellation_token }});
+        var result = await module.SendAsync(
+            new SaveDashboardRequest("Sales", null!).ToSaveDashboard(Id),
+            {{ test_cancellation_token }});
 
-        {{ `result.Error.Code` | should_be `"dashboards.too-many-widgets"` }};
+        {{ (error_of("result") + `.Code`) | should_be `"dashboards.too-many-widgets"` }};
         {{ `module.Store.Saves` | should_be `1` }};
         {{ `module.Store.Stored.Single().Widgets.Select(widget => widget.Key)` | should_be `["w-1"]` }};
     }
@@ -187,9 +269,11 @@ public class SaveDashboardTests
     {
         await using var module = new DashboardsModuleUnderTest();
 
-        var result = await module.SendAsync(Save("Sales", new WidgetPlacement(key, "dashboards.widget-counts", "bar", 0, 0, 1, 1)), {{ test_cancellation_token }});
+        var result = await module.SendAsync(
+            Save("Sales", new WidgetPlacement(key, "dashboards.widget-counts", "bar", 0, 0, 1, 1)),
+            {{ test_cancellation_token }});
 
-        {{ `result.Error.Code` | should_be `"dashboards.invalid-widget"` }};
+        {{ (error_of("result") + `.Code`) | should_be `"dashboards.invalid-widget"` }};
     }
 
     {{ test_attribute }}
@@ -197,9 +281,14 @@ public class SaveDashboardTests
     {
         await using var module = new DashboardsModuleUnderTest();
 
-        var result = await module.SendAsync(Save("Sales", new WidgetPlacement("w-1", "dashboards.widget-counts", "bar", 0, 0, 1, 1), new WidgetPlacement("w-1", "dashboards.widget-counts", "pie", 1, 0, 1, 1)), {{ test_cancellation_token }});
+        var result = await module.SendAsync(
+            Save(
+                "Sales",
+                new WidgetPlacement("w-1", "dashboards.widget-counts", "bar", 0, 0, 1, 1),
+                new WidgetPlacement("w-1", "dashboards.widget-counts", "pie", 1, 0, 1, 1)),
+            {{ test_cancellation_token }});
 
-        {{ `result.Error.Code` | should_be `"dashboards.invalid-widget"` }};
+        {{ (error_of("result") + `.Code`) | should_be `"dashboards.invalid-widget"` }};
     }
 
     {{ test_attribute }}
@@ -207,31 +296,41 @@ public class SaveDashboardTests
     {
         await using var module = new DashboardsModuleUnderTest();
 
-        var result = await module.SendAsync(Save("Sales", new WidgetPlacement("w-1", "billing.everything", "bar", 0, 0, 1, 1)), {{ test_cancellation_token }});
+        var result = await module.SendAsync(
+            Save("Sales", new WidgetPlacement("w-1", "billing.everything", "bar", 0, 0, 1, 1)),
+            {{ test_cancellation_token }});
 
-        {{ `result.Error.Code` | should_be `"dashboards.unknown-widget"` }};
+        {{ (error_of("result") + `.Code`) | should_be `"dashboards.unknown-widget"` }};
     }
 
     {{ test_attribute }}
     public async Task A_declared_widget_the_caller_may_not_see_is_refused_as_unknown()
     {
-        await using var module = new DashboardsModuleUnderTest(DashboardsModuleUnderTest.Owner, "dashboards.widget-counts");
+        await using var module = new DashboardsModuleUnderTest(
+            DashboardsModuleUnderTest.Owner,
+            "dashboards.widget-counts");
 
-        var result = await module.SendAsync(Save("Sales", new WidgetPlacement("w-1", "dashboards.widget-counts", "bar", 0, 0, 1, 1)), {{ test_cancellation_token }});
+        var result = await module.SendAsync(
+            Save("Sales", new WidgetPlacement("w-1", "dashboards.widget-counts", "bar", 0, 0, 1, 1)),
+            {{ test_cancellation_token }});
 
-        {{ `result.Error.Code` | should_be `"dashboards.unknown-widget"` }};
+        {{ (error_of("result") + `.Code`) | should_be `"dashboards.unknown-widget"` }};
     }
 
     {{ test_cases_attribute }}
     {{ test_case_attribute `"dashboards.widget-counts", "table"` }}
     {{ test_case_attribute `"dashboards.my-dashboards", "bar"` }}
-    public async Task A_visual_the_widget_cannot_show_is_refused(string source, string visual)
+    public async Task A_visual_the_widget_cannot_show_is_refused(
+        string source,
+        string visual)
     {
         await using var module = new DashboardsModuleUnderTest();
 
-        var result = await module.SendAsync(Save("Sales", new WidgetPlacement("w-1", source, visual, 0, 0, 1, 1)), {{ test_cancellation_token }});
+        var result = await module.SendAsync(
+            Save("Sales", new WidgetPlacement("w-1", source, visual, 0, 0, 1, 1)),
+            {{ test_cancellation_token }});
 
-        {{ `result.Error.Code` | should_be `"dashboards.invalid-widget"` }};
+        {{ (error_of("result") + `.Code`) | should_be `"dashboards.invalid-widget"` }};
     }
 
     {{ test_cases_attribute }}
@@ -243,19 +342,29 @@ public class SaveDashboardTests
     {{ test_case_attribute `0, 1001, 1, 1` }}
     {{ test_case_attribute `0, 0, 1, 0` }}
     {{ test_case_attribute `0, 0, 1, 25` }}
-    public async Task A_widget_outside_the_grid_is_refused(int x, int y, int width, int height)
+    public async Task A_widget_outside_the_grid_is_refused(
+        int x,
+        int y,
+        int width,
+        int height)
     {
         await using var module = new DashboardsModuleUnderTest();
 
-        var result = await module.SendAsync(Save("Sales", new WidgetPlacement("w-1", "dashboards.widget-counts", "bar", x, y, width, height)), {{ test_cancellation_token }});
+        var result = await module.SendAsync(
+            Save("Sales", new WidgetPlacement("w-1", "dashboards.widget-counts", "bar", x, y, width, height)),
+            {{ test_cancellation_token }});
 
-        {{ `result.Error.Code` | should_be `"dashboards.invalid-widget"` }};
+        {{ (error_of("result") + `.Code`) | should_be `"dashboards.invalid-widget"` }};
         {{ `module.Store.Saves` | should_be `0` }};
     }
 
 {{~ if ddd ~}}
-    private static SaveDashboard Save(string name, params WidgetPlacement[] widgets) => new SaveDashboardRequest(name, widgets).ToCommand(Id);
+    private static SaveDashboard Save(
+        string name,
+        params WidgetPlacement[] widgets) => new SaveDashboardRequest(name, widgets).ToSaveDashboard(Id);
 {{~ else ~}}
-    private static SaveDashboard Save(string name, params WidgetPlacement[] widgets) => new(Id, name, widgets);
+    private static SaveDashboard Save(
+        string name,
+        params WidgetPlacement[] widgets) => new(Id, name, widgets);
 {{~ end ~}}
 }
