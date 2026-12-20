@@ -37,13 +37,18 @@ public sealed class EveryModuleServiceIsRegisteredOnce : IArchitectureRule
                 .SelectMany(module => Duplicates(api.GetName().Name![..^ApiSuffix.Length], module, configuration)))];
     }
 
-    private static IEnumerable<string> Duplicates(string assemblyPrefix, Type module, IConfiguration configuration)
+    private static IEnumerable<string> Duplicates(
+        string assemblyPrefix,
+        Type module,
+        IConfiguration configuration)
     {
         var services = new ServiceCollection();
         ((IModule)Activator.CreateInstance(module)!).AddServices(services, configuration);
 
         var application = assemblyPrefix + ApplicationSuffix;
-        var name = assemblyPrefix.StartsWith(ModulePrefix, StringComparison.Ordinal) ? assemblyPrefix[ModulePrefix.Length..] : assemblyPrefix;
+        var name = assemblyPrefix.StartsWith(
+            ModulePrefix,
+            StringComparison.Ordinal) ? assemblyPrefix[ModulePrefix.Length..] : assemblyPrefix;
         return services
             .Where(service => service.ServiceType.Assembly.GetName().Name == application)
             .GroupBy(service => (service.ServiceType, service.ServiceKey))
@@ -57,16 +62,10 @@ public sealed class EveryModuleServiceIsRegisteredOnce : IArchitectureRule
     private static string Describe(ServiceDescriptor service)
     {
         var implementation = service.IsKeyedService ? service.KeyedImplementationType : service.ImplementationType;
-        if (implementation is not null)
-        {
-            return $"{implementation.FullName} ({service.Lifetime})";
-        }
+        if (implementation is not null) return $"{implementation.FullName} ({service.Lifetime})";
 
         var instance = service.IsKeyedService ? service.KeyedImplementationInstance : service.ImplementationInstance;
-        if (instance is not null)
-        {
-            return $"an instance of {instance.GetType().FullName} ({service.Lifetime})";
-        }
+        if (instance is not null) return $"an instance of {instance.GetType().FullName} ({service.Lifetime})";
 
         return $"a factory ({service.Lifetime})";
     }

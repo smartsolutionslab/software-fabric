@@ -82,7 +82,7 @@ public sealed class ServiceDatabasesTests
 
         files["src/MigrationRunner/Program.cs"].ShouldContain("await host.Services.ApplyEventStoreSchemasAsync(infrastructure);");
         var registration = files["src/BuildingBlocks/EventStore/Wiring/EventStoreRegistration.cs"];
-        registration.ShouldContain("ApplyEventStoreSchemasAsync(this IServiceProvider services, Assembly infrastructure)");
+        registration.ShouldContain("ApplyEventStoreSchemasAsync(Assembly infrastructure)");
         registration.ShouldNotContain("Modules.*.Infrastructure.dll");
     }
 
@@ -126,13 +126,13 @@ public sealed class ServiceDatabasesTests
 
     private static Dictionary<string, string> WithModules(IReadOnlyList<string> overrides, params string[] modules)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, overrides);
         generated.Errors.ShouldBeEmpty();
         var files = generated.Files.ToDictionary(file => file.Path, file => file.Content, StringComparer.Ordinal);
         foreach (var module in modules)
         {
             var record = FabricFile.Read(new StringReader(files[FabricFile.FileName]), FabricFile.FileName);
-            var addition = Generator.AddModule(Repository.Catalog, Repository.Packs.Packs, record, module, []);
+            var addition = Generator.AddModule(Repository.Catalog, Repository.GeneratorPacks, record, module, []);
             addition.Errors.ShouldBeEmpty();
             foreach (var file in addition.Created)
             {

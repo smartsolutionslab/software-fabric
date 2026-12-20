@@ -1,3 +1,5 @@
     <PackageReference Include="Aspire.Hosting.SqlServer" />
     <!-- Aspire.Hosting.SqlServer asks for 10.0.12, which has known vulnerabilities (NU1902, NU1903). -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" />
+    <!-- Aspire.Hosting.SqlServer asks for 10.0.15, which has a known vulnerability (NU1903). -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />

@@ -1,0 +1,185 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// No value stands for "none". A reader cannot tell <c>Guid.Empty</c> from an id, nor <c>""</c> from a name, and the
+/// compiler checks neither, where it checks every use of a <c>T?</c>. Two shapes are findings under <c>src/</c>:
+/// <c>Guid.Empty</c>, <c>string.Empty</c> or <c>""</c> as what a null check falls back to, which turns "none" into a
+/// value, whether the check is written <c>??</c>, <c>??=</c> or <c>?:</c> on <c>== null</c>, <c>is null</c> and their
+/// like; and <c>Guid.Empty</c> anywhere but compared with <c>==</c>, <c>!=</c>, <c>Equals</c> or <c>CompareTo</c>, as
+/// the receiver or an argument, which is how code refuses it. Parentheses, a cast and <c>checked</c> around either hide nothing. The rule does not see another
+/// sentinel (<c>-1</c>, <c>"none"</c>, <c>DateTime.MinValue</c>, <c>default(Guid)</c>), nor an empty string that is
+/// returned, assigned or passed, which is also an honest value. EF Core migrations and generated files are exempt.
+/// </summary>
+public sealed class NoSentinelStandsForAbsence : IArchitectureRule
+{
+    private static readonly CSharpParseOptions ParseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
+
+    public string Description => "No source under src/ lets Guid.Empty or an empty string stand for absence; what may be absent is a T?.";
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+        var root = RepositoryRoot();
+        return SourceFiles(root).SelectMany(path => Violations(
+            path,
+            File.ReadAllText(Path.Combine(root, path)))).ToList();
+    }
+
+    /// <summary>The violations in one source file; <paramref name="path"/> is relative to the repository root.</summary>
+    public static IEnumerable<string> Violations(
+        string path,
+        string source)
+    {
+        var syntax = CSharpSyntaxTree.ParseText(source, ParseOptions).GetRoot();
+        if (IsGenerated(syntax))
+        {
+            yield break;
+        }
+
+        foreach (var node in syntax.DescendantNodes().OfType<ExpressionSyntax>())
+        {
+            var line = node.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+            if (FallbackOf(node) is { } fallback && Sentinel(fallback) is { } sentinel)
+            {
+                yield return $"{path}:{line}: {sentinel} is what a null check falls back to, so it stands for a value that is absent. Keep the T? and handle its absence where it is read.";
+            }
+            else if (IsEmptyGuid(node) && !IsComparedOrFallenBackTo(node))
+            {
+                yield return $"{path}:{line}: Guid.Empty is used as a value here, where it stands for no id. Use a Guid? (or the id type, nullable) and null.";
+            }
+        }
+    }
+
+    /// <summary>What an expression answers with when its operand is null: the right of <c>??</c> or <c>??=</c>, or the null branch of <c>?:</c>.</summary>
+    private static ExpressionSyntax? FallbackOf(ExpressionSyntax expression) =>
+        expression switch
+        {
+            BinaryExpressionSyntax coalesce when coalesce.IsKind(SyntaxKind.CoalesceExpression) => coalesce.Right,
+            AssignmentExpressionSyntax assigned when assigned.IsKind(SyntaxKind.CoalesceAssignmentExpression) => assigned.Right,
+            ConditionalExpressionSyntax conditional => AnswerForNull(conditional),
+            _ => null,
+        };
+
+    /// <summary>The branch a conditional takes when what its condition checks is null, where the condition is a null check.</summary>
+    private static ExpressionSyntax? AnswerForNull(ConditionalExpressionSyntax conditional) =>
+        Unwrapped(conditional.Condition) switch
+        {
+            BinaryExpressionSyntax equal when equal.IsKind(SyntaxKind.EqualsExpression) && ComparesWithNull(equal) => conditional.WhenTrue,
+            BinaryExpressionSyntax differs when differs.IsKind(SyntaxKind.NotEqualsExpression) && ComparesWithNull(differs) => conditional.WhenFalse,
+            IsPatternExpressionSyntax { Pattern: ConstantPatternSyntax isNull } when IsNull(isNull.Expression) => conditional.WhenTrue,
+            IsPatternExpressionSyntax { Pattern: UnaryPatternSyntax { Pattern: ConstantPatternSyntax isNotNull } } when IsNull(isNotNull.Expression) => conditional.WhenFalse,
+            IsPatternExpressionSyntax { Pattern: RecursivePatternSyntax { Type: null, PositionalPatternClause: null, PropertyPatternClause.Subpatterns.Count: 0 } } => conditional.WhenFalse,
+            _ => null,
+        };
+
+    private static bool ComparesWithNull(BinaryExpressionSyntax comparison) => IsNull(comparison.Left) || IsNull(comparison.Right);
+
+    private static bool IsNull(ExpressionSyntax expression) => Unwrapped(expression).IsKind(SyntaxKind.NullLiteralExpression);
+
+    /// <summary>The expression inside its parentheses, casts and <c>checked</c>, none of which changes what it stands for.</summary>
+    private static ExpressionSyntax Unwrapped(ExpressionSyntax expression) =>
+        expression switch
+        {
+            ParenthesizedExpressionSyntax parenthesised => Unwrapped(parenthesised.Expression),
+            CastExpressionSyntax cast => Unwrapped(cast.Expression),
+            CheckedExpressionSyntax inChecked => Unwrapped(inChecked.Expression),
+            _ => expression,
+        };
+
+    /// <summary>The sentinel an expression is, as written, or null.</summary>
+    private static string? Sentinel(ExpressionSyntax expression)
+    {
+        var written = Unwrapped(expression);
+        if (IsEmptyGuid(written)) return "Guid.Empty";
+        if (written is LiteralExpressionSyntax { Token.ValueText.Length: 0 } literal && literal.IsKind(SyntaxKind.StringLiteralExpression))
+        {
+            return "\"\"";
+        }
+
+        if (written is InterpolatedStringExpressionSyntax { Contents.Count: 0 }) return "\"\"";
+        var isEmptyString = written is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Empty" } empty && IsNamed(
+            empty.Expression,
+            "string",
+            "String");
+        return isEmptyString ? "string.Empty" : null;
+    }
+
+    private static bool IsEmptyGuid(ExpressionSyntax expression) =>
+        expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Empty" } empty && IsNamed(
+            empty.Expression,
+            "Guid");
+
+    /// <summary>Whether the expression names one of the types, written plainly (<c>Guid</c>) or qualified (<c>System.Guid</c>).</summary>
+    private static bool IsNamed(
+        ExpressionSyntax expression,
+        params string[] names) =>
+        expression switch
+        {
+            PredefinedTypeSyntax predefined => names.Contains(predefined.Keyword.ValueText),
+            IdentifierNameSyntax identifier => names.Contains(identifier.Identifier.ValueText),
+            MemberAccessExpressionSyntax qualified => names.Contains(qualified.Name.Identifier.ValueText),
+            _ => false,
+        };
+
+    /// <summary>
+    /// A comparison refuses the empty Guid, through whatever parentheses, cast or <c>checked</c> stands around it; what a
+    /// null check falls back to is already a finding of its own.
+    /// </summary>
+    private static bool IsComparedOrFallenBackTo(ExpressionSyntax expression)
+    {
+        var outermost = expression;
+        while (outermost.Parent is ParenthesizedExpressionSyntax or CastExpressionSyntax or CheckedExpressionSyntax)
+        {
+            outermost = (ExpressionSyntax)outermost.Parent;
+        }
+
+        return outermost.Parent switch
+        {
+            BinaryExpressionSyntax binary => binary.IsKind(SyntaxKind.EqualsExpression) || binary.IsKind(SyntaxKind.NotEqualsExpression) || binary.IsKind(SyntaxKind.CoalesceExpression),
+            AssignmentExpressionSyntax assigned => assigned.IsKind(SyntaxKind.CoalesceAssignmentExpression) && assigned.Right == outermost,
+            ConditionalExpressionSyntax conditional => AnswerForNull(conditional) == outermost,
+            ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax compared } => Compares(compared.Expression),
+            MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax } receiver => receiver.Expression == outermost && Compares(receiver),
+            _ => false,
+        };
+    }
+
+    /// <summary>Whether what is called compares: <c>Equals</c> or <c>CompareTo</c>, on a receiver, a type or bare.</summary>
+    private static bool Compares(ExpressionSyntax called) =>
+        called switch
+        {
+            MemberAccessExpressionSyntax member => member.Name.Identifier.ValueText is "Equals" or "CompareTo",
+            IdentifierNameSyntax bare => bare.Identifier.ValueText is "Equals" or "CompareTo",
+            _ => false,
+        };
+
+    private static bool IsGenerated(SyntaxNode syntax) =>
+        syntax.GetLeadingTrivia().ToFullString().Contains("<auto-generated", StringComparison.Ordinal);
+
+    private static IEnumerable<string> SourceFiles(string root) =>
+        Directory.EnumerateFiles(
+            Path.Combine(root, "src"),
+            "*.cs",
+            SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
+            .Where(path => !path.Contains("/bin/", StringComparison.Ordinal)
+                && !path.Contains("/obj/", StringComparison.Ordinal)
+                && !path.Contains("/Migrations/", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal);
+
+    /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
+    private static string RepositoryRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "build.proj")))
+        {
+            directory = directory.Parent;
+        }
+
+        return directory?.FullName ?? throw new InvalidOperationException("build.proj not found above the test output directory.");
+    }
+}

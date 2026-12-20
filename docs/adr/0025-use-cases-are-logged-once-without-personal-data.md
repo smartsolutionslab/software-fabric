@@ -65,8 +65,11 @@ consumer run gets one too (N1). The service defaults' tracer listens to the sour
 
 ### Where the entry is written
 
-- **The mediators** wrap the handler's task in `Dispatcher` (`UseCaseLog.RunAsync`); the constructor stays
-  `Dispatcher(IServiceProvider services)`, and the logger and `TimeProvider` come from the provider. A `TResult` that
+- **The mediators** wrap the handler's task in `LoggingDispatcher` (`UseCaseLog.RunAsync`), the `IDispatcher`
+  `AddDispatcher()` registers around the mediator's own `Dispatcher`, which stays as ADR-0028 has it: the logger and
+  `TimeProvider` come by constructor, and the registration falls back to no logger and the system's clock where the
+  container has neither. `ConsumerEntry` is marked `[ResolvesAtRunTime]`: Wolverine's generated code creates it from
+  the message's runtime, outside the container, so its clock comes from the runtime's services. A `TResult` that
   is a closed `Result<,>` is read through `IsSuccess` and `Error` once per type; without `backend.result-style` every
   result is a success (ADR-0006: the branch renders valid code for an errors option that has no pack yet).
 - **Wolverine's consumers**: `options.LogConsumers()` (`src/BuildingBlocks/Messaging/Wiring/ConsumerLogging.cs`), called

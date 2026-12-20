@@ -25,7 +25,9 @@ public sealed class ServicesAgentFrameworkTests
 
         public static class BillingAgent
         {
-            public static AIAgent Create(IChatClient model, IDispatcher dispatcher) =>
+            public static AIAgent Create(
+                IChatClient model,
+                IDispatcher dispatcher) =>
                 model.AsAIAgent(
                     instructions: "Answer questions about invoices with the tools.",
                     name: "billing",
@@ -57,7 +59,7 @@ public sealed class ServicesAgentFrameworkTests
     [Fact]
     public void A_services_project_with_agents_generates_from_the_real_packs_alone()
     {
-        Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, Services).Errors.ShouldBeEmpty();
+        Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, Services).Errors.ShouldBeEmpty();
     }
 
     [Fact]
@@ -120,7 +122,7 @@ public sealed class ServicesAgentFrameworkTests
 
     private static Dictionary<string, string> Files(string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content, StringComparer.Ordinal);
     }

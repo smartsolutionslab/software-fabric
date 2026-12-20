@@ -21,7 +21,7 @@ public sealed class SseTests
     [Fact]
     public void Saas_standard_react_with_sse_generates_from_the_real_packs_alone()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [Sse]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [Sse]);
 
         generated.Errors.ShouldBeEmpty();
     }
@@ -33,7 +33,7 @@ public sealed class SseTests
 
         files["src/Host/Program.cs"].ShouldContain("builder.Services.AddServerEvents();");
         files["src/Host/Program.cs"].ShouldContain("app.MapServerEvents();");
-        files["src/Host/Wiring/ServerEventsEndpoints.cs"].ShouldContain("app.MapGet(\"/server-events\"");
+        files["src/Host/Wiring/ServerEventsEndpoints.cs"].ShouldContain("app.MapGet(\n                \"/server-events\",");
         files["src/Host/Wiring/ServerEventsEndpoints.cs"].ShouldContain(".RequireAuthorization()");
         files["src/Host/Wiring/ServerEventsEndpoints.cs"].ShouldContain("TypedResults.ServerSentEvents(");
         files["src/Host/Wiring/ServerEventsRegistration.cs"].ShouldContain("\"/server-events\"");
@@ -68,7 +68,7 @@ public sealed class SseTests
     [Fact]
     public void Sse_with_tenancy_and_no_authentication_is_refused_by_the_catalog()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [Sse, "backend.auth=none"]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [Sse, "backend.auth=none"]);
 
         generated.Errors.ShouldBe(["backend.tenancy=column requires backend.auth != none, but backend.auth is none."]);
     }
@@ -176,7 +176,7 @@ public sealed class SseTests
 
     private static Dictionary<string, string> Files(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

@@ -1,4 +1,5 @@
 {{~ result = object.has_key(project, "backend.result-style") ~}}
+{{~ union = result && project["backend.result-style"] == "union" ~}}
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
@@ -10,7 +11,11 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using {{ namespace }}.BuildingBlocks.Messaging;
 {{~ if result }}
+{{~ if union }}
+using ProbeAnswer = {{ namespace }}.Kernel.Result<string>;
+{{~ else }}
 using ProbeAnswer = {{ namespace }}.Kernel.Result<string, {{ namespace }}.Kernel.ApiError>;
+{{~ end }}
 {{~ else }}
 using ProbeAnswer = string;
 {{~ end }}
@@ -49,15 +54,50 @@ public sealed class UseCasesAreLoggedOnce : IArchitectureRule
 
         (string Case, Func<Task> Send, Type Request, LogLevel Level, string Outcome)[] cases =
         [
-            ("A command that succeeds", () => dispatcher.SendAsync(new ProbeCommand(0), CancellationToken.None), typeof(ProbeCommand), LogLevel.Information, "Succeeded"),
-            ("A query that succeeds", () => dispatcher.QueryAsync(new ProbeQuery(), CancellationToken.None), typeof(ProbeQuery), LogLevel.Debug, "Succeeded"),
+            (
+                "A command that succeeds",
+                () => dispatcher.SendAsync(new ProbeCommand(0), CancellationToken.None),
+                typeof(ProbeCommand),
+                LogLevel.Information,
+                "Succeeded"),
+            (
+                "A query that succeeds",
+                () => dispatcher.QueryAsync(new ProbeQuery(), CancellationToken.None),
+                typeof(ProbeQuery),
+                LogLevel.Debug,
+                "Succeeded"),
 {{~ if result }}
-            ("A command that fails with 401", () => dispatcher.SendAsync(new ProbeCommand(401), CancellationToken.None), typeof(ProbeCommand), LogLevel.Warning, "Failed"),
-            ("A command that fails with 404", () => dispatcher.SendAsync(new ProbeCommand(404), CancellationToken.None), typeof(ProbeCommand), LogLevel.Information, "Failed"),
-            ("A command that fails with 500", () => dispatcher.SendAsync(new ProbeCommand(500), CancellationToken.None), typeof(ProbeCommand), LogLevel.Error, "Failed"),
+            (
+                "A command that fails with 401",
+                () => dispatcher.SendAsync(new ProbeCommand(401), CancellationToken.None),
+                typeof(ProbeCommand),
+                LogLevel.Warning,
+                "Failed"),
+            (
+                "A command that fails with 404",
+                () => dispatcher.SendAsync(new ProbeCommand(404), CancellationToken.None),
+                typeof(ProbeCommand),
+                LogLevel.Information,
+                "Failed"),
+            (
+                "A command that fails with 500",
+                () => dispatcher.SendAsync(new ProbeCommand(500), CancellationToken.None),
+                typeof(ProbeCommand),
+                LogLevel.Error,
+                "Failed"),
 {{~ end }}
-            ("A command whose handler throws", () => dispatcher.SendAsync(new ProbeCommand(ProbeCommand.Throws), CancellationToken.None), typeof(ProbeCommand), LogLevel.Error, "Threw"),
-            ("A command the caller cancelled", () => dispatcher.SendAsync(new ProbeCommand(0), cancelled.Token), typeof(ProbeCommand), LogLevel.Information, "Threw"),
+            (
+                "A command whose handler throws",
+                () => dispatcher.SendAsync(new ProbeCommand(ProbeCommand.Throws), CancellationToken.None),
+                typeof(ProbeCommand),
+                LogLevel.Error,
+                "Threw"),
+            (
+                "A command the caller cancelled",
+                () => dispatcher.SendAsync(new ProbeCommand(0), cancelled.Token),
+                typeof(ProbeCommand),
+                LogLevel.Information,
+                "Threw"),
         ];
 
         foreach (var (name, send, request, level, outcome) in cases)
@@ -91,7 +131,9 @@ public sealed class UseCasesAreLoggedOnce : IArchitectureRule
                 violations.Add($"{name} wrote its entry at {entry.Level} with the outcome {entry.Field("Outcome")}; expected {level} and {outcome}.");
             }
 
-            if (outcome == "Threw" && level == LogLevel.Error && (thrown is null || !ReferenceEquals(entry.Exception, thrown)))
+            if (outcome == "Threw"
+                && level == LogLevel.Error
+                && (thrown is null || !ReferenceEquals(entry.Exception, thrown)))
             {
                 violations.Add($"{name} did not reach the caller as itself with its entry's exception attached.");
             }
@@ -174,7 +216,9 @@ public sealed class UseCasesAreLoggedOnce : IArchitectureRule
 
 {{~ end }}
     /// <summary>A command whose handler succeeds (0){{ if result }}, fails with the given status{{ end }} or throws (<see cref="Throws"/>): its <see cref="Exception"/> if it has one.</summary>
-    public sealed record ProbeCommand(int Status, Exception? Exception = null) : ICommand<ProbeAnswer>
+    public sealed record ProbeCommand(
+        int Status,
+        Exception? Exception = null) : ICommand<ProbeAnswer>
     {
         public const int Throws = -1;
 
@@ -185,7 +229,9 @@ public sealed class UseCasesAreLoggedOnce : IArchitectureRule
 
     public sealed class ProbeCommandHandler : ICommandHandler<ProbeCommand, ProbeAnswer>
     {
-        public Task<ProbeAnswer> HandleAsync(ProbeCommand command, CancellationToken cancellationToken)
+        public Task<ProbeAnswer> HandleAsync(
+            ProbeCommand command,
+            CancellationToken cancellationToken)
         {
             {{ not_null "command" }}
 
@@ -194,8 +240,13 @@ public sealed class UseCasesAreLoggedOnce : IArchitectureRule
             {
                 ProbeCommand.Throws => throw command.Exception ?? new InvalidOperationException(ProbeCommand.Failure),
 {{~ if result }}
+{{~ if union }}
+                0 => Task.FromResult<ProbeAnswer>("done"),
+                _ => Task.FromResult<ProbeAnswer>((ApiError)new ProbeRefused(command.Status)),
+{{~ else }}
                 0 => Task.FromResult(ProbeAnswer.Success("done")),
                 _ => Task.FromResult(ProbeAnswer.Failure(new ProbeRefused(command.Status))),
+{{~ end }}
 {{~ else }}
                 _ => Task.FromResult("done"),
 {{~ end }}
@@ -205,16 +256,25 @@ public sealed class UseCasesAreLoggedOnce : IArchitectureRule
 
     public sealed class ProbeQueryHandler : IQueryHandler<ProbeQuery, ProbeAnswer>
     {
-        public Task<ProbeAnswer> HandleAsync(ProbeQuery query, CancellationToken cancellationToken) =>
+        public Task<ProbeAnswer> HandleAsync(
+            ProbeQuery query,
+            CancellationToken cancellationToken) =>
 {{~ if result }}
+{{~ if union }}
+            Task.FromResult<ProbeAnswer>("found");
+{{~ else }}
             Task.FromResult(ProbeAnswer.Success("found"));
+{{~ end }}
 {{~ else }}
             Task.FromResult("found");
 {{~ end }}
     }
 
     /// <summary>One entry as a logger provider received it: its level, its fields as text and its exception.</summary>
-    private sealed record Entry(LogLevel Level, IReadOnlyDictionary<string, string?> Fields, Exception? Exception)
+    private sealed record Entry(
+        LogLevel Level,
+        IReadOnlyDictionary<string, string?> Fields,
+        Exception? Exception)
     {
         public string? Field(string name) => Fields.GetValueOrDefault(name);
     }
@@ -241,7 +301,12 @@ public sealed class UseCasesAreLoggedOnce : IArchitectureRule
 
             public bool IsEnabled(LogLevel logLevel) => true;
 
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            public void Log<TState>(
+                LogLevel logLevel,
+                EventId eventId,
+                TState state,
+                Exception? exception,
+                Func<TState, Exception?, string> formatter)
             {
                 Dictionary<string, string?> fields = [];
                 if (state is IEnumerable<KeyValuePair<string, object?>> pairs)

@@ -42,7 +42,8 @@ public sealed class ConsumersAreLoggedOnce : IArchitectureRule
         var root = RepositoryRoot();
         return Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories)
             .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
-            .Where(path => !path.Contains("/bin/", StringComparison.Ordinal) && !path.Contains("/obj/", StringComparison.Ordinal))
+            .Where(path => !path.Contains("/bin/", StringComparison.Ordinal)
+                && !path.Contains("/obj/", StringComparison.Ordinal))
             .Order(StringComparer.Ordinal)
             .Where(path => Unwired(File.ReadAllText(Path.Combine(root, path))))
             .Select(path => $"{path} starts Wolverine without {Wiring}(), so its consumer runs are not logged; call options.{Wiring}() after the handler discovery.");
@@ -129,7 +130,9 @@ public sealed class ConsumersAreLoggedOnce : IArchitectureRule
 {{~ if mediator ~}}
 
         recorder.Clear();
-        await scope.ServiceProvider.GetRequiredService<IDispatcher>().SendAsync(new ProbeCommand(), CancellationToken.None);
+        await scope.ServiceProvider.GetRequiredService<IDispatcher>().SendAsync(
+            new ProbeCommand(),
+            CancellationToken.None);
         var request = recorder.Entries.Where(entry => entry.Field("UseCaseKind") is not null).ToList();
         if (request.Count != 1 || request[0].Field("UseCaseKind") != "Command")
         {
@@ -140,7 +143,9 @@ public sealed class ConsumersAreLoggedOnce : IArchitectureRule
         return violations;
     }
 
-    private static ServiceProvider Services(Recorder recorder, ProbeAttempts attempts)
+    private static ServiceProvider Services(
+        Recorder recorder,
+        ProbeAttempts attempts)
     {
         var services = new ServiceCollection()
             .AddLogging(logging => logging.AddProvider(recorder).SetMinimumLevel(LogLevel.Trace))
@@ -168,7 +173,9 @@ public sealed class ConsumersAreLoggedOnce : IArchitectureRule
     private static string Describe(List<Entry> entries) =>
         entries.Count == 0
             ? "no entry"
-            : string.Join(", ", entries.Select(entry => $"an entry at {entry.Level} with the outcome {entry.Field("Outcome")}"));
+            : string.Join(
+                ", ",
+                entries.Select(entry => $"an entry at {entry.Level} with the outcome {entry.Field("Outcome")}"));
 
     /// <summary>The probe's event: its consumer succeeds, or throws on every run.</summary>
     public sealed record ProbeEvent(bool Fails);
@@ -204,12 +211,17 @@ public sealed class ConsumersAreLoggedOnce : IArchitectureRule
 
     public sealed class ProbeCommandHandler : ICommandHandler<ProbeCommand, string>
     {
-        public Task<string> HandleAsync(ProbeCommand command, CancellationToken cancellationToken) => Task.FromResult("done");
+        public Task<string> HandleAsync(
+            ProbeCommand command,
+            CancellationToken cancellationToken) => Task.FromResult("done");
     }
 {{~ end ~}}
 
     /// <summary>One entry as a logger provider received it: its level, its fields as text and its exception.</summary>
-    private sealed record Entry(LogLevel Level, IReadOnlyDictionary<string, string?> Fields, Exception? Exception)
+    private sealed record Entry(
+        LogLevel Level,
+        IReadOnlyDictionary<string, string?> Fields,
+        Exception? Exception)
     {
         public string? Field(string name) => Fields.GetValueOrDefault(name);
     }
@@ -236,7 +248,12 @@ public sealed class ConsumersAreLoggedOnce : IArchitectureRule
 
             public bool IsEnabled(LogLevel logLevel) => true;
 
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            public void Log<TState>(
+                LogLevel logLevel,
+                EventId eventId,
+                TState state,
+                Exception? exception,
+                Func<TState, Exception?, string> formatter)
             {
                 Dictionary<string, string?> fields = [];
                 if (state is IEnumerable<KeyValuePair<string, object?>> pairs)
@@ -269,7 +286,9 @@ public sealed class ConsumersAreLoggedOnce : IArchitectureRule
             ActivitySource.AddActivityListener(listener);
         }
 
-        public int Consumers => activities.Count(activity => (activity.GetTagItem("use_case.type") as string)?.StartsWith(typeof(ProbeConsumer).FullName!, StringComparison.Ordinal) == true);
+        public int Consumers => activities.Count(activity => (activity.GetTagItem("use_case.type") as string)?.StartsWith(
+            typeof(ProbeConsumer).FullName!,
+            StringComparison.Ordinal) == true);
 
         public void Clear() => activities.Clear();
 

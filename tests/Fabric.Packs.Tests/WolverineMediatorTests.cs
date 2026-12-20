@@ -22,7 +22,9 @@ public sealed class WolverineMediatorTests
 
         public sealed class CountLettersHandler : IQueryHandler<CountLetters, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(CountLetters query, CancellationToken cancellationToken)
+            public Task<Result<int, ApiError>> HandleAsync(
+                CountLetters query,
+                CancellationToken cancellationToken)
             {
                 Ensure.That(query).IsNotNull();
                 return Task.FromResult(Result<int, ApiError>.Success(query.Text.Length));
@@ -39,7 +41,9 @@ public sealed class WolverineMediatorTests
 
         public sealed class ShoutHandler : ICommandHandler<Shout, Result<string, ApiError>>
         {
-            public Task<Result<string, ApiError>> HandleAsync(Shout command, CancellationToken cancellationToken)
+            public Task<Result<string, ApiError>> HandleAsync(
+                Shout command,
+                CancellationToken cancellationToken)
             {
                 Ensure.That(command).IsNotNull();
                 return Task.FromResult(Result<string, ApiError>.Success(command.Text.ToUpperInvariant()));
@@ -62,10 +66,16 @@ public sealed class WolverineMediatorTests
         {
             public void Map(IEndpointRouteBuilder endpoints)
             {
-                endpoints.MapGet("/letters/{text}", async (string text, IDispatcher dispatcher, CancellationToken cancellationToken) =>
-                    (await dispatcher.QueryAsync(new CountLetters(text), cancellationToken)).ToHttpResult()).AllowAnonymous();
-                endpoints.MapPost("/shouts/{text}", async (string text, IDispatcher dispatcher, CancellationToken cancellationToken) =>
-                    (await dispatcher.SendAsync(new Shout(text), cancellationToken)).ToHttpResult()).AllowAnonymous();
+                endpoints.MapGet(
+                    "/letters/{text}",
+                    async (string text, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+                        (await dispatcher.QueryAsync(
+                            new CountLetters(text),
+                            cancellationToken)).ToHttpResult()).AllowAnonymous();
+                endpoints.MapPost(
+                    "/shouts/{text}",
+                    async (string text, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+                        (await dispatcher.SendAsync(new Shout(text), cancellationToken)).ToHttpResult()).AllowAnonymous();
             }
         }
         """;
@@ -162,8 +172,10 @@ public sealed class WolverineMediatorTests
             public sealed class Notes : IEndpoint
             {
                 public void Map(IEndpointRouteBuilder endpoints) =>
-                    endpoints.MapPost("/notes/{text}", async (string text, IDispatcher dispatcher, CancellationToken cancellationToken) =>
-                        (await dispatcher.SendAsync(new RecordNote(text), cancellationToken)).ToHttpResult()).AllowAnonymous();
+                    endpoints.MapPost(
+                        "/notes/{text}",
+                        async (string text, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+                            (await dispatcher.SendAsync(new RecordNote(text), cancellationToken)).ToHttpResult()).AllowAnonymous();
             }
             """);
         project.Build();
@@ -300,13 +312,17 @@ public sealed class WolverineMediatorTests
 
             public sealed class LettersHandler : ICommandHandler<Stamp, Result<int, ApiError>>, IQueryHandler<Peek, Result<int, ApiError>>
             {
-                public Task<Result<int, ApiError>> HandleAsync(Stamp command, CancellationToken cancellationToken)
+                public Task<Result<int, ApiError>> HandleAsync(
+                    Stamp command,
+                    CancellationToken cancellationToken)
                 {
                     Ensure.That(command).IsNotNull();
                     return Task.FromResult(Result<int, ApiError>.Success(command.Text.Length));
                 }
 
-                Task<Result<int, ApiError>> IQueryHandler<Peek, Result<int, ApiError>>.HandleAsync(Peek query, CancellationToken cancellationToken)
+                Task<Result<int, ApiError>> IQueryHandler<Peek, Result<int, ApiError>>.HandleAsync(
+                    Peek query,
+                    CancellationToken cancellationToken)
                 {
                     Ensure.That(query).IsNotNull();
                     return Task.FromResult(Result<int, ApiError>.Success(query.Text.Length));
@@ -378,13 +394,17 @@ public sealed class WolverineMediatorTests
             {
                 private int shouts;
 
-                public Task<Result<int, ApiError>> HandleAsync(Shout command, CancellationToken cancellationToken)
+                public Task<Result<int, ApiError>> HandleAsync(
+                    Shout command,
+                    CancellationToken cancellationToken)
                 {
                     Ensure.That(command).IsNotNull();
                     return Task.FromResult(Result<int, ApiError>.Success(++shouts));
                 }
 
-                Task<Result<string, ApiError>> ICommandHandler<Shout, Result<string, ApiError>>.HandleAsync(Shout command, CancellationToken cancellationToken)
+                Task<Result<string, ApiError>> ICommandHandler<Shout, Result<string, ApiError>>.HandleAsync(
+                    Shout command,
+                    CancellationToken cancellationToken)
                 {
                     Ensure.That(command).IsNotNull();
                     return Task.FromResult(Result<string, ApiError>.Success(command.Text.ToUpperInvariant()));

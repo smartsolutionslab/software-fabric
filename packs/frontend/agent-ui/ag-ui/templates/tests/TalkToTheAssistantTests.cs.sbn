@@ -1,3 +1,4 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
 {{~ wolverine = project["backend.mediator"] == "wolverine" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
 {{~ if wolverine ~}}
@@ -26,22 +27,32 @@ public class TalkToTheAssistantTests
     {
         var cancellationToken = {{ test_cancellation_token }};
         using var caller = AgentCaller.SignedIn("developer", AgentCaller.Sending<CountWords>());
-        var model = new ToolCallingChatClient("count_words", new Dictionary<string, object?> { ["text"] = "one two three" });
+        var model = new ToolCallingChatClient(
+            "count_words",
+            new Dictionary<string, object?> { ["text"] = "one two three" });
         await using var services = Services(model);
         await using var scope = services.CreateAsyncScope();
         var dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>();
 
-        var result = await dispatcher.QueryAsync(TalkToTheAssistant.Start([new ChatMessage(ChatRole.User, "How many words?")], null), cancellationToken);
+        var result = await dispatcher.QueryAsync(
+            TalkToTheAssistant.Start([new ChatMessage(ChatRole.User, "How many words?")], null),
+            cancellationToken);
 
+{{~ if union ~}}
+        var stream = {{ `result.Value` | should_be_assignable_to "IAsyncEnumerable<ChatResponseUpdate>" }};
+        List<ChatResponseUpdate> updates = [];
+        await foreach (var update in stream.WithCancellation(cancellationToken))
+{{~ else ~}}
         {{ `result.IsSuccess` | should_be_true }};
         List<ChatResponseUpdate> updates = [];
         await foreach (var update in result.Value.WithCancellation(cancellationToken))
+{{~ end ~}}
         {
             updates.Add(update);
         }
 
         {{ `model.Offered[0]` | should_be `["count_words"]` }};
-        {{ `updates.SelectMany(update => update.Contents).OfType<FunctionResultContent>().Single().Result?.ToString()` | should_be `"3"` }};
+        {{ ((`updates.SelectMany(update => update.Contents).OfType<FunctionResultContent>().Single().Result` | should_not_be_null) + `.ToString()`) | should_be `"3"` }};
         {{ `string.Concat(updates.Select(update => update.Text))` | should_be `"The tool said: 3"` }};
     }
 
@@ -51,10 +62,16 @@ public class TalkToTheAssistantTests
         await using var services = Services(new FakeChatClient("unused"));
         await using var scope = services.CreateAsyncScope();
 
-        var result = await scope.ServiceProvider.GetRequiredService<IDispatcher>().QueryAsync(new CountWords(" "), {{ test_cancellation_token }});
+        var result = await scope.ServiceProvider.GetRequiredService<IDispatcher>().QueryAsync(
+            new CountWords(" "),
+            {{ test_cancellation_token }});
 
+{{~ if union ~}}
+        {{ (("result.Value" | should_be_assignable_to "ApiError") + ".Code") | should_be `"assistant.nothing-to-count"` }};
+{{~ else ~}}
         {{ `result.IsSuccess` | should_be_false }};
         {{ `result.Error.Code` | should_be `"assistant.nothing-to-count"` }};
+{{~ end ~}}
     }
 
     /// <summary>The module's services with what the host provides: the dispatcher and the model.</summary>

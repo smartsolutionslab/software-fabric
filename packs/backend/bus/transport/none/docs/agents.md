@@ -8,3 +8,4 @@
 {{~ end ~}}
 - The MigrationRunner creates each module's outbox table; do not map it in a DbContext, add it to a migration, or create it from the host. A test that uses a unit of work runs the MigrationRunner first.
 - Never log a consumer's start, end or failure in the consumer, and never catch an exception there to log it: the dispatcher logs every consumer run once. See "Logging and personal data (base)".
+- A module's unit of work is `<Module>UnitOfWork(<Module>DbContext context, IntegrationEventMetadata metadata, OutboxSignal signal)`. A dependency of your own goes in that constructor, beside them, and is registered by the module; never resolve it from a provider.

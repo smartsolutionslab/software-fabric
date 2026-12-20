@@ -6,19 +6,21 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace {{ namespace }}.BuildingBlocks.Persistence;
 
 /// <summary>The base of every module's DbContext: the module's own schema and its entity configurations.</summary>
-public abstract class ModuleDbContext(DbContextOptions options, IServiceProvider services, string schema) : DbContext(options)
+public abstract class ModuleDbContext(
+    DbContextOptions options,
+    ModuleDbContextDependencies dependencies,
+    string schema) : DbContext(options)
 {
 {{~ if moves ~}}
     private string? currentSchema;
 
 {{~ end ~}}
-    /// <summary>The application's services, for conventions that depend on the current request.</summary>
-    public IServiceProvider Services { get; } = services;
+    /// <summary>What the project's choices give every module's context, each a constructor dependency of its own.</summary>
+    public ModuleDbContextDependencies Dependencies { get; } = dependencies;
 {{~ if moves ~}}
 
     /// <summary>The module's own schema: the one its migrations name, and the one the MigrationRunner checks its model in.</summary>
@@ -29,7 +31,7 @@ public abstract class ModuleDbContext(DbContextOptions options, IServiceProvider
     /// instance is first used (its first query or save), not when it is created, so work that sets its tenant after the
     /// context was injected, as a consumer's Handle does, still works in that tenant's schema. Once chosen, it stays.
     /// </summary>
-    public string CurrentSchema => currentSchema ??= Choose(ModuleSchema, Services);
+    public string CurrentSchema => currentSchema ??= Choose(ModuleSchema, Dependencies);
 {{~ end ~}}
 {{ slots["persistence.context-members"] }}
 {{~ if slots["persistence.save-changes"] != "" ~}}
@@ -40,7 +42,9 @@ public abstract class ModuleDbContext(DbContextOptions options, IServiceProvider
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
-    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    public override Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default)
     {
         BeforeSaving();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
@@ -116,7 +120,10 @@ public abstract class ModuleDbContext(DbContextOptions options, IServiceProvider
     /// <summary>Whether SQL, or a name, qualifies an object with the module's schema: such SQL would reach the module's own objects.</summary>
     internal bool NamesModuleSchema(string sql) => SchemaReferences.Qualify(sql, ModuleSchema);
 
-    private static string Choose(string schema, IServiceProvider services) => {{ slots["persistence.schema"] }};
+    private static string Choose(
+        string schema,
+        ModuleDbContextDependencies dependencies) =>
+        {{ slots["persistence.schema"] }};
 {{~ end ~}}
 {{~ if slots["persistence.save-changes"] != "" ~}}
 

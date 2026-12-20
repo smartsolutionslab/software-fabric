@@ -138,14 +138,22 @@ end ~}}
   const page = ref<SamplesPage>();
   const failed = ref(false);
   const saving = ref(false);
+  let reads = 0;
 
+  // A read that answers after a later one was asked for is stale: a sample created in between is missing from it.
   async function load() {
+    reads += 1;
+    const read = reads;
     try {
 {{ samples_get 6 shift }}
-      page.value = data;
-      failed.value = false;
+      if (read === reads) {
+        page.value = data;
+        failed.value = false;
+      }
     } catch {
-      failed.value = true;
+      if (read === reads) {
+        failed.value = true;
+      }
     }
   }
 

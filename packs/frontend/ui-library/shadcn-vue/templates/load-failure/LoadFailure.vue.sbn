@@ -1,0 +1,23 @@
+<script setup lang="ts">
+import { Button } from '@/components/ui/button';
+
+// What a list or a page shows in place of its data when its query failed with nothing to show: an alert with one
+// sentence (the default slot) and Try again, which emits `retry` for the owner to ask the query again (its `refetch`).
+const { retrying = false } = defineProps<{
+  /** While the query is asked again: Try again cannot be pressed twice. */
+  retrying?: boolean;
+}>();
+
+const emit = defineEmits<{ retry: [] }>();
+
+defineSlots<{ default?: () => unknown }>();
+</script>
+
+<template>
+  <div role="alert" data-slot="load-failure" class="flex flex-col items-start gap-2">
+    <p class="text-body">
+      <slot>This could not be loaded.</slot>
+    </p>
+    <Button type="button" variant="outline" :disabled="retrying" @click="emit('retry')">Try again</Button>
+  </div>
+</template>

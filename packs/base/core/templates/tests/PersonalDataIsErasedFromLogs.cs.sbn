@@ -60,16 +60,25 @@ public sealed partial class PersonalDataIsErasedFromLogs : IArchitectureRule
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Notified {Reference} at {Address}")]
-    private static partial void Notified(ILogger logger, string reference, [PersonalData] string address);
+    private static partial void Notified(
+        ILogger logger,
+        string reference,
+        [PersonalData] string address);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Queued a notification")]
-    private static partial void Queued(ILogger logger, [LogProperties] Notification notification);
+    private static partial void Queued(
+        ILogger logger,
+        [LogProperties] Notification notification);
 
     /// <summary>An object logged whole, one of whose members is personal data.</summary>
-    private sealed record Notification(string Reference, [property: PersonalData] string Address);
+    private sealed record Notification(
+        string Reference,
+        [property: PersonalData] string Address);
 
     /// <summary>One entry as a logger provider received it: its event's name, and its message and field values as text.</summary>
-    private sealed record Entry(string? Name, string Text);
+    private sealed record Entry(
+        string? Name,
+        string Text);
 
     /// <summary>A logger provider that keeps every entry written through it.</summary>
     private sealed class Recorder : ILoggerProvider
@@ -91,7 +100,12 @@ public sealed partial class PersonalDataIsErasedFromLogs : IArchitectureRule
 
             public bool IsEnabled(LogLevel logLevel) => true;
 
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            public void Log<TState>(
+                LogLevel logLevel,
+                EventId eventId,
+                TState state,
+                Exception? exception,
+                Func<TState, Exception?, string> formatter)
             {
                 List<string?> texts = [formatter(state, exception)];
                 if (state is IEnumerable<KeyValuePair<string, object?>> fields)

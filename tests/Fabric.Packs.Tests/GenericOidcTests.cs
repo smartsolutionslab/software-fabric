@@ -31,7 +31,7 @@ public sealed partial class GenericOidcTests
     [InlineData(Profile)]
     public void A_project_with_generic_oidc_generates_from_the_real_packs_alone(string profile)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, [GenericOidc, RolesAndClaims, SignalR]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, [GenericOidc, RolesAndClaims, SignalR]);
 
         generated.Errors.ShouldBeEmpty();
     }
@@ -170,7 +170,7 @@ public sealed partial class GenericOidcTests
 
     private static Dictionary<string, string> Files(params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

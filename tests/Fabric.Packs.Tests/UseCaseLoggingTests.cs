@@ -424,7 +424,7 @@ public sealed class UseCaseLoggingTests
                 new ServiceCollection()
                     .AddLogging(logging => logging.AddProvider(recorder).SetMinimumLevel(LogLevel.Trace))
                     .AddDispatcher()
-                    .AddModuleHandlers<BillingModule>()
+                    .AddModuleHandlers(typeof(BillingModule))
                     .BuildServiceProvider();
         }
         """;
@@ -448,7 +448,7 @@ public sealed class UseCaseLoggingTests
                 var services = new ServiceCollection()
                     .AddLogging(logging => logging.AddProvider(recorder).SetMinimumLevel(LogLevel.Trace))
                     .AddDispatcher()
-                    .AddModuleHandlers<BillingModule>();
+                    .AddModuleHandlers(typeof(BillingModule));
                 services.AddWolverine(options =>
                 {
                     options.Durability.Mode = DurabilityMode.MediatorOnly;
@@ -563,7 +563,7 @@ public sealed class UseCaseLoggingTests
                     .AddLogging(logging => logging.AddProvider(recorder).SetMinimumLevel(LogLevel.Trace))
                     .AddSingleton<PaymentAttempts>()
                     .AddDispatcher()
-                    .AddModuleHandlers<BillingModule>();
+                    .AddModuleHandlers(typeof(BillingModule));
                 services.AddWolverine(options =>
                 {
                     options.Durability.Mode = DurabilityMode.MediatorOnly;

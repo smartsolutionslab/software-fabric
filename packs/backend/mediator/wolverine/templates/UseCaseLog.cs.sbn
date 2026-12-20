@@ -1,5 +1,5 @@
 using System.Diagnostics;
-{{~ if object.has_key(project, "backend.result-style") ~}}
+{{~ if object.has_key(project, "backend.result-style") && project["backend.result-style"] != "union" ~}}
 using System.Reflection;
 {{~ end ~}}
 using Microsoft.Extensions.Logging;
@@ -95,7 +95,14 @@ public static partial class UseCaseLog
         }
         catch (Exception exception)
         {
-            Threw(logger, activity, UseCaseKind.Consumer, useCase, exception, time.GetElapsedTime(start), cancellationToken);
+            Threw(
+                logger,
+                activity,
+                UseCaseKind.Consumer,
+                useCase,
+                exception,
+                time.GetElapsedTime(start),
+                cancellationToken);
             throw;
         }
 
@@ -107,7 +114,10 @@ public static partial class UseCaseLog
     /// <see cref="SourceName"/>. Whoever starts it writes the entry with <see cref="Succeeded"/> or <see cref="Threw"/>
     /// and then disposes it.
     /// </summary>
-    public static Activity? Start(UseCaseKind kind, string useCase, string name)
+    public static Activity? Start(
+        UseCaseKind kind,
+        string useCase,
+        string name)
     {
         var activity = Source.StartActivity($"{kind} {name}");
         activity?.SetTag("use_case.kind", kind.ToString());
@@ -116,7 +126,12 @@ public static partial class UseCaseLog
     }
 
     /// <summary>Writes the entry of a use case that succeeded.</summary>
-    public static void Succeeded(ILogger logger, Activity? activity, UseCaseKind kind, string useCase, TimeSpan elapsed)
+    public static void Succeeded(
+        ILogger logger,
+        Activity? activity,
+        UseCaseKind kind,
+        string useCase,
+        TimeSpan elapsed)
     {
         activity?.SetTag("use_case.outcome", SucceededOutcome);
         var level = kind == UseCaseKind.Query ? LogLevel.Debug : LogLevel.Information;
@@ -150,14 +165,25 @@ public static partial class UseCaseLog
         LogThrew(logger, level, attached, kind, useCase, ThrewOutcome, code, elapsed.TotalMilliseconds);
     }
 
-    private static void Failed(ILogger logger, Activity? activity, UseCaseKind kind, string useCase, string? code, int? status, TimeSpan elapsed)
+    private static void Failed(
+        ILogger logger,
+        Activity? activity,
+        UseCaseKind kind,
+        string useCase,
+        string? code,
+        int? status,
+        TimeSpan elapsed)
     {
         var level = status is { } known ? LevelOf(known) : LogLevel.Information;
         End(activity, FailedOutcome, code, level);
         LogFailed(logger, level, kind, useCase, FailedOutcome, code, status, elapsed.TotalMilliseconds);
     }
 
-    private static void End(Activity? activity, string outcome, string? code, LogLevel level)
+    private static void End(
+        Activity? activity,
+        string outcome,
+        string? code,
+        LogLevel level)
     {
         activity?.SetTag("use_case.outcome", outcome);
         activity?.SetTag("error.type", code);
@@ -185,14 +211,50 @@ public static partial class UseCaseLog
     };
 
     [LoggerMessage(Message = "{UseCaseKind} {UseCase} {Outcome} in {ElapsedMilliseconds} ms")]
-    private static partial void LogSucceeded(ILogger logger, LogLevel level, UseCaseKind useCaseKind, string useCase, string outcome, double elapsedMilliseconds);
+    private static partial void LogSucceeded(
+        ILogger logger,
+        LogLevel level,
+        UseCaseKind useCaseKind,
+        string useCase,
+        string outcome,
+        double elapsedMilliseconds);
 
     [LoggerMessage(Message = "{UseCaseKind} {UseCase} {Outcome} with {ErrorCode} ({Status}) in {ElapsedMilliseconds} ms")]
-    private static partial void LogFailed(ILogger logger, LogLevel level, UseCaseKind useCaseKind, string useCase, string outcome, string? errorCode, int? status, double elapsedMilliseconds);
+    private static partial void LogFailed(
+        ILogger logger,
+        LogLevel level,
+        UseCaseKind useCaseKind,
+        string useCase,
+        string outcome,
+        string? errorCode,
+        int? status,
+        double elapsedMilliseconds);
 
     [LoggerMessage(Message = "{UseCaseKind} {UseCase} {Outcome} {ErrorCode} in {ElapsedMilliseconds} ms")]
-    private static partial void LogThrew(ILogger logger, LogLevel level, Exception? exception, UseCaseKind useCaseKind, string useCase, string outcome, string? errorCode, double elapsedMilliseconds);
+    private static partial void LogThrew(
+        ILogger logger,
+        LogLevel level,
+        Exception? exception,
+        UseCaseKind useCaseKind,
+        string useCase,
+        string outcome,
+        string? errorCode,
+        double elapsedMilliseconds);
 {{~ if object.has_key(project, "backend.result-style") ~}}
+{{~ if project["backend.result-style"] == "union" ~}}
+
+    /// <summary>
+    /// Reads a handler's result: a <see cref="Result{T}"/> whose case is an <see cref="ApiError"/> gives the error's code
+    /// and status; any other result is a success.
+    /// </summary>
+    private static class Failure<TResult>
+    {
+        public static (string? Code, int? Status)? Of(TResult result) =>
+            result is System.Runtime.CompilerServices.IUnion { Value: ApiError error }
+                ? (error.Code, (int)error.Status)
+                : null;
+    }
+{{~ else ~}}
 
     /// <summary>
     /// Reads a handler's result once per result type: a <see cref="Result{TValue, TError}"/> that failed gives its
@@ -207,13 +269,11 @@ public static partial class UseCaseLog
 
         public static (string? Code, int? Status)? Of(TResult result)
         {
-            if (IsSuccess is null || Error is null || result is null || (bool)IsSuccess.GetValue(result)!)
-            {
-                return null;
-            }
+            if (IsSuccess is null || Error is null || result is null || (bool)IsSuccess.GetValue(result)!) return null;
 
             return Error.GetValue(result) is ApiError error ? (error.Code, (int)error.Status) : (null, null);
         }
     }
+{{~ end ~}}
 {{~ end ~}}
 }

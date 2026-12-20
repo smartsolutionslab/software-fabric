@@ -1,16 +1,17 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
 # Errors: Result values
 
 **Status:** Accepted (generated)
 
 ## Decision
 
-Expected failures — not found, validation, conflict, forbidden — are values: handlers return `Result<TValue, TError>` where `TError` derives from `ApiError(Code, Message, Status)`, both in `src/Kernel` (their exact shape is the result style's ADR). Exceptions are for the unexpected only.
+Expected failures — not found, validation, conflict, forbidden — are values: handlers return {{ if union }}`Result<T>`, whose failure is an `ApiError(Code, Message, Status)`{{ else }}`Result<TValue, TError>` where `TError` derives from `ApiError(Code, Message, Status)`{{ end }}, both in `src/Kernel` (their exact shape is the result style's ADR). Exceptions are for the unexpected only.
 
-At the HTTP edge, `ToHttpResult()` turns a success into `200` with the value and a failure into RFC 9457 problem details with the error's status and code.
+At the HTTP edge, `ToHttpResult()` turns a success into `200` with the value and a failure into RFC 9457 problem details with the error's status and code.{{ if union }} `ToCreatedHttpResult(location)` answers a create with `201`, `ToNoContentHttpResult()` a command that returns `Result<Unit>` with `204`, and `ToProblem()` is an `ApiError`'s own problem answer, for an error an endpoint finds before it dispatches.{{ end }}
 
 A failed precondition is the one exception a caller can cause, and only a guard can say that it was one.
 {{~ if project["backend.guards"] == "ensure-that" ~}}
-Every failed `Ensure.That` guard, a null check included, throws `GuardException` (an `ArgumentException`, `src/Kernel`). The host's exception handler (`GuardExceptionHandler`, a private type nested in `ErrorResponses`, `src/BuildingBlocks/Http/Wiring/ErrorResponses.cs`) answers exactly that type with `400` problem details carrying the code `invalid-argument` and the guard's message, and logs it at Information. Every other exception, a plain `ArgumentException` included, is a bug and answers `500` problem details with no message, type or stack trace.
+Every failed `Ensure.That` guard, a null check included, throws `GuardException` (an `ArgumentException`, `src/Kernel`). The host's exception handler (`GuardExceptionHandler`, a private type nested in `ErrorResponses`, `src/BuildingBlocks/Http/Wiring/ErrorResponses.cs`) answers exactly that type with `400` problem details carrying the code `invalid-argument` and the guard's message, and logs it at Information. Like every exception handler a pack generates, it derives from `ProblemExceptionHandler` (`src/BuildingBlocks/Http`), which writes the problem details: a handler says only which exceptions it takes and what the caller is told. Every other exception, a plain `ArgumentException` included, is a bug and answers `500` problem details with no message, type or stack trace.
 {{~ else ~}}
 With the BCL guards a failed precondition is a `500`. `ArgumentNullException.ThrowIfNull` and its relatives throw plain `ArgumentException`s, which cannot be told apart from one a bug throws (a duplicate dictionary key, a library's own argument check), so the host maps no exception to `400`: every exception answers `500` problem details with no message, type or stack trace. Choose `backend.guards=ensure-that` to answer invalid input with `400`.
 {{~ end ~}}

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using Fabric.Core.Generation;
 
 namespace Fabric.Packs.Tests;
@@ -26,7 +27,9 @@ public sealed class ContractInterfaceTests
         /// <summary>What other modules may ask the billing module.</summary>
         public interface IBillingApi
         {
-            Task<Result<int, ApiError>> CountInvoicesAsync(string customer, CancellationToken cancellationToken);
+            Task<Result<int, ApiError>> CountInvoicesAsync(
+                string customer,
+                CancellationToken cancellationToken);
         }
         """;
 
@@ -36,7 +39,9 @@ public sealed class ContractInterfaceTests
         /// <summary>What other modules may ask the ordering module.</summary>
         public interface IOrderingApi
         {
-            Task<Result<int, ApiError>> CountOrdersAsync(string customer, CancellationToken cancellationToken);
+            Task<Result<int, ApiError>> CountOrdersAsync(
+                string customer,
+                CancellationToken cancellationToken);
         }
         """;
 
@@ -51,7 +56,9 @@ public sealed class ContractInterfaceTests
 
         public sealed class CountInvoicesHandler(IOrderingApi ordering) : IQueryHandler<CountInvoices, Result<int, ApiError>>
         {
-            public async Task<Result<int, ApiError>> HandleAsync(CountInvoices query, CancellationToken cancellationToken)
+            public async Task<Result<int, ApiError>> HandleAsync(
+                CountInvoices query,
+                CancellationToken cancellationToken)
             {
                 Ensure.That(query).IsNotNull();
 
@@ -70,7 +77,9 @@ public sealed class ContractInterfaceTests
 
         public sealed class BillingApi(IDispatcher dispatcher) : IBillingApi
         {
-            public Task<Result<int, ApiError>> CountInvoicesAsync(string customer, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> CountInvoicesAsync(
+                string customer,
+                CancellationToken cancellationToken) =>
                 dispatcher.QueryAsync(new CountInvoices(customer), cancellationToken);
         }
         """;
@@ -85,7 +94,9 @@ public sealed class ContractInterfaceTests
 
         public sealed class CountOrdersHandler : IQueryHandler<CountOrders, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(CountOrders query, CancellationToken cancellationToken)
+            public Task<Result<int, ApiError>> HandleAsync(
+                CountOrders query,
+                CancellationToken cancellationToken)
             {
                 Ensure.That(query).IsNotNull();
 
@@ -105,7 +116,9 @@ public sealed class ContractInterfaceTests
 
         public sealed class CountCustomerInvoicesHandler(IBillingApi billing) : IQueryHandler<CountCustomerInvoices, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(CountCustomerInvoices query, CancellationToken cancellationToken)
+            public Task<Result<int, ApiError>> HandleAsync(
+                CountCustomerInvoices query,
+                CancellationToken cancellationToken)
             {
                 Ensure.That(query).IsNotNull();
 
@@ -123,7 +136,9 @@ public sealed class ContractInterfaceTests
 
         public sealed class OrderingApi(IDispatcher dispatcher) : IOrderingApi
         {
-            public Task<Result<int, ApiError>> CountOrdersAsync(string customer, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> CountOrdersAsync(
+                string customer,
+                CancellationToken cancellationToken) =>
                 dispatcher.QueryAsync(new CountOrders(customer), cancellationToken);
         }
         """;
@@ -141,8 +156,12 @@ public sealed class ContractInterfaceTests
         public sealed class CustomerInvoices : IEndpoint
         {
             public void Map(IEndpointRouteBuilder endpoints) =>
-                endpoints.MapGet("/customers/{customer}/invoices", async (string customer, IDispatcher dispatcher, CancellationToken cancellationToken) =>
-                    (await dispatcher.QueryAsync(new CountCustomerInvoices(customer), cancellationToken)).ToHttpResult()).AllowAnonymous();
+                endpoints.MapGet(
+                    "/customers/{customer}/invoices",
+                    async (string customer, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+                        (await dispatcher.QueryAsync(
+                        new CountCustomerInvoices(customer),
+                        cancellationToken)).ToHttpResult()).AllowAnonymous();
         }
         """;
 
@@ -155,7 +174,7 @@ public sealed class ContractInterfaceTests
     [Fact]
     public void A_project_with_module_apis_generates_from_the_real_packs_alone()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [ContractInterface]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [ContractInterface]);
 
         generated.Errors.ShouldBeEmpty();
         generated.Files.Where(file => file.Path.StartsWith("docs/adr/", StringComparison.Ordinal))
@@ -173,7 +192,8 @@ public sealed class ContractInterfaceTests
         created["src/Contracts/Billing/IBillingApi.cs"].ShouldContain("public interface IBillingApi;");
         created.Keys.ShouldContain("src/Modules/Billing/Billing.Api/BillingApi.cs");
         created["src/Modules/Billing/Billing.Api/BillingApi.cs"].ShouldContain("public sealed class BillingApi : IBillingApi;");
-        created.Where(file => file.Value.Contains("BillingApi", StringComparison.Ordinal)).Select(file => file.Key).Order(StringComparer.Ordinal)
+        // The contract and its implementation by name: BillingApiModule, the Api layer's registration, is another type.
+        created.Where(file => Regex.IsMatch(file.Value, @"\bI?BillingApi\b")).Select(file => file.Key).Order(StringComparer.Ordinal)
             .ShouldBe(["src/Contracts/Billing/IBillingApi.cs", "src/Modules/Billing/Billing.Api/BillingApi.cs"]);
     }
 
@@ -191,7 +211,7 @@ public sealed class ContractInterfaceTests
     {
         var files = Files(Profile, ContractInterface);
 
-        files["src/BuildingBlocks/Modules/ModuleInfrastructure.cs"].ShouldContain("services.AddModuleApis<TModule>();");
+        ModuleRegistrationTests.WithBilling(Profile, ContractInterface)["src/Modules/Billing/Billing.Api/BillingApiModule.cs"].ShouldContain(".AddModuleApis(Layer)");
         files.Keys.ShouldContain("src/BuildingBlocks/Modules/ModuleApis.cs");
         files.Keys.ShouldContain("tests/Architecture.Tests/Rules/ModuleApisBelongToTheirModule.cs");
     }
@@ -203,7 +223,7 @@ public sealed class ContractInterfaceTests
         {
             var files = Files(profile);
             files.Keys.ShouldNotContain("src/BuildingBlocks/Modules/ModuleApis.cs", customMessage: profile);
-            files["src/BuildingBlocks/Modules/ModuleInfrastructure.cs"].ShouldNotContain("AddModuleApis", customMessage: profile);
+            ModuleRegistrationTests.WithBilling(profile)["src/Modules/Billing/Billing.Api/BillingApiModule.cs"].ShouldNotContain("AddModuleApis", customMessage: profile);
         }
     }
 
@@ -298,12 +318,12 @@ public sealed class ContractInterfaceTests
     /// <summary>The files <c>fabric add-module billing</c> creates in a lean-crud project with the overrides.</summary>
     private static Dictionary<string, string> AddModule(params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, overrides);
         generated.Errors.ShouldBeEmpty();
         var fabricYaml = generated.Files.Single(file => file.Path == FabricFile.FileName).Content;
         var record = FabricFile.Read(new StringReader(fabricYaml), FabricFile.FileName);
 
-        var addition = Generator.AddModule(Repository.Catalog, Repository.Packs.Packs, record, "billing", []);
+        var addition = Generator.AddModule(Repository.Catalog, Repository.GeneratorPacks, record, "billing", []);
 
         addition.Errors.ShouldBeEmpty();
         return addition.Created.ToDictionary(file => file.Path, file => file.Content);
@@ -311,7 +331,7 @@ public sealed class ContractInterfaceTests
 
     private static Dictionary<string, string> Files(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

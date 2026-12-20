@@ -9,6 +9,9 @@ using {{ namespace }}.Modules.Dashboards.Api;
 using {{ namespace }}.Modules.Dashboards.Application;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+{{~ if module.values["module.style"] != "crud" ~}}
+using Microsoft.Extensions.DependencyInjection.Extensions;
+{{~ end ~}}
 {{~ if wolverine ~}}
 using Microsoft.Extensions.Hosting;
 using Wolverine;
@@ -30,12 +33,17 @@ internal sealed class DashboardsModuleUnderTest : IAsyncDisposable
 
     private readonly ServiceProvider services;
 
-    public DashboardsModuleUnderTest(string? subject = Owner, params string[] hiddenWidgets)
+    public DashboardsModuleUnderTest(
+        string? subject = Owner,
+        params string[] hiddenWidgets)
         : this(new InMemoryDashboardStore(), subject, hiddenWidgets)
     {
     }
 
-    private DashboardsModuleUnderTest(InMemoryDashboardStore store, string? subject, string[] hiddenWidgets)
+    private DashboardsModuleUnderTest(
+        InMemoryDashboardStore store,
+        string? subject,
+        string[] hiddenWidgets)
     {
         Store = store;
         var collection = new ServiceCollection().AddLogging();
@@ -45,6 +53,11 @@ internal sealed class DashboardsModuleUnderTest : IAsyncDisposable
         collection.AddDispatcher();
         collection.AddDashboardWidgets([new DashboardsModule()]);
         new DashboardsModule().AddServices(collection, configuration);
+{{~ if module.values["module.style"] != "crud" ~}}
+
+        // The store below stands in for the module's unit of work, which is taken out: Wolverine would build it too.
+        collection.RemoveAll<IDashboardsUnitOfWork>();
+{{~ end ~}}
         collection
             .AddSingleton<IDashboardStore>(Store)
 {{~ if module.values["module.style"] != "crud" ~}}
@@ -77,13 +90,17 @@ internal sealed class DashboardsModuleUnderTest : IAsyncDisposable
     /// <summary>The same module and table for another caller, so one user's dashboards sit beside another's.</summary>
     public DashboardsModuleUnderTest SignedInAs(string subject) => new(Store, subject, []);
 
-    public async Task<TResult> SendAsync<TResult>(ICommand<TResult> command, CancellationToken cancellationToken)
+    public async Task<TResult> SendAsync<TResult>(
+        ICommand<TResult> command,
+        CancellationToken cancellationToken)
     {
         await using var scope = services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<IDispatcher>().SendAsync(command, cancellationToken);
     }
 
-    public async Task<TResult> QueryAsync<TResult>(IQuery<TResult> query, CancellationToken cancellationToken)
+    public async Task<TResult> QueryAsync<TResult>(
+        IQuery<TResult> query,
+        CancellationToken cancellationToken)
     {
         await using var scope = services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<IDispatcher>().QueryAsync(query, cancellationToken);

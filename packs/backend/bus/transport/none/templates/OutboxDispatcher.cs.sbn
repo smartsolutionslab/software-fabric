@@ -24,6 +24,7 @@ namespace {{ namespace }}.BuildingBlocks.Messaging;
 /// consumers and marks it delivered. Woken by <see cref="OutboxSignal"/> after a commit, and polls in case a wake was missed.
 {{~ end ~}}
 /// </summary>
+[ResolvesAtRunTime("it delivers outside any request: each read and each consumer gets a scope of its own")]
 public sealed partial class OutboxDispatcher(
     IServiceScopeFactory scopes,
     OutboxContexts contexts,
@@ -74,7 +75,10 @@ public sealed partial class OutboxDispatcher(
                 // failing and throw from its own stop; it is the cancellation the host asked for, and ends the loop as one.
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
-                    throw new OperationCanceledException("The host stopped while the outbox was being read.", exception, stoppingToken);
+                    throw new OperationCanceledException(
+                        "The host stopped while the outbox was being read.",
+                        exception,
+                        stoppingToken);
                 }
 {{~ end ~}}
             }
@@ -86,7 +90,9 @@ public sealed partial class OutboxDispatcher(
         }
     }
 
-    private async Task<int> DeliverPendingAsync(Type contextType, CancellationToken cancellationToken)
+    private async Task<int> DeliverPendingAsync(
+        Type contextType,
+        CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();
         var context = (DbContext)scope.ServiceProvider.GetRequiredService(contextType);
@@ -98,8 +104,10 @@ public sealed partial class OutboxDispatcher(
         {
             try
             {
-                var type = Type.GetType(message.Type, throwOnError: true)!;
-                var integrationEvent = (IIntegrationEvent)JsonSerializer.Deserialize(message.Payload, type)!;
+                var type = Type.GetType(message.Type, throwOnError: true)
+                    ?? throw new InvalidOperationException($"{message.Type} is not a type this host knows.");
+                var integrationEvent = JsonSerializer.Deserialize(message.Payload, type) as IIntegrationEvent
+                    ?? throw new InvalidOperationException($"The payload of outbox message {message.Id} is not a {type}.");
                 await consumers.DeliverAsync(integrationEvent, scopes, cancellationToken);
                 await Outbox.MarkDeliveredAsync(context, message.Id, cancellationToken);
                 delivered++;
@@ -119,13 +127,24 @@ public sealed partial class OutboxDispatcher(
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Delivering outbox message {MessageId} ({MessageType}) failed; it is retried later.")]
-    private static partial void LogDeliveryFailed(ILogger logger, Exception exception, Guid messageId, string messageType);
+    private static partial void LogDeliveryFailed(
+        ILogger logger,
+        Exception exception,
+        Guid messageId,
+        string messageType);
 
 {{~ if tenants ~}}
     [LoggerMessage(Level = LogLevel.Error, Message = "Reading the outbox of {Context} for tenant {Tenant} failed; it is read again on the next poll.")]
-    private static partial void LogReadFailed(ILogger logger, Exception exception, string context, string tenant);
+    private static partial void LogReadFailed(
+        ILogger logger,
+        Exception exception,
+        string context,
+        string tenant);
 {{~ else ~}}
     [LoggerMessage(Level = LogLevel.Error, Message = "Reading the outbox of {Context} failed; it is read again on the next poll.")]
-    private static partial void LogReadFailed(ILogger logger, Exception exception, string context);
+    private static partial void LogReadFailed(
+        ILogger logger,
+        Exception exception,
+        string context);
 {{~ end ~}}
 }

@@ -1,29 +1,39 @@
 using {{ namespace }}.BuildingBlocks.Messaging;
 using {{ namespace }}.BuildingBlocks.Modules;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
 public static class MessagingRegistration
 {
-    public static IServiceCollection AddDispatcher(this IServiceCollection services) =>
-        services.AddScoped<IDispatcher, Dispatcher>();
-
-    /// <summary>Registers every command and query handler in the module's Application assembly.</summary>
-    public static IServiceCollection AddModuleHandlers<TModule>(this IServiceCollection services)
-        where TModule : IModule
+    extension(IServiceCollection services)
     {
-        Type[] handlerDefinitions = [typeof(ICommandHandler<,>), typeof(IQueryHandler<,>)];
-        var handlers = ModuleAssemblies.Of<TModule>("Application").GetTypes()
-            .Where(type => type is { IsClass: true, IsAbstract: false })
-            .SelectMany(type => type.GetInterfaces()
-                .Where(contract => contract.IsGenericType && handlerDefinitions.Contains(contract.GetGenericTypeDefinition()))
-                .Select(contract => (contract, type)));
+        /// <summary>The dispatcher of a scope finds its handlers in that scope; a request without a handler fails when it is sent.</summary>
+        public IServiceCollection AddDispatcher() =>
+            services.AddScoped(provider => new Dispatcher(provider.GetRequiredService))
+                .AddScoped<IDispatcher>(provider => new LoggingDispatcher(
+                    provider.GetRequiredService<Dispatcher>(),
+                    provider.GetService<ILogger<Dispatcher>>() ?? NullLogger<Dispatcher>.Instance,
+                    provider.GetService<TimeProvider>() ?? TimeProvider.System));
 
-        foreach (var (contract, implementation) in handlers)
+        /// <summary>Registers every command and query handler in the module's Application assembly.</summary>
+        public IServiceCollection AddModuleHandlers(Type module)
         {
-            services.AddScoped(contract, implementation);
-        }
+            {{ not_null "module" }}
+            Type[] handlerDefinitions = [typeof(ICommandHandler<,>), typeof(IQueryHandler<,>)];
+            var handlers = ModuleAssemblies.Of(module, "Application").GetTypes()
+                .Where(type => type is { IsClass: true, IsAbstract: false })
+                .SelectMany(type => type.GetInterfaces()
+                    .Where(contract => contract.IsGenericType && handlerDefinitions.Contains(contract.GetGenericTypeDefinition()))
+                    .Select(contract => (contract, type)));
 
-        return services;
+            foreach (var (contract, implementation) in handlers)
+            {
+                services.AddScoped(contract, implementation);
+            }
+
+            return services;
+        }
     }
 }

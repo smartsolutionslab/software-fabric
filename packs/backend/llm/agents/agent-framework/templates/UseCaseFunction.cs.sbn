@@ -2,7 +2,8 @@
 #error A use case's tool answers with its handler's Result; backend.errors without one has no branch here yet (docs/adr/0006 of the generator).
 {{~ end ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
-{{~ if option ~}}
+{{~ union = object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union" ~}}
+{{~ if option || union ~}}
 using System.Reflection;
 {{~ end ~}}
 using System.Text;
@@ -54,13 +55,13 @@ internal sealed class UseCaseFunction : AIFunction
     private readonly bool readsOnly;
     private readonly IDispatcher dispatcher;
 
-    public UseCaseFunction(Type request, IDispatcher dispatcher, string description)
+    public UseCaseFunction(
+        Type request,
+        IDispatcher dispatcher,
+        string description)
     {
         var problems = DispatcherTool.Problems(request);
-        if (problems.Count > 0)
-        {
-            throw new InvalidOperationException(string.Join(" ", problems));
-        }
+        if (problems.Count > 0) throw new InvalidOperationException(string.Join(" ", problems));
 
         var contracts = DispatcherTool.Contracts(request);
 
@@ -73,7 +74,10 @@ internal sealed class UseCaseFunction : AIFunction
 {{~ if option ~}}
         JsonSchema = Schema(request);
 {{~ else ~}}
-        JsonSchema = AIJsonUtilities.CreateJsonSchema(request, serializerOptions: Json, inferenceOptions: new AIJsonSchemaCreateOptions { TransformSchemaNode = Paging });
+        JsonSchema = AIJsonUtilities.CreateJsonSchema(
+            request,
+            serializerOptions: Json,
+            inferenceOptions: new AIJsonSchemaCreateOptions { TransformSchemaNode = Paging });
 {{~ end ~}}
     }
 
@@ -85,14 +89,18 @@ internal sealed class UseCaseFunction : AIFunction
 
     public override JsonSerializerOptions JsonSerializerOptions => Json;
 
-    protected override async ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken)
+    protected override async ValueTask<object?> InvokeCoreAsync(
+        AIFunctionArguments arguments,
+        CancellationToken cancellationToken)
     {
         {{ not_null "arguments" }}
 
         object? message;
         try
         {
-            message = JsonSerializer.SerializeToElement(new Dictionary<string, object?>(arguments), Json).Deserialize(request, Json);
+            message = JsonSerializer.SerializeToElement(
+                new Dictionary<string, object?>(arguments),
+                Json).Deserialize(request, Json);
         }
         catch (JsonException exception)
         {
@@ -109,23 +117,24 @@ internal sealed class UseCaseFunction : AIFunction
             return Refused(exception);
         }
 
-        if (message is null)
-        {
-            return $"The arguments are not a {request.Name}.";
-        }
+        if (message is null) return $"The arguments are not a {request.Name}.";
 
-        if (await ToolAccess.RefusalAsync(request) is { } refusal)
-        {
-            return $"Refused: {refusal}";
-        }
+        if (await ToolAccess.RefusalAsync(request) is { } refusal) return $"Refused: {refusal}";
 
-        var dispatch = typeof(IDispatcher)
-            .GetMethod(readsOnly ? nameof(IDispatcher.QueryAsync) : nameof(IDispatcher.SendAsync))!
-            .MakeGenericMethod(result);
-        var handled = (Task)dispatch.Invoke(dispatcher, [message, cancellationToken])!;
+        var dispatch = typeof(IDispatcher).GetMethod(readsOnly ? nameof(IDispatcher.QueryAsync) : nameof(IDispatcher.SendAsync))
+            ?? throw new InvalidOperationException("The dispatcher has no method to send the request with.");
+        var handled = dispatch.MakeGenericMethod(result).Invoke(dispatcher, [message, cancellationToken]) as Task
+            ?? throw new InvalidOperationException("The dispatcher returned no task.");
         await handled;
-        return Answer(handled.GetType().GetProperty(nameof(Task<object>.Result))!.GetValue(handled)!);
+        return Answer(Read(handled, nameof(Task<object>.Result)));
     }
+
+    /// <summary>A property's value, read by reflection; a property that is missing or holds null is a bug in this class.</summary>
+    private static object Read(
+        object from,
+        string property) =>
+        from.GetType().GetProperty(property)?.GetValue(from)
+            ?? throw new InvalidOperationException($"{from.GetType()} has no {property} to read.");
 
     /// <summary>The arguments did not become the request: the model is told why, and the request is not sent.</summary>
     private string Refused(Exception exception) => $"The arguments are not a {request.Name}: {exception.Message}";
@@ -135,18 +144,44 @@ internal sealed class UseCaseFunction : AIFunction
     /// null where the property may be null; the converters are opaque to schema generation, which would otherwise describe
     /// the record behind them.
     /// </summary>
-    private static JsonNode Paging(AIJsonSchemaCreateContext context, JsonNode node)
+    private static JsonNode Paging(
+        AIJsonSchemaCreateContext context,
+        JsonNode node)
     {
         var maximum = context.TypeInfo.Type == typeof(Page) ? Page.Maximum : context.TypeInfo.Type == typeof(PageSize) ? PageSize.Maximum : 0;
-        if (maximum == 0)
-        {
-            return node;
-        }
+        if (maximum == 0) return node;
 
         JsonNode type = context.PropertyInfo is { IsSetNullable: true } ? new JsonArray("integer", "null") : "integer";
         return new JsonObject { ["type"] = type, ["minimum"] = 1, ["maximum"] = maximum };
     }
 
+{{~ if union ~}}
+    /// <summary>A Result's value as JSON, or its ApiError as text starting with the error's code.</summary>
+    private static object Answer(object outcome)
+    {
+        var type = outcome.GetType();
+        if (!type.IsGenericType || type.GetGenericTypeDefinition() != typeof(Result<>))
+        {
+            return JsonSerializer.SerializeToElement(outcome, type, Json);
+        }
+
+        var unwrapped = typeof(UseCaseFunction).GetMethod(
+            nameof(Unwrapped),
+            BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new InvalidOperationException($"{nameof(UseCaseFunction)} has no {nameof(Unwrapped)}.");
+        return unwrapped.MakeGenericMethod(type.GetGenericArguments()).Invoke(null, [outcome])
+            ?? throw new InvalidOperationException("A result was unwrapped to nothing.");
+    }
+
+    /// <remarks>The error is matched first: a value type such as <c>object</c> would match an error too.</remarks>
+    private static object Unwrapped<T>(Result<T> outcome)
+        where T : notnull =>
+        outcome switch
+        {
+            ApiError error => $"Failed: {error.Code}: {error.Message}",
+            T value => JsonSerializer.SerializeToElement(value, Json),
+        };
+{{~ else ~}}
     /// <summary>A Result's value as JSON, or its ApiError as text starting with the error's code.</summary>
     private static object Answer(object outcome)
     {
@@ -156,17 +191,18 @@ internal sealed class UseCaseFunction : AIFunction
             return JsonSerializer.SerializeToElement(outcome, type, Json);
         }
 
-        if ((bool)type.GetProperty(nameof(Result<object, object>.IsSuccess))!.GetValue(outcome)!)
+        if ((bool)Read(outcome, nameof(Result<object, object>.IsSuccess)))
         {
-            var value = type.GetProperty(nameof(Result<object, object>.Value))!.GetValue(outcome);
+            var value = type.GetProperty(nameof(Result<object, object>.Value))?.GetValue(outcome);
             return JsonSerializer.SerializeToElement(value, type.GetGenericArguments()[0], Json);
         }
 
-        var error = type.GetProperty(nameof(Result<object, object>.Error))!.GetValue(outcome)!;
+        var error = Read(outcome, nameof(Result<object, object>.Error));
         return error is ApiError apiError
             ? $"Failed: {apiError.Code}: {apiError.Message}"
             : $"Failed: {JsonSerializer.Serialize(error, error.GetType(), Json)}";
     }
+{{~ end ~}}
 
 {{~ if option ~}}
     /// <summary>
@@ -191,7 +227,11 @@ internal sealed class UseCaseFunction : AIFunction
                 return new JsonObject { ["anyOf"] = new JsonArray(node, new JsonObject { ["type"] = "null" }) };
             },
         };
-        var schema = JsonSerializer.SerializeToNode(AIJsonUtilities.CreateJsonSchema(request, serializerOptions: SchemaJson, inferenceOptions: inference))!;
+        var schema = JsonSerializer.SerializeToNode(AIJsonUtilities.CreateJsonSchema(
+            request,
+            serializerOptions: SchemaJson,
+            inferenceOptions: inference))
+            ?? throw new InvalidOperationException($"{request.Name} has no schema.");
         Rebase(schema, optional);
         return JsonSerializer.SerializeToElement(schema);
     }
@@ -202,10 +242,7 @@ internal sealed class UseCaseFunction : AIFunction
     /// </summary>
     private static void OptionsAreRequired(JsonTypeInfo typeInfo)
     {
-        if (typeInfo.Kind != JsonTypeInfoKind.Object)
-        {
-            return;
-        }
+        if (typeInfo.Kind != JsonTypeInfoKind.Object) return;
 
         foreach (var property in typeInfo.Properties.Where(property => IsOption(property.PropertyType)))
         {
@@ -216,18 +253,12 @@ internal sealed class UseCaseFunction : AIFunction
     /// <summary>Describes an <see cref="Option{T}"/> property as a property of its value's type, for the schema only.</summary>
     private static void OptionsAsTheirValues(JsonTypeInfo typeInfo)
     {
-        if (typeInfo.Kind != JsonTypeInfoKind.Object)
-        {
-            return;
-        }
+        if (typeInfo.Kind != JsonTypeInfoKind.Object) return;
 
         for (var index = 0; index < typeInfo.Properties.Count; index++)
         {
             var property = typeInfo.Properties[index];
-            if (!IsOption(property.PropertyType))
-            {
-                continue;
-            }
+            if (!IsOption(property.PropertyType)) continue;
 
             var value = typeInfo.CreateJsonPropertyInfo(property.PropertyType.GetGenericArguments()[0], property.Name);
             value.AttributeProvider = property.AttributeProvider;
@@ -244,7 +275,9 @@ internal sealed class UseCaseFunction : AIFunction
     /// Points every <c>$ref</c> that passes through a wrapped property at the value inside its <c>anyOf</c>:
     /// <c>#/properties/pair/properties/first</c> becomes <c>#/properties/pair/anyOf/0/properties/first</c>.
     /// </summary>
-    private static void Rebase(JsonNode? node, List<string[]> optional)
+    private static void Rebase(
+        JsonNode? node,
+        List<string[]> optional)
     {
         if (node is JsonArray array)
         {
@@ -254,12 +287,11 @@ internal sealed class UseCaseFunction : AIFunction
             }
         }
 
-        if (node is not JsonObject schema)
-        {
-            return;
-        }
+        if (node is not JsonObject schema) return;
 
-        if (schema["$ref"] is JsonValue reference && reference.GetValue<string>() is var pointer && pointer.StartsWith("#/", StringComparison.Ordinal))
+        if (schema["$ref"] is JsonValue reference && reference.GetValue<string>() is var pointer && pointer.StartsWith(
+            "#/",
+            StringComparison.Ordinal))
         {
             var segments = pointer[2..].Split('/');
             List<string> rebased = [];

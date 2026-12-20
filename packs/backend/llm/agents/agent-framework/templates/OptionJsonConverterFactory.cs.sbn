@@ -13,10 +13,14 @@ internal sealed class OptionJsonConverterFactory : JsonConverterFactory
         return typeToConvert.IsGenericType && typeToConvert.GetGenericTypeDefinition() == typeof(Option<>);
     }
 
-    public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options)
+    public override JsonConverter CreateConverter(
+        Type typeToConvert,
+        JsonSerializerOptions options)
     {
         {{ not_null "typeToConvert" }}
 
-        return (JsonConverter)Activator.CreateInstance(typeof(OptionJsonConverter<>).MakeGenericType(typeToConvert.GetGenericArguments()[0]))!;
+        var converter = typeof(OptionJsonConverter<>).MakeGenericType(typeToConvert.GetGenericArguments()[0]);
+        return Activator.CreateInstance(converter) as JsonConverter
+            ?? throw new InvalidOperationException($"{converter} cannot be created.");
     }
 }

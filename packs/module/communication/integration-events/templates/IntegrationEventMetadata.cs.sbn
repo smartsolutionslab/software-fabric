@@ -9,39 +9,52 @@ using {{ namespace }}.Contracts;
 {{~ if project["backend.tenancy"] != "none" ~}}
 using {{ namespace }}.BuildingBlocks.Tenancy;
 {{~ end ~}}
-using Microsoft.Extensions.DependencyInjection;
 
 namespace {{ namespace }}.BuildingBlocks.Messaging;
 
-/// <summary>How a unit of work fills the metadata of an event it publishes.</summary>
-public static class IntegrationEventMetadata
+/// <summary>
+/// How a unit of work fills the metadata of an event it publishes. A service of the request's scope, which every
+/// unit of work takes by constructor (ADR-0028); a project that fills its own metadata changes this one class.
+/// </summary>
+{{~ if project["backend.tenancy"] != "none" ~}}
+public sealed class IntegrationEventMetadata(
+    TimeProvider time,
+    ITenantContext tenants)
+{{~ else ~}}
+public sealed class IntegrationEventMetadata(TimeProvider time)
+{{~ end ~}}
 {
     /// <summary>
     /// The event with new metadata: a Guid v7 identifier and the current time{{ if project["backend.tenancy"] != "none" }}, and the current tenant{{ end }}. Called once per
     /// publish, before the event is saved, so every delivery of it carries the same metadata.
     /// </summary>
-    public static IntegrationEvent Fill(IntegrationEvent integrationEvent, IServiceProvider services)
+    public IntegrationEvent Fill(IntegrationEvent integrationEvent)
     {
         {{ not_null "integrationEvent" }}
-        {{ not_null "services" }}
 
-        var time = services.GetRequiredService<TimeProvider>();
 {{~ if shared ~}}
         // Like a row, an event belongs to a tenant: one published without a tenant is refused, as saving one would be,
         // except where the records shared by all tenants are written, whose events concern every tenant.
-        var tenants = services.GetService<ITenantContext>();
-        var tenantId = tenants?.TenantId;
-        if (tenantId is null && tenants?.WritesSharedRecords != true)
+        var tenantId = tenants.TenantId;
+        if (tenantId is null && !tenants.WritesSharedRecords)
         {
             throw new InvalidOperationException($"{integrationEvent.GetType().Name} is published without a tenant; begin a TenantScope for work outside a request, or publish from an endpoint mapped with WritesSharedRecords().");
         }
 
-        return integrationEvent with { Metadata = new EventMetadata(Guid.CreateVersion7(), time.GetUtcNow(), tenantId) };
+        var metadata = new EventMetadata(
+            Guid.CreateVersion7(),
+            time.GetUtcNow(),
+            tenantId);
+        return integrationEvent with { Metadata = metadata };
 {{~ else if project["backend.tenancy"] != "none" ~}}
         // Like a row, an event belongs to a tenant: one published without a tenant is refused, as saving one would be.
-        var tenantId = services.GetService<ITenantContext>()?.TenantId
+        var tenantId = tenants.TenantId
             ?? throw new InvalidOperationException($"{integrationEvent.GetType().Name} is published without a tenant; begin a TenantScope for work outside a request.");
-        return integrationEvent with { Metadata = new EventMetadata(Guid.CreateVersion7(), time.GetUtcNow(), tenantId) };
+        var metadata = new EventMetadata(
+            Guid.CreateVersion7(),
+            time.GetUtcNow(),
+            tenantId);
+        return integrationEvent with { Metadata = metadata };
 {{~ else ~}}
         return integrationEvent with { Metadata = new EventMetadata(Guid.CreateVersion7(), time.GetUtcNow()) };
 {{~ end ~}}

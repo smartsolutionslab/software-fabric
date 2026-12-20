@@ -53,14 +53,22 @@ public sealed class AppHostBlobContainersTests
         {
             var configuration = await ExecutionConfigurationBuilder.Create(service)
                 .WithEnvironmentVariablesConfig()
-                .BuildAsync(new DistributedApplicationExecutionContext(DistributedApplicationOperation.Publish), NullLogger.Instance, timeout.Token);
-            var environment = configuration.EnvironmentVariables.ToDictionary(variable => variable.Key, variable => variable.Value, StringComparer.Ordinal);
+                .BuildAsync(
+                    new DistributedApplicationExecutionContext(DistributedApplicationOperation.Publish),
+                    NullLogger.Instance,
+                    timeout.Token);
+            var environment = configuration.EnvironmentVariables.ToDictionary(
+                variable => variable.Key,
+                variable => variable.Value,
+                StringComparer.Ordinal);
 
             {{ `environment.ContainsKey(ConnectionString)` | should_be_true `$"{service.Name} does not read a blob container as 'blobs'."` }};
             {{ `environment[ConnectionString]` | should_be `$"{{{service.Name}-blobs.connectionString}}"` }};
             foreach (var other in modules.Where(module => module != service.Name))
             {
-                {{ `environment.Values` | should_all_be `value => !value.Contains($"{{{other}-blobs.", StringComparison.Ordinal)` `$"{service.Name} must not read {other}'s container."` }};
+                {{ `environment.Values` | should_all_be `value => !value.Contains(
+                    $"{{{other}-blobs.",
+                    StringComparison.Ordinal)` `$"{service.Name} must not read {other}'s container."` }};
             }
         }
     }

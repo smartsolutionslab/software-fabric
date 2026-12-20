@@ -3,9 +3,12 @@ files:
   - { template: templates/RequestsLiveInCommandsOrQueries.cs.sbn, target: tests/Architecture.Tests/Rules/RequestsLiveInCommandsOrQueries.cs }
   # Per module: the rule checks only the modules that chose logical CQRS, so another module may choose none or physical.
   - { template: templates/HandlersBuildNoDtos.cs.sbn, target: "tests/Architecture.Tests/Rules/{{ module.namespace }}HandlersBuildNoDtos.cs", per-module: true }
+  # The widened rule (the generator's ADR-0027): every type outside *Mappings. Report-only for one release (ADR-0021), so the handlers' rule above stays beside it until then.
+  - { template: templates/OnlyMappingsBuildDtos.cs.sbn, target: "tests/Architecture.Tests/Rules/{{ module.namespace }}OnlyMappingsBuildDtos.cs", per-module: true }
 agents:
   agents-md: docs/agents.md
 adr: docs/adr.md
 gates:
   - { kind: architecture-test, describes: "Commands live in a Commands namespace and queries in a Queries namespace.", file: templates/RequestsLiveInCommandsOrQueries.cs.sbn }
   - { kind: architecture-test, describes: "No command or query handler of a logical-CQRS module builds a *Dto: not with new, not in a lambda or expression tree, not in a helper of its own. It reads the handler's compiled code, nested lambdas and state machines included; a DTO built by code the handler calls elsewhere is that code's concern. A struct DTO zero-initialised or built with an object initializer without a constructor call is not seen.", file: templates/HandlersBuildNoDtos.cs.sbn }
+  - { kind: architecture-test, describes: "No type of a logical-CQRS module outside its *Mappings classes builds a *Dto: no handler, endpoint, consumer or infrastructure adapter, with new, in a lambda or expression tree, or in a helper of its own. It reads each type's compiled code, nested lambdas and state machines included; a DTO's own constructors (a record's copy for with, a derived record's call of its base) are not building one. A struct DTO zero-initialised or built with an object initializer without a constructor call is not seen.", file: templates/OnlyMappingsBuildDtos.cs.sbn, enforced-from: 0.13.0 }

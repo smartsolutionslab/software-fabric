@@ -1,20 +1,35 @@
 {{~ if module.values["module.style"] == "event-sourced" ~}}
+{{~ union = project["backend.result-style"] == "union" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
 {{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
 {{~ # Under strict a placed widget holds value objects, each over its one value. ~}}
 {{~ value = strict ? ".Value" : "" ~}}
+{{~ # Under strict a widget the request left a part out of arrives as none, for the dashboard to refuse. ~}}
+{{~ placed = strict ? "DashboardWidget?" : "DashboardWidget" ~}}
+{{~ kept = strict ? "[.. widgets.OfType<DashboardWidget>()]" : "[.. widgets]" ~}}
 {{~ func ok(type, value)
+  if union
+    ret value
+  end
   if typed
     ret "Success(" + value + ")"
   end
   ret "Result<" + type + ", DomainError>.Success(" + value + ")"
 end ~}}
 {{~ func fail(type, error)
+  if union
+    ret error
+  end
   if typed
     ret "Failure(" + error + ")"
   end
   ret "Result<" + type + ", DomainError>.Failure(" + error + ")"
 end ~}}
+{{~ # A missing name breaks the rule a blank one does; the request's mapping makes no name of a value it was not given. ~}}
+{{~ func missing_name(type)
+  ret "if (name is null) return " + fail(type, "DashboardErrors.InvalidName(MaximumNameLength)") + ";"
+end ~}}
+using System.Diagnostics.CodeAnalysis;
 using {{ namespace }}.BuildingBlocks.EventSourcing;
 using {{ namespace }}.Modules.Dashboards.Domain.Dashboards.Events;
 
@@ -43,9 +58,12 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardId>
 
     private readonly List<DashboardWidget> widgets = [];
 
-    private DashboardOwner owner = null!;
+    // Filled by the dashboard's first event, which loading replays before anything reads them.
+    [AllowNull]
+    private DashboardOwner owner;
 
-    private DashboardName name = null!;
+    [AllowNull]
+    private DashboardName name;
 
     private bool removed;
 
@@ -61,17 +79,22 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardId>
 
     public IReadOnlyList<DashboardWidget> Widgets => widgets;
 
-    /// <summary>A new dashboard of the owner's with this name and these widgets, or the first rule they break.</summary>
-    public static Result<Dashboard, DomainError> Create(DashboardId id, DashboardOwner owner, DashboardName name, IReadOnlyList<DashboardWidget> widgets)
+    /// <summary>
+    /// A new dashboard of the owner's with this name and these widgets, or the first rule they break. A missing name
+    /// breaks the rule a blank one does.
+    /// </summary>
+    public static Result<Dashboard, DomainError> Create(
+        DashboardId id,
+        DashboardOwner owner,
+        DashboardName? name,
+        IReadOnlyList<{{ placed }}> widgets)
     {
         {{ not_null "id" }}
         {{ not_null "owner" }}
+        {{ missing_name "Dashboard" }}
 
         var problem = Problem(name, widgets);
-        if (problem is not null)
-        {
-            return {{ fail "Dashboard" "problem" }};
-        }
+        if (problem is not null) return {{ fail "Dashboard" "problem" }};
 
         var dashboard = new Dashboard();
         dashboard.Raise(Created(id, owner, name, widgets));
@@ -82,13 +105,14 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardId>
     /// Renames the dashboard and puts these widgets in place of its own, or changes nothing and names the first rule they
     /// break. A removed dashboard is created again, for the same owner.
     /// </summary>
-    public Result<Unit, DomainError> Rearrange(DashboardName name, IReadOnlyList<DashboardWidget> widgets)
+    public Result<Unit, DomainError> Rearrange(
+        DashboardName? name,
+        IReadOnlyList<{{ placed }}> widgets)
     {
+        {{ missing_name "Unit" }}
+
         var problem = Problem(name, widgets);
-        if (problem is not null)
-        {
-            return {{ fail "Unit" "problem" }};
-        }
+        if (problem is not null) return {{ fail "Unit" "problem" }};
 
         if (removed)
         {
@@ -97,9 +121,11 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardId>
         else
         {
 {{~ if strict ~}}
-            Raise(new DashboardRearranged(DashboardName.From(name.Value.Trim()), [.. widgets]));
+            Raise(new DashboardRearranged(
+                DashboardName.From(name.Value.Trim()),
+                {{ kept }}));
 {{~ else ~}}
-            Raise(new DashboardRearranged(name.Value.Trim(), [.. widgets]));
+            Raise(new DashboardRearranged(name.Value.Trim(), {{ kept }}));
 {{~ end ~}}
         }
 
@@ -118,15 +144,21 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardId>
     /// <summary>Whether it was removed and not saved again since.</summary>
     public bool IsRemoved() => removed;
 
-    private static DashboardCreated Created(DashboardId id, DashboardOwner owner, DashboardName name, IReadOnlyList<DashboardWidget> widgets) =>
+    private static DashboardCreated Created(
+        DashboardId id,
+        DashboardOwner owner,
+        DashboardName name,
+        IReadOnlyList<{{ placed }}> widgets) =>
 {{~ if strict ~}}
-        new(id, owner, DashboardName.From(name.Value.Trim()), [.. widgets]);
+        new(id, owner, DashboardName.From(name.Value.Trim()), {{ kept }});
 {{~ else ~}}
-        new(id.Value, owner.Value, name.Value.Trim(), [.. widgets]);
+        new(id.Value, owner.Value, name.Value.Trim(), {{ kept }});
 {{~ end ~}}
 
     /// <summary>The first rule of a dashboard that this name and these widgets break, or null.</summary>
-    private static DomainError? Problem(DashboardName name, IReadOnlyList<DashboardWidget> widgets)
+    private static DomainError? Problem(
+        DashboardName name,
+        IReadOnlyList<{{ placed }}> widgets)
     {
         {{ not_null "name" }}
         {{ not_null "widgets" }}
@@ -137,17 +169,16 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardId>
             return DashboardErrors.InvalidName(MaximumNameLength);
         }
 
-        if (widgets.Count > MaximumWidgets)
-        {
-            return DashboardErrors.TooManyWidgets(MaximumWidgets);
-        }
+        if (widgets.Count > MaximumWidgets) return DashboardErrors.TooManyWidgets(MaximumWidgets);
 
         HashSet<string> keys = [with(StringComparer.Ordinal)];
         foreach (var widget in widgets)
         {
             if (widget is null || string.IsNullOrWhiteSpace(widget.Key{{ value }}) || widget.Key{{ value }}.Length > MaximumKeyLength || !keys.Add(widget.Key{{ value }}))
             {
-                return DashboardErrors.MisplacedWidget(widget?.Key{{ value }} ?? string.Empty, $"needs a key of 1 to {MaximumKeyLength} characters that no other widget on the dashboard has.");
+                return DashboardErrors.MisplacedWidget(
+                    widget?.Key{{ value }},
+                    $"needs a key of 1 to {MaximumKeyLength} characters that no other widget on the dashboard has.");
             }
 
             if (!Visuals.Contains(widget.Visual{{ value }}, StringComparer.Ordinal))
@@ -157,7 +188,9 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardId>
 
             if (!FitsTheGrid(widget))
             {
-                return DashboardErrors.MisplacedWidget(widget.Key{{ value }}, $"must lie within the grid's {Columns} columns, at most {MaximumHeight} rows high.");
+                return DashboardErrors.MisplacedWidget(
+                    widget.Key{{ value }},
+                    $"must lie within the grid's {Columns} columns, at most {MaximumHeight} rows high.");
             }
         }
 
@@ -199,18 +232,29 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardId>
     private void Apply(DashboardRemoved removal) => removed = true;
 }
 {{ else ~}}
+{{~ union = project["backend.result-style"] == "union" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
 {{~ func ok(type, value)
+  if union
+    ret value
+  end
   if typed
     ret "Success(" + value + ")"
   end
   ret "Result<" + type + ", DomainError>.Success(" + value + ")"
 end ~}}
 {{~ func fail(type, error)
+  if union
+    ret error
+  end
   if typed
     ret "Failure(" + error + ")"
   end
   ret "Result<" + type + ", DomainError>.Failure(" + error + ")"
+end ~}}
+{{~ # A missing name breaks the rule a blank one does; the request's mapping makes no name of a value it was not given. ~}}
+{{~ func missing_name(type)
+  ret "if (name is null) return " + fail(type, "DashboardErrors.InvalidName(MaximumNameLength)") + ";"
 end ~}}
 using {{ namespace }}.BuildingBlocks.Domain;
 
@@ -241,7 +285,10 @@ public sealed class Dashboard : AggregateRoot<DashboardId>
     // A field, not a property with a private setter: EF Core would take such a property for a navigation to an entity.
     private DashboardName name;
 
-    private Dashboard(DashboardId id, DashboardOwner owner, DashboardName name)
+    private Dashboard(
+        DashboardId id,
+        DashboardOwner owner,
+        DashboardName name)
         : base(id)
     {
         Owner = owner;
@@ -255,26 +302,37 @@ public sealed class Dashboard : AggregateRoot<DashboardId>
 
     public IReadOnlyList<DashboardWidget> Widgets => widgets;
 
-    /// <summary>A new dashboard of the owner's with this name and these widgets, or the first rule they break.</summary>
-    public static Result<Dashboard, DomainError> Create(DashboardId id, DashboardOwner owner, DashboardName name, IReadOnlyList<DashboardWidget> widgets)
+    /// <summary>
+    /// A new dashboard of the owner's with this name and these widgets, or the first rule they break. A missing name
+    /// breaks the rule a blank one does.
+    /// </summary>
+    public static Result<Dashboard, DomainError> Create(
+        DashboardId id,
+        DashboardOwner owner,
+        DashboardName? name,
+        IReadOnlyList<DashboardWidget> widgets)
     {
         {{ not_null "id" }}
         {{ not_null "owner" }}
+        {{ missing_name "Dashboard" }}
 
         var dashboard = new Dashboard(id, owner, name);
+{{~ if union ~}}
+        if (dashboard.Rearrange(name, widgets) is DomainError error) return error;
+{{~ else ~}}
         var arranged = dashboard.Rearrange(name, widgets);
-        if (!arranged.IsSuccess)
-        {
-            return {{ fail "Dashboard" "arranged.Error" }};
-        }
+        if (!arranged.IsSuccess) return {{ fail "Dashboard" "arranged.Error" }};
+{{~ end ~}}
 
         return {{ ok "Dashboard" "dashboard" }};
     }
 
     /// <summary>Renames the dashboard and puts these widgets in place of its own, or changes nothing and names the first rule they break.</summary>
-    public Result<Unit, DomainError> Rearrange(DashboardName name, IReadOnlyList<DashboardWidget> widgets)
+    public Result<Unit, DomainError> Rearrange(
+        DashboardName? name,
+        IReadOnlyList<DashboardWidget> widgets)
     {
-        {{ not_null "name" }}
+        {{ missing_name "Unit" }}
         {{ not_null "widgets" }}
 
         var trimmed = name.Value.Trim();
@@ -283,27 +341,31 @@ public sealed class Dashboard : AggregateRoot<DashboardId>
             return {{ fail "Unit" "DashboardErrors.InvalidName(MaximumNameLength)" }};
         }
 
+{{~ if typed || union ~}}
+        if (widgets.Count > MaximumWidgets) return {{ fail "Unit" "DashboardErrors.TooManyWidgets(MaximumWidgets)" }};
+{{~ else ~}}
         if (widgets.Count > MaximumWidgets)
         {
             return {{ fail "Unit" "DashboardErrors.TooManyWidgets(MaximumWidgets)" }};
         }
+{{~ end ~}}
 
         HashSet<string> keys = [with(StringComparer.Ordinal)];
         foreach (var widget in widgets)
         {
             if (widget is null || string.IsNullOrWhiteSpace(widget.Key) || widget.Key.Length > MaximumKeyLength || !keys.Add(widget.Key))
             {
-                return {{ fail "Unit" "DashboardErrors.MisplacedWidget(widget?.Key ?? string.Empty, $\"needs a key of 1 to {MaximumKeyLength} characters that no other widget on the dashboard has.\")" }};
+                return {{ fail "Unit" "DashboardErrors.MisplacedWidget(\n                    widget?.Key,\n                    $\"needs a key of 1 to {MaximumKeyLength} characters that no other widget on the dashboard has.\")" }};
             }
 
             if (!Visuals.Contains(widget.Visual, StringComparer.Ordinal))
             {
-                return {{ fail "Unit" "DashboardErrors.MisplacedWidget(widget.Key, \"shows bar, line, pie or table.\")" }};
+                return {{ fail "Unit" "DashboardErrors.MisplacedWidget(\n                    widget.Key,\n                    \"shows bar, line, pie or table.\")" }};
             }
 
             if (!FitsTheGrid(widget))
             {
-                return {{ fail "Unit" "DashboardErrors.MisplacedWidget(widget.Key, $\"must lie within the grid's {Columns} columns, at most {MaximumHeight} rows high.\")" }};
+                return {{ fail "Unit" "DashboardErrors.MisplacedWidget(\n                    widget.Key,\n                    $\"must lie within the grid's {Columns} columns, at most {MaximumHeight} rows high.\")" }};
             }
         }
 

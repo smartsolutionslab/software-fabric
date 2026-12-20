@@ -97,6 +97,21 @@ public sealed partial class ModulePageTests
         page.ShouldNotContain("loading={isLoading}");
     }
 
+    /// <summary>
+    /// #1001: a sample created while the page's first list is still on its way raced it, so the end-to-end test creates
+    /// one only once the list, or its empty state, has taken the skeleton's place.
+    /// </summary>
+    [Theory]
+    [InlineData("saas-standard-react")]
+    [InlineData("saas-strict-react", "frontend.routing=tanstack-router", "frontend.forms=tanstack-form", "frontend.validation=valibot")]
+    [InlineData("saas-standard-vue")]
+    public void The_end_to_end_test_waits_for_the_list_before_it_creates_a_sample(string profile, params string[] overrides)
+    {
+        var spec = WithBilling(profile, overrides)["web/app/e2e/billing-samples.spec.ts"];
+
+        spec.ShouldContain("page.getByRole('region', { name: 'Samples' }).locator('[aria-busy=\"true\"]')).toHaveCount(0);");
+    }
+
     /// <summary>Out of scope, and keep the page they had: the UI libraries without the shell's components, micro-frontends (Vue and openapi-fetch: ModulePageVueTests).</summary>
     [Theory]
     [InlineData("saas-standard-react", "frontend.ui-library=mui", "frontend.styling=css-modules")]
@@ -170,6 +185,7 @@ public sealed partial class ModulePageTests
             "BillingPageSamples.test.tsx > a sample the server refuses is reported as a failure",
             "BillingPageSamples.test.tsx > a blank name is refused before anything is sent",
             "useBillingSamples.test.tsx > a created sample is in the list before the server answers and stays once it is created",
+            "useBillingSamples.test.tsx > a sample created while the first list is on its way is in the list once both have answered",
             "useBillingSamples.test.tsx > a sample the server refuses is taken out of the list again",
             "BillingPage.axe.test.tsx > the Billing page has no accessibility violations axe can find",
             "BillingPage.axe.test.tsx > the Billing page passes axe when it has nothing to show",
@@ -185,7 +201,7 @@ public sealed partial class ModulePageTests
     {
         var files = Generate(profile, overrides);
         var record = FabricFile.Read(new StringReader(files[FabricFile.FileName]), FabricFile.FileName);
-        var addition = Generator.AddModule(Repository.Catalog, Repository.Packs.Packs, record, "billing", []);
+        var addition = Generator.AddModule(Repository.Catalog, Repository.GeneratorPacks, record, "billing", []);
         addition.Errors.ShouldBeEmpty();
         foreach (var file in addition.Created)
         {
@@ -197,7 +213,7 @@ public sealed partial class ModulePageTests
 
     private static Dictionary<string, string> Generate(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

@@ -12,6 +12,7 @@ namespace {{ namespace }}.BuildingBlocks.Messaging;
 /// which never catches: the exception reaches Wolverine as itself, and Wolverine still retries or dead-letters the
 /// message.
 /// </summary>
+[ResolvesAtRunTime("Wolverine's generated handler code creates each run from the message's runtime, outside the container, so the clock comes from the runtime's services")]
 public sealed class ConsumerEntry : IDisposable
 {
     private readonly ILogger logger;
@@ -22,7 +23,11 @@ public sealed class ConsumerEntry : IDisposable
     private readonly CancellationToken cancellationToken;
     private bool ended;
 
-    private ConsumerEntry(IWolverineRuntime runtime, string useCase, string name, CancellationToken cancellationToken)
+    private ConsumerEntry(
+        IWolverineRuntime runtime,
+        string useCase,
+        string name,
+        CancellationToken cancellationToken)
     {
         logger = runtime.LoggerFactory.CreateLogger<ConsumerEntry>();
         time = runtime.Services.GetService<TimeProvider>() ?? TimeProvider.System;
@@ -33,7 +38,11 @@ public sealed class ConsumerEntry : IDisposable
     }
 
     /// <summary>Starts a run of the consumers <paramref name="useCase"/> names, before they run.</summary>
-    public static ConsumerEntry Start(IWolverineRuntime runtime, string useCase, string name, CancellationToken cancellationToken)
+    public static ConsumerEntry Start(
+        IWolverineRuntime runtime,
+        string useCase,
+        string name,
+        CancellationToken cancellationToken)
     {
         {{ not_null "runtime" }}
 
@@ -49,7 +58,14 @@ public sealed class ConsumerEntry : IDisposable
         if (!ended)
         {
             ended = true;
-            UseCaseLog.Threw(logger, activity, UseCaseKind.Consumer, useCase, exception, time.GetElapsedTime(start), cancellationToken);
+            UseCaseLog.Threw(
+                logger,
+                activity,
+                UseCaseKind.Consumer,
+                useCase,
+                exception,
+                time.GetElapsedTime(start),
+                cancellationToken);
         }
 
         return false;

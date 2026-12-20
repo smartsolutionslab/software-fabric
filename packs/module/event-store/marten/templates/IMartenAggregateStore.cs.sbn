@@ -1,0 +1,36 @@
+using Marten;
+{{~ if project["backend.bus.transport"] != "none" ~}}
+using Wolverine.Runtime;
+{{~ end ~}}
+
+namespace {{ namespace }}.BuildingBlocks.EventStore;
+
+/// <summary>What a module's unit of work needs from its Marten aggregate store to commit the events staged in the scope.</summary>
+public interface IMartenAggregateStore
+{
+    /// <summary>Whether this store, or another adapter over the same event store in its scope, staged events.</summary>
+    bool HasStagedEvents { get; }
+
+    /// <summary>Stages in <paramref name="scope"/>, the log every adapter over the module's store in the scope shares.</summary>
+    void StageIn(MartenStagedEvents scope);
+
+    /// <summary>A session of the module's event store.</summary>
+    IDocumentSession OpenSession();
+{{~ if project["backend.bus.transport"] != "none" ~}}
+
+    /// <summary>A session of the module's event store enrolled in Wolverine's outbox through <paramref name="messages"/>.</summary>
+    IDocumentSession OpenSession(MessageContext messages);
+
+    /// <summary>How such a session is opened; the module's event store registration says, when the container creates the store.</summary>
+    void OpenOutboxedSessionsWith(Func<MessageContext, IDocumentSession> open);
+{{~ end ~}}
+
+    /// <summary>
+    /// Puts the events staged in the scope, through any adapter over the same event store, into the session that commits
+    /// them, in the order they were saved; they stay staged until that commit succeeds.
+    /// </summary>
+    void AppendStagedEvents(IDocumentSession session);
+
+    /// <summary>Forgets the staged events once the session that committed them has saved.</summary>
+    void ClearStagedEvents();
+}

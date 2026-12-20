@@ -44,7 +44,7 @@ public sealed class ContainerRuntimeTests
 
     private static List<Job> Jobs(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         var testsStartTheAppHost = generated.Files
             .Any(file => file.Path.StartsWith("tests/", StringComparison.Ordinal) && file.Path.EndsWith(".csproj", StringComparison.Ordinal) && file.Content.Contains(AspireTestingHost, StringComparison.Ordinal));

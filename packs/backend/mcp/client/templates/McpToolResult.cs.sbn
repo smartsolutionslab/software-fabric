@@ -9,4 +9,7 @@ namespace {{ namespace }}.BuildingBlocks.Mcp;
 /// <param name="IsError">The tool reports that it failed; <paramref name="Text"/> says why, in the server's words.</param>
 /// <param name="Text">The text the tool returned, its text blocks joined by newlines.</param>
 /// <param name="Structured">The structured result, when the tool returns one.</param>
-public sealed record McpToolResult(bool IsError, string Text, JsonElement? Structured);
+public sealed record McpToolResult(
+    bool IsError,
+    string Text,
+    JsonElement? Structured);

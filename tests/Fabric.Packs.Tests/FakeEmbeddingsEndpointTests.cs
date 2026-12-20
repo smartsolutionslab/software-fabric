@@ -134,7 +134,7 @@ public sealed class FakeEmbeddingsEndpointTests
     {
         var files = Files(Profile, $"backend.llm={provider}", Rag, $"backend.llm.embeddings={provider}", integration);
 
-        files[Server].ShouldContain("public IDisposable Answer(string word, FakeChatClient model)");
+        files[Server].ShouldContain("public IDisposable Answer(\n        string word,\n        FakeChatClient model)");
         files["tests/Integration.Tests/Integration.Tests.csproj"].ShouldContain("<Compile Include=\"../Fakes/FakeChatClient.cs\" Link=\"Fakes/FakeChatClient.cs\" />");
     }
 
@@ -435,7 +435,7 @@ public sealed class FakeEmbeddingsEndpointTests
 
     private static Dictionary<string, string> Files(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

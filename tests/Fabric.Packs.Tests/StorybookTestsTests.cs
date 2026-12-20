@@ -15,7 +15,7 @@ public sealed class StorybookTestsTests
     [Fact]
     public void A_project_with_storybook_tests_generates_from_the_real_packs_alone()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, Choices);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, Choices);
 
         generated.Errors.ShouldBeEmpty();
         generated.Files.Select(file => file.Path).ShouldContain("web/packages/ui/src/stories.test.tsx");

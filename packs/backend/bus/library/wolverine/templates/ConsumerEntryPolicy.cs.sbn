@@ -18,20 +18,24 @@ namespace {{ namespace }}.BuildingBlocks.Messaging;
 /// </summary>
 public sealed class ConsumerEntryPolicy : IHandlerPolicy
 {
-    public void Apply(IReadOnlyList<HandlerChain> chains, GenerationRules rules, IServiceContainer container)
+    public void Apply(
+        IReadOnlyList<HandlerChain> chains,
+        GenerationRules rules,
+        IServiceContainer container)
     {
         {{ not_null "chains" }}
 
         foreach (var chain in chains)
         {
-            var consumers = chain.Handlers.Where(handler => handler.HandlerType.Name.EndsWith("Consumer", StringComparison.Ordinal)).ToList();
-            if (consumers.Count == 0)
-            {
-                continue;
-            }
+            var consumers = chain.Handlers
+                .Where(handler => handler.HandlerType.Name.EndsWith("Consumer", StringComparison.Ordinal))
+                .ToList();
+            if (consumers.Count == 0) continue;
 
             // An event's consumers share one run only where Wolverine combines them into one handler.
-            var useCase = string.Join(" + ", consumers.Select(handler => $"{handler.HandlerType.FullName}.{handler.Method.Name}({chain.MessageType.Name})"));
+            var useCase = string.Join(
+                " + ",
+                consumers.Select(handler => $"{handler.HandlerType.FullName}.{handler.Method.Name}({chain.MessageType.Name})"));
             var name = string.Join(" + ", consumers.Select(handler => handler.HandlerType.Name));
             chain.Middleware.Insert(0, new EntryFrame(useCase, name));
         }
@@ -41,7 +45,9 @@ public sealed class ConsumerEntryPolicy : IHandlerPolicy
     /// Starts the run, then runs the rest of the handler in a try whose exception filter tells the run it threw and
     /// never catches, and whose finally ends the run.
     /// </summary>
-    private sealed class EntryFrame(string useCase, string name) : SyncFrame
+    private sealed class EntryFrame(
+        string useCase,
+        string name) : SyncFrame
     {
         private Variable? context;
         private Variable? cancellation;
@@ -57,7 +63,9 @@ public sealed class ConsumerEntryPolicy : IHandlerPolicy
             return [messageContext, cancellationToken];
         }
 
-        public override void GenerateCode(GeneratedMethod method, ISourceWriter writer)
+        public override void GenerateCode(
+            GeneratedMethod method,
+            ISourceWriter writer)
         {
             {{ not_null "writer" }}
 

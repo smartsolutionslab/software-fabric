@@ -4,10 +4,13 @@
             // (src/Edge/Wiring/EdgeMessaging.cs); it is not stored first, whatever the outbox does for integration events.
             options.PublishMessage<{{ namespace }}.BuildingBlocks.Realtime.BrowserEventV1>()
 {{~ if project["backend.bus.transport"] == "rabbitmq" ~}}
-                .ToRabbitExchange(typeof({{ namespace }}.BuildingBlocks.Realtime.BrowserEventV1).FullName!)
+                .ToRabbitExchange(typeof({{ namespace }}.BuildingBlocks.Realtime.BrowserEventV1).FullName
+                    ?? throw new InvalidOperationException("BrowserEventV1 has no full name."))
 {{~ else if project["backend.bus.transport"] == "azure-service-bus" ~}}
-                .ToAzureServiceBusTopic(typeof({{ namespace }}.BuildingBlocks.Realtime.BrowserEventV1).FullName!)
+                .ToAzureServiceBusTopic(typeof({{ namespace }}.BuildingBlocks.Realtime.BrowserEventV1).FullName
+                    ?? throw new InvalidOperationException("BrowserEventV1 has no full name."))
 {{~ else ~}}
-                .ToKafkaTopic(typeof({{ namespace }}.BuildingBlocks.Realtime.BrowserEventV1).FullName!)
+                .ToKafkaTopic(typeof({{ namespace }}.BuildingBlocks.Realtime.BrowserEventV1).FullName
+                    ?? throw new InvalidOperationException("BrowserEventV1 has no full name."))
 {{~ end ~}}
                 .BufferedInMemory();{{ end }}

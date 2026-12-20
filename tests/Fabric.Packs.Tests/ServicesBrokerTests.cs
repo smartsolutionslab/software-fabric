@@ -29,12 +29,14 @@ public sealed class ServicesBrokerTests
         public sealed class PayInvoice : IEndpoint
         {
             public void Map(IEndpointRouteBuilder endpoints) =>
-                endpoints.MapPost("/invoices/{id}/pay", async (Guid id, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
-                {
-                    await unitOfWork.PublishAsync(new InvoicePaidV1(id));
-                    await unitOfWork.CommitAsync(cancellationToken);
-                    return Results.Accepted();
-                }).AllowAnonymous();
+                endpoints.MapPost(
+                    "/invoices/{id}/pay",
+                    async (Guid id, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
+                    {
+                        await unitOfWork.PublishAsync(new InvoicePaidV1(id));
+                        await unitOfWork.CommitAsync(cancellationToken);
+                        return Results.Accepted();
+                    }).AllowAnonymous();
         }
         """;
 
@@ -53,15 +55,22 @@ public sealed class ServicesBrokerTests
                 using var client = aspire.CreateHostClient();
                 var invoice = Guid.CreateVersion7();
 
-                using var paid = await client.PostAsync(new Uri($"/billing/invoices/{invoice}/pay", UriKind.Relative), null, cancellationToken);
+                using var paid = await client.PostAsync(
+                    new Uri($"/billing/invoices/{invoice}/pay", UriKind.Relative),
+                    null,
+                    cancellationToken);
                 paid.StatusCode.ShouldBe(HttpStatusCode.Accepted);
 
                 var received = string.Empty;
                 for (var attempt = 0; attempt < 240 && received != "shipping 1, returns 1"; attempt++)
                 {
                     await Task.Delay(500, cancellationToken);
-                    var shipping = await client.GetStringAsync(new Uri("/shipping/received", UriKind.Relative), cancellationToken);
-                    var returns = await client.GetStringAsync(new Uri("/returns/received", UriKind.Relative), cancellationToken);
+                    var shipping = await client.GetStringAsync(
+                        new Uri("/shipping/received", UriKind.Relative),
+                        cancellationToken);
+                    var returns = await client.GetStringAsync(
+                        new Uri("/returns/received", UriKind.Relative),
+                        cancellationToken);
                     received = $"shipping {shipping}, returns {returns}";
                 }
 
@@ -204,13 +213,13 @@ public sealed class ServicesBrokerTests
 
     private static Dictionary<string, string> WithModules(IReadOnlyList<string> overrides, params string[] modules)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, overrides);
         generated.Errors.ShouldBeEmpty();
         var files = generated.Files.ToDictionary(file => file.Path, file => file.Content, StringComparer.Ordinal);
         foreach (var module in modules)
         {
             var record = FabricFile.Read(new StringReader(files[FabricFile.FileName]), FabricFile.FileName);
-            var addition = Generator.AddModule(Repository.Catalog, Repository.Packs.Packs, record, module, []);
+            var addition = Generator.AddModule(Repository.Catalog, Repository.GeneratorPacks, record, module, []);
             addition.Errors.ShouldBeEmpty();
             foreach (var file in addition.Created)
             {

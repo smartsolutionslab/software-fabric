@@ -1,1 +1,1 @@
-Npgsql.NpgsqlDataSource.Create(connectionString)
+{{ namespace }}.BuildingBlocks.Persistence.DatabaseDataSource.For(connectionString)

@@ -1,0 +1,2 @@
+            // The tenant a context filters by: the request's, or a TenantScope's where there is no request (the MigrationRunner, a consumer).
+            services.AddTenancy();

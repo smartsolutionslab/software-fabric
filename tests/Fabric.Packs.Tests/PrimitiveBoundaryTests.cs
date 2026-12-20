@@ -43,14 +43,18 @@ public sealed partial class PrimitiveBoundaryTests
             }
         }
 
-        public sealed class InvoiceLine(Guid id, int quantity) : Entity<Guid>(id)
+        public sealed class InvoiceLine(
+            Guid id,
+            int quantity) : Entity<Guid>(id)
         {
             public int Quantity { get; } = quantity;
         }
 
         public class Fee(InvoiceId id) : Entity<InvoiceId>(id);
 
-        public sealed class LateFee(InvoiceId id, decimal surcharge) : Fee(id)
+        public sealed class LateFee(
+            InvoiceId id,
+            decimal surcharge) : Fee(id)
         {
             public decimal Surcharge { get; } = surcharge;
         }
@@ -80,10 +84,14 @@ public sealed partial class PrimitiveBoundaryTests
         }
 
         [DeliberatelyUnhandled("The test only needs an event that carries a primitive behind the value-object marker.")]
-        public sealed record InvoiceVoided(InvoiceId Invoice, string Reason) : IDomainEvent, IValueObject;
+        public sealed record InvoiceVoided(
+            InvoiceId Invoice,
+            string Reason) : IDomainEvent, IValueObject;
 
         [DeliberatelyUnhandled("The test only needs an event that carries a primitive.")]
-        public sealed record InvoiceIssued(InvoiceId Invoice, decimal Total) : IDomainEvent;
+        public sealed record InvoiceIssued(
+            InvoiceId Invoice,
+            decimal Total) : IDomainEvent;
 
         public sealed class Invoice : AggregateRoot<InvoiceId>
         {
@@ -93,7 +101,9 @@ public sealed partial class PrimitiveBoundaryTests
             private bool archived;
             private volatile bool flagged;
 
-            private Invoice(InvoiceId id, InvoiceNumber number)
+            private Invoice(
+                InvoiceId id,
+                InvoiceNumber number)
                 : base(id) => Number = number;
 
             public InvoiceNumber Number { get; set; }
@@ -160,7 +170,9 @@ public sealed partial class PrimitiveBoundaryTests
 
         public sealed class Customer : AggregateRoot<CustomerId>
         {
-            private Customer(CustomerId id, CustomerName name)
+            private Customer(
+                CustomerId id,
+                CustomerName name)
                 : base(id) => Name = name;
 
             public CustomerName Name { get; private set; }
@@ -197,7 +209,9 @@ public sealed partial class PrimitiveBoundaryTests
 
         public sealed class IssueInvoiceHandler : ICommandHandler<IssueInvoice, Result<InvoiceId, ApiError>>
         {
-            public async Task<Result<InvoiceId, ApiError>> HandleAsync(IssueInvoice command, CancellationToken cancellationToken)
+            public async Task<Result<InvoiceId, ApiError>> HandleAsync(
+                IssueInvoice command,
+                CancellationToken cancellationToken)
             {
                 await Task.Yield();
                 return Success(Invoice.Issue(InvoiceNumber.From(command.Number)).Id);
@@ -210,13 +224,17 @@ public sealed partial class PrimitiveBoundaryTests
 
         namespace Shop.Modules.Billing.Application.Queries.Invoices;
 
-        public sealed record InvoiceDto(string Number, decimal Total);
+        public sealed record InvoiceDto(
+            string Number,
+            decimal Total);
 
         public sealed record FindInvoiceNumber(string Number) : IQuery<Result<string, ApiError>>;
 
         public sealed class FindInvoiceNumberHandler : IQueryHandler<FindInvoiceNumber, Result<string, ApiError>>
         {
-            public async Task<Result<string, ApiError>> HandleAsync(FindInvoiceNumber query, CancellationToken cancellationToken)
+            public async Task<Result<string, ApiError>> HandleAsync(
+                FindInvoiceNumber query,
+                CancellationToken cancellationToken)
             {
                 await Task.Yield();
                 return Success(query.Number);
@@ -226,7 +244,7 @@ public sealed partial class PrimitiveBoundaryTests
 
     private const string CustomerModelTests = """
         using Microsoft.EntityFrameworkCore;
-        using Microsoft.Extensions.DependencyInjection;
+        using Shop.BuildingBlocks.Persistence;
         using Shop.Modules.Billing.Domain.Customers;
         using Shop.Modules.Billing.Infrastructure.Persistence;
 
@@ -237,9 +255,8 @@ public sealed partial class PrimitiveBoundaryTests
             [Fact]
             public void Value_objects_and_identifiers_map_to_their_backing_values_by_convention()
             {
-                using var services = new ServiceCollection().BuildServiceProvider();
                 var options = new DbContextOptionsBuilder<BillingDbContext>().UseNpgsql("Host=localhost").Options;
-                using var context = new BillingDbContext(options, services);
+                using var context = new BillingDbContext(options, ModuleDbContextDependencies.ForDesignTime());
 
                 var customer = context.Model.FindEntityType(typeof(Customer)).ShouldNotBeNull();
 
@@ -311,7 +328,9 @@ public sealed partial class PrimitiveBoundaryTests
             private readonly List<Positive<int>> parcels = [];
             private readonly List<int> weights = [];
 
-            private Order(TypedId<Order> id, Positive<int> quantity)
+            private Order(
+                TypedId<Order> id,
+                Positive<int> quantity)
                 : base(id) => Quantity = quantity;
 
             public Positive<int> Quantity { get; private set; }
@@ -372,7 +391,7 @@ public sealed partial class PrimitiveBoundaryTests
 
     private const string OrderModelTests = """
         using Microsoft.EntityFrameworkCore;
-        using Microsoft.Extensions.DependencyInjection;
+        using Shop.BuildingBlocks.Persistence;
         using Shop.Modules.Billing.Infrastructure.Persistence;
 
         namespace Shop.Modules.Billing.Tests;
@@ -382,9 +401,8 @@ public sealed partial class PrimitiveBoundaryTests
             [Fact]
             public void Closed_generic_value_objects_map_to_their_backing_values_by_convention()
             {
-                using var services = new ServiceCollection().BuildServiceProvider();
                 var options = new DbContextOptionsBuilder<BillingDbContext>().UseNpgsql("Host=localhost").Options;
-                using var context = new BillingDbContext(options, services);
+                using var context = new BillingDbContext(options, ModuleDbContextDependencies.ForDesignTime());
 
                 var order = context.Model.FindEntityType("Shop.Modules.Billing.Domain.Orders.Order").ShouldNotBeNull();
 
@@ -395,9 +413,8 @@ public sealed partial class PrimitiveBoundaryTests
             [Fact]
             public void A_closed_generic_value_object_reached_only_through_a_generic_entity_maps_by_convention()
             {
-                using var services = new ServiceCollection().BuildServiceProvider();
                 var options = new DbContextOptionsBuilder<BillingDbContext>().UseNpgsql("Host=localhost").Options;
-                using var context = new BillingDbContext(options, services);
+                using var context = new BillingDbContext(options, ModuleDbContextDependencies.ForDesignTime());
 
                 var line = context.Model.GetEntityTypes().Single(type => type.ClrType.Name == "Line`1");
 

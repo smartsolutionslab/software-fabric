@@ -49,7 +49,10 @@ public sealed class BlobStorageTests
 
         public sealed class InvoiceFiles(ModuleBlobStore<InvoiceFiles> files)
         {
-            public Task UploadAsync(Guid invoice, Stream content, CancellationToken cancellationToken) =>
+            public Task UploadAsync(
+                Guid invoice,
+                Stream content,
+                CancellationToken cancellationToken) =>
                 files.UploadAsync(BlobName.From($"invoices/{invoice}"), content, cancellationToken);
         }
         """;
@@ -167,8 +170,8 @@ public sealed class BlobStorageTests
 
         var store = files[$"{Store}/ModuleBlobStore.cs"];
         store.ShouldContain("public sealed class ModuleBlobStore<TModule>");
-        store.ShouldContain("public async Task UploadAsync(BlobName name, Stream content, CancellationToken cancellationToken)");
-        store.ShouldContain("public async Task<Option<Stream>> OpenReadAsync(BlobName name, CancellationToken cancellationToken)");
+        store.ShouldContain("public async Task UploadAsync(\n        BlobName name,\n        Stream content,\n        CancellationToken cancellationToken)");
+        store.ShouldContain("public async Task<Option<Stream>> OpenReadAsync(\n        BlobName name,\n        CancellationToken cancellationToken)");
         store.ShouldNotContain("overwrite: true");
         store.ShouldNotContain("Sas", Case.Sensitive, "O1: no signed URLs until a pilot has signed one in Azure.");
         store.ShouldNotContain("Copy", Case.Sensitive, "O2: no copy between containers.");
@@ -183,7 +186,7 @@ public sealed class BlobStorageTests
     {
         var store = Files(Profile, AzureBlob, "backend.absence=nullable")[$"{Store}/ModuleBlobStore.cs"];
 
-        store.ShouldContain("public async Task<Stream?> OpenReadAsync(BlobName name, CancellationToken cancellationToken)");
+        store.ShouldContain("public async Task<Stream?> OpenReadAsync(\n        BlobName name,\n        CancellationToken cancellationToken)");
         store.ShouldNotContain("Option<");
     }
 
@@ -329,7 +332,7 @@ public sealed class BlobStorageTests
 
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
-        output.ShouldContain("succeeded: 22", customMessage: "the services project runs AppHostBlobContainersTests' two tests beside the monolith's twenty.");
+        output.ShouldContain("succeeded: 23", customMessage: "the services project runs AppHostBlobContainersTests' two tests beside the monolith's twenty-one.");
     }
 
     [Theory]
@@ -376,7 +379,7 @@ public sealed class BlobStorageTests
 
     private static Dictionary<string, string> Files(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content, StringComparer.Ordinal);
     }

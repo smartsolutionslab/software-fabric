@@ -98,8 +98,9 @@ stale; `build/matrix-extra.yaml` adds combinations a defect needs.
 its tier, rules, note and the profiles that use it. It is checked in too, and
 a test fails when it is stale.
 
-`build/profiles.sh` is what CI runs after the tests: every fixture profile
-generated twice and compared, a module added, every real profile validated.
+`build/profiles.sh` is what CI runs in its fast stage, after the build: every
+fixture profile generated twice and compared, a module added, every real
+profile validated.
 `build/profile-ci.sh saas-standard-react` generates that profile from the
 real packs and runs the generated project's CI steps against it (Docker,
 Node 22 with pnpm and the Aspire CLI bundle needed).

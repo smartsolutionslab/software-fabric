@@ -1,1 +1,4 @@
-{{ namespace }}.BuildingBlocks.Tenancy.TenantSchemas.Of(schema, services)
+{{ namespace }}.BuildingBlocks.Tenancy.TenantSchemas.Of(
+    schema,
+    dependencies.Tenants,
+    dependencies.Configuration)

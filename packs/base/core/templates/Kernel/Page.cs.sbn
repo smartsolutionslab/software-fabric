@@ -18,17 +18,26 @@ public sealed record Page
 
     public int Value { get; }
 
-    public static bool TryFrom(int value, [NotNullWhen(true)] out Page? page)
+    public static bool TryFrom(
+        int value,
+        [NotNullWhen(true)] out Page? page)
     {
         page = value is >= 1 and <= Maximum ? new Page(value) : null;
         return page is not null;
     }
 
     /// <summary>Binds a query string value; the minimal API answers 400 when it returns <see langword="false"/>.</summary>
-    public static bool TryParse(string? value, IFormatProvider? provider, [NotNullWhen(true)] out Page? page)
+    public static bool TryParse(
+        string? value,
+        IFormatProvider? provider,
+        [NotNullWhen(true)] out Page? page)
     {
         page = null;
-        return int.TryParse(value, NumberStyles.None, provider ?? CultureInfo.InvariantCulture, out var number) && TryFrom(number, out page);
+        return int.TryParse(
+            value,
+            NumberStyles.None,
+            provider ?? CultureInfo.InvariantCulture,
+            out var number) && TryFrom(number, out page);
     }
 
     /// <summary>How many items come before this page: what a query skips.</summary>

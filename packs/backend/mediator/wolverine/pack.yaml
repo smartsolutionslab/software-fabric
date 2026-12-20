@@ -6,6 +6,7 @@ files:
   - { template: templates/IQueryHandler.cs.sbn, target: src/BuildingBlocks/Messaging/IQueryHandler.cs }
   - { template: templates/IDispatcher.cs.sbn, target: src/BuildingBlocks/Messaging/IDispatcher.cs }
   - { template: templates/Dispatcher.cs.sbn, target: src/BuildingBlocks/Messaging/Dispatcher.cs }
+  - { template: templates/LoggingDispatcher.cs.sbn, target: src/BuildingBlocks/Messaging/LoggingDispatcher.cs }
   - { template: templates/UseCaseKind.cs.sbn, target: src/BuildingBlocks/Messaging/UseCaseKind.cs }
   - { template: templates/UseCaseLog.cs.sbn, target: src/BuildingBlocks/Messaging/UseCaseLog.cs }
   - { template: templates/MessagingRegistration.cs.sbn, target: src/BuildingBlocks/Messaging/Wiring/MessagingRegistration.cs }
@@ -19,7 +20,7 @@ declares-slots:
 slots:
   - { slot: host.services, template: templates/host-services.sbn }
   - { slot: service-defaults.activity-sources, template: templates/service-defaults-activity-sources.sbn }
-  - { slot: modules.infrastructure, template: templates/module-infrastructure.sbn }
+  - { slot: modules.application, template: templates/module-application.sbn }
   - { slot: messaging.wolverine-options, template: templates/wolverine-options.sbn }
   - { slot: tests.packages, template: templates/tests-packages.sbn }
 agents:

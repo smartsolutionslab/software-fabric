@@ -1,6 +1,7 @@
 using System.ClientModel;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using OpenAI;
 
 namespace Microsoft.Extensions.DependencyInjection;
@@ -8,27 +9,39 @@ namespace Microsoft.Extensions.DependencyInjection;
 public static class AzureOpenAIChatClient
 {
     /// <summary>
-    /// Registers a model deployed in an Azure OpenAI resource as the project's <see cref="IChatClient"/>, through the
-    /// official <c>OpenAI</c> package and Microsoft's adapter (<c>Microsoft.Extensions.AI.OpenAI</c>) calling the
-    /// resource's OpenAI v1 endpoint, <c>&lt;endpoint&gt;/openai/v1/</c>, or an OpenAI-compatible endpoint that already
-    /// ends in <c>/v1</c>, as is. The endpoint, the deployment and the key come from the AppHost's parameters
-    /// <c>azure-openai-endpoint</c>, <c>azure-openai-deployment</c> and <c>azure-openai-api-key</c>
-    /// (<c>AzureOpenAI:Endpoint</c>, <c>AzureOpenAI:Deployment</c>, <c>AzureOpenAI:ApiKey</c>). They are read when the
-    /// client is first needed, and a missing one fails there, naming its parameter; registering sends nothing.
+    /// The host's one client of the resource, which the embedding generator takes too when the embeddings come from the
+    /// same resource: one pipeline of connections to it, not one each.
     /// </summary>
-    public static ChatClientBuilder AddAzureOpenAIChatClient(this IServiceCollection services, IConfiguration configuration)
-    {
-        {{ not_null "configuration" }}
+    public const string ClientKey = "azure-openai";
 
-        return services.AddModelChatClient(_ =>
+    extension(IServiceCollection services)
+    {
+        /// <summary>
+        /// Registers a model deployed in an Azure OpenAI resource as the project's <see cref="IChatClient"/>, through the
+        /// official <c>OpenAI</c> package and Microsoft's adapter (<c>Microsoft.Extensions.AI.OpenAI</c>) calling the
+        /// resource's OpenAI v1 endpoint, <c>&lt;endpoint&gt;/openai/v1/</c>, or an OpenAI-compatible endpoint that already
+        /// ends in <c>/v1</c>, as is. The endpoint, the deployment and the key come from the AppHost's parameters
+        /// <c>azure-openai-endpoint</c>, <c>azure-openai-deployment</c> and <c>azure-openai-api-key</c>
+        /// (<c>AzureOpenAI:Endpoint</c>, <c>AzureOpenAI:Deployment</c>, <c>AzureOpenAI:ApiKey</c>). They are read when the
+        /// client is first needed, and a missing one fails there, naming its parameter; registering sends nothing. The
+        /// <see cref="OpenAIClient"/> under <see cref="ClientKey"/> is registered once, whichever registration comes first.
+        /// </summary>
+        public ChatClientBuilder AddAzureOpenAIChatClient(IConfiguration configuration)
         {
-            var endpoint = Endpoint(Required(configuration, "AzureOpenAI:Endpoint", "azure-openai-endpoint"));
-            return new OpenAIClient(
-                    new ApiKeyCredential(Required(configuration, "AzureOpenAI:ApiKey", "azure-openai-api-key")),
-                    new OpenAIClientOptions { Endpoint = endpoint })
+            {{ not_null "configuration" }}
+
+            services.TryAddKeyedSingleton(ClientKey, (_, _) => Client(configuration));
+            return services.AddModelChatClient(provider => provider.GetRequiredKeyedService<OpenAIClient>(ClientKey)
                 .GetChatClient(Required(configuration, "AzureOpenAI:Deployment", "azure-openai-deployment"))
-                .AsIChatClient();
-        });
+                .AsIChatClient());
+        }
+    }
+
+    private static OpenAIClient Client(IConfiguration configuration)
+    {
+        var key = Required(configuration, "AzureOpenAI:ApiKey", "azure-openai-api-key");
+        var endpoint = Endpoint(Required(configuration, "AzureOpenAI:Endpoint", "azure-openai-endpoint"));
+        return new OpenAIClient(new ApiKeyCredential(key), new OpenAIClientOptions { Endpoint = endpoint });
     }
 
     /// <summary>
@@ -42,7 +55,10 @@ public static class AzureOpenAIChatClient
         return new Uri(trimmed.EndsWith("/v1", StringComparison.Ordinal) ? trimmed : trimmed + "/openai/v1/");
     }
 
-    private static string Required(IConfiguration configuration, string key, string parameter) =>
+    private static string Required(
+        IConfiguration configuration,
+        string key,
+        string parameter) =>
         configuration[key] is { Length: > 0 } value
             ? value
             : throw new InvalidOperationException($"{key} is not set. The AppHost supplies it from its parameter '{parameter}': set that with dotnet user-secrets (Parameters:{parameter}) or in the deployment's secret store.");

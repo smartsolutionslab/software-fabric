@@ -19,14 +19,11 @@ public sealed class WorkflowsDeclareTheirPermissions : IArchitectureRule
 
         var root = RepositoryRoot();
         var workflows = Path.Combine(root, ".github", "workflows");
-        if (!Directory.Exists(workflows))
-        {
-            return [];
-        }
+        if (!Directory.Exists(workflows)) return [];
 
         List<string> violations = [];
         foreach (var path in Directory.EnumerateFiles(workflows)
-            .Where(path => path.EndsWith(".yml", StringComparison.Ordinal) || path.EndsWith(".yaml", StringComparison.Ordinal))
+            .Where(IsWorkflow)
             .Order(StringComparer.Ordinal))
         {
             var file = Path.GetRelativePath(root, path).Replace('\\', '/');
@@ -51,6 +48,9 @@ public sealed class WorkflowsDeclareTheirPermissions : IArchitectureRule
 
         return violations;
     }
+
+    private static bool IsWorkflow(string path) =>
+        path.EndsWith(".yml", StringComparison.Ordinal) || path.EndsWith(".yaml", StringComparison.Ordinal);
 
     /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
     private static string RepositoryRoot()
