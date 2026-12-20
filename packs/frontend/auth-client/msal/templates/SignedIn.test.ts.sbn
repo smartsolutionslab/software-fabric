@@ -121,12 +121,16 @@ test('a redirect to the identity provider that fails is shown', async () => {
 });
 
 test('a session whose access token expires sends the user back to the identity provider', async () => {
-  signedIn(50);
+  // The clock follows the real one, which findByText waits on, but the token outlives any render: the test, not the
+  // runner's speed, decides when it expires.
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  signedIn(60_000);
   const fake = client({ getActiveAccount: vi.fn<AuthClient['getActiveAccount']>(() => developer) });
 
   renderSignedIn(fake);
   expect(await screen.findByText('Signed in as developer')).toBeInTheDocument();
 
+  await vi.advanceTimersByTimeAsync(60_000);
   await vi.waitFor(() => expect(fake.loginRedirect).toHaveBeenCalledOnce());
   expect(screen.queryByRole('heading', { name: '{{ name }}' })).not.toBeInTheDocument();
 });
@@ -145,7 +149,7 @@ test('signing out does not start a sign-in while the identity provider signs the
 
 test('a renewed token keeps the user signed in past the expiry of the token it replaced', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  signedIn(50);
+  signedIn(60_000);
   const callbacks: EventCallbackFunction[] = [];
   const fake = client({
     getActiveAccount: vi.fn<AuthClient['getActiveAccount']>(() => developer),
@@ -166,7 +170,7 @@ test('a renewed token keeps the user signed in past the expiry of the token it r
   expect(await screen.findByText('Signed in as developer')).toBeInTheDocument();
 
   await expect(reauthorize.renew()).resolves.toBe(true);
-  await vi.advanceTimersByTimeAsync(100);
+  await vi.advanceTimersByTimeAsync(60_100);
 
   expect(screen.getByRole('heading', { name: '{{ name }}' })).toBeInTheDocument();
   expect(fake.loginRedirect).not.toHaveBeenCalled();
