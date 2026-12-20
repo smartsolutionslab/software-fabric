@@ -228,7 +228,7 @@ public sealed class NullableAbsenceFormsTests
         List<string> findings = [];
         foreach (var (name, profile, overrides) in ChoiceSets())
         {
-            var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+            var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
             generated.Errors.ShouldBeEmpty();
             foreach (var file in generated.Files.Where(file => file.Path.StartsWith("src/", StringComparison.Ordinal)
                 && file.Path.EndsWith(".cs", StringComparison.Ordinal)
