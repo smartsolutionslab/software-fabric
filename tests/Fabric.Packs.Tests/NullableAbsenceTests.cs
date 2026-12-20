@@ -247,7 +247,7 @@ public sealed class NullableAbsenceTests
         string? profile,
         IReadOnlyList<string> overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files;
     }
