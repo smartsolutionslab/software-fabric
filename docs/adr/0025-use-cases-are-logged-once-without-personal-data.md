@@ -50,7 +50,7 @@ An exception is rethrown unchanged after its entry is written (`throw;`, stack t
 exception handlers, Wolverine's retries and the outbox's see it as before. Which exceptions the host answers with a
 status is a role slot of `backend.mediator` (ADR-0008), `use-cases.exception-statuses`: the packs that own an exception
 handler map their exception there (the result pack `GuardException` to 400, ef-core a unique-index violation to 409,
-marten and kurrentdb a duplicate stream to 409), reading the same predicate their handler reads. A second role slot,
+marten and kurrentdb a duplicate stream to 409, postgres a write lost to a concurrent one to 409), reading the same predicate their handler reads. A second role slot,
 `use-cases.exception-status-probes`, takes from the same packs one exception per arm, built without a database, which
 the mediators' gate throws to check the arm; SQL Server's `SqlException` has no public constructor, so ef-core probes
 its arm on PostgreSQL only.
