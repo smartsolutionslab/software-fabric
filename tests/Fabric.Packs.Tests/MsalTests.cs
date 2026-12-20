@@ -159,6 +159,28 @@ public sealed partial class MsalTests
         httpOutput.ShouldContain("authority_uri_insecure", customMessage: httpOutput);
     }
 
+    /// <summary>
+    /// A sign-in test whose access token expires sooner than a render can take on a loaded runner starts it on fake timers
+    /// that only the test moves: on the real clock, or on fake timers that follow it (<c>shouldAdvanceTime</c>), the token
+    /// can expire before the signed-in user is ever shown, so the test fails now and then while the app is right (#1019).
+    /// </summary>
+    [Theory]
+    [InlineData("saas-standard-react", "web/app/src/auth/SignedIn.test.tsx")]
+    [InlineData("saas-standard-vue", "web/app/src/auth/SignedIn.test.ts")]
+    public void A_sign_in_test_starts_a_short_lived_token_on_fake_timers_alone(string profile, string signedInTest)
+    {
+        var tests = TestBlock().Matches(Files(profile, EntraId, Msal, RolesAndClaims)[signedInTest]);
+        tests.ShouldNotBeEmpty();
+
+        var onTheRealClock = tests
+            .Where(test => ShortLivedToken().Matches(test.Value).Any(token =>
+                FakeTimers().Matches(test.Value[..token.Index]).LastOrDefault() is not { } timers ||
+                timers.Value.Contains("shouldAdvanceTime", StringComparison.Ordinal)))
+            .Select(test => test.Groups["name"].Value)
+            .ToList();
+        onTheRealClock.ShouldBeEmpty(string.Join(Environment.NewLine, onTheRealClock));
+    }
+
     private static Dictionary<string, string> Files(string profile, params string[] overrides)
     {
         var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
@@ -171,4 +193,15 @@ public sealed partial class MsalTests
 
     [GeneratedRegex(@"oidc-client-ts|react-oidc-context|oidc\.user:")]
     private static partial Regex OidcClient();
+
+    /// <summary>One test of a Vitest file: its name and its body, up to the next test or the end of the file.</summary>
+    [GeneratedRegex(@"^test\('(?<name>[^']+)',[\s\S]*?(?=^test\(|\z)", RegexOptions.Multiline)]
+    private static partial Regex TestBlock();
+
+    /// <summary>A kept access token that expires within ten seconds: a render on a loaded runner can take that long.</summary>
+    [GeneratedRegex(@"\bsignedIn\((?:[0-9]|[1-9][0-9]{1,3}|[1-9]_?[0-9]{3})\)")]
+    private static partial Regex ShortLivedToken();
+
+    [GeneratedRegex(@"vi\.useFakeTimers\([^)]*\)")]
+    private static partial Regex FakeTimers();
 }
