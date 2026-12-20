@@ -32,7 +32,15 @@ public sealed class AspireFixture : {{ test_lifetime }}
     {
         var startup = Stopwatch.StartNew();
         using var timeout = new CancellationTokenSource(StartupTimeout);
-        var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.AppHost>(timeout.Token);
+        IDistributedApplicationTestingBuilder builder;
+        try
+        {
+            builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.AppHost>(timeout.Token);
+        }
+        catch (OperationCanceledException stalled) when (timeout.IsCancellationRequested)
+        {
+            throw Stalled("It was still creating the AppHost's builder.", stalled);
+        }
 
         // Tests start from empty containers: never a developer's data, never a password a volume remembers.
         foreach (var resource in builder.Resources)
@@ -53,10 +61,7 @@ public sealed class AspireFixture : {{ test_lifetime }}
         }
         catch (OperationCanceledException stalled) when (timeout.IsCancellationRequested)
         {
-            // A stall names what it was waiting for, so its log shows the cause without a re-run (fabric #888).
-            throw new TimeoutException(
-                $"The application did not start within {StartupTimeout.TotalSeconds:F0} s. {StillWaitingFor(app, builder.Resources)}",
-                stalled);
+            throw Stalled(StillWaitingFor(app, builder.Resources), stalled);
         }
 
         Console.WriteLine($"The application started in {startup.Elapsed.TotalSeconds:F0} s (limit {StartupTimeout.TotalSeconds:F0} s).");
@@ -85,6 +90,15 @@ public sealed class AspireFixture : {{ test_lifetime }}
 
 {{ slots["integration-tests.teardown"] }}{{ end }}
     }
+
+    /// <summary>
+    /// A start-up that ran out of time names what it was waiting for, so its log shows the cause without a re-run (fabric
+    /// #888).
+    /// </summary>
+    private static TimeoutException Stalled(
+        string waitingFor,
+        OperationCanceledException stalled) =>
+        new($"The application did not start within {StartupTimeout.TotalSeconds:F0} s. {waitingFor}", stalled);
 
     /// <summary>
     /// Every resource that is neither running and healthy nor finished cleanly, parameters aside, with its state and
