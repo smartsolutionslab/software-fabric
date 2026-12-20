@@ -8,8 +8,9 @@ namespace Fabric.Packs.Tests;
 /// package in the packs, and the generator's own in <c>Directory.Packages.props</c>, names the release below, and so
 /// does every profile's generated <c>Directory.Packages.props</c>. StyleCop and Npgsql are not part of it.
 /// Wolverine 7 and Marten 10 run on Npgsql 11 (#551). Wolverine 7's runtime compiler (<c>JasperFx.RuntimeCompiler</c>
-/// 6.0.0) is built on Roslyn 5.9.0, which ends the hold of <c>Microsoft.CodeAnalysis.CSharp</c> at 5.0.0 (#615): the
-/// generated Architecture.Tests take 5.12.0, the newest Roslyn out for more than a week.
+/// 6.0.0) takes <c>Microsoft.CodeAnalysis</c> 5.9.0, whose packages require exactly 5.9.0, so the generated
+/// Architecture.Tests take <c>Microsoft.CodeAnalysis.CSharp</c> 5.9.0 in place of 5.0.0 (#615); a later Roslyn fails
+/// restore of every project with Wolverine (NU1608). It moves when Wolverine takes a runtime compiler on a later Roslyn.
 /// </summary>
 public sealed partial class NuGetReleaseTests
 {
@@ -40,7 +41,7 @@ public sealed partial class NuGetReleaseTests
         ("identity", "Microsoft.IdentityModel.JsonWebTokens", "8.23.0"),
         ("testing", "TUnit.Engine", "1.83.0"),
         ("testing", "xunit.v3", "4.0.3"),
-        ("roslyn", "Microsoft.CodeAnalysis.CSharp", "5.12.0"),
+        ("roslyn", "Microsoft.CodeAnalysis.CSharp", "5.9.0"),
         (GeneratorFamily, "Scriban", "7.6.1"),
         (GeneratorFamily, "JsonSchema.Net", "9.6.0"),
         (GeneratorFamily, "xunit.v3", "4.0.3"),
