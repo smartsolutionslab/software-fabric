@@ -108,10 +108,7 @@ public sealed class AspireFixture : {{ test_lifetime }}
         DistributedApplication? started,
         IEnumerable<IResource> resources)
     {
-        if (started is null)
-        {
-            return "It was still building the application.";
-        }
+        if (started is null) return "It was still building the application.";
 
         // A parameter is a value, not something that starts.
         var waiting = resources
