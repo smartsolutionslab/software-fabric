@@ -147,12 +147,15 @@ test('a redirect to the identity provider that fails is shown', async () => {
 });
 
 test('a session whose access token expires sends the user back to the identity provider', async () => {
+  // Only the test moves the clock, so the token cannot expire before the signed-in user is shown.
+  vi.useFakeTimers();
   signedIn(50);
   const { instance } = msal([developer]);
 
   render(app());
   expect(screen.getByText('Signed in as developer')).toBeInTheDocument();
 
+  await vi.advanceTimersByTimeAsync(100);
   await vi.waitFor(() => expect(instance.loginRedirect).toHaveBeenCalledOnce());
   expect(screen.queryByRole('heading', { name: '{{ name }}' })).not.toBeInTheDocument();
 });
