@@ -1,5 +1,4 @@
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace {{ namespace }}.Architecture.Tests.Rules;
@@ -23,16 +22,11 @@ public sealed class OnlyModulePoliciesCheckClaims : IArchitectureRule
     {
         {{ not_null "model" }}
 
-        var root = RepositoryRoot();
         List<string> violations = [];
-        foreach (var path in Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories)
-            .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
-            .Where(path => !path.Contains(
-                "/bin/",
-                StringComparison.Ordinal) && !path.Contains("/obj/", StringComparison.Ordinal))
-            .Order(StringComparer.Ordinal))
+        foreach (var tree in Sources.All.Where(tree => IsChecked(tree.FilePath)))
         {
-            var source = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, path))).GetRoot();
+            var path = tree.FilePath;
+            var source = tree.GetRoot();
             foreach (var (line, check) in ClaimChecks(source))
             {
                 violations.Add($"{path}:{line}: checks a claim ({check}) outside a module's IModulePolicies. Register a policy <module>.<permission> that requires the claim there, and name it with RequireAuthorization(...).");
@@ -41,6 +35,9 @@ public sealed class OnlyModulePoliciesCheckClaims : IArchitectureRule
 
         return violations;
     }
+
+    private static bool IsChecked(string path) =>
+        path.StartsWith("src/", StringComparison.Ordinal);
 
     private static IEnumerable<(int Line, string Check)> ClaimChecks(SyntaxNode source)
     {
@@ -84,16 +81,4 @@ public sealed class OnlyModulePoliciesCheckClaims : IArchitectureRule
             QualifiedNameSyntax qualified => qualified.Right.Identifier.ValueText,
             _ => null,
         };
-
-    /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
-    private static string RepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "build.proj")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName ?? throw new InvalidOperationException("build.proj not found above the test output directory.");
-    }
 }

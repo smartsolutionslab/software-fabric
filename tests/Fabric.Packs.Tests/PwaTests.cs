@@ -37,6 +37,33 @@ public sealed class PwaTests
     }
 
     /// <summary>
+    /// The worker precaches a file of up to 5 MiB (#1009, owner decision): an app whose libraries make one chunk larger than
+    /// Workbox's default 2 MiB still builds and keeps its whole shell offline, and a file past 5 MiB still fails the build.
+    /// A large SVG in public/ stands in for the chunk: the precache takes every built SVG.
+    /// </summary>
+    [Theory]
+    [InlineData("saas-standard-react")]
+    [InlineData("saas-standard-vue")]
+    public void The_build_precaches_a_file_of_up_to_five_mebibytes_and_fails_on_a_larger_one(string profile)
+    {
+        using var project = new GeneratedProject(profile, Pwa);
+        var web = Path.Combine(project.ProjectDirectory, "web");
+        var app = Path.Combine(web, "app");
+        var (installExitCode, install) = Shell.Run(web, "pnpm", "install");
+        installExitCode.ShouldBe(0, $"pnpm install:\n{install}");
+
+        File.WriteAllText(Path.Combine(app, "public", "large.svg"), Svg(3 * 1024 * 1024));
+        var (exitCode, output) = Shell.Run(app, "pnpm", "build");
+        exitCode.ShouldBe(0, $"pnpm build with a 3 MiB file:\n{output}");
+        File.ReadAllText(Path.Combine(app, "dist", "sw.js")).ShouldContain("large.svg");
+
+        File.WriteAllText(Path.Combine(app, "public", "large.svg"), Svg(6 * 1024 * 1024));
+        var (tooLargeExitCode, tooLarge) = Shell.Run(app, "pnpm", "build");
+        tooLargeExitCode.ShouldNotBe(0, $"pnpm build with a 6 MiB file:\n{tooLarge}");
+        tooLarge.ShouldContain("maximumFileSizeToCacheInBytes", customMessage: tooLarge);
+    }
+
+    /// <summary>
     /// The production build under vite preview, in Chromium: once the worker has the page, the shell reloads offline from
     /// its precache, and a navigation to anything the dev proxy forwards to the host (/api, /api/...) is never answered
     /// with the shell.
@@ -246,5 +273,13 @@ public sealed class PwaTests
 
         File.ReadAllText(Path.Combine(project.ProjectDirectory, "web", "app", "vite.config.ts")).ShouldNotContain("VitePWA");
         File.Exists(Path.Combine(project.ProjectDirectory, "web", "app", "e2e", "offline.spec.ts")).ShouldBeFalse();
+    }
+
+    /// <summary>An SVG of the given size, most of it a comment.</summary>
+    private static string Svg(int size)
+    {
+        const string Open = "<svg xmlns=\"http://www.w3.org/2000/svg\"><!--";
+        const string Close = "--></svg>\n";
+        return Open + new string('x', size - Open.Length - Close.Length) + Close;
     }
 }

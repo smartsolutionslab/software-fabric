@@ -14,28 +14,23 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// </summary>
 public sealed class DeclaredParametersAreOnePerLine : IArchitectureRule
 {
-    private static readonly string[] SourceFolders = ["src", "tests"];
-
-    private static readonly CSharpParseOptions ParseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
-
     public string Description => "A declaration with two or more parameters puts each parameter on a line of its own.";
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
-        var root = RepositoryRoot();
-        return SourceFiles(root).SelectMany(path => Violations(
-            path,
-            File.ReadAllText(Path.Combine(root, path)))).ToList();
+        return Sources.All
+            .Where(tree => !GeneratedCode.Holds(tree.FilePath))
+            .SelectMany(Violations)
+            .ToList();
     }
 
-    /// <summary>The violations in one source file; <paramref name="path"/> is relative to the repository root.</summary>
-    public static IEnumerable<string> Violations(
-        string path,
-        string source)
+    /// <summary>The violations in one source file, its path relative to the project root.</summary>
+    private static IEnumerable<string> Violations(SyntaxTree tree)
     {
-        var syntax = CSharpSyntaxTree.ParseText(source, ParseOptions).GetRoot();
+        var path = tree.FilePath;
+        var syntax = tree.GetRoot();
         foreach (var list in syntax.DescendantNodes().OfType<BaseParameterListSyntax>())
         {
             if (list.Parameters.Count >= 2 && IsDeclaration(list.Parent) && !IsOnePerLine(list))
@@ -84,28 +79,4 @@ public sealed class DeclaredParametersAreOnePerLine : IArchitectureRule
             OperatorDeclarationSyntax @operator => $"operator {@operator.OperatorToken.ValueText}",
             _ => declaration?.Kind().ToString() ?? "A declaration",
         };
-
-    private static IEnumerable<string> SourceFiles(string root) =>
-        SourceFolders
-            .SelectMany(folder => Directory.EnumerateFiles(
-                Path.Combine(root, folder),
-                "*.cs",
-                SearchOption.AllDirectories))
-            .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
-            .Where(path => !path.Contains("/bin/", StringComparison.Ordinal)
-                && !path.Contains("/obj/", StringComparison.Ordinal)
-                && !GeneratedCode.Holds(path))
-            .Order(StringComparer.Ordinal);
-
-    /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
-    private static string RepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "build.proj")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName ?? throw new InvalidOperationException("build.proj not found above the test output directory.");
-    }
 }
