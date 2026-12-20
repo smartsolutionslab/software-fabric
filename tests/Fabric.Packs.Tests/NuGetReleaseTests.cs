@@ -7,9 +7,11 @@ namespace Fabric.Packs.Tests;
 /// The NuGet minor and patch releases of #588, one family at a time so a breakage points at its family: every pin of a
 /// package in the packs, and the generator's own in <c>Directory.Packages.props</c>, names the release below, and so
 /// does every profile's generated <c>Directory.Packages.props</c>. StyleCop and Npgsql are not part of it.
-/// <c>Microsoft.CodeAnalysis.CSharp</c> is held at 5.0.0: Wolverine 6.64.0 takes <c>JasperFx.RuntimeCompiler</c> 5.1.0,
-/// whose Roslyn packages require exactly 5.0.0, so 5.9.0 fails the restore of every project with Wolverine (NU1608). It
-/// moves when Wolverine takes a runtime compiler built on a later Roslyn.
+/// Wolverine 7 and Marten 10 run on Npgsql 11 (#551). Wolverine 7's runtime compiler (<c>JasperFx.RuntimeCompiler</c>
+/// 6.0.0) takes <c>Microsoft.CodeAnalysis</c> 5.9.0, whose packages require exactly 5.9.0, so the generated
+/// Architecture.Tests hold <c>Microsoft.CodeAnalysis.CSharp</c> at 5.9.0 in place of 5.0.0 (#615); a later Roslyn fails
+/// restore of every project with Wolverine (NU1608). It moves when Wolverine takes a runtime compiler on a later Roslyn
+/// (#1016).
 /// </summary>
 public sealed partial class NuGetReleaseTests
 {
@@ -17,15 +19,16 @@ public sealed partial class NuGetReleaseTests
 
     private static readonly (string Family, string Package, string Version)[] Releases =
     [
-        ("wolverine", "WolverineFx", "6.64.0"),
-        ("wolverine", "WolverineFx.EntityFrameworkCore", "6.64.0"),
-        ("wolverine", "WolverineFx.RuntimeCompilation", "6.64.0"),
-        ("wolverine", "WolverineFx.Postgresql", "6.64.0"),
-        ("wolverine", "WolverineFx.SqlServer", "6.64.0"),
-        ("wolverine", "WolverineFx.RabbitMQ", "6.64.0"),
-        ("wolverine", "WolverineFx.AzureServiceBus", "6.64.0"),
-        ("wolverine", "WolverineFx.Kafka", "6.64.0"),
-        ("marten", "Marten", "9.59.0"),
+        ("wolverine", "WolverineFx", "7.2.0"),
+        ("wolverine", "WolverineFx.EntityFrameworkCore", "7.2.0"),
+        ("wolverine", "WolverineFx.RuntimeCompilation", "7.2.0"),
+        ("wolverine", "WolverineFx.Postgresql", "7.2.0"),
+        ("wolverine", "WolverineFx.SqlServer", "7.2.0"),
+        ("wolverine", "WolverineFx.RabbitMQ", "7.2.0"),
+        ("wolverine", "WolverineFx.AzureServiceBus", "7.2.0"),
+        ("wolverine", "WolverineFx.Kafka", "7.2.0"),
+        ("wolverine", "WolverineFx.Marten", "7.2.0"),
+        ("marten", "Marten", "10.4.0"),
         ("opentelemetry", "OpenTelemetry.Exporter.OpenTelemetryProtocol", "1.21.0"),
         ("opentelemetry", "OpenTelemetry.Extensions.Hosting", "1.21.0"),
         ("opentelemetry", "OpenTelemetry.Instrumentation.AspNetCore", "1.21.0"),
@@ -39,7 +42,7 @@ public sealed partial class NuGetReleaseTests
         ("identity", "Microsoft.IdentityModel.JsonWebTokens", "8.23.0"),
         ("testing", "TUnit.Engine", "1.83.0"),
         ("testing", "xunit.v3", "4.0.3"),
-        ("held", "Microsoft.CodeAnalysis.CSharp", "5.0.0"),
+        ("held", "Microsoft.CodeAnalysis.CSharp", "5.9.0"),
         (GeneratorFamily, "Scriban", "7.6.1"),
         (GeneratorFamily, "JsonSchema.Net", "9.6.0"),
         (GeneratorFamily, "xunit.v3", "4.0.3"),
