@@ -148,7 +148,7 @@ public sealed partial class VueFormsAndComponentsTests
     [Fact]
     public void The_vue_profile_is_generated_from_the_real_packs_alone_with_forms_components_and_tailwind()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, []);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, []);
         generated.Errors.ShouldBeEmpty();
         var files = generated.Files.ToDictionary(file => file.Path, file => file.Content);
 
@@ -206,7 +206,7 @@ public sealed partial class VueFormsAndComponentsTests
     [Fact]
     public void Reka_ui_stays_the_headless_option_and_generates_without_shadcn_vue()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [RekaUi]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [RekaUi]);
         generated.Errors.ShouldBeEmpty();
         var files = generated.Files.ToDictionary(file => file.Path, file => file.Content);
 

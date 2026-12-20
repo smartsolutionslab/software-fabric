@@ -48,7 +48,7 @@ public sealed class MailpitTests
     [Fact]
     public void Under_keycloak_mailpit_runs_in_run_mode_and_keycloak_waits_for_it_as_before()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", "saas-standard-react", []);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", "saas-standard-react", []);
         generated.Errors.ShouldBeEmpty();
         var appHost = generated.Files.Single(file => file.Path == "src/AppHost/AppHost.cs").Content;
 

@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
-# Runs one shard of the solution's tests (ci.yml's tests job). Shard n runs the Fabric.Packs.Tests classes on the nth
-# line of the split, build/test-split.sh's in CI and build/test-shards.txt unless one is given; the shard after the last
-# line runs the whole solution except the classes the split names, so a new class or test project runs without anyone
-# assigning it. A name <Namespace.Class>#<Method> is one method of a class the split runs in parts (#738); xUnit ANDs a
-# class filter with a method filter, so a shard that runs such a part names its whole classes by method too
-# (<Namespace.Class>.*). build/tests-all-ran.sh then checks, from the xUnit XML reports each shard writes, that every
-# test method ran in exactly one shard.
-# Needs a Release build of the solution, and what the tests need: Docker, Node 22 with pnpm, the Aspire CLI bundle and
-# Playwright's Chromium.
-# Usage: build/test-shard.sh <shard> <results directory> [<split>]
+# Runs one shard of the tests (ci.yml's tests job), or the fast stage's tests (its fast job).
+# Shard n runs the Fabric.Packs.Tests classes on the nth line of the split, build/ci-plan.sh's in CI and
+# build/test-shards.txt unless one is given; the shard after the last line runs every class of Fabric.Packs.Tests the
+# split does not name, so a new class runs without anyone assigning it. A name <Namespace.Class>#<Method> is one method
+# of a class the split runs in parts (#738); xUnit ANDs a class filter with a method filter, so a shard that runs such
+# a part names its whole classes by method too (<Namespace.Class>.*). build/tests-all-ran.sh then checks, from the
+# xUnit XML reports each shard writes, that every test method ran in exactly one shard.
+# A numbered shard also writes <results directory>/pack-use-<shard>.tsv, the option packs each of its test classes
+# asked for (FABRIC_PACK_USE, #987); build/test-packs.sh makes a full run's pack record from them.
+# "fast" runs every other test project, Fabric.Core.Tests and Fabric.Cli.Tests today, whole (#987): they take about a
+# minute and need the SDK and git alone, so they run before any shard, and a new test project runs there without
+# anyone assigning it.
+# Needs a Release build of the solution, and for a numbered shard what the tests need: Docker, Node 22 with pnpm, the
+# Aspire CLI bundle and Playwright's Chromium.
+# Usage: build/test-shard.sh <shard>|fast <results directory> [<split>]
 set -euo pipefail
 
 shard="$1"
@@ -22,17 +27,35 @@ while read -r line; do
 done < <(grep -vE '^[[:space:]]*(#|$)' "$split")
 rest=$((${#shards[@]} + 1))
 
+usage="Usage: build/test-shard.sh <shard>|fast <results directory> [<split>]"
+if [ "$shard" = fast ]; then
+  if [ -z "$results" ]; then
+    echo "$usage" >&2
+    exit 1
+  fi
+  cd "$repository"
+  status=0
+  for project in tests/*/*.Tests.csproj; do
+    [ "$(basename "$project" .csproj)" != Fabric.Packs.Tests ] || continue
+    dotnet test --project "$project" -c Release --no-build --results-directory "$results" --report-xunit-xml -p:TestShard=fast || status=1
+  done
+  exit "$status"
+fi
+
 if ! [[ "$shard" =~ ^[1-9][0-9]*$ ]] || [ "$shard" -gt "$rest" ]; then
   echo "There is no shard $shard: the split names ${#shards[@]}, and shard $rest runs the rest." >&2
   exit 1
 fi
 if [ -z "$results" ]; then
-  echo "Usage: build/test-shard.sh <shard> <results directory> [<split>]" >&2
+  echo "$usage" >&2
   exit 1
 fi
 
 cd "$repository"
-# Each assembly names its report after itself and the shard (tests/Directory.Build.targets), so none overwrites another.
+mkdir -p "$results"
+FABRIC_PACK_USE="$(cd "$results" && pwd)/pack-use-$shard.tsv"
+export FABRIC_PACK_USE
+# The assembly names its report after itself and the shard (tests/Directory.Build.targets).
 arguments=(-c Release --no-build --results-directory "$results" --report-xunit-xml "-p:TestShard=$shard")
 if [ "$shard" -lt "$rest" ]; then
   line="${shards[$((shard - 1))]}"
@@ -43,7 +66,6 @@ if [ "$shard" -lt "$rest" ]; then
       arguments+=(--filter-class "$name")
     fi
   done
-  dotnet test --project tests/Fabric.Packs.Tests/Fabric.Packs.Tests.csproj "${arguments[@]}"
 else
   # Excluding filters of both kinds leave out what either names.
   for line in "${shards[@]}"; do
@@ -51,5 +73,5 @@ else
       [[ "$name" == *"#"* ]] && arguments+=(--filter-not-method "${name/\#/.}") || arguments+=(--filter-not-class "$name")
     done
   done
-  dotnet test --solution Fabric.slnx "${arguments[@]}"
 fi
+dotnet test --project tests/Fabric.Packs.Tests/Fabric.Packs.Tests.csproj "${arguments[@]}"

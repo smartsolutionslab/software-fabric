@@ -98,7 +98,7 @@ public sealed partial class DependabotHoldsTests
 
     private static (string Packages, string Dependabot) Generate(string profile, string choice)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, choice.Length == 0 ? [] : [choice]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, choice.Length == 0 ? [] : [choice]);
         generated.Errors.ShouldBeEmpty();
 
         return (

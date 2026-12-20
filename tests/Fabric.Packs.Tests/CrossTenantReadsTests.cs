@@ -73,7 +73,7 @@ public sealed class CrossTenantReadsTests
     [InlineData("lean-crud", new[] { Roles })]
     public void Any_other_combination_has_no_cross_tenant_reads(string profile, string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         var files = generated.Files.ToDictionary(file => file.Path, file => file.Content);
 
@@ -454,7 +454,7 @@ public sealed class CrossTenantReadsTests
 
     private static Dictionary<string, string> Files(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

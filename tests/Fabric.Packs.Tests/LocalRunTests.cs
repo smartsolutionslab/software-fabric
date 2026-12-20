@@ -199,7 +199,7 @@ public sealed partial class LocalRunTests
     /// <summary>The project's files, generated from the real packs alone.</summary>
     private static Dictionary<string, string> Files(string profile)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, []);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, []);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

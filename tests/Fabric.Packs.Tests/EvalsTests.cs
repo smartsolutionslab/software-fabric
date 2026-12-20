@@ -53,7 +53,7 @@ public sealed partial class EvalsTests
     [MemberData(nameof(Providers))]
     public void A_project_with_evals_generates_from_the_real_packs_alone(string provider)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [$"backend.llm={provider}", Evals]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [$"backend.llm={provider}", Evals]);
 
         generated.Errors.ShouldBeEmpty();
     }
@@ -267,7 +267,7 @@ public sealed partial class EvalsTests
 
     private static Dictionary<string, string> ProfileFiles(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

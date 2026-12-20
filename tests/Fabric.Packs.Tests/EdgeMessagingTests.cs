@@ -171,11 +171,11 @@ public sealed class EdgeMessagingTests
 
     private static Dictionary<string, string> Generate(string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, overrides);
         generated.Errors.ShouldBeEmpty();
         var files = generated.Files.ToDictionary(file => file.Path, file => file.Content, StringComparer.Ordinal);
         var record = FabricFile.Read(new StringReader(files[FabricFile.FileName]), FabricFile.FileName);
-        var addition = Generator.AddModule(Repository.Catalog, Repository.Packs.Packs, record, "billing", []);
+        var addition = Generator.AddModule(Repository.Catalog, Repository.GeneratorPacks, record, "billing", []);
         addition.Errors.ShouldBeEmpty();
         foreach (var file in addition.Created)
         {

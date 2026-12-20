@@ -66,7 +66,7 @@ public sealed class GeneratorSdkTests
             }
         }
 
-        building.ShouldBe(["ci.yml tests", "ci.yml profile", "matrix.yml combination", "release.yml release"], ignoreOrder: true);
+        building.ShouldBe(["ci.yml fast", "ci.yml tests", "ci.yml profile", "matrix.yml combination", "release.yml release"], ignoreOrder: true);
     }
 
     /// <summary>

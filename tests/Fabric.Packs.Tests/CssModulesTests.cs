@@ -26,7 +26,7 @@ public sealed partial class CssModulesTests
     {
         foreach (var overrides in new[] { VueCssModules, [.. VueCssModules, .. AgentsAndDashboards], [.. VueCssModules, .. Msal], [.. VueCssModules, .. AgentsAndDashboards, "frontend.validation=valibot"] })
         {
-            Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Vue, overrides).Errors.ShouldBeEmpty(string.Join(' ', overrides));
+            Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Vue, overrides).Errors.ShouldBeEmpty(string.Join(' ', overrides));
         }
     }
 
@@ -102,7 +102,7 @@ public sealed partial class CssModulesTests
     {
         foreach (var overrides in new[] { ReactCssModules, [.. ReactCssModules, .. AgentsAndDashboards], [.. ReactCssModules, .. AgentsAndDashboards, "frontend.forms=tanstack-form", "frontend.validation=valibot"] })
         {
-            Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", React, overrides).Errors.ShouldBeEmpty(string.Join(' ', overrides));
+            Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", React, overrides).Errors.ShouldBeEmpty(string.Join(' ', overrides));
         }
     }
 

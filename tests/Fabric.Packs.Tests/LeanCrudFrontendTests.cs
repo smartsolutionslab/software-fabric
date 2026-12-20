@@ -43,7 +43,7 @@ public sealed class LeanCrudFrontendTests
     [Fact]
     public void A_lean_crud_project_generates_from_the_real_packs_alone()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, []);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, []);
 
         generated.Errors.ShouldBeEmpty();
     }
@@ -99,7 +99,7 @@ public sealed class LeanCrudFrontendTests
     [Fact]
     public void A_client_for_another_state_library_than_tanstack_query_is_refused_by_the_catalog()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, ["frontend.state=redux-toolkit"]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, ["frontend.state=redux-toolkit"]);
 
         generated.Errors.ShouldBe(["frontend.api-client=orval requires frontend.state in (zustand-tanstack-query, tanstack-query, pinia-tanstack-query, pinia), but frontend.state is redux-toolkit."]);
     }

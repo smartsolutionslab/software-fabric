@@ -13,9 +13,11 @@
 # give. A class whose runs never differ in load or parts cannot tell either apart; with none that do, both are 0, which
 # is #710's model. A shard's estimate then plays its parallel classes out four at a time on the runner's four cores,
 # slowest first, each running at 1 / (1 + slowdown * (running - 1)) of its speed alone, and adds its serial classes (a
-# collection that runs alone, such as Fixed ports), which run one after another, after them. Every class outside
-# Fabric.Packs.Tests, and every class with no time yet, stays in the last shard. The classes are assigned slowest first
-# to the shard they lengthen least, then classes are moved or swapped off the slowest shard while that shortens it.
+# collection that runs alone, such as Fixed ports), which run one after another, after them. Every class of
+# Fabric.Packs.Tests with no time yet stays in the last shard. A class of another test project is in no shard: those
+# run in the fast stage, before any shard (#987, build/test-shard.sh fast); its times still inform the model. The
+# classes are assigned slowest first to the shard they lengthen least, then classes are moved or swapped off the
+# slowest shard while that shortens it.
 #
 # A class whose work alone was over the target, 15 minutes, in any recorded run runs in parts (#738): a runner that slow
 # again would leave its shard over the target. Where the history keeps its methods' times (build/test-history.sh does
@@ -27,16 +29,37 @@
 # Without a history, or when the times would leave a shard empty, the split is build/test-shards.txt as it stands. A
 # class whose source file is gone is not named, nor a method its class's source no longer declares: a shard naming
 # only such classes would run no test and fail.
+#
+# With --only (#987), for a pull request whose change can alter only some classes (build/test-select.sh): only the
+# classes the file lists, one per line, are placed, each whole, never in parts, and no shard runs the rest. A listed
+# class with no time yet is placed as one that runs alone, for the median work of the classes that have times. The
+# shards are the fewest, up to as many as a full run has, whose slowest estimate is within eleven minutes, the mean a
+# full run's 15-minute target needs (ci.yml); else as many as a full run has. The search starts at the fewest the work
+# allows, the work that runs alone plus a quarter of the parallel work, over eleven minutes: from one shard up it took
+# minutes for a selection of most classes (#987), and the plan job waits for the split. For the same reason a count
+# whose shards would hold very many classes is judged by the first assignment alone, without moves and swaps, whose
+# cost grows with the square of a shard's classes; such classes are short, and the first assignment spreads them
+# evenly enough. A shard that would be empty is not printed, so an empty list prints no shard. Without a history nothing says how long a class takes, and the script
+# exits 2: build/ci-plan.sh then runs everything instead.
 # Prints the slowdown and setup it learned, and each shard's estimate, to stderr.
-# Usage: build/test-split.sh <history> <build/test-shards.txt>
+# Usage: build/test-split.sh [--only <file of classes>] <history> <build/test-shards.txt>
 set -euo pipefail
 export LC_ALL=C
 
+only=""
+if [ "${1:-}" = --only ]; then
+  only="$2"
+  shift 2
+fi
 history="$1"
 fallback="$2"
 repository="$(cd "$(dirname "$0")/.." && pwd)"
 named="$(grep -cvE '^[[:space:]]*(#|$)' "$fallback" || true)"
 
+if [ ! -s "$history" ] && [ -n "$only" ]; then
+  echo "No test times are cached, so the listed classes cannot be placed." >&2
+  exit 2
+fi
 if [ ! -s "$history" ]; then
   echo "No test times are cached; the split is $fallback." >&2
   cat "$fallback"
@@ -45,7 +68,7 @@ fi
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-find "$repository/tests/Fabric.Packs.Tests" -name '*.cs' -not -path '*/bin/*' -not -path '*/obj/*' -printf '%f\n' | sed 's/\.cs$//' > "$work/sources"
+find "$repository/tests/Fabric.Packs.Tests" -name '*.cs' -not -path '*/bin/*' -not -path '*/obj/*' | sed 's|.*/||; s/\.cs$//' > "$work/sources"
 # The methods of Fabric.Packs.Tests the history has times for that their class's source still declares.
 : > "$work/methods"
 awk -F '\t' '$1 == "Fabric.Packs.Tests" && index($2, "#") { print $2 }' "$history" | while IFS= read -r part; do
@@ -56,8 +79,15 @@ awk -F '\t' '$1 == "Fabric.Packs.Tests" && index($2, "#") { print $2 }' "$histor
   fi
 done
 
+# The classes to place alone, one per line; none on a full run.
+if [ -n "$only" ]; then
+  grep -vE '^[[:space:]]*$' "$only" > "$work/listed" || true
+else
+  : > "$work/listed"
+fi
+
 status=0
-awk -F '\t' -v named="$named" -v estimates="$work/estimates" -v shards="$work/split" '
+awk -F '\t' -v named="$named" -v selective="${only:+1}" -v estimates="$work/estimates" -v shards="$work/split" '
   BEGIN { limit = 15 * 60; cores = 4 }
   function median(list, count,    values, i, j, value) {
     for (i = 1; i <= count; i++) { values[i] = list[i] }
@@ -146,8 +176,51 @@ awk -F '\t' -v named="$named" -v estimates="$work/estimates" -v shards="$work/sp
     members[b] = kept
   }
   function larger(a, b) { return a > b ? a : b }
+  # Assigns the items to this many shards, slowest first to the shard each lengthens least, then moves or swaps them
+  # off the slowest shard while that shortens it; with frugal set, only where that search is cheap: a round costs
+  # about the items times the square of a shard'"'"'s items. Returns the slowest shard'"'"'s seconds.
+  function arrange(bins, frugal,    b, i, j, k, l, best, least, value, round, slowest, current, target, found, moved, other, swapped, most) {
+    for (b = 1; b <= bins; b++) { members[b] = 0 }
+    for (i = 1; i <= count; i++) {
+      best = 1; least = cost(1, i, 0)
+      for (b = 2; b <= bins; b++) { value = cost(b, i, 0); if (value < least) { least = value; best = b } }
+      put(best, i)
+    }
+
+    most = 0
+    for (b = 1; b <= bins; b++) { if (members[b] > most) { most = members[b] } }
+    for (round = 1; round <= 10000 && !(frugal && count * most * most > 20000); round++) {
+      slowest = 1; current = cost(1, 0, 0)
+      for (b = 2; b <= bins; b++) { value = cost(b, 0, 0); if (value > current) { current = value; slowest = b } }
+      target = current - 0.05; found = 0
+      for (k = 1; k <= members[slowest]; k++) {
+        i = member[slowest, k]
+        for (b = 1; b <= bins; b++) {
+          if (b == slowest) { continue }
+          if (cost(b, i, 0) < target) {
+            value = larger(cost(slowest, 0, i), cost(b, i, 0))
+            if (value < target) { target = value; found = 1; moved = i; other = b; swapped = 0 }
+          }
+          for (l = 1; l <= members[b]; l++) {
+            j = member[b, l]
+            if (cost(b, i, j) >= target) { continue }
+            value = larger(cost(slowest, j, i), cost(b, i, j))
+            if (value < target) { target = value; found = 1; moved = i; other = b; swapped = j }
+          }
+        }
+      }
+      if (!found) { break }
+      take(slowest, moved); put(other, moved)
+      if (swapped) { take(other, swapped); put(slowest, swapped) }
+    }
+
+    current = 0
+    for (b = 1; b <= bins; b++) { value = cost(b, 0, 0); if (value > current) { current = value } }
+    return current
+  }
   FILENAME == ARGV[1] { source[$1] = 1; next }
   FILENAME == ARGV[2] { part[$1] = 1; next }
+  FILENAME == ARGV[3] { listed[$1] = 1; next }
   {
     class = $2; sub(/#.*/, "", class)
     type = class; sub(/.*\./, "", type)
@@ -177,21 +250,35 @@ awk -F '\t' -v named="$named" -v estimates="$work/estimates" -v shards="$work/sp
     count = 0
     for (l = 1; l <= lines; l++) {
       class = lineName[l]
-      if (packs[l] && methods[class] != "" && peak[l] > limit) {
+      # Another test project'"'"'s classes run in the fast stage; of this one'"'"'s, a selective run places the listed alone.
+      if (!packs[l] || (selective && !(class in listed))) { continue }
+      placed[class] = 1
+      if (!selective && methods[class] != "" && peak[l] > limit) {
         divided[class] = 1
         parted = split(substr(methods[class], 2), list, " ")
         for (p = 1; p <= parted; p++) {
           count++
-          itemName[count] = list[p]; itemGroup[count] = class; itemAlone[count] = mode[l] == "serial"; itemMovable[count] = 1
+          itemName[count] = list[p]; itemGroup[count] = class; itemAlone[count] = mode[l] == "serial"
           itemSeconds[count] = methodTotal[class] > 0 ? (work[l] > perPart ? work[l] - perPart : 0) * methodSeconds[list[p]] / methodTotal[class] : 0
         }
         continue
       }
       count++
-      itemName[count] = class; itemGroup[count] = class; itemAlone[count] = mode[l] == "serial"; itemSeconds[count] = work[l]; itemMovable[count] = packs[l]
+      itemName[count] = class; itemGroup[count] = class; itemAlone[count] = mode[l] == "serial"; itemSeconds[count] = work[l]
+    }
+    if (selective) {
+      # A listed class with no time yet: alone, for the median work of this project'"'"'s classes that have times.
+      known = 0
+      for (l = 1; l <= lines; l++) { if (packs[l]) { usual[++known] = work[l] } }
+      typical = known ? median(usual, known) : 0
+      for (class in listed) {
+        type = class; sub(/.*\./, "", type)
+        if (class in placed || index(class, "Fabric.Packs.Tests.") != 1 || !(type in source)) { continue }
+        count++
+        itemName[count] = class; itemGroup[count] = class; itemAlone[count] = 1; itemSeconds[count] = typical
+      }
     }
 
-    bins = named + 1
     # Slowest first, by name among equals; an item number is then its rank.
     for (i = 1; i <= count; i++) { order[i] = i }
     for (i = 2; i <= count; i++) {
@@ -199,58 +286,47 @@ awk -F '\t' -v named="$named" -v estimates="$work/estimates" -v shards="$work/sp
       for (j = i - 1; j >= 1 && (itemSeconds[order[j]] < itemSeconds[it] || (itemSeconds[order[j]] == itemSeconds[it] && itemName[order[j]] > itemName[it])); j--) { order[j + 1] = order[j] }
       order[j + 1] = it
     }
-    for (i = 1; i <= count; i++) { it = order[i]; name[i] = itemName[it]; group[i] = itemGroup[it]; alone[i] = itemAlone[it]; seconds[i] = itemSeconds[it]; movable[i] = itemMovable[it] }
+    for (i = 1; i <= count; i++) { it = order[i]; name[i] = itemName[it]; group[i] = itemGroup[it]; alone[i] = itemAlone[it]; seconds[i] = itemSeconds[it] }
 
-    for (i = 1; i <= count; i++) { if (!movable[i]) { put(bins, i) } }
-    for (i = 1; i <= count; i++) {
-      if (!movable[i]) { continue }
-      best = 1; least = cost(1, i, 0)
-      for (b = 2; b <= bins; b++) { value = cost(b, i, 0); if (value < least) { least = value; best = b } }
-      put(best, i)
-    }
-
-    for (round = 1; round <= 10000; round++) {
-      slowest = 1; current = cost(1, 0, 0)
-      for (b = 2; b <= bins; b++) { value = cost(b, 0, 0); if (value > current) { current = value; slowest = b } }
-      target = current - 0.05; found = 0
-      for (k = 1; k <= members[slowest]; k++) {
-        i = member[slowest, k]
-        if (!movable[i]) { continue }
-        for (b = 1; b <= bins; b++) {
-          if (b == slowest) { continue }
-          if (cost(b, i, 0) < target) {
-            value = larger(cost(slowest, 0, i), cost(b, i, 0))
-            if (value < target) { target = value; found = 1; moved = i; other = b; swapped = 0 }
-          }
-          for (l = 1; l <= members[b]; l++) {
-            j = member[b, l]
-            if (!movable[j] || cost(b, i, j) >= target) { continue }
-            value = larger(cost(slowest, j, i), cost(b, i, j))
-            if (value < target) { target = value; found = 1; moved = i; other = b; swapped = j }
-          }
-        }
+    print "# The shards of this run, balanced by build/test-split.sh on the median of each class'"'"'s recent times." > shards
+    if (selective) {
+      # The fewest shards that keep the slowest within the mean a full run aims at; never more than a full run has, and
+      # from no fewer than the work allows: four parallel classes run at a time, each at most as fast as alone.
+      most = count < named + 1 ? count : named + 1
+      needed = 0
+      for (i = 1; i <= count; i++) { needed += alone[i] ? seconds[i] : seconds[i] / cores }
+      bins = int(needed / (11 * 60)); if (bins * 11 * 60 < needed) { bins++ }
+      if (bins < 1) { bins = 1 }
+      if (bins > most) { bins = most }
+      while (most > 0 && arrange(bins, 1) > 11 * 60 && bins < most) { bins++ }
+      for (b = 1; b <= most && b <= bins; b++) {
+        if (members[b] == 0) { continue }
+        total = cost(b, 0, 0)
+        printf "shard %2d: est %5.1f min  (parallel %5.1f, serial %5.1f, classes %d)\n", ++printed, total / 60, parallelTime / 60, serialTime / 60, members[b] > estimates
+        line = ""
+        for (i = 1; i <= count; i++) { if (bin[i] == b) { line = line (line == "" ? "" : " ") name[i] } }
+        print line > shards
       }
-      if (!found) { break }
-      take(slowest, moved); put(other, moved)
-      if (swapped) { take(other, swapped); put(slowest, swapped) }
+      exit 0
     }
 
+    bins = named + 1
+    arrange(bins, 0)
     for (b = 1; b <= bins; b++) {
       total = cost(b, 0, 0)
       classes = 0
       for (k = 1; k <= members[b]; k++) { if (!((b, group[member[b, k]]) in counted)) { counted[b, group[member[b, k]]] = 1; classes++ } }
-      printf "shard %2d: est %5.1f min  (parallel %5.1f, serial %5.1f, classes %d%s)\n", b, total / 60, parallelTime / 60, serialTime / 60, classes, b == bins ? ", the rest" : "" > estimates
+      printf "shard %2d: est %5.1f min  (parallel %5.1f, serial %5.1f, classes %d%s)\n", b, total / 60, parallelTime / 60, serialTime / 60, classes, (b == bins ? ", the rest" : "") > estimates
       if (b < bins && members[b] == 0) { empty = 1 }
     }
     if (empty) { exit 3 }
-    print "# The shards of this run, balanced by build/test-split.sh on the median of each class'"'"'s recent times." > shards
     for (b = 1; b < bins; b++) {
       line = ""
       for (i = 1; i <= count; i++) { if (bin[i] == b) { line = line (line == "" ? "" : " ") name[i] } }
       print line > shards
     }
   }
-' "$work/sources" "$work/methods" "$history" || status=$?
+' "$work/sources" "$work/methods" "$work/listed" "$history" || status=$?
 if [ "$status" -eq 3 ]; then
   echo "The times would leave a shard empty; the split is $fallback." >&2
   cat "$fallback"

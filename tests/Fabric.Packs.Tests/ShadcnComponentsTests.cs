@@ -77,7 +77,7 @@ public sealed partial class ShadcnComponentsTests
     [Fact]
     public void Shadcn_generates_its_theme_tw_animate_css_and_the_registry_button()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, []);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, []);
         generated.Errors.ShouldBeEmpty();
         var files = generated.Files.ToDictionary(file => file.Path, file => file.Content);
 
