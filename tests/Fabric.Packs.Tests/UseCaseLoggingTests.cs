@@ -334,6 +334,8 @@ public sealed class UseCaseLoggingTests
             [InlineData("guard", LogLevel.Information)]
             [InlineData("unique-violation", LogLevel.Information)]
             [InlineData("unique-violation-on-save", LogLevel.Information)]
+            [InlineData("concurrency-conflict", LogLevel.Information)]
+            [InlineData("deadlock-on-save", LogLevel.Information)]
             [InlineData("foreign-key-violation", LogLevel.Error)]
             [InlineData("invalid-operation", LogLevel.Error)]
             public async Task A_handler_that_throws_writes_one_entry_at_the_level_of_the_status_the_host_answers_and_the_caller_gets_the_exception_unwrapped(string kind, LogLevel level)
@@ -400,6 +402,8 @@ public sealed class UseCaseLoggingTests
                 "guard" => new GuardException("The name is empty."),
                 "unique-violation" => UniqueViolation(),
                 "unique-violation-on-save" => new DbUpdateException("An error occurred while saving the entity changes.", UniqueViolation()),
+                "concurrency-conflict" => new PostgresException("could not serialize access due to concurrent update", "ERROR", "ERROR", PostgresErrorCodes.SerializationFailure),
+                "deadlock-on-save" => new DbUpdateException("An error occurred while saving the entity changes.", new PostgresException("deadlock detected", "ERROR", "ERROR", PostgresErrorCodes.DeadlockDetected)),
                 "foreign-key-violation" => new PostgresException("insert or update violates foreign key constraint", "ERROR", "ERROR", PostgresErrorCodes.ForeignKeyViolation),
                 "invalid-operation" => new InvalidOperationException("The ledger is closed."),
                 _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "No such failure."),
