@@ -1,0 +1,127 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// A public constructor whose body only assigns its parameters to members (<c>this.time = time;</c>,
+/// <c>Count = count;</c>) is a primary constructor whose parameters initialize the members:
+/// <c>private readonly TimeProvider time = time;</c>. A call to <c>base(...)</c> does not excuse one. A constructor
+/// that guards (<c>Ensure.That(...)</c>) or does anything else, one that chains to <c>this(...)</c>, one of a type with
+/// another constructor that does not chain to it, an empty one, a static one and one that is not public are left alone.
+/// Sources under <c>src/</c> and <c>tests/</c> are parsed; code a tool writes (<see cref="GeneratedCode"/>) is exempt.
+/// </summary>
+public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
+{
+    private static readonly string[] SourceFolders = ["src", "tests"];
+
+    private static readonly CSharpParseOptions ParseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
+
+    public string Description => "A public constructor that only assigns its parameters is a primary constructor.";
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        var root = RepositoryRoot();
+        return SourceFiles(root).SelectMany(path => Violations(
+            path,
+            File.ReadAllText(Path.Combine(root, path)))).ToList();
+    }
+
+    /// <summary>The violations in one source file; <paramref name="path"/> is relative to the repository root.</summary>
+    public static IEnumerable<string> Violations(
+        string path,
+        string source)
+    {
+        var root = CSharpSyntaxTree.ParseText(source, ParseOptions).GetRoot();
+        foreach (var constructor in root.DescendantNodes().OfType<ConstructorDeclarationSyntax>())
+        {
+            if (!OnlyAssigns(constructor)) continue;
+
+            var line = constructor.Identifier.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+            yield return $"{path}:{line}: {constructor.Identifier.Text} has a constructor that only assigns its " +
+                "parameters to members. Make it a primary constructor whose parameters initialize them.";
+        }
+    }
+
+    private static bool OnlyAssigns(ConstructorDeclarationSyntax constructor)
+    {
+        if (constructor.Modifiers.Any(SyntaxKind.StaticKeyword)) return false;
+
+        if (!constructor.Modifiers.Any(SyntaxKind.PublicKeyword)) return false;
+
+        if (constructor.Initializer is { RawKind: (int)SyntaxKind.ThisConstructorInitializer }) return false;
+
+        if (constructor.Parent is not TypeDeclarationSyntax type) return false;
+
+        var others = type.Members.OfType<ConstructorDeclarationSyntax>()
+            .Where(other => other != constructor && !other.Modifiers.Any(SyntaxKind.StaticKeyword));
+        if (others.Any(other => other.Initializer is not { RawKind: (int)SyntaxKind.ThisConstructorInitializer }))
+        {
+            return false;
+        }
+
+        var parameters = constructor.ParameterList.Parameters
+            .Select(parameter => parameter.Identifier.Text)
+            .ToHashSet(StringComparer.Ordinal);
+        var expressions = constructor switch
+        {
+            { Body: { } body } when body.Statements.All(statement => statement is ExpressionStatementSyntax) =>
+                body.Statements.Cast<ExpressionStatementSyntax>().Select(statement => statement.Expression).ToList(),
+            { Body: not null } => [],
+            { ExpressionBody: { } arrow } => [arrow.Expression],
+            _ => [],
+        };
+
+        return expressions.Count > 0 && expressions.All(expression => IsMemberAssignment(expression, parameters));
+    }
+
+    /// <summary>Whether it assigns a parameter to a member: <c>this.name = name</c> or <c>Name = name</c>.</summary>
+    private static bool IsMemberAssignment(
+        ExpressionSyntax expression,
+        HashSet<string> parameters)
+    {
+        if (expression is not AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression } assignment)
+        {
+            return false;
+        }
+
+        if (assignment.Right is not IdentifierNameSyntax value || !parameters.Contains(value.Identifier.Text))
+        {
+            return false;
+        }
+
+        return assignment.Left switch
+        {
+            MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } => true,
+            IdentifierNameSyntax member => !parameters.Contains(member.Identifier.Text),
+            _ => false,
+        };
+    }
+
+    private static IEnumerable<string> SourceFiles(string root) =>
+        SourceFolders
+            .SelectMany(folder => Directory.EnumerateFiles(
+                Path.Combine(root, folder),
+                "*.cs",
+                SearchOption.AllDirectories))
+            .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
+            .Where(path => !path.Contains("/bin/", StringComparison.Ordinal)
+                && !path.Contains("/obj/", StringComparison.Ordinal)
+                && !GeneratedCode.Holds(path))
+            .Order(StringComparer.Ordinal);
+
+    /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
+    private static string RepositoryRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "build.proj")))
+        {
+            directory = directory.Parent;
+        }
+
+        return directory?.FullName ?? throw new InvalidOperationException("build.proj not found above the test output directory.");
+    }
+}
