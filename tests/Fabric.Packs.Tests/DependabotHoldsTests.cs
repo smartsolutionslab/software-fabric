@@ -14,13 +14,11 @@ namespace Fabric.Packs.Tests;
 public sealed partial class DependabotHoldsTests
 {
     /// <summary>
-    /// The holds: Roslyn at 5.0.0, which Wolverine's runtime compiler requires exactly (#596). EF Core is no longer held
-    /// in PostgreSQL projects: Npgsql 11.0.0 takes EF Core 11.0.0 (#551).
+    /// The holds: none at present. EF Core is no longer held in PostgreSQL projects, since Npgsql 11.0.0 takes EF Core
+    /// 11.0.0 (#551), and Roslyn no longer at 5.0.0, since Wolverine 7's runtime compiler is built on Roslyn 5.9.0 (#615).
+    /// A pack that holds a package back again adds it here.
     /// </summary>
-    private static readonly (string Package, string Version)[] Held =
-    [
-        ("Microsoft.CodeAnalysis.CSharp", "5.0.0"),
-    ];
+    private static readonly (string Package, string Version)[] Held = [];
 
     /// <summary>A held package admits no newer version at all, so every kind of update is ignored.</summary>
     private static readonly string[] EveryUpdateType = ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"];
@@ -51,7 +49,6 @@ public sealed partial class DependabotHoldsTests
             .Where(hold => PackageVersions().Matches(packages).Any(match => match.Groups["id"].Value == hold.Package && match.Groups["version"].Value == hold.Version))
             .Select(hold => hold.Package)
             .ToList();
-        held.ShouldContain("Microsoft.CodeAnalysis.CSharp");
 
         var ignored = Ignores(dependabot);
         ignored.Keys.ShouldBe(held, ignoreOrder: true);
@@ -67,7 +64,6 @@ public sealed partial class DependabotHoldsTests
     {
         var (_, dependabot) = Generate(profile, choice);
         var lines = dependabot.Split('\n');
-        lines.ShouldContain(line => line.TrimStart().StartsWith("- dependency-name:", StringComparison.Ordinal), "every project holds Roslyn back, so it has an ignore entry");
 
         for (var index = 0; index < lines.Length; index++)
         {
