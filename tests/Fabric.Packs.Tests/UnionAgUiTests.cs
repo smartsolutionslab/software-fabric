@@ -42,7 +42,7 @@ public sealed partial class UnionAgUiTests
     [InlineData("saas-services-vue")]
     public void The_agent_runs_read_the_result_by_its_cases_without_a_discard_arm_or_a_wrapper(string profile)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, [Union, Anthropic, AgentFramework, AgUi]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, [Union, Anthropic, AgentFramework, AgUi]);
         generated.Errors.ShouldBeEmpty();
 
         var files = generated.Files.ToDictionary(file => file.Path, file => file.Content);
@@ -54,7 +54,7 @@ public sealed partial class UnionAgUiTests
                     || file.Key.Contains("/Assistant", StringComparison.Ordinal)))
             .ToList();
         agentUiCode.ShouldNotBeEmpty();
-        var withoutUnion = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, [Anthropic, AgentFramework, AgUi])
+        var withoutUnion = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, [Anthropic, AgentFramework, AgUi])
             .Files.ToDictionary(file => file.Path, file => file.Content);
         agentUiCode
             .Where(file => DiscardArms(file.Value) > DiscardArms(withoutUnion.GetValueOrDefault(file.Key, string.Empty)))

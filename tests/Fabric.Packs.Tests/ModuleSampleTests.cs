@@ -345,7 +345,7 @@ public sealed class ModuleSampleTests
     [Fact]
     public void A_hyphenated_modules_sample_table_is_in_the_schema_its_context_uses()
     {
-        var addition = Generator.AddModule(Repository.Catalog, Repository.Packs.Packs, Record("saas-standard-react", []), "order-handling", []);
+        var addition = Generator.AddModule(Repository.Catalog, Repository.GeneratorPacks, Record("saas-standard-react", []), "order-handling", []);
         addition.Errors.ShouldBeEmpty();
         var files = addition.Created.ToDictionary(file => file.Path, file => file.Content);
         const string Migrations = "src/Modules/OrderHandling/OrderHandling.Infrastructure/Migrations/";
@@ -398,7 +398,7 @@ public sealed class ModuleSampleTests
     [InlineData("industrial-event-driven-mfe")]
     public void A_new_modules_sample_endpoints_and_schemas_go_into_the_frontends_openapi_document(string profile)
     {
-        var addition = Generator.AddModule(Repository.Catalog, Repository.Packs.Packs, Record(profile, []), "billing", []);
+        var addition = Generator.AddModule(Repository.Catalog, Repository.GeneratorPacks, Record(profile, []), "billing", []);
 
         addition.Errors.ShouldBeEmpty();
         addition.OpenApi.ShouldNotBeNull();
@@ -412,7 +412,7 @@ public sealed class ModuleSampleTests
     [Fact]
     public void Without_an_identity_provider_the_document_still_describes_the_samples()
     {
-        var addition = Generator.AddModule(Repository.Catalog, Repository.Packs.Packs, Record("lean-crud", ["backend.auth=none"]), "billing", []);
+        var addition = Generator.AddModule(Repository.Catalog, Repository.GeneratorPacks, Record("lean-crud", ["backend.auth=none"]), "billing", []);
 
         addition.Errors.ShouldBeEmpty();
         addition.OpenApi.ShouldNotBeNull();
@@ -432,7 +432,7 @@ public sealed class ModuleSampleTests
     private static Dictionary<string, string> WithBilling(string profile, params string[] overrides)
     {
         var record = Record(profile, overrides);
-        var addition = Generator.AddModule(Repository.Catalog, Repository.Packs.Packs, record, "billing", []);
+        var addition = Generator.AddModule(Repository.Catalog, Repository.GeneratorPacks, record, "billing", []);
         addition.Errors.ShouldBeEmpty();
         var files = Generate(profile, overrides);
         foreach (var file in addition.Created)
@@ -448,7 +448,7 @@ public sealed class ModuleSampleTests
 
     private static Dictionary<string, string> Generate(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

@@ -16,7 +16,7 @@ public sealed class ServicesTopologyTests
     [Fact]
     public void A_services_project_generates_from_the_real_packs_alone()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, Services);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, Services);
 
         generated.Errors.ShouldBeEmpty();
     }
@@ -130,13 +130,13 @@ public sealed class ServicesTopologyTests
 
     private static Dictionary<string, string> WithModules(params string[] modules)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, Services);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, Services);
         generated.Errors.ShouldBeEmpty();
         var files = generated.Files.ToDictionary(file => file.Path, file => file.Content, StringComparer.Ordinal);
         foreach (var module in modules)
         {
             var record = FabricFile.Read(new StringReader(files[FabricFile.FileName]), FabricFile.FileName);
-            var addition = Generator.AddModule(Repository.Catalog, Repository.Packs.Packs, record, module, []);
+            var addition = Generator.AddModule(Repository.Catalog, Repository.GeneratorPacks, record, module, []);
             addition.Errors.ShouldBeEmpty();
             foreach (var file in addition.Created)
             {

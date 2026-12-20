@@ -74,7 +74,7 @@ public sealed partial class NuGetReleaseTests
     [MemberData(nameof(Profiles))]
     public void Every_profile_takes_the_releases(string profile)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, []);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, []);
         generated.Errors.ShouldBeEmpty();
         var releases = Releases.Where(release => release.Family != GeneratorFamily).ToDictionary(release => release.Package, release => release.Version);
 

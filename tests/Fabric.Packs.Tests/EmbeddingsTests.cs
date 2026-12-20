@@ -203,7 +203,7 @@ public sealed class EmbeddingsTests
 
         foreach (var profile in with)
         {
-            var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, []);
+            var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, []);
 
             generated.Errors.ShouldBeEmpty(profile);
             generated.Files.ShouldContain(file => file.Content.Contains("EmbeddingGenerator", StringComparison.Ordinal), profile);
@@ -211,7 +211,7 @@ public sealed class EmbeddingsTests
 
         foreach (var profile in without)
         {
-            var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, []);
+            var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, []);
 
             generated.Errors.ShouldBeEmpty(profile);
             generated.Files.ShouldAllBe(file => !file.Content.Contains("EmbeddingGenerator", StringComparison.Ordinal), profile);

@@ -44,7 +44,7 @@ public sealed partial class RadixHeadlessDashboardsTests
             new[] { RadixHeadless, "frontend.dashboards=user-editable" },
         })
         {
-            Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, overrides).Errors.ShouldBeEmpty(string.Join(' ', overrides));
+            Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, overrides).Errors.ShouldBeEmpty(string.Join(' ', overrides));
         }
     }
 

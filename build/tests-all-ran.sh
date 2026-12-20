@@ -15,14 +15,32 @@
 # finish times in the reports (#757): a class is slower beside others, and build/test-split.sh learns by how much. The
 # parts are how many shards ran the class: a class run in parts pays its setup in each. build/test-history.sh adds the
 # lines to the times build/test-split.sh balances the next run's shards by.
-# Usage: build/tests-all-ran.sh [--times <file>] <reports directory> <test assembly .dll>...
+#
+# With --selected (#987), for a pull request whose change can alter only some classes (build/test-select.sh): of that
+# assembly only the methods of the classes the file lists, one per line, are owed, and a method of it that ran without
+# being selected fails the check, since a shard then ran something the plan did not ask for. An empty file owes none,
+# and the assembly then needs no report. The other assemblies are checked in full. Times are a full run's alone: a
+# class's time in a run of few classes says little about its time beside all of them, so --times is refused with it.
+# Usage: build/tests-all-ran.sh [--times <file>] [--selected <assembly> <file of classes>] <reports directory> <test assembly .dll>...
 set -euo pipefail
 export LC_ALL=C
 
 times=""
-if [ "${1:-}" = --times ]; then
-  times="$2"
-  shift 2
+selected_assembly=""
+selected=""
+while [ "${1:-}" = --times ] || [ "${1:-}" = --selected ]; do
+  if [ "$1" = --times ]; then
+    times="$2"
+    shift 2
+  else
+    selected_assembly="$2"
+    selected="$3"
+    shift 3
+  fi
+done
+if [ -n "$times" ] && [ -n "$selected" ]; then
+  echo "Only a full run's times are kept." >&2
+  exit 2
 fi
 reports="$1"
 shift
@@ -60,9 +78,17 @@ for assembly in "$@"; do
   grep -E '^[A-Za-z_][A-Za-z0-9_.+`]*$' <<<"$listing" | sort -u > "$work/listed" || true
   awk -F '\t' -v name="$name" '$1 == name { print $2 }' "$work/ran" > "$work/cases"
   sort -u "$work/cases" > "$work/methods"
+  all="$(wc -l < "$work/listed" | tr -d ' ')"
+  unselected=""
+  if [ "$name" = "$selected_assembly" ] && [ -s "$work/listed" ]; then
+    # Owed: the listed methods whose class, the name without its last part, is selected.
+    awk 'FILENAME == ARGV[1] { if ($0 != "") { chosen[$0] = 1 }; next } { class = $0; sub(/\.[^.]*$/, "", class); if (class in chosen) { print } }' "$selected" "$work/listed" > "$work/owed"
+    unselected="$(comm -13 "$work/owed" "$work/methods")"
+    mv "$work/owed" "$work/listed"
+  fi
   missing="$(comm -23 "$work/listed" "$work/methods")"
   twice="$(awk -F '\t' -v name="$name" '$1 == name { print $2 "\t" $6 }' "$work/ran" | sort -u | cut -f1 | uniq -d)"
-  if [ ! -s "$work/listed" ]; then
+  if [ "$all" -eq 0 ]; then
     echo "$name: the runner lists no test methods:"
     echo "$listing"
     failed=1
@@ -78,8 +104,17 @@ for assembly in "$@"; do
     sed 's/^/  /' <<<"$twice"
     failed=1
   fi
-  if [ -z "$missing" ] && [ -z "$twice" ]; then
-    echo "$name: $(wc -l < "$work/listed") test methods, every one ran in one shard ($(wc -l < "$work/cases") test cases)"
+  if [ -n "$unselected" ]; then
+    echo "$name: these test methods ran but were not selected:"
+    sed 's/^/  /' <<<"$unselected"
+    failed=1
+  fi
+  if [ -z "$missing" ] && [ -z "$twice" ] && [ -z "$unselected" ]; then
+    if [ "$name" = "$selected_assembly" ]; then
+      echo "$name: $(wc -l < "$work/listed" | tr -d ' ') of $all test methods were selected, every one ran in one shard ($(wc -l < "$work/cases" | tr -d ' ') test cases)"
+    else
+      echo "$name: $all test methods, every one ran in one shard ($(wc -l < "$work/cases" | tr -d ' ') test cases)"
+    fi
   fi
 done
 

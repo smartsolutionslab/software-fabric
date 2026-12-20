@@ -1,9 +1,10 @@
 # The test shards of ci.yml's tests job, one per line: the Fabric.Packs.Tests classes the shard runs, by full name.
-# build/test-shard.sh runs them, and the shard after the last line runs everything the split does not name. In CI the
-# split job replaces these lines with build/test-split.sh's, balanced by the median of recent runs' times per class
-# (#711), with a class too long for one shard run in parts by method (#738); this file is the split only while no times
-# are cached, and its line count sets the number of shards. A new line needs a new shard in ci.yml's matrix
-# (TestShardTests checks it). Written by build/test-split.sh from the class times of five runs on main (#774).
+# build/test-shard.sh runs them, and the shard after the last line runs every class of that project the split does not
+# name. In CI the plan job (build/ci-plan.sh) replaces these lines with build/test-split.sh's, balanced by the median of
+# recent runs' times per class (#711), with a class too long for one shard run in parts by method (#738); this file is
+# the split only while no times are cached, and its line count sets the number of shards of a full run: the tests
+# job's matrix comes from the plan job (#987), so a new line needs no change to ci.yml. Written by build/test-split.sh
+# from the class times of five runs on main (#774).
 Fabric.Packs.Tests.ModuleScreenAccessibilityTests
 Fabric.Packs.Tests.CoverageGateTests
 Fabric.Packs.Tests.DesignSystemWebComponentsTests

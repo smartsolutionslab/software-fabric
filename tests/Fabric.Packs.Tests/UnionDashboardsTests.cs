@@ -91,7 +91,7 @@ public sealed partial class UnionDashboardsTests
     [InlineData("industrial-event-driven-mfe", "backend.absence=nullable")]
     public void No_switch_in_the_dashboards_code_has_a_discard_arm(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, [Union, Dashboards, .. overrides]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, [Union, Dashboards, .. overrides]);
         generated.Errors.ShouldBeEmpty();
 
         var dashboardsCode = generated.Files

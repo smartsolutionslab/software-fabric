@@ -44,7 +44,7 @@ public sealed partial class EntraIdTests
     [MemberData(nameof(Generations))]
     public void A_project_with_entra_id_generates_from_the_real_packs_alone(string profile, string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
 
         generated.Errors.ShouldBeEmpty();
     }
@@ -303,7 +303,7 @@ public sealed partial class EntraIdTests
 
     private static Dictionary<string, string> Files(params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }
