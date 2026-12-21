@@ -286,6 +286,17 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
 
                 public abstract int Count { get; set; }
             }
+
+            public sealed class MutatingBase : Base
+            {
+                public MutatingBase(int count)
+                    : base(count++)
+                {
+                    Count = count;
+                }
+
+                public int Count { get; }
+            }
             """;
 
         Findings([("Probe.cs", "Main", source)]).ShouldBe(["Probe.cs:5: Assigning", "Probe.cs:29: Derived"]);
@@ -456,6 +467,23 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
             }
 
             """);
+        project.Write($"{Probes}/ProbeMutatingBase.cs", """
+            namespace Shop.Modules.Billing.Domain.Probes;
+
+            public sealed class ProbeMutatingBase : ProbeBase
+            {
+                public ProbeMutatingBase(
+                    string name,
+                    int count)
+                    : base(name + count++)
+                {
+                    Count = count;
+                }
+
+                public int Count { get; }
+            }
+
+            """);
         project.Write($"{Probes}/ProbeSettable.cs", """
             namespace Shop.Modules.Billing.Domain.Probes;
 
@@ -563,6 +591,7 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
         output.ShouldNotContain("ProbeComputing.cs", customMessage: output);
         output.ShouldNotContain("ProbeOverloads.cs", customMessage: output);
         output.ShouldNotContain("ProbePrivate.cs", customMessage: output);
+        output.ShouldNotContain("ProbeMutatingBase.cs", customMessage: output);
         output.ShouldNotContain("ProbeSettable.cs", customMessage: output);
         output.ShouldNotContain("ProbeInherited.cs", customMessage: output);
         output.ShouldNotContain("ProbeStatic.cs", customMessage: output);
@@ -647,6 +676,8 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
 
         if (constructor.Initializer is { RawKind: (int)SyntaxKind.ThisConstructorInitializer }) return false;
 
+        if (constructor.Initializer is { } initializer && Mutates(initializer)) return false;
+
         var others = parts.SelectMany(part => part.Members.OfType<ConstructorDeclarationSyntax>())
             .Where(other => other != constructor && !other.Modifiers.Any(SyntaxKind.StaticKeyword));
         if (others.Any(other => other.Initializer is not { RawKind: (int)SyntaxKind.ThisConstructorInitializer })) return false;
@@ -664,6 +695,22 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
 
         return expressions.Count > 0 && expressions.All(expression => IsMemberAssignment(expression, parameters, members));
     }
+
+    /// <summary>
+    /// Whether a call to <c>base(...)</c> changes a parameter (<c>count++</c>, <c>name = ...</c>, a <c>ref</c> or
+    /// <c>out</c> argument) before the body assigns it: a member initializer would see the value from before it.
+    /// </summary>
+    private static bool Mutates(ConstructorInitializerSyntax initializer) =>
+        initializer.ArgumentList.DescendantNodesAndSelf().Any(node => node switch
+        {
+            AssignmentExpressionSyntax => true,
+            PrefixUnaryExpressionSyntax prefix => prefix.IsKind(SyntaxKind.PreIncrementExpression)
+                || prefix.IsKind(SyntaxKind.PreDecrementExpression),
+            PostfixUnaryExpressionSyntax postfix => postfix.IsKind(SyntaxKind.PostIncrementExpression)
+                || postfix.IsKind(SyntaxKind.PostDecrementExpression),
+            ArgumentSyntax argument => !argument.RefKindKeyword.IsKind(SyntaxKind.None),
+            _ => false,
+        });
 
     private static HashSet<string> Initializable(IEnumerable<TypeDeclarationSyntax> parts)
     {
