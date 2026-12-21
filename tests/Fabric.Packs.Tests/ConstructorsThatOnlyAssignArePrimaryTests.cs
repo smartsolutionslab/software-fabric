@@ -309,6 +309,17 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
                 }
             }
 
+            public sealed class IndexedBase : Base
+            {
+                public IndexedBase(Counter counter)
+                    : base(counter[0])
+                {
+                    Counter = counter;
+                }
+
+                public Counter Counter { get; }
+            }
+
             public sealed partial class @Escaped
             {
                 public Escaped(int count)
@@ -757,7 +768,7 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
         if (others.Any(other => other.Initializer is not { RawKind: (int)SyntaxKind.ThisConstructorInitializer })) return false;
 
         var parameters = constructor.ParameterList.Parameters.Select(parameter => parameter.Identifier.ValueText).ToHashSet(StringComparer.Ordinal);
-        if (constructor.Initializer is { } initializer && Mutates(initializer, parameters)) return false;
+        if (constructor.Initializer is { } initializer && !PassesPlainValues(initializer)) return false;
 
         var members = Initializable(parts);
         List<ExpressionSyntax> expressions = constructor switch
@@ -773,38 +784,13 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
     }
 
     /// <summary>
-    /// Whether a call to <c>base(...)</c> may change a parameter before the body assigns it (<c>count++</c>,
-    /// <c>name = ...</c>, a <c>ref</c> or <c>out</c> argument, a member of a parameter, which may change a struct): a
-    /// member initializer would see the value from before it.
+    /// Whether a call to <c>base(...)</c> passes only names and literals, by value. Anything else may change a
+    /// parameter before the body assigns it (<c>count++</c>, an assignment, a <c>ref</c> argument, a call or an
+    /// indexer on a struct parameter), and a member initializer would see the value from before it.
     /// </summary>
-    private static bool Mutates(
-        ConstructorInitializerSyntax initializer,
-        HashSet<string> parameters) =>
-        initializer.ArgumentList.DescendantNodesAndSelf().Any(node => node switch
-        {
-            AssignmentExpressionSyntax => true,
-            PrefixUnaryExpressionSyntax prefix => prefix.IsKind(SyntaxKind.PreIncrementExpression)
-                || prefix.IsKind(SyntaxKind.PreDecrementExpression),
-            PostfixUnaryExpressionSyntax postfix => postfix.IsKind(SyntaxKind.PostIncrementExpression)
-                || postfix.IsKind(SyntaxKind.PostDecrementExpression),
-            ArgumentSyntax argument => !argument.RefKindKeyword.IsKind(SyntaxKind.None),
-            MemberAccessExpressionSyntax access => IsParameter(access.Expression, parameters),
-            ConditionalAccessExpressionSyntax access => IsParameter(access.Expression, parameters),
-            _ => false,
-        });
-
-    /// <summary>Whether it is one of <paramref name="parameters"/>, inside parentheses or not.</summary>
-    private static bool IsParameter(
-        ExpressionSyntax expression,
-        HashSet<string> parameters)
-    {
-        while (expression is ParenthesizedExpressionSyntax parenthesized)
-        {
-            expression = parenthesized.Expression;
-        }
-
-        return expression is IdentifierNameSyntax identifier && parameters.Contains(identifier.Identifier.ValueText);
-    }
+    private static bool PassesPlainValues(ConstructorInitializerSyntax initializer) =>
+        initializer.ArgumentList.Arguments.All(argument => argument.RefKindKeyword.IsKind(SyntaxKind.None)
+            && argument.Expression is IdentifierNameSyntax or LiteralExpressionSyntax);
 
     private static HashSet<string> Initializable(IEnumerable<TypeDeclarationSyntax> parts)
     {

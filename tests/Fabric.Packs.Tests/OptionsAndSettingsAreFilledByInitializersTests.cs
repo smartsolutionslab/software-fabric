@@ -110,6 +110,21 @@ public sealed class OptionsAndSettingsAreFilledByInitializersTests
             }
 
             """);
+        project.Write($"{Probes}/ProbeBackedSettings.cs", """
+            namespace Shop.Modules.Billing.Domain.Probes;
+
+            public sealed class ProbeBackedSettings
+            {
+                private readonly int port = 25;
+
+                public int Port
+                {
+                    get => port;
+                    init => port = Math.Max(1, value);
+                }
+            }
+
+            """);
         project.Write($"{Probes}/ProbeInitSettings.cs", """
             namespace Shop.Modules.Billing.Domain.Probes;
 
@@ -153,6 +168,7 @@ public sealed class OptionsAndSettingsAreFilledByInitializersTests
         }
 
         output.ShouldNotContain("ProbeInitSettings.cs", customMessage: output);
+        output.ShouldNotContain("ProbeBackedSettings.cs", customMessage: output);
         output.ShouldNotContain("ProbeFixedSettings.Section", customMessage: output);
         output.ShouldNotContain("ProbeFixedSettings.Shouted", customMessage: output);
         output.ShouldNotContain("ProbeMutable.cs", customMessage: output);
