@@ -9,7 +9,9 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// <c>Count = count;</c>) is a primary constructor whose parameters initialize the members:
 /// <c>private readonly TimeProvider time = time;</c>. A call to <c>base(...)</c> does not excuse one. A constructor
 /// that guards (<c>Ensure.That(...)</c>) or does anything else, one that chains to <c>this(...)</c>, one of a type with
-/// another constructor that does not chain to it, an empty one, a static one and one that is not public are left alone.
+/// another constructor, in any of its parts, that does not chain to it, an empty one, a static one and one that is not
+/// public are left alone, and so is one that assigns a member its type does not declare as an instance field or an
+/// auto-property (an inherited member, a static one, a property with an accessor body), which no initializer can take.
 /// Sources under <c>src/</c> and <c>tests/</c> are parsed; code a tool writes (<see cref="GeneratedCode"/>) is exempt.
 /// </summary>
 public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
@@ -20,19 +22,24 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
     {
         {{ not_null "model" }}
 
-        return Sources.All
-            .Where(tree => !GeneratedCode.Holds(tree.FilePath))
-            .SelectMany(Violations)
-            .ToList();
+        var trees = Sources.All.Where(tree => !GeneratedCode.Holds(tree.FilePath)).ToList();
+        var parts = trees
+            .SelectMany(tree => tree.GetRoot().DescendantNodes().OfType<TypeDeclarationSyntax>())
+            .ToLookup(FullName, StringComparer.Ordinal);
+        return trees.SelectMany(tree => Violations(tree, parts)).ToList();
     }
 
     /// <summary>The violations in one source file, its path relative to the project root.</summary>
-    private static IEnumerable<string> Violations(SyntaxTree tree)
+    private static IEnumerable<string> Violations(
+        SyntaxTree tree,
+        ILookup<string, TypeDeclarationSyntax> parts)
     {
         var path = tree.FilePath;
         foreach (var constructor in tree.GetRoot().DescendantNodes().OfType<ConstructorDeclarationSyntax>())
         {
-            if (!OnlyAssigns(constructor)) continue;
+            if (constructor.Parent is not TypeDeclarationSyntax type) continue;
+
+            if (!OnlyAssigns(constructor, [.. parts[FullName(type)]])) continue;
 
             var line = constructor.Identifier.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
             yield return $"{path}:{line}: {constructor.Identifier.Text} has a constructor that only assigns its " +
@@ -40,7 +47,28 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
         }
     }
 
-    private static bool OnlyAssigns(ConstructorDeclarationSyntax constructor)
+    /// <summary>
+    /// The type's name with its namespace, its containing types and each one's arity, the same for every part of a
+    /// partial type.
+    /// </summary>
+    private static string FullName(TypeDeclarationSyntax type) =>
+        string.Join('.', type.AncestorsAndSelf()
+            .Select(node => node switch
+            {
+                BaseNamespaceDeclarationSyntax space => space.Name.ToString(),
+                TypeDeclarationSyntax part => $"{part.Identifier.Text}`{part.TypeParameterList?.Parameters.Count ?? 0}",
+                _ => null,
+            })
+            .OfType<string>()
+            .Reverse());
+
+    /// <summary>
+    /// Whether it only assigns its parameters to members that a primary constructor's parameter can initialize instead;
+    /// <paramref name="parts"/> are every declaration of its type, so a constructor in another part counts.
+    /// </summary>
+    private static bool OnlyAssigns(
+        ConstructorDeclarationSyntax constructor,
+        IReadOnlyList<TypeDeclarationSyntax> parts)
     {
         if (constructor.Modifiers.Any(SyntaxKind.StaticKeyword)) return false;
 
@@ -48,9 +76,7 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
 
         if (constructor.Initializer is { RawKind: (int)SyntaxKind.ThisConstructorInitializer }) return false;
 
-        if (constructor.Parent is not TypeDeclarationSyntax type) return false;
-
-        var others = type.Members.OfType<ConstructorDeclarationSyntax>()
+        var others = parts.SelectMany(part => part.Members.OfType<ConstructorDeclarationSyntax>())
             .Where(other => other != constructor && !other.Modifiers.Any(SyntaxKind.StaticKeyword));
         if (others.Any(other => other.Initializer is not { RawKind: (int)SyntaxKind.ThisConstructorInitializer }))
         {
@@ -60,6 +86,7 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
         var parameters = constructor.ParameterList.Parameters
             .Select(parameter => parameter.Identifier.Text)
             .ToHashSet(StringComparer.Ordinal);
+        var members = Initializable(parts);
         var expressions = constructor switch
         {
             { Body: { } body } when body.Statements.All(statement => statement is ExpressionStatementSyntax) =>
@@ -69,13 +96,38 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
             _ => [],
         };
 
-        return expressions.Count > 0 && expressions.All(expression => IsMemberAssignment(expression, parameters));
+        return expressions.Count > 0
+            && expressions.All(expression => IsMemberAssignment(expression, parameters, members));
     }
 
-    /// <summary>Whether it assigns a parameter to a member: <c>this.name = name</c> or <c>Name = name</c>.</summary>
+    /// <summary>
+    /// The members the type itself declares that take an initializer: its instance fields and its instance
+    /// auto-properties. An inherited member, a static one and a property with an accessor body are not among them.
+    /// </summary>
+    private static HashSet<string> Initializable(IEnumerable<TypeDeclarationSyntax> parts)
+    {
+        var members = parts.SelectMany(part => part.Members).ToList();
+        var fields = members.OfType<FieldDeclarationSyntax>()
+            .Where(field => !field.Modifiers.Any(SyntaxKind.StaticKeyword)
+                && !field.Modifiers.Any(SyntaxKind.ConstKeyword))
+            .SelectMany(field => field.Declaration.Variables)
+            .Select(variable => variable.Identifier.Text);
+        var properties = members.OfType<PropertyDeclarationSyntax>()
+            .Where(property => !property.Modifiers.Any(SyntaxKind.StaticKeyword)
+                && property.AccessorList is { } accessors
+                && accessors.Accessors.All(accessor => accessor is { Body: null, ExpressionBody: null }))
+            .Select(property => property.Identifier.Text);
+        return fields.Concat(properties).ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Whether it assigns a parameter to one of <paramref name="members"/>: <c>this.name = name</c> or
+    /// <c>Name = name</c>.
+    /// </summary>
     private static bool IsMemberAssignment(
         ExpressionSyntax expression,
-        HashSet<string> parameters)
+        HashSet<string> parameters,
+        HashSet<string> members)
     {
         if (expression is not AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression } assignment)
         {
@@ -87,11 +139,13 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
             return false;
         }
 
-        return assignment.Left switch
+        var member = assignment.Left switch
         {
-            MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } => true,
-            IdentifierNameSyntax member => !parameters.Contains(member.Identifier.Text),
-            _ => false,
+            MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax, Name: IdentifierNameSyntax name } =>
+                name.Identifier.Text,
+            IdentifierNameSyntax name when !parameters.Contains(name.Identifier.Text) => name.Identifier.Text,
+            _ => null,
         };
+        return member is not null && members.Contains(member);
     }
 }
