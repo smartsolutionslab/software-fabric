@@ -320,6 +320,26 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
                 public Counter Counter { get; }
             }
 
+            public class Overridable
+            {
+                public Overridable(int value)
+                {
+                    Value = value;
+                }
+
+                public virtual int Value { get; set; }
+            }
+
+            public sealed record Snapshot
+            {
+                public Snapshot(Snapshot source)
+                {
+                    Source = source;
+                }
+
+                public Snapshot? Source { get; }
+            }
+
             public sealed partial class @Escaped
             {
                 public Escaped(int count)
@@ -763,6 +783,8 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
 
         if (constructor.Initializer is { RawKind: (int)SyntaxKind.ThisConstructorInitializer }) return false;
 
+        if (IsCopyConstructor(constructor)) return false;
+
         var others = parts.SelectMany(part => part.Members.OfType<ConstructorDeclarationSyntax>())
             .Where(other => other != constructor && !other.Modifiers.Any(SyntaxKind.StaticKeyword));
         if (others.Any(other => other.Initializer is not { RawKind: (int)SyntaxKind.ThisConstructorInitializer })) return false;
@@ -784,6 +806,25 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
     }
 
     /// <summary>
+    /// Whether it is a record's copy constructor, which takes the record itself: a record's primary constructor may not
+    /// have that signature (CS8910).
+    /// </summary>
+    private static bool IsCopyConstructor(ConstructorDeclarationSyntax constructor)
+    {
+        if (constructor.Parent is not RecordDeclarationSyntax record) return false;
+
+        if (constructor.ParameterList.Parameters is not [{ Type: { } type }]) return false;
+
+        var name = (type is NullableTypeSyntax nullable ? nullable.ElementType : type) switch
+        {
+            QualifiedNameSyntax qualified => qualified.Right.Identifier.ValueText,
+            SimpleNameSyntax simple => simple.Identifier.ValueText,
+            _ => null,
+        };
+        return name == record.Identifier.ValueText;
+    }
+
+    /// <summary>
     /// Whether a call to <c>base(...)</c> passes only names and literals, by value. Anything else may change a
     /// parameter before the body assigns it (<c>count++</c>, an assignment, a <c>ref</c> argument, a call or an
     /// indexer on a struct parameter), and a member initializer would see the value from before it.
@@ -802,6 +843,8 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
         var properties = members.OfType<PropertyDeclarationSyntax>()
             .Where(property => !property.Modifiers.Any(SyntaxKind.StaticKeyword)
                 && !property.Modifiers.Any(SyntaxKind.AbstractKeyword)
+                && !property.Modifiers.Any(SyntaxKind.VirtualKeyword)
+                && !property.Modifiers.Any(SyntaxKind.OverrideKeyword)
                 && !property.Modifiers.Any(SyntaxKind.PartialKeyword)
                 && !property.Modifiers.Any(SyntaxKind.ExternKeyword)
                 && property.AccessorList is { } accessors
