@@ -8,7 +8,8 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// An options or settings type (named <c>*Options</c> or <c>*Settings</c>) under <c>src/</c> takes no constructor
 /// parameters, neither as a positional record, a primary constructor nor a constructor of its own, and sets its
 /// properties with <c>init</c>, never <c>set</c>, nor leaves a get-only auto-property without a value: each init
-/// property is <c>required</c> or has a default (a nullable one has <c>null</c>), and an object initializer fills it,
+/// property that keeps its value itself (an auto-property, or one whose accessors use <c>field</c>) is
+/// <c>required</c> or has a default (a nullable one has <c>null</c>), and an object initializer fills it,
 /// so a new setting is one property and not a changed signature at every caller. Code a tool writes
 /// (<see cref="GeneratedCode"/>) is exempt.
 /// </summary>
@@ -77,8 +78,10 @@ public sealed class OptionsAndSettingsAreFilledByInitializers : IArchitectureRul
                     && !property.Modifiers.Any(SyntaxKind.RequiredKeyword)
                     && property.Type is not NullableTypeSyntax
                     && property.Initializer is null
-                    && property.AccessorList?.Accessors.Any(accessor =>
-                        accessor.IsKind(SyntaxKind.InitAccessorDeclaration)) == true);
+                    && property.AccessorList is { } accessors
+                    && accessors.Accessors.Any(accessor => accessor.IsKind(SyntaxKind.InitAccessorDeclaration))
+                    && accessors.Accessors.All(accessor => accessor is { Body: null, ExpressionBody: null }
+                        || accessor.DescendantNodes().OfType<FieldExpressionSyntax>().Any()));
             foreach (var property in optional)
             {
                 yield return $"{path}:{line}: {name}.{property.Identifier.Text} is neither required nor given a " +
