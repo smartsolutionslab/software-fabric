@@ -7,9 +7,10 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// <summary>
 /// An options or settings type (named <c>*Options</c> or <c>*Settings</c>) under <c>src/</c> takes no constructor
 /// parameters, neither as a positional record, a primary constructor nor a constructor of its own, and sets its
-/// properties with <c>init</c>, never <c>set</c>, nor leaves a get-only auto-property without a value: its properties
-/// are <c>required</c> or have a default, and an object initializer fills it, so a new setting is one property and not
-/// a changed signature at every caller. Code a tool writes (<see cref="GeneratedCode"/>) is exempt.
+/// properties with <c>init</c>, never <c>set</c>, nor leaves a get-only auto-property without a value: each init
+/// property is <c>required</c> or has a default (a nullable one has <c>null</c>), and an object initializer fills it,
+/// so a new setting is one property and not a changed signature at every caller. Code a tool writes
+/// (<see cref="GeneratedCode"/>) is exempt.
 /// </summary>
 public sealed class OptionsAndSettingsAreFilledByInitializers : IArchitectureRule
 {
@@ -68,6 +69,21 @@ public sealed class OptionsAndSettingsAreFilledByInitializers : IArchitectureRul
             {
                 yield return $"{path}:{line}: {name}.{property.Identifier.Text} has no init accessor, so no " +
                     "initializer can fill it. Give it init.";
+            }
+
+            var optional = type.Members.OfType<PropertyDeclarationSyntax>()
+                .Where(property => !property.Modifiers.Any(SyntaxKind.StaticKeyword)
+                    && !property.Modifiers.Any(SyntaxKind.AbstractKeyword)
+                    && !property.Modifiers.Any(SyntaxKind.RequiredKeyword)
+                    && property.Type is not NullableTypeSyntax
+                    && property.Initializer is null
+                    && property.AccessorList is { } accessors
+                    && accessors.Accessors.All(accessor => accessor is { Body: null, ExpressionBody: null })
+                    && accessors.Accessors.Any(accessor => accessor.IsKind(SyntaxKind.InitAccessorDeclaration)));
+            foreach (var property in optional)
+            {
+                yield return $"{path}:{line}: {name}.{property.Identifier.Text} is neither required nor given a " +
+                    "default. Mark it required or give it a value.";
             }
         }
     }

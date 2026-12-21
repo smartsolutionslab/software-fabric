@@ -90,8 +90,11 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
         string.Join('.', type.AncestorsAndSelf()
             .Select(node => node switch
             {
-                BaseNamespaceDeclarationSyntax space => space.Name.ToString(),
-                TypeDeclarationSyntax part => $"{part.Identifier.Text}`{part.TypeParameterList?.Parameters.Count ?? 0}",
+                BaseNamespaceDeclarationSyntax space => string.Join('.', space.Name.DescendantNodesAndSelf()
+                    .OfType<IdentifierNameSyntax>()
+                    .Select(identifier => identifier.Identifier.ValueText)),
+                TypeDeclarationSyntax part =>
+                    $"{part.Identifier.ValueText}`{part.TypeParameterList?.Parameters.Count ?? 0}",
                 _ => null,
             })
             .OfType<string>()
@@ -111,8 +114,6 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
 
         if (constructor.Initializer is { RawKind: (int)SyntaxKind.ThisConstructorInitializer }) return false;
 
-        if (constructor.Initializer is { } initializer && Mutates(initializer)) return false;
-
         var others = parts.SelectMany(part => part.Members.OfType<ConstructorDeclarationSyntax>())
             .Where(other => other != constructor && !other.Modifiers.Any(SyntaxKind.StaticKeyword));
         if (others.Any(other => other.Initializer is not { RawKind: (int)SyntaxKind.ThisConstructorInitializer }))
@@ -123,6 +124,8 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
         var parameters = constructor.ParameterList.Parameters
             .Select(parameter => parameter.Identifier.Text)
             .ToHashSet(StringComparer.Ordinal);
+        if (constructor.Initializer is { } initializer && Mutates(initializer, parameters)) return false;
+
         var members = Initializable(parts);
         var expressions = constructor switch
         {
@@ -138,10 +141,13 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
     }
 
     /// <summary>
-    /// Whether a call to <c>base(...)</c> changes a parameter (<c>count++</c>, <c>name = ...</c>, a <c>ref</c> or
-    /// <c>out</c> argument) before the body assigns it: a member initializer would see the value from before it.
+    /// Whether a call to <c>base(...)</c> may change a parameter before the body assigns it (<c>count++</c>,
+    /// <c>name = ...</c>, a <c>ref</c> or <c>out</c> argument, a member of a parameter, which may change a struct): a
+    /// member initializer would see the value from before it.
     /// </summary>
-    private static bool Mutates(ConstructorInitializerSyntax initializer) =>
+    private static bool Mutates(
+        ConstructorInitializerSyntax initializer,
+        HashSet<string> parameters) =>
         initializer.ArgumentList.DescendantNodesAndSelf().Any(node => node switch
         {
             AssignmentExpressionSyntax => true,
@@ -150,6 +156,10 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
             PostfixUnaryExpressionSyntax postfix => postfix.IsKind(SyntaxKind.PostIncrementExpression)
                 || postfix.IsKind(SyntaxKind.PostDecrementExpression),
             ArgumentSyntax argument => !argument.RefKindKeyword.IsKind(SyntaxKind.None),
+            MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax target } =>
+                parameters.Contains(target.Identifier.ValueText),
+            ConditionalAccessExpressionSyntax { Expression: IdentifierNameSyntax target } =>
+                parameters.Contains(target.Identifier.ValueText),
             _ => false,
         });
 
