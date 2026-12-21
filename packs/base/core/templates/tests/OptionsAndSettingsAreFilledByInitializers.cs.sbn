@@ -1,0 +1,61 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// An options or settings type (named <c>*Options</c> or <c>*Settings</c>) under <c>src/</c> takes no constructor
+/// parameters, neither as a positional record, a primary constructor nor a constructor of its own, and sets its
+/// properties with <c>init</c>, never <c>set</c>: its properties are <c>required</c> or have a default, and an object
+/// initializer fills it, so a new setting is one property and not a changed signature at every caller. Code a tool
+/// writes (<see cref="GeneratedCode"/>) is exempt.
+/// </summary>
+public sealed class OptionsAndSettingsAreFilledByInitializers : IArchitectureRule
+{
+    private static readonly string[] Suffixes = ["Options", "Settings"];
+
+    public string Description => "An options or settings type is filled by an object initializer: init, no parameters.";
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        return Sources.All
+            .Where(tree => tree.FilePath.StartsWith("src/", StringComparison.Ordinal)
+                && !GeneratedCode.Holds(tree.FilePath))
+            .SelectMany(Violations)
+            .ToList();
+    }
+
+    /// <summary>The violations in one source file, its path relative to the project root.</summary>
+    private static IEnumerable<string> Violations(SyntaxTree tree)
+    {
+        var path = tree.FilePath;
+        foreach (var type in tree.GetRoot().DescendantNodes().OfType<TypeDeclarationSyntax>())
+        {
+            var name = type.Identifier.Text;
+            if (!Suffixes.Any(suffix => name.EndsWith(suffix, StringComparison.Ordinal))) continue;
+
+            var line = type.Identifier.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+            var constructed = type.ParameterList is { Parameters.Count: > 0 }
+                || type.Members.OfType<ConstructorDeclarationSyntax>().Any(constructor =>
+                    !constructor.Modifiers.Any(SyntaxKind.StaticKeyword)
+                    && constructor.ParameterList.Parameters.Count > 0);
+            if (constructed)
+            {
+                yield return $"{path}:{line}: {name} takes its values as constructor parameters. Give it required or " +
+                    "defaulted init properties and fill it with an object initializer.";
+            }
+
+            var mutable = type.Members.OfType<PropertyDeclarationSyntax>()
+                .Where(property => !property.Modifiers.Any(SyntaxKind.StaticKeyword)
+                    && property.AccessorList?.Accessors.Any(accessor =>
+                        accessor.IsKind(SyntaxKind.SetAccessorDeclaration)) == true);
+            foreach (var property in mutable)
+            {
+                yield return $"{path}:{line}: {name}.{property.Identifier.Text} has a set accessor. Set it with init.";
+            }
+        }
+    }
+}
