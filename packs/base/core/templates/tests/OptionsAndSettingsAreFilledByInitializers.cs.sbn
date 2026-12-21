@@ -31,6 +31,15 @@ public sealed class OptionsAndSettingsAreFilledByInitializers : IArchitectureRul
             .ToList();
     }
 
+    /// <summary>Whether the type is nullable: <c>T?</c> or <c>Nullable&lt;T&gt;</c>, qualified or not.</summary>
+    private static bool IsNullable(TypeSyntax type) => type switch
+    {
+        NullableTypeSyntax => true,
+        GenericNameSyntax { Identifier.ValueText: "Nullable" } => true,
+        QualifiedNameSyntax { Right: GenericNameSyntax { Identifier.ValueText: "Nullable" } } => true,
+        _ => false,
+    };
+
     /// <summary>
     /// The class it derives from, if any: the first type of its base list, where the sources declare it as a class.
     /// </summary>
@@ -40,27 +49,37 @@ public sealed class OptionsAndSettingsAreFilledByInitializers : IArchitectureRul
     {
         if (type is StructDeclarationSyntax || type.BaseList?.Types.FirstOrDefault() is not { } first) return null;
 
-        var name = first.Type switch
-        {
-            QualifiedNameSyntax qualified => qualified.Right.Identifier.ValueText,
-            SimpleNameSyntax simple => simple.Identifier.ValueText,
-            _ => null,
-        };
-        return name is not null && classes.TryGetValue(name, out var isClass) && isClass ? name : null;
+        return first.Type is SimpleNameSyntax simple
+            && classes.TryGetValue(simple.Identifier.ValueText, out var isClass)
+            && isClass
+                ? simple.Identifier.ValueText
+                : null;
     }
 
     /// <summary>
     /// Each type name the sources declare, with whether every declaration of it is a class, record or struct. A
-    /// base-list type counts as a class only then: a name declared both ways, an alias or a type declared elsewhere is
-    /// not reported, since the rule cannot tell it is a class.
+    /// base-list type written as a bare name counts as a class only then: a qualified name, a name declared both ways,
+    /// an alias or a type declared elsewhere is not reported, since the rule cannot tell it is a class.
     /// </summary>
-    private static Dictionary<string, bool> Classes(IEnumerable<SyntaxNode> roots) =>
-        roots.SelectMany(root => root.DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
+    private static Dictionary<string, bool> Classes(IEnumerable<SyntaxNode> roots)
+    {
+        var nodes = roots.SelectMany(root => root.DescendantNodes()).ToList();
+        var classes = nodes.OfType<BaseTypeDeclarationSyntax>()
             .GroupBy(type => type.Identifier.ValueText, StringComparer.Ordinal)
             .ToDictionary(
                 group => group.Key,
                 group => group.All(type => type is TypeDeclarationSyntax and not InterfaceDeclarationSyntax),
                 StringComparer.Ordinal);
+        var aliases = nodes.OfType<UsingDirectiveSyntax>()
+            .Select(directive => directive.Alias)
+            .OfType<NameEqualsSyntax>();
+        foreach (var alias in aliases)
+        {
+            classes[alias.Name.Identifier.ValueText] = false;
+        }
+
+        return classes;
+    }
 
     /// <summary>The violations in one source file, its path relative to the project root.</summary>
     private static IEnumerable<string> Violations(
@@ -118,7 +137,7 @@ public sealed class OptionsAndSettingsAreFilledByInitializers : IArchitectureRul
                 .Where(property => !property.Modifiers.Any(SyntaxKind.StaticKeyword)
                     && !property.Modifiers.Any(SyntaxKind.AbstractKeyword)
                     && !property.Modifiers.Any(SyntaxKind.RequiredKeyword)
-                    && property.Type is not NullableTypeSyntax
+                    && !IsNullable(property.Type)
                     && property.Initializer is null
                     && property.AccessorList is { } accessors
                     && accessors.Accessors.Any(accessor => accessor.IsKind(SyntaxKind.InitAccessorDeclaration))
