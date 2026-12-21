@@ -382,6 +382,19 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
                 public int Count { get; }
             }
 
+            public sealed record Pair
+            {
+                public Pair(int x, int y)
+                {
+                    X = x;
+                    Y = y;
+                }
+
+                public int X { get; }
+
+                public int Y { get; }
+            }
+
             public class IBase
             {
             }
@@ -825,7 +838,7 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
 
         if (constructor.Initializer is { RawKind: (int)SyntaxKind.ThisConstructorInitializer }) return false;
 
-        if (IsCopyConstructor(constructor)) return false;
+        if (constructor.Parent is RecordDeclarationSyntax) return false;
 
         if (parts.Any(part => DerivesFromAClass(part, interfaces))) return false;
 
@@ -848,14 +861,6 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
     }
 
     /// <summary>
-    /// Whether it may be a record's copy constructor, which takes the record itself and which a record's primary
-    /// constructor may not repeat (CS8910). Without the compiler a parameter's type is not certain (a <c>using</c>
-    /// alias names it otherwise), so every record constructor of one parameter counts.
-    /// </summary>
-    private static bool IsCopyConstructor(ConstructorDeclarationSyntax constructor) =>
-        constructor is { Parent: RecordDeclarationSyntax, ParameterList.Parameters.Count: 1 };
-
-    /// <summary>
     /// Whether the type derives from a class: the first type of its base list is not an interface. A member
     /// initializer runs before the base constructor, an assignment in the body after it, so the conversion would show
     /// the base constructor, and an override it calls, the value where it now sees the default.
@@ -876,9 +881,10 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
     }
 
     /// <summary>
-    /// Each type name the sources declare, with whether every declaration of it is an interface. A base-list type is
-    /// told apart by its declaration where the sources have one; only a type declared elsewhere (a framework's) is told
-    /// by its name, an interface being <c>I</c> and a capital letter.
+    /// Each type name the sources declare, with whether every declaration of it is an interface. A base-list type
+    /// counts as an interface only where every declaration of its name is one, or, declared nowhere in the sources (a
+    /// framework's), where its name is <c>I</c> and a capital letter. Anything unclear (a name declared both ways, an
+    /// alias) counts as a class, whose derived constructors the rule leaves alone.
     /// </summary>
     private static Dictionary<string, bool> Interfaces(IEnumerable<SyntaxNode> roots) =>
         roots.SelectMany(root => root.DescendantNodes().OfType<BaseTypeDeclarationSyntax>())

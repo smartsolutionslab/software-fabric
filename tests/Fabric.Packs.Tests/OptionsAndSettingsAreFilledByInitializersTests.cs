@@ -173,6 +173,43 @@ public sealed class OptionsAndSettingsAreFilledByInitializersTests
             }
 
             """);
+        project.Write($"{Probes}/IProbeClock.cs", """
+            namespace Shop.Modules.Billing.Domain.Probes;
+
+            public interface IProbeClock
+            {
+                DateTimeOffset Now { get; }
+            }
+
+            """);
+        project.Write("src/Modules/Billing/Billing.Application/Probes/IProbeClock.cs", """
+            namespace Shop.Modules.Billing.Application.Probes;
+
+            public abstract class IProbeClock
+            {
+            }
+
+            """);
+        project.Write($"{Probes}/ProbeClockSettings.cs", """
+            namespace Shop.Modules.Billing.Domain.Probes;
+
+            public sealed class ProbeClockSettings : IProbeClock
+            {
+                public DateTimeOffset Now { get; init; } = DateTimeOffset.UnixEpoch;
+            }
+
+            """);
+        project.Write($"{Probes}/ProbeAliasedSettings.cs", """
+            using Contract = Shop.Modules.Billing.Domain.Probes.IProbeClock;
+
+            namespace Shop.Modules.Billing.Domain.Probes;
+
+            public sealed class ProbeAliasedSettings : Contract
+            {
+                public DateTimeOffset Now { get; init; } = DateTimeOffset.UnixEpoch;
+            }
+
+            """);
         project.Write($"{Probes}/ProbeInitSettings.cs", """
             namespace Shop.Modules.Billing.Domain.Probes;
 
@@ -218,6 +255,8 @@ public sealed class OptionsAndSettingsAreFilledByInitializersTests
         }
 
         output.ShouldNotContain("ProbeInitSettings.cs", customMessage: output);
+        output.ShouldNotContain("ProbeClockSettings.cs", customMessage: output);
+        output.ShouldNotContain("ProbeAliasedSettings.cs", customMessage: output);
         output.ShouldNotContain("IProbeRetrySettings", customMessage: output);
         output.ShouldNotContain("ProbeBackedSettings.cs", customMessage: output);
         output.ShouldNotContain("ProbeFixedSettings.Section", customMessage: output);
