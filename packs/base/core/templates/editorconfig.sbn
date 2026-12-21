@@ -51,7 +51,7 @@ dotnet_diagnostic.IDE0049.severity = warning
 dotnet_style_readonly_field = true:warning
 dotnet_diagnostic.IDE0044.severity = warning
 
-# this. is permitted, not required: a constructor whose parameter shares a field's name assigns this.value = value;
+# this. is permitted, not required; a constructor that only assigns its parameters is a primary constructor instead.
 dotnet_style_qualification_for_field = false:silent
 
 # Naming (IDE1006). A naming rule's own severity is read by the IDE and dotnet format but not by dotnet build; the
