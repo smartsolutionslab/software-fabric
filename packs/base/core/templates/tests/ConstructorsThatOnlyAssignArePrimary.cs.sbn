@@ -7,13 +7,14 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// <summary>
 /// A public constructor whose body only assigns its parameters to members (<c>this.time = time;</c>,
 /// <c>Count = count;</c>) is a primary constructor whose parameters initialize the members:
-/// <c>private readonly TimeProvider time = time;</c>. A call to <c>base(...)</c> does not excuse one. Left alone are a
-/// constructor that guards (<c>Ensure.That(...)</c>) or does anything else, one that chains to <c>this(...)</c>,
-/// one of a type with another constructor (in any part of the type within its project) that does not chain to it,
-/// an empty one, a static one and one that is not public; and one that assigns a member its type does not declare as an
-/// instance field or auto-property (an inherited member, a static one, a property with an accessor body, an abstract
-/// one), since no initializer can take it. Sources under <c>src/</c> and <c>tests/</c> are parsed; code a tool writes
-/// (<see cref="GeneratedCode"/>) is exempt.
+/// <c>private readonly TimeProvider time = time;</c>. Left alone are a constructor that guards
+/// (<c>Ensure.That(...)</c>) or does anything else, one that chains to <c>this(...)</c>, one of a type with another
+/// constructor (in any part of the type within its project) that does not chain to it, an empty one, a static one, one
+/// that is not public and a record's constructor of one parameter (it may be the copy constructor); one of a type that
+/// derives from a class, whose base constructor runs before an initializer would; and one that assigns a member its
+/// type does not declare as an instance field or auto-property (an inherited member, a static, virtual or abstract
+/// one, a property with an accessor body), since no initializer can take it. Sources under <c>src/</c> and
+/// <c>tests/</c> are parsed; code a tool writes (<see cref="GeneratedCode"/>) is exempt.
 /// </summary>
 public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
 {
@@ -116,6 +117,8 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
 
         if (IsCopyConstructor(constructor)) return false;
 
+        if (parts.Any(DerivesFromAClass)) return false;
+
         var others = parts.SelectMany(part => part.Members.OfType<ConstructorDeclarationSyntax>())
             .Where(other => other != constructor && !other.Modifiers.Any(SyntaxKind.StaticKeyword));
         if (others.Any(other => other.Initializer is not { RawKind: (int)SyntaxKind.ThisConstructorInitializer }))
@@ -126,8 +129,6 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
         var parameters = constructor.ParameterList.Parameters
             .Select(parameter => parameter.Identifier.ValueText)
             .ToHashSet(StringComparer.Ordinal);
-        if (constructor.Initializer is { } initializer && !PassesPlainValues(initializer)) return false;
-
         var members = Initializable(parts);
         var expressions = constructor switch
         {
@@ -151,13 +152,22 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
         constructor is { Parent: RecordDeclarationSyntax, ParameterList.Parameters.Count: 1 };
 
     /// <summary>
-    /// Whether a call to <c>base(...)</c> passes only names and literals, by value. Anything else may change a
-    /// parameter before the body assigns it (<c>count++</c>, an assignment, a <c>ref</c> argument, a call or an
-    /// indexer on a struct parameter), and a member initializer would see the value from before it.
+    /// Whether the type derives from a class: the first type of its base list is not an interface, which by the
+    /// project's naming rule (CA1715) is <c>I</c> and a capital letter. Its base constructor runs before a member
+    /// initializer would and may call an override that reads the member, so the conversion could change what it sees.
     /// </summary>
-    private static bool PassesPlainValues(ConstructorInitializerSyntax initializer) =>
-        initializer.ArgumentList.Arguments.All(argument => argument.RefKindKeyword.IsKind(SyntaxKind.None)
-            && argument.Expression is IdentifierNameSyntax or LiteralExpressionSyntax);
+    private static bool DerivesFromAClass(TypeDeclarationSyntax type)
+    {
+        if (type is StructDeclarationSyntax || type.BaseList?.Types.FirstOrDefault() is not { } first) return false;
+
+        var name = first.Type switch
+        {
+            QualifiedNameSyntax qualified => qualified.Right.Identifier.ValueText,
+            SimpleNameSyntax simple => simple.Identifier.ValueText,
+            _ => string.Empty,
+        };
+        return !(name.Length > 1 && name[0] == 'I' && char.IsUpper(name[1]));
+    }
 
     /// <summary>
     /// The members the type itself declares that take an initializer: its instance fields and its instance
