@@ -409,7 +409,11 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
                 }
             }
 
-            public sealed class Implementing : IComparable<int>
+            public interface ICounted
+            {
+            }
+
+            public sealed class Implementing : ICounted
             {
                 private readonly int count;
 
@@ -417,8 +421,16 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
                 {
                     this.count = count;
                 }
+            }
 
-                public int CompareTo(int other) => count.CompareTo(other);
+            public sealed class ReadFailure : IOException
+            {
+                public ReadFailure(string path)
+                {
+                    Path = path;
+                }
+
+                public string Path { get; }
             }
             """;
 
@@ -637,6 +649,31 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
             }
 
             """);
+        project.Write($"{Probes}/ProbeGeneratedPart.cs", """
+            namespace Shop.Modules.Billing.Domain.Probes;
+
+            public sealed partial class ProbeGeneratedPart
+            {
+                public ProbeGeneratedPart(int count)
+                {
+                    Count = count;
+                }
+
+                public int Count { get; }
+            }
+
+            """);
+        project.Write($"{Probes}/Migrations/ProbeGeneratedPart.Tool.cs", """
+            namespace Shop.Modules.Billing.Domain.Probes;
+
+            public sealed partial class ProbeGeneratedPart
+            {
+                public ProbeGeneratedPart()
+                {
+                }
+            }
+
+            """);
         project.Write($"{Probes}/ProbeSettable.cs", """
             namespace Shop.Modules.Billing.Domain.Probes;
 
@@ -744,6 +781,7 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
         output.ShouldNotContain("ProbeOverloads.cs", customMessage: output);
         output.ShouldNotContain("ProbePrivate.cs", customMessage: output);
         output.ShouldNotContain("ProbeDerived.cs", customMessage: output);
+        output.ShouldNotContain("ProbeGeneratedPart", customMessage: output);
         output.ShouldNotContain("ProbeMutatingBase.cs", customMessage: output);
         output.ShouldNotContain("ProbeCallingBase.cs", customMessage: output);
         output.ShouldNotContain("ProbeSettable.cs", customMessage: output);
@@ -882,9 +920,9 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
 
     /// <summary>
     /// Each type name the sources declare, with whether every declaration of it is an interface. A base-list type
-    /// counts as an interface only where every declaration of its name is one, or, declared nowhere in the sources (a
-    /// framework's), where its name is <c>I</c> and a capital letter. Anything unclear (a name declared both ways, an
-    /// alias) counts as a class, whose derived constructors the rule leaves alone.
+    /// counts as an interface only where every declaration of its name is one. Anything else (a type declared
+    /// elsewhere, such as a framework's <c>IOException</c>, a name declared both ways, an alias) counts as a class,
+    /// whose derived constructors the rule leaves alone.
     /// </summary>
     private static Dictionary<string, bool> Interfaces(IEnumerable<SyntaxNode> roots) =>
         roots.SelectMany(root => root.DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
@@ -898,9 +936,7 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
     private static bool IsInterface(
         string name,
         Dictionary<string, bool> interfaces) =>
-        interfaces.TryGetValue(name, out var declared)
-            ? declared
-            : name.Length > 1 && name[0] == 'I' && char.IsUpper(name[1]);
+        interfaces.TryGetValue(name, out var declared) && declared;
 
     private static HashSet<string> Initializable(IEnumerable<TypeDeclarationSyntax> parts)
     {
