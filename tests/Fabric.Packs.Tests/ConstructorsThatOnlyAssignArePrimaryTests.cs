@@ -57,7 +57,7 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
         project.AddModule("billing");
 
         var findings = Findings(SourceFiles(project.ProjectDirectory)
-            .Select(path => (path, File.ReadAllText(Path.Combine(project.ProjectDirectory, path)))))
+            .Select(path => (path, ProjectOf(project.ProjectDirectory, path), File.ReadAllText(Path.Combine(project.ProjectDirectory, path)))))
             .ToList();
 
         findings.ShouldBeEmpty($"{profile}, {findings.Count} constructors:{Environment.NewLine}{string.Join(Environment.NewLine, findings)}");
@@ -276,9 +276,65 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
 
                 public string Name { get; } = "";
             }
+
+            public abstract class Counter
+            {
+                public Counter(int count)
+                {
+                    Count = count;
+                }
+
+                public abstract int Count { get; set; }
+            }
             """;
 
-        Findings([("Probe.cs", source)]).ShouldBe(["Probe.cs:5: Assigning", "Probe.cs:29: Derived"]);
+        Findings([("Probe.cs", "Main", source)]).ShouldBe(["Probe.cs:5: Assigning", "Probe.cs:29: Derived"]);
+    }
+
+    /// <summary>
+    /// Only the parts of one partial type count as its other constructors: a type of the same name in another project,
+    /// or a file-local type of the same name in another file, is a different type, and each is named.
+    /// </summary>
+    [Fact]
+    public void The_finder_names_same_named_types_of_two_projects_or_two_files_each()
+    {
+        const string twin = """
+            namespace Example;
+
+            public sealed class Twin
+            {
+                public Twin(int count)
+                {
+                    Count = count;
+                }
+
+                public int Count { get; }
+            }
+
+            file sealed class Local
+            {
+                public Local(int count)
+                {
+                    Count = count;
+                }
+
+                public int Count { get; }
+            }
+            """;
+
+        var again = twin.Replace("class Twin", "class Twin2", StringComparison.Ordinal)
+            .Replace("public Twin(", "public Twin2(", StringComparison.Ordinal);
+
+        Findings([("Main/Twin.cs", "Main", twin), ("Other/Twin.cs", "Other", twin), ("Main/Again.cs", "Main", again)])
+            .ShouldBe(
+            [
+                "Main/Twin.cs:5: Twin",
+                "Main/Twin.cs:15: Local",
+                "Other/Twin.cs:5: Twin",
+                "Other/Twin.cs:15: Local",
+                "Main/Again.cs:5: Twin2",
+                "Main/Again.cs:15: Local",
+            ]);
     }
 
     /// <summary>
@@ -525,19 +581,20 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
     /// The constructors of the sources that only assign their parameters to members, each as <c>path:line: Type</c>.
     /// Every part of a partial type, in any of the sources, counts.
     /// </summary>
-    private static IEnumerable<string> Findings(IEnumerable<(string Path, string Source)> sources)
+    private static IEnumerable<string> Findings(IEnumerable<(string Path, string Project, string Source)> sources)
     {
-        var roots = sources.Select(source => (source.Path, Root: Parsed(source.Source))).ToList();
+        var roots = sources.Select(source => (source.Path, source.Project, Root: Parsed(source.Source))).ToList();
         var parts = roots
-            .SelectMany(root => root.Root.DescendantNodes().OfType<TypeDeclarationSyntax>())
-            .ToLookup(FullName, StringComparer.Ordinal);
-        foreach (var (path, root) in roots)
+            .SelectMany(root => root.Root.DescendantNodes().OfType<TypeDeclarationSyntax>()
+                .Select(type => (Key: Key(root.Project, root.Path, type), Type: type)))
+            .ToLookup(part => part.Key, part => part.Type, StringComparer.Ordinal);
+        foreach (var (path, project, root) in roots)
         {
             foreach (var constructor in root.DescendantNodes().OfType<ConstructorDeclarationSyntax>())
             {
                 if (constructor.Parent is not TypeDeclarationSyntax type) continue;
 
-                if (!OnlyAssigns(constructor, [.. parts[FullName(type)]])) continue;
+                if (!OnlyAssigns(constructor, [.. parts[Key(project, path, type)]])) continue;
 
                 var line = constructor.Identifier.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
                 yield return $"{path}:{line}: {constructor.Identifier.Text}";
@@ -546,6 +603,28 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
     }
 
     private static SyntaxNode Parsed(string source) => CSharpSyntaxTree.ParseText(source, ParseOptions).GetRoot();
+
+    /// <summary>The directory of the nearest project file above a source, relative to the root.</summary>
+    private static string ProjectOf(
+        string root,
+        string path)
+    {
+        var directory = Path.GetDirectoryName(path);
+        while (!string.IsNullOrEmpty(directory) && !Directory.EnumerateFiles(Path.Combine(root, directory), "*.csproj").Any())
+        {
+            directory = Path.GetDirectoryName(directory);
+        }
+
+        return directory?.Replace('\\', '/') ?? string.Empty;
+    }
+
+    private static string Key(
+        string project,
+        string path,
+        TypeDeclarationSyntax type) =>
+        type.AncestorsAndSelf().OfType<TypeDeclarationSyntax>().Any(part => part.Modifiers.Any(SyntaxKind.FileKeyword))
+            ? $"{project}|{path}|{FullName(type)}"
+            : $"{project}|{FullName(type)}";
 
     private static string FullName(TypeDeclarationSyntax type) =>
         string.Join('.', type.AncestorsAndSelf()
@@ -595,6 +674,9 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
             .Select(variable => variable.Identifier.Text);
         var properties = members.OfType<PropertyDeclarationSyntax>()
             .Where(property => !property.Modifiers.Any(SyntaxKind.StaticKeyword)
+                && !property.Modifiers.Any(SyntaxKind.AbstractKeyword)
+                && !property.Modifiers.Any(SyntaxKind.PartialKeyword)
+                && !property.Modifiers.Any(SyntaxKind.ExternKeyword)
                 && property.AccessorList is { } accessors
                 && accessors.Accessors.All(accessor => accessor is { Body: null, ExpressionBody: null }))
             .Select(property => property.Identifier.Text);
