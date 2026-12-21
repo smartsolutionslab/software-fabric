@@ -39,10 +39,11 @@ public sealed class OptionsAndSettingsAreFilledByInitializersTests
 
     /// <summary>
     /// The gate is tested by breaking its rule in a generated project: an options record with parameters, a settings
-    /// class with a constructor that takes them, one with a <c>set</c> accessor and one with a get-only auto-property
-    /// without an initializer are reported, as a skipped test until 0.13.0, and fail the run once <c>fabric.yaml</c>
-    /// records that release; a settings type of <c>required</c> and <c>init</c> properties, a fixed or computed property
-    /// and a type of another name are never named.
+    /// class with a constructor that takes them, one with a <c>set</c> accessor, one with a get-only auto-property
+    /// without an initializer and one whose init property is neither required nor defaulted are reported, as a skipped
+    /// test until 0.13.0, and fail the run once <c>fabric.yaml</c> records that release; a settings type of
+    /// <c>required</c> and defaulted <c>init</c> properties, a fixed or computed property and a type of another name are
+    /// never named.
     /// </summary>
     [Fact]
     public void The_rule_reports_an_options_or_settings_type_not_filled_by_an_initializer_and_fails_from_the_release_that_enforces_it()
@@ -91,6 +92,15 @@ public sealed class OptionsAndSettingsAreFilledByInitializersTests
             }
 
             """);
+        project.Write($"{Probes}/ProbeOptionalSettings.cs", """
+            namespace Shop.Modules.Billing.Domain.Probes;
+
+            public sealed class ProbeOptionalSettings
+            {
+                public int Port { get; init; }
+            }
+
+            """);
         project.Write($"{Probes}/ProbeInitSettings.cs", """
             namespace Shop.Modules.Billing.Domain.Probes;
 
@@ -99,6 +109,8 @@ public sealed class OptionsAndSettingsAreFilledByInitializersTests
                 public required string Name { get; init; }
 
                 public int Retries { get; init; } = 3;
+
+                public string? Proxy { get; init; }
             }
 
             """);
@@ -123,6 +135,7 @@ public sealed class OptionsAndSettingsAreFilledByInitializersTests
             $"{Probes}/ProbeConstructedSettings.cs:3: ProbeConstructedSettings takes its values as constructor parameters",
             $"{Probes}/ProbeMutableSettings.cs:3: ProbeMutableSettings.Name has a set accessor",
             $"{Probes}/ProbeFixedSettings.cs:3: ProbeFixedSettings.Port has no init accessor",
+            $"{Probes}/ProbeOptionalSettings.cs:3: ProbeOptionalSettings.Port is neither required nor given a default",
         ];
         foreach (var finding in findings)
         {

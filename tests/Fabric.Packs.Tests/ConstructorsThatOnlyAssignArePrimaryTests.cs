@@ -287,6 +287,37 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
                 public abstract int Count { get; set; }
             }
 
+            public sealed class CallingBase : Base
+            {
+                private readonly Counter counter;
+
+                public CallingBase(Counter counter)
+                    : base(counter.Next())
+                {
+                    this.counter = counter;
+                }
+            }
+
+            public sealed partial class @Escaped
+            {
+                public Escaped(int count)
+                {
+                    Count = count;
+                }
+
+                public int Count { get; }
+            }
+
+            public sealed partial class Escaped
+            {
+                public Escaped(string name)
+                {
+                    Name = name;
+                }
+
+                public string Name { get; } = "";
+            }
+
             public sealed class MutatingBase : Base
             {
                 public MutatingBase(int count)
@@ -484,6 +515,36 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
             }
 
             """);
+        project.Write($"{Probes}/ProbeCounter.cs", """
+            namespace Shop.Modules.Billing.Domain.Probes;
+
+            public struct ProbeCounter
+            {
+                public int Value { get; private set; }
+
+                public string Next()
+                {
+                    Value++;
+                    return Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                }
+            }
+
+            """);
+        project.Write($"{Probes}/ProbeCallingBase.cs", """
+            namespace Shop.Modules.Billing.Domain.Probes;
+
+            public sealed class ProbeCallingBase : ProbeBase
+            {
+                public ProbeCallingBase(ProbeCounter counter)
+                    : base(counter.Next())
+                {
+                    Counter = counter;
+                }
+
+                public ProbeCounter Counter { get; }
+            }
+
+            """);
         project.Write($"{Probes}/ProbeSettable.cs", """
             namespace Shop.Modules.Billing.Domain.Probes;
 
@@ -592,6 +653,7 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
         output.ShouldNotContain("ProbeOverloads.cs", customMessage: output);
         output.ShouldNotContain("ProbePrivate.cs", customMessage: output);
         output.ShouldNotContain("ProbeMutatingBase.cs", customMessage: output);
+        output.ShouldNotContain("ProbeCallingBase.cs", customMessage: output);
         output.ShouldNotContain("ProbeSettable.cs", customMessage: output);
         output.ShouldNotContain("ProbeInherited.cs", customMessage: output);
         output.ShouldNotContain("ProbeStatic.cs", customMessage: output);
@@ -659,8 +721,11 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
         string.Join('.', type.AncestorsAndSelf()
             .Select(node => node switch
             {
-                BaseNamespaceDeclarationSyntax space => space.Name.ToString(),
-                TypeDeclarationSyntax part => $"{part.Identifier.Text}`{part.TypeParameterList?.Parameters.Count ?? 0}",
+                BaseNamespaceDeclarationSyntax space => string.Join('.', space.Name.DescendantNodesAndSelf()
+                    .OfType<IdentifierNameSyntax>()
+                    .Select(identifier => identifier.Identifier.ValueText)),
+                TypeDeclarationSyntax part =>
+                    $"{part.Identifier.ValueText}`{part.TypeParameterList?.Parameters.Count ?? 0}",
                 _ => null,
             })
             .OfType<string>()
@@ -676,13 +741,13 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
 
         if (constructor.Initializer is { RawKind: (int)SyntaxKind.ThisConstructorInitializer }) return false;
 
-        if (constructor.Initializer is { } initializer && Mutates(initializer)) return false;
-
         var others = parts.SelectMany(part => part.Members.OfType<ConstructorDeclarationSyntax>())
             .Where(other => other != constructor && !other.Modifiers.Any(SyntaxKind.StaticKeyword));
         if (others.Any(other => other.Initializer is not { RawKind: (int)SyntaxKind.ThisConstructorInitializer })) return false;
 
         var parameters = constructor.ParameterList.Parameters.Select(parameter => parameter.Identifier.Text).ToHashSet(StringComparer.Ordinal);
+        if (constructor.Initializer is { } initializer && Mutates(initializer, parameters)) return false;
+
         var members = Initializable(parts);
         List<ExpressionSyntax> expressions = constructor switch
         {
@@ -697,10 +762,13 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
     }
 
     /// <summary>
-    /// Whether a call to <c>base(...)</c> changes a parameter (<c>count++</c>, <c>name = ...</c>, a <c>ref</c> or
-    /// <c>out</c> argument) before the body assigns it: a member initializer would see the value from before it.
+    /// Whether a call to <c>base(...)</c> may change a parameter before the body assigns it (<c>count++</c>,
+    /// <c>name = ...</c>, a <c>ref</c> or <c>out</c> argument, a member of a parameter, which may change a struct): a
+    /// member initializer would see the value from before it.
     /// </summary>
-    private static bool Mutates(ConstructorInitializerSyntax initializer) =>
+    private static bool Mutates(
+        ConstructorInitializerSyntax initializer,
+        HashSet<string> parameters) =>
         initializer.ArgumentList.DescendantNodesAndSelf().Any(node => node switch
         {
             AssignmentExpressionSyntax => true,
@@ -709,6 +777,10 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
             PostfixUnaryExpressionSyntax postfix => postfix.IsKind(SyntaxKind.PostIncrementExpression)
                 || postfix.IsKind(SyntaxKind.PostDecrementExpression),
             ArgumentSyntax argument => !argument.RefKindKeyword.IsKind(SyntaxKind.None),
+            MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax target } =>
+                parameters.Contains(target.Identifier.ValueText),
+            ConditionalAccessExpressionSyntax { Expression: IdentifierNameSyntax target } =>
+                parameters.Contains(target.Identifier.ValueText),
             _ => false,
         });
 
