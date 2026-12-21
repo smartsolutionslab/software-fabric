@@ -101,6 +101,15 @@ public sealed class OptionsAndSettingsAreFilledByInitializersTests
             }
 
             """);
+        project.Write($"{Probes}/ProbeCheckedSettings.cs", """
+            namespace Shop.Modules.Billing.Domain.Probes;
+
+            public sealed class ProbeCheckedSettings
+            {
+                public int Port { get; init => field = Math.Max(0, value); }
+            }
+
+            """);
         project.Write($"{Probes}/ProbeInitSettings.cs", """
             namespace Shop.Modules.Billing.Domain.Probes;
 
@@ -136,6 +145,7 @@ public sealed class OptionsAndSettingsAreFilledByInitializersTests
             $"{Probes}/ProbeMutableSettings.cs:3: ProbeMutableSettings.Name has a set accessor",
             $"{Probes}/ProbeFixedSettings.cs:3: ProbeFixedSettings.Port has no init accessor",
             $"{Probes}/ProbeOptionalSettings.cs:3: ProbeOptionalSettings.Port is neither required nor given a default",
+            $"{Probes}/ProbeCheckedSettings.cs:3: ProbeCheckedSettings.Port is neither required nor given a default",
         ];
         foreach (var finding in findings)
         {

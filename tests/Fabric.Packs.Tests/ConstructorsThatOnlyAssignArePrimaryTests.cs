@@ -145,7 +145,7 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
 
                 findings.AddRange(type.Members.OfType<PropertyDeclarationSyntax>()
                     .Where(property => property.AccessorList?.Accessors.Any(accessor => accessor.IsKind(SyntaxKind.SetAccessorDeclaration)) == true)
-                    .Select(property => $"{relative}:{line}: {type.Identifier.Text}.{property.Identifier.Text} has a set accessor, not init"));
+                    .Select(property => $"{relative}:{line}: {type.Identifier.Text}.{property.Identifier.ValueText} has a set accessor, not init"));
             }
         }
 
@@ -295,6 +295,17 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
                     : base(counter.Next())
                 {
                     this.counter = counter;
+                }
+            }
+
+            public sealed class ParenthesizedBase : Base
+            {
+                private readonly Counter counter;
+
+                public ParenthesizedBase(Counter @counter)
+                    : base((@counter).Next())
+                {
+                    this.counter = @counter;
                 }
             }
 
@@ -745,7 +756,7 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
             .Where(other => other != constructor && !other.Modifiers.Any(SyntaxKind.StaticKeyword));
         if (others.Any(other => other.Initializer is not { RawKind: (int)SyntaxKind.ThisConstructorInitializer })) return false;
 
-        var parameters = constructor.ParameterList.Parameters.Select(parameter => parameter.Identifier.Text).ToHashSet(StringComparer.Ordinal);
+        var parameters = constructor.ParameterList.Parameters.Select(parameter => parameter.Identifier.ValueText).ToHashSet(StringComparer.Ordinal);
         if (constructor.Initializer is { } initializer && Mutates(initializer, parameters)) return false;
 
         var members = Initializable(parts);
@@ -777,12 +788,23 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
             PostfixUnaryExpressionSyntax postfix => postfix.IsKind(SyntaxKind.PostIncrementExpression)
                 || postfix.IsKind(SyntaxKind.PostDecrementExpression),
             ArgumentSyntax argument => !argument.RefKindKeyword.IsKind(SyntaxKind.None),
-            MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax target } =>
-                parameters.Contains(target.Identifier.ValueText),
-            ConditionalAccessExpressionSyntax { Expression: IdentifierNameSyntax target } =>
-                parameters.Contains(target.Identifier.ValueText),
+            MemberAccessExpressionSyntax access => IsParameter(access.Expression, parameters),
+            ConditionalAccessExpressionSyntax access => IsParameter(access.Expression, parameters),
             _ => false,
         });
+
+    /// <summary>Whether it is one of <paramref name="parameters"/>, inside parentheses or not.</summary>
+    private static bool IsParameter(
+        ExpressionSyntax expression,
+        HashSet<string> parameters)
+    {
+        while (expression is ParenthesizedExpressionSyntax parenthesized)
+        {
+            expression = parenthesized.Expression;
+        }
+
+        return expression is IdentifierNameSyntax identifier && parameters.Contains(identifier.Identifier.ValueText);
+    }
 
     private static HashSet<string> Initializable(IEnumerable<TypeDeclarationSyntax> parts)
     {
@@ -790,7 +812,7 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
         var fields = members.OfType<FieldDeclarationSyntax>()
             .Where(field => !field.Modifiers.Any(SyntaxKind.StaticKeyword) && !field.Modifiers.Any(SyntaxKind.ConstKeyword))
             .SelectMany(field => field.Declaration.Variables)
-            .Select(variable => variable.Identifier.Text);
+            .Select(variable => variable.Identifier.ValueText);
         var properties = members.OfType<PropertyDeclarationSyntax>()
             .Where(property => !property.Modifiers.Any(SyntaxKind.StaticKeyword)
                 && !property.Modifiers.Any(SyntaxKind.AbstractKeyword)
@@ -798,7 +820,7 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
                 && !property.Modifiers.Any(SyntaxKind.ExternKeyword)
                 && property.AccessorList is { } accessors
                 && accessors.Accessors.All(accessor => accessor is { Body: null, ExpressionBody: null }))
-            .Select(property => property.Identifier.Text);
+            .Select(property => property.Identifier.ValueText);
         return fields.Concat(properties).ToHashSet(StringComparer.Ordinal);
     }
 
@@ -809,12 +831,12 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
     {
         if (expression is not AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression } assignment) return false;
 
-        if (assignment.Right is not IdentifierNameSyntax value || !parameters.Contains(value.Identifier.Text)) return false;
+        if (assignment.Right is not IdentifierNameSyntax value || !parameters.Contains(value.Identifier.ValueText)) return false;
 
         var member = assignment.Left switch
         {
-            MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax, Name: IdentifierNameSyntax name } => name.Identifier.Text,
-            IdentifierNameSyntax name when !parameters.Contains(name.Identifier.Text) => name.Identifier.Text,
+            MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax, Name: IdentifierNameSyntax name } => name.Identifier.ValueText,
+            IdentifierNameSyntax name when !parameters.Contains(name.Identifier.ValueText) => name.Identifier.ValueText,
             _ => null,
         };
         return member is not null && members.Contains(member);
