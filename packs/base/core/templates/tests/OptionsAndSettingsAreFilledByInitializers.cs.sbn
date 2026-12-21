@@ -11,7 +11,7 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// property that keeps its value itself (an auto-property, or one whose accessors use <c>field</c>) is
 /// <c>required</c> or has a default (a nullable one has <c>null</c>), and an object initializer fills it,
 /// so a new setting is one property and not a changed signature at every caller. Code a tool writes
-/// (<see cref="GeneratedCode"/>) is exempt.
+/// (<see cref="GeneratedCode"/>) is exempt, and so is an interface, a contract with nothing to fill.
 /// </summary>
 public sealed class OptionsAndSettingsAreFilledByInitializers : IArchitectureRule
 {
@@ -38,6 +38,8 @@ public sealed class OptionsAndSettingsAreFilledByInitializers : IArchitectureRul
         {
             var name = type.Identifier.Text;
             if (!Suffixes.Any(suffix => name.EndsWith(suffix, StringComparison.Ordinal))) continue;
+
+            if (type is InterfaceDeclarationSyntax) continue;
 
             var line = type.Identifier.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
             var constructed = type.ParameterList is { Parameters.Count: > 0 }
