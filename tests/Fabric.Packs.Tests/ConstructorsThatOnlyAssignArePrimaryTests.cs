@@ -13,9 +13,9 @@ namespace Fabric.Packs.Tests;
 /// parameters (a guard such as <c>Ensure.That(...)</c>, a computed value), one that chains to <c>this(...)</c>, one of a
 /// type with another constructor that does not chain to it, an empty one, and one that is not public: a primary
 /// constructor is public, so it would open a type that a private or internal constructor keeps to its factory
-/// (<c>SampleId.From</c>). One of a type that derives from a class is left alone too (owner, #1024): the base
-/// constructor runs before an initializer would and may call an override that reads the member, so the conversion may
-/// change what it sees. An interface in the base list does not count. Options and settings types take no constructor parameters at all: their properties
+/// (<c>SampleId.From</c>). One of a type that derives from a class is left alone too (owner, #1024): an initializer
+/// runs before the base constructor and a body assignment after it, so if the base constructor calls an override that
+/// reads the member, the conversion would show it the value where it now sees the default. An interface in the base list does not count. Options and settings types take no constructor parameters at all: their properties
 /// are <c>required</c> or have a default, are set with <c>init</c>, and are filled by an object initializer.
 /// </summary>
 public sealed class ConstructorsThatOnlyAssignArePrimaryTests
@@ -382,6 +382,20 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
                 public int Count { get; }
             }
 
+            public class IBase
+            {
+            }
+
+            public sealed class FromIBase : IBase
+            {
+                private readonly int count;
+
+                public FromIBase(int count)
+                {
+                    this.count = count;
+                }
+            }
+
             public sealed class Implementing : IComparable<int>
             {
                 private readonly int count;
@@ -744,13 +758,14 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
             .SelectMany(root => root.Root.DescendantNodes().OfType<TypeDeclarationSyntax>()
                 .Select(type => (Key: Key(root.Project, root.Path, type), Type: type)))
             .ToLookup(part => part.Key, part => part.Type, StringComparer.Ordinal);
+        var interfaces = Interfaces(roots.Select(root => root.Root));
         foreach (var (path, project, root) in roots)
         {
             foreach (var constructor in root.DescendantNodes().OfType<ConstructorDeclarationSyntax>())
             {
                 if (constructor.Parent is not TypeDeclarationSyntax type) continue;
 
-                if (!OnlyAssigns(constructor, [.. parts[Key(project, path, type)]])) continue;
+                if (!OnlyAssigns(constructor, [.. parts[Key(project, path, type)]], interfaces)) continue;
 
                 var line = constructor.Identifier.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
                 yield return $"{path}:{line}: {constructor.Identifier.Text}";
@@ -801,7 +816,8 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
 
     private static bool OnlyAssigns(
         ConstructorDeclarationSyntax constructor,
-        IReadOnlyList<TypeDeclarationSyntax> parts)
+        IReadOnlyList<TypeDeclarationSyntax> parts,
+        Dictionary<string, bool> interfaces)
     {
         if (constructor.Modifiers.Any(SyntaxKind.StaticKeyword)) return false;
 
@@ -811,7 +827,7 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
 
         if (IsCopyConstructor(constructor)) return false;
 
-        if (parts.Any(DerivesFromAClass)) return false;
+        if (parts.Any(part => DerivesFromAClass(part, interfaces))) return false;
 
         var others = parts.SelectMany(part => part.Members.OfType<ConstructorDeclarationSyntax>())
             .Where(other => other != constructor && !other.Modifiers.Any(SyntaxKind.StaticKeyword));
@@ -840,11 +856,13 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
         constructor is { Parent: RecordDeclarationSyntax, ParameterList.Parameters.Count: 1 };
 
     /// <summary>
-    /// Whether the type derives from a class: the first type of its base list is not an interface, which by the
-    /// project's naming rule (CA1715) is <c>I</c> and a capital letter. Its base constructor runs before a member
-    /// initializer would and may call an override that reads the member, so the conversion could change what it sees.
+    /// Whether the type derives from a class: the first type of its base list is not an interface. A member
+    /// initializer runs before the base constructor, an assignment in the body after it, so the conversion would show
+    /// the base constructor, and an override it calls, the value where it now sees the default.
     /// </summary>
-    private static bool DerivesFromAClass(TypeDeclarationSyntax type)
+    private static bool DerivesFromAClass(
+        TypeDeclarationSyntax type,
+        Dictionary<string, bool> interfaces)
     {
         if (type is StructDeclarationSyntax || type.BaseList?.Types.FirstOrDefault() is not { } first) return false;
 
@@ -854,8 +872,29 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
             SimpleNameSyntax simple => simple.Identifier.ValueText,
             _ => string.Empty,
         };
-        return !(name.Length > 1 && name[0] == 'I' && char.IsUpper(name[1]));
+        return !IsInterface(name, interfaces);
     }
+
+    /// <summary>
+    /// Each type name the sources declare, with whether every declaration of it is an interface. A base-list type is
+    /// told apart by its declaration where the sources have one; only a type declared elsewhere (a framework's) is told
+    /// by its name, an interface being <c>I</c> and a capital letter.
+    /// </summary>
+    private static Dictionary<string, bool> Interfaces(IEnumerable<SyntaxNode> roots) =>
+        roots.SelectMany(root => root.DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
+            .GroupBy(type => type.Identifier.ValueText, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => group.All(type => type is InterfaceDeclarationSyntax),
+                StringComparer.Ordinal);
+
+    /// <summary>Whether a base-list type of that name is an interface.</summary>
+    private static bool IsInterface(
+        string name,
+        Dictionary<string, bool> interfaces) =>
+        interfaces.TryGetValue(name, out var declared)
+            ? declared
+            : name.Length > 1 && name[0] == 'I' && char.IsUpper(name[1]);
 
     private static HashSet<string> Initializable(IEnumerable<TypeDeclarationSyntax> parts)
     {

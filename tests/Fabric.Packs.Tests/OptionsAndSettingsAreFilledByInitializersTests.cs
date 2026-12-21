@@ -156,6 +156,23 @@ public sealed class OptionsAndSettingsAreFilledByInitializersTests
             }
 
             """);
+        project.Write($"{Probes}/IProbeDefaults.cs", """
+            namespace Shop.Modules.Billing.Domain.Probes;
+
+            public abstract class IProbeDefaults
+            {
+                public int Timeout { get; set; } = 30;
+            }
+
+            """);
+        project.Write($"{Probes}/ProbeDefaultedSettings.cs", """
+            namespace Shop.Modules.Billing.Domain.Probes;
+
+            public sealed class ProbeDefaultedSettings : IProbeDefaults
+            {
+            }
+
+            """);
         project.Write($"{Probes}/ProbeInitSettings.cs", """
             namespace Shop.Modules.Billing.Domain.Probes;
 
@@ -193,6 +210,7 @@ public sealed class OptionsAndSettingsAreFilledByInitializersTests
             $"{Probes}/ProbeOptionalSettings.cs:3: ProbeOptionalSettings.Port is neither required nor given a default",
             $"{Probes}/ProbeCheckedSettings.cs:3: ProbeCheckedSettings.Port is neither required nor given a default",
             $"{Probes}/ProbeDerivedSettings.cs:3: ProbeDerivedSettings derives from ProbeConfigurationBase",
+            $"{Probes}/ProbeDefaultedSettings.cs:3: ProbeDefaultedSettings derives from IProbeDefaults",
         ];
         foreach (var finding in findings)
         {
