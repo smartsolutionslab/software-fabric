@@ -23,20 +23,20 @@ public sealed class OptionsAndSettingsAreFilledByInitializers : IArchitectureRul
     {
         {{ not_null "model" }}
 
-        var interfaces = Interfaces(Sources.All.Select(tree => tree.GetRoot()));
+        var classes = Classes(Sources.All.Select(tree => tree.GetRoot()));
         return Sources.All
             .Where(tree => tree.FilePath.StartsWith("src/", StringComparison.Ordinal)
                 && !GeneratedCode.Holds(tree.FilePath))
-            .SelectMany(tree => Violations(tree, interfaces))
+            .SelectMany(tree => Violations(tree, classes))
             .ToList();
     }
 
     /// <summary>
-    /// The class it derives from, if any: the first type of its base list unless that is an interface.
+    /// The class it derives from, if any: the first type of its base list, where the sources declare it as a class.
     /// </summary>
     private static string? BaseClass(
         TypeDeclarationSyntax type,
-        Dictionary<string, bool> interfaces)
+        Dictionary<string, bool> classes)
     {
         if (type is StructDeclarationSyntax || type.BaseList?.Types.FirstOrDefault() is not { } first) return null;
 
@@ -46,34 +46,26 @@ public sealed class OptionsAndSettingsAreFilledByInitializers : IArchitectureRul
             SimpleNameSyntax simple => simple.Identifier.ValueText,
             _ => null,
         };
-        return name is null || IsInterface(name, interfaces) ? null : name;
+        return name is not null && classes.TryGetValue(name, out var isClass) && isClass ? name : null;
     }
 
     /// <summary>
-    /// Each type name the sources declare, with whether every declaration of it is an interface. A base-list type is
-    /// told apart by its declaration where the sources have one; only a type declared elsewhere (a framework's) is told
-    /// by its name, an interface being <c>I</c> and a capital letter.
+    /// Each type name the sources declare, with whether every declaration of it is a class, record or struct. A
+    /// base-list type counts as a class only then: a name declared both ways, an alias or a type declared elsewhere is
+    /// not reported, since the rule cannot tell it is a class.
     /// </summary>
-    private static Dictionary<string, bool> Interfaces(IEnumerable<SyntaxNode> roots) =>
+    private static Dictionary<string, bool> Classes(IEnumerable<SyntaxNode> roots) =>
         roots.SelectMany(root => root.DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
             .GroupBy(type => type.Identifier.ValueText, StringComparer.Ordinal)
             .ToDictionary(
                 group => group.Key,
-                group => group.All(type => type is InterfaceDeclarationSyntax),
+                group => group.All(type => type is TypeDeclarationSyntax and not InterfaceDeclarationSyntax),
                 StringComparer.Ordinal);
-
-    /// <summary>Whether a base-list type of that name is an interface.</summary>
-    private static bool IsInterface(
-        string name,
-        Dictionary<string, bool> interfaces) =>
-        interfaces.TryGetValue(name, out var declared)
-            ? declared
-            : name.Length > 1 && name[0] == 'I' && char.IsUpper(name[1]);
 
     /// <summary>The violations in one source file, its path relative to the project root.</summary>
     private static IEnumerable<string> Violations(
         SyntaxTree tree,
-        Dictionary<string, bool> interfaces)
+        Dictionary<string, bool> classes)
     {
         var path = tree.FilePath;
         foreach (var type in tree.GetRoot().DescendantNodes().OfType<TypeDeclarationSyntax>())
@@ -84,7 +76,7 @@ public sealed class OptionsAndSettingsAreFilledByInitializers : IArchitectureRul
             if (type is InterfaceDeclarationSyntax) continue;
 
             var line = type.Identifier.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
-            if (BaseClass(type, interfaces) is { } baseClass)
+            if (BaseClass(type, classes) is { } baseClass)
             {
                 yield return $"{path}:{line}: {name} derives from {baseClass}, whose properties this rule cannot " +
                     "see. Declare every setting on the type itself.";

@@ -10,7 +10,7 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// <c>private readonly TimeProvider time = time;</c>. Left alone are a constructor that guards
 /// (<c>Ensure.That(...)</c>) or does anything else, one that chains to <c>this(...)</c>, one of a type with another
 /// constructor (in any part of the type within its project) that does not chain to it, an empty one, a static one, one
-/// that is not public and a record's constructor of one parameter (it may be the copy constructor); one of a type that
+/// that is not public and a record's (a primary constructor would add positional members); one of a type that
 /// derives from a class, whose base constructor runs after an initializer but before the body; and one that assigns a
 /// member its type does not declare as an instance field or auto-property (an inherited member, a static, virtual or
 /// abstract one, a property with an accessor body), since no initializer can take it. Sources under <c>src/</c> and
@@ -118,7 +118,7 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
 
         if (constructor.Initializer is { RawKind: (int)SyntaxKind.ThisConstructorInitializer }) return false;
 
-        if (IsCopyConstructor(constructor)) return false;
+        if (constructor.Parent is RecordDeclarationSyntax) return false;
 
         if (parts.Any(part => DerivesFromAClass(part, interfaces))) return false;
 
@@ -147,14 +147,6 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
     }
 
     /// <summary>
-    /// Whether it may be a record's copy constructor, which takes the record itself and which a record's primary
-    /// constructor may not repeat (CS8910). Without the compiler a parameter's type is not certain (a <c>using</c>
-    /// alias names it otherwise), so every record constructor of one parameter counts.
-    /// </summary>
-    private static bool IsCopyConstructor(ConstructorDeclarationSyntax constructor) =>
-        constructor is { Parent: RecordDeclarationSyntax, ParameterList.Parameters.Count: 1 };
-
-    /// <summary>
     /// Whether the type derives from a class: the first type of its base list is not an interface. A member
     /// initializer runs before the base constructor, an assignment in the body after it, so the conversion would show
     /// the base constructor, and an override it calls, the value where it now sees the default.
@@ -175,9 +167,10 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
     }
 
     /// <summary>
-    /// Each type name the sources declare, with whether every declaration of it is an interface. A base-list type is
-    /// told apart by its declaration where the sources have one; only a type declared elsewhere (a framework's) is told
-    /// by its name, an interface being <c>I</c> and a capital letter.
+    /// Each type name the sources declare, with whether every declaration of it is an interface. A base-list type
+    /// counts as an interface only where every declaration of its name is one, or, declared nowhere in the sources (a
+    /// framework's), where its name is <c>I</c> and a capital letter. Anything unclear (a name declared both ways, an
+    /// alias) counts as a class, whose derived constructors the rule leaves alone.
     /// </summary>
     private static Dictionary<string, bool> Interfaces(IEnumerable<SyntaxNode> roots) =>
         roots.SelectMany(root => root.DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
