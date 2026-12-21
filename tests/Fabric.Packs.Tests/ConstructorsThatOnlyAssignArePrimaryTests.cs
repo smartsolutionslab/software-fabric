@@ -56,10 +56,8 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
         using var project = new GeneratedProject(profile);
         project.AddModule("billing");
 
-        var findings = SourceFiles(project.ProjectDirectory)
-            .SelectMany(path => Findings(
-                path,
-                File.ReadAllText(Path.Combine(project.ProjectDirectory, path))))
+        var findings = Findings(SourceFiles(project.ProjectDirectory)
+            .Select(path => (path, File.ReadAllText(Path.Combine(project.ProjectDirectory, path)))))
             .ToList();
 
         findings.ShouldBeEmpty($"{profile}, {findings.Count} constructors:{Environment.NewLine}{string.Join(Environment.NewLine, findings)}");
@@ -228,9 +226,59 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
 
                 public static Private From(int count) => new(count);
             }
+
+            public sealed class Inherited : Settable
+            {
+                public Inherited(int count)
+                {
+                    Count = count;
+                }
+            }
+
+            public sealed class Static
+            {
+                private static int last;
+
+                public Static(int count)
+                {
+                    last = count;
+                }
+            }
+
+            public sealed class CustomSetter
+            {
+                private int count;
+
+                public CustomSetter(int count)
+                {
+                    Count = count;
+                }
+
+                public int Count { get => count; set => count = value; }
+            }
+
+            public sealed partial class Parts
+            {
+                public Parts(int count)
+                {
+                    Count = count;
+                }
+
+                public int Count { get; }
+            }
+
+            public sealed partial class Parts
+            {
+                public Parts(string name)
+                {
+                    Name = name;
+                }
+
+                public string Name { get; } = "";
+            }
             """;
 
-        Findings("Probe.cs", source).ShouldBe(["Probe.cs:5: Assigning", "Probe.cs:29: Derived"]);
+        Findings([("Probe.cs", source)]).ShouldBe(["Probe.cs:5: Assigning", "Probe.cs:29: Derived"]);
     }
 
     /// <summary>
@@ -352,6 +400,91 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
             }
 
             """);
+        project.Write($"{Probes}/ProbeSettable.cs", """
+            namespace Shop.Modules.Billing.Domain.Probes;
+
+            public abstract class ProbeSettable
+            {
+                public int Count { get; protected set; }
+            }
+
+            """);
+        project.Write($"{Probes}/ProbeInherited.cs", """
+            namespace Shop.Modules.Billing.Domain.Probes;
+
+            public sealed class ProbeInherited : ProbeSettable
+            {
+                public ProbeInherited(int count)
+                {
+                    Count = count;
+                }
+            }
+
+            """);
+        project.Write($"{Probes}/ProbeStatic.cs", """
+            namespace Shop.Modules.Billing.Domain.Probes;
+
+            public sealed class ProbeStatic
+            {
+                private static int last;
+
+                public ProbeStatic(int count)
+                {
+                    last = count;
+                }
+
+                public static int Last => last;
+            }
+
+            """);
+        project.Write($"{Probes}/ProbeCustomSetter.cs", """
+            namespace Shop.Modules.Billing.Domain.Probes;
+
+            public sealed class ProbeCustomSetter
+            {
+                private int count;
+
+                public ProbeCustomSetter(int count)
+                {
+                    Count = count;
+                }
+
+                public int Count
+                {
+                    get => count;
+                    set => count = Math.Max(0, value);
+                }
+            }
+
+            """);
+        project.Write($"{Probes}/ProbeParts.cs", """
+            namespace Shop.Modules.Billing.Domain.Probes;
+
+            public sealed partial class ProbeParts
+            {
+                public ProbeParts(int count)
+                {
+                    Count = count;
+                }
+
+                public int Count { get; }
+            }
+
+            """);
+        project.Write($"{Probes}/ProbeParts.Named.cs", """
+            namespace Shop.Modules.Billing.Domain.Probes;
+
+            public sealed partial class ProbeParts
+            {
+                public ProbeParts(string name)
+                {
+                    Name = name;
+                }
+
+                public string Name { get; } = string.Empty;
+            }
+
+            """);
         project.Build();
 
         var (exitCode, output) = project.Test(ArchitectureTests);
@@ -374,6 +507,11 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
         output.ShouldNotContain("ProbeComputing.cs", customMessage: output);
         output.ShouldNotContain("ProbeOverloads.cs", customMessage: output);
         output.ShouldNotContain("ProbePrivate.cs", customMessage: output);
+        output.ShouldNotContain("ProbeSettable.cs", customMessage: output);
+        output.ShouldNotContain("ProbeInherited.cs", customMessage: output);
+        output.ShouldNotContain("ProbeStatic.cs", customMessage: output);
+        output.ShouldNotContain("ProbeCustomSetter.cs", customMessage: output);
+        output.ShouldNotContain("ProbeParts", customMessage: output);
 
         RecordGenerator(project, "generator: 0.13.0");
         var (enforcedExitCode, enforced) = project.Test(ArchitectureTests);
@@ -383,24 +521,46 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
         enforced.ShouldContain(findings[0], customMessage: enforced);
     }
 
-    /// <summary>The constructors of a source that only assign their parameters to members, each as <c>path:line: Type</c>.</summary>
-    private static IEnumerable<string> Findings(
-        string path,
-        string source)
+    /// <summary>
+    /// The constructors of the sources that only assign their parameters to members, each as <c>path:line: Type</c>.
+    /// Every part of a partial type, in any of the sources, counts.
+    /// </summary>
+    private static IEnumerable<string> Findings(IEnumerable<(string Path, string Source)> sources)
     {
-        var root = Parsed(source);
-        foreach (var constructor in root.DescendantNodes().OfType<ConstructorDeclarationSyntax>())
+        var roots = sources.Select(source => (source.Path, Root: Parsed(source.Source))).ToList();
+        var parts = roots
+            .SelectMany(root => root.Root.DescendantNodes().OfType<TypeDeclarationSyntax>())
+            .ToLookup(FullName, StringComparer.Ordinal);
+        foreach (var (path, root) in roots)
         {
-            if (!OnlyAssigns(constructor)) continue;
+            foreach (var constructor in root.DescendantNodes().OfType<ConstructorDeclarationSyntax>())
+            {
+                if (constructor.Parent is not TypeDeclarationSyntax type) continue;
 
-            var line = constructor.Identifier.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
-            yield return $"{path}:{line}: {constructor.Identifier.Text}";
+                if (!OnlyAssigns(constructor, [.. parts[FullName(type)]])) continue;
+
+                var line = constructor.Identifier.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                yield return $"{path}:{line}: {constructor.Identifier.Text}";
+            }
         }
     }
 
     private static SyntaxNode Parsed(string source) => CSharpSyntaxTree.ParseText(source, ParseOptions).GetRoot();
 
-    private static bool OnlyAssigns(ConstructorDeclarationSyntax constructor)
+    private static string FullName(TypeDeclarationSyntax type) =>
+        string.Join('.', type.AncestorsAndSelf()
+            .Select(node => node switch
+            {
+                BaseNamespaceDeclarationSyntax space => space.Name.ToString(),
+                TypeDeclarationSyntax part => $"{part.Identifier.Text}`{part.TypeParameterList?.Parameters.Count ?? 0}",
+                _ => null,
+            })
+            .OfType<string>()
+            .Reverse());
+
+    private static bool OnlyAssigns(
+        ConstructorDeclarationSyntax constructor,
+        IReadOnlyList<TypeDeclarationSyntax> parts)
     {
         if (constructor.Modifiers.Any(SyntaxKind.StaticKeyword)) return false;
 
@@ -408,13 +568,12 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
 
         if (constructor.Initializer is { RawKind: (int)SyntaxKind.ThisConstructorInitializer }) return false;
 
-        if (constructor.Parent is not TypeDeclarationSyntax type) return false;
-
-        var others = type.Members.OfType<ConstructorDeclarationSyntax>()
+        var others = parts.SelectMany(part => part.Members.OfType<ConstructorDeclarationSyntax>())
             .Where(other => other != constructor && !other.Modifiers.Any(SyntaxKind.StaticKeyword));
         if (others.Any(other => other.Initializer is not { RawKind: (int)SyntaxKind.ThisConstructorInitializer })) return false;
 
         var parameters = constructor.ParameterList.Parameters.Select(parameter => parameter.Identifier.Text).ToHashSet(StringComparer.Ordinal);
+        var members = Initializable(parts);
         List<ExpressionSyntax> expressions = constructor switch
         {
             { Body: { } body } when body.Statements.All(statement => statement is ExpressionStatementSyntax) =>
@@ -424,23 +583,40 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
             _ => [],
         };
 
-        return expressions.Count > 0 && expressions.All(expression => IsMemberAssignment(expression, parameters));
+        return expressions.Count > 0 && expressions.All(expression => IsMemberAssignment(expression, parameters, members));
+    }
+
+    private static HashSet<string> Initializable(IEnumerable<TypeDeclarationSyntax> parts)
+    {
+        var members = parts.SelectMany(part => part.Members).ToList();
+        var fields = members.OfType<FieldDeclarationSyntax>()
+            .Where(field => !field.Modifiers.Any(SyntaxKind.StaticKeyword) && !field.Modifiers.Any(SyntaxKind.ConstKeyword))
+            .SelectMany(field => field.Declaration.Variables)
+            .Select(variable => variable.Identifier.Text);
+        var properties = members.OfType<PropertyDeclarationSyntax>()
+            .Where(property => !property.Modifiers.Any(SyntaxKind.StaticKeyword)
+                && property.AccessorList is { } accessors
+                && accessors.Accessors.All(accessor => accessor is { Body: null, ExpressionBody: null }))
+            .Select(property => property.Identifier.Text);
+        return fields.Concat(properties).ToHashSet(StringComparer.Ordinal);
     }
 
     private static bool IsMemberAssignment(
         ExpressionSyntax expression,
-        HashSet<string> parameters)
+        HashSet<string> parameters,
+        HashSet<string> members)
     {
         if (expression is not AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression } assignment) return false;
 
         if (assignment.Right is not IdentifierNameSyntax value || !parameters.Contains(value.Identifier.Text)) return false;
 
-        return assignment.Left switch
+        var member = assignment.Left switch
         {
-            MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } => true,
-            IdentifierNameSyntax member => !parameters.Contains(member.Identifier.Text),
-            _ => false,
+            MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax, Name: IdentifierNameSyntax name } => name.Identifier.Text,
+            IdentifierNameSyntax name when !parameters.Contains(name.Identifier.Text) => name.Identifier.Text,
+            _ => null,
         };
+        return member is not null && members.Contains(member);
     }
 
     private static IEnumerable<string> SourceFiles(string root) =>
