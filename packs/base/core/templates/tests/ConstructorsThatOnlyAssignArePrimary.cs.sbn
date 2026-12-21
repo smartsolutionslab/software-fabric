@@ -114,6 +114,8 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
 
         if (constructor.Initializer is { RawKind: (int)SyntaxKind.ThisConstructorInitializer }) return false;
 
+        if (IsCopyConstructor(constructor)) return false;
+
         var others = parts.SelectMany(part => part.Members.OfType<ConstructorDeclarationSyntax>())
             .Where(other => other != constructor && !other.Modifiers.Any(SyntaxKind.StaticKeyword));
         if (others.Any(other => other.Initializer is not { RawKind: (int)SyntaxKind.ThisConstructorInitializer }))
@@ -141,6 +143,25 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
     }
 
     /// <summary>
+    /// Whether it is a record's copy constructor, which takes the record itself: a record's primary constructor may not
+    /// have that signature (CS8910).
+    /// </summary>
+    private static bool IsCopyConstructor(ConstructorDeclarationSyntax constructor)
+    {
+        if (constructor.Parent is not RecordDeclarationSyntax record) return false;
+
+        if (constructor.ParameterList.Parameters is not [{ Type: { } type }]) return false;
+
+        var name = (type is NullableTypeSyntax nullable ? nullable.ElementType : type) switch
+        {
+            QualifiedNameSyntax qualified => qualified.Right.Identifier.ValueText,
+            SimpleNameSyntax simple => simple.Identifier.ValueText,
+            _ => null,
+        };
+        return name == record.Identifier.ValueText;
+    }
+
+    /// <summary>
     /// Whether a call to <c>base(...)</c> passes only names and literals, by value. Anything else may change a
     /// parameter before the body assigns it (<c>count++</c>, an assignment, a <c>ref</c> argument, a call or an
     /// indexer on a struct parameter), and a member initializer would see the value from before it.
@@ -151,8 +172,8 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
 
     /// <summary>
     /// The members the type itself declares that take an initializer: its instance fields and its instance
-    /// auto-properties. An inherited member, a static one, a property with an accessor body and an abstract, partial or
-    /// extern property are not among them.
+    /// auto-properties. An inherited member, a static one, a property with an accessor body and an abstract, virtual,
+    /// override, partial or extern property (an initializer would not call an overriding setter) are not among them.
     /// </summary>
     private static HashSet<string> Initializable(IEnumerable<TypeDeclarationSyntax> parts)
     {
@@ -165,6 +186,8 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
         var properties = members.OfType<PropertyDeclarationSyntax>()
             .Where(property => !property.Modifiers.Any(SyntaxKind.StaticKeyword)
                 && !property.Modifiers.Any(SyntaxKind.AbstractKeyword)
+                && !property.Modifiers.Any(SyntaxKind.VirtualKeyword)
+                && !property.Modifiers.Any(SyntaxKind.OverrideKeyword)
                 && !property.Modifiers.Any(SyntaxKind.PartialKeyword)
                 && !property.Modifiers.Any(SyntaxKind.ExternKeyword)
                 && property.AccessorList is { } accessors
