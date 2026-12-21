@@ -77,9 +77,8 @@ public sealed class OptionsAndSettingsAreFilledByInitializers : IArchitectureRul
                     && !property.Modifiers.Any(SyntaxKind.RequiredKeyword)
                     && property.Type is not NullableTypeSyntax
                     && property.Initializer is null
-                    && property.AccessorList is { } accessors
-                    && accessors.Accessors.All(accessor => accessor is { Body: null, ExpressionBody: null })
-                    && accessors.Accessors.Any(accessor => accessor.IsKind(SyntaxKind.InitAccessorDeclaration)));
+                    && property.AccessorList?.Accessors.Any(accessor =>
+                        accessor.IsKind(SyntaxKind.InitAccessorDeclaration)) == true);
             foreach (var property in optional)
             {
                 yield return $"{path}:{line}: {name}.{property.Identifier.Text} is neither required nor given a " +
