@@ -125,6 +125,17 @@ public sealed class OptionsAndSettingsAreFilledByInitializersTests
             }
 
             """);
+        project.Write($"{Probes}/IProbeRetrySettings.cs", """
+            namespace Shop.Modules.Billing.Domain.Probes;
+
+            public interface IProbeRetrySettings
+            {
+                int Retries { get; init; }
+
+                int Limit { get; }
+            }
+
+            """);
         project.Write($"{Probes}/ProbeInitSettings.cs", """
             namespace Shop.Modules.Billing.Domain.Probes;
 
@@ -168,6 +179,7 @@ public sealed class OptionsAndSettingsAreFilledByInitializersTests
         }
 
         output.ShouldNotContain("ProbeInitSettings.cs", customMessage: output);
+        output.ShouldNotContain("IProbeRetrySettings", customMessage: output);
         output.ShouldNotContain("ProbeBackedSettings.cs", customMessage: output);
         output.ShouldNotContain("ProbeFixedSettings.Section", customMessage: output);
         output.ShouldNotContain("ProbeFixedSettings.Shouted", customMessage: output);
