@@ -340,6 +340,16 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
                 public Snapshot? Source { get; }
             }
 
+            public sealed record Aliased
+            {
+                public Aliased(Self source)
+                {
+                    Source = source;
+                }
+
+                public Self? Source { get; }
+            }
+
             public sealed partial class @Escaped
             {
                 public Escaped(int count)
@@ -806,23 +816,12 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
     }
 
     /// <summary>
-    /// Whether it is a record's copy constructor, which takes the record itself: a record's primary constructor may not
-    /// have that signature (CS8910).
+    /// Whether it may be a record's copy constructor, which takes the record itself and which a record's primary
+    /// constructor may not repeat (CS8910). Without the compiler a parameter's type is not certain (a <c>using</c>
+    /// alias names it otherwise), so every record constructor of one parameter counts.
     /// </summary>
-    private static bool IsCopyConstructor(ConstructorDeclarationSyntax constructor)
-    {
-        if (constructor.Parent is not RecordDeclarationSyntax record) return false;
-
-        if (constructor.ParameterList.Parameters is not [{ Type: { } type }]) return false;
-
-        var name = (type is NullableTypeSyntax nullable ? nullable.ElementType : type) switch
-        {
-            QualifiedNameSyntax qualified => qualified.Right.Identifier.ValueText,
-            SimpleNameSyntax simple => simple.Identifier.ValueText,
-            _ => null,
-        };
-        return name == record.Identifier.ValueText;
-    }
+    private static bool IsCopyConstructor(ConstructorDeclarationSyntax constructor) =>
+        constructor is { Parent: RecordDeclarationSyntax, ParameterList.Parameters.Count: 1 };
 
     /// <summary>
     /// Whether a call to <c>base(...)</c> passes only names and literals, by value. Anything else may change a

@@ -136,6 +136,26 @@ public sealed class OptionsAndSettingsAreFilledByInitializersTests
             }
 
             """);
+        project.Write($"{Probes}/ProbeConfigurationBase.cs", """
+            namespace Shop.Modules.Billing.Domain.Probes;
+
+            public abstract class ProbeConfigurationBase
+            {
+                public int Retries { get; set; } = 3;
+            }
+
+            """);
+        project.Write($"{Probes}/ProbeDerivedSettings.cs", """
+            namespace Shop.Modules.Billing.Domain.Probes;
+
+            public sealed class ProbeDerivedSettings : ProbeConfigurationBase, IProbeRetrySettings
+            {
+                public int Limit { get; init; } = 5;
+
+                int IProbeRetrySettings.Retries { get => Retries; init => Retries = value; }
+            }
+
+            """);
         project.Write($"{Probes}/ProbeInitSettings.cs", """
             namespace Shop.Modules.Billing.Domain.Probes;
 
@@ -172,6 +192,7 @@ public sealed class OptionsAndSettingsAreFilledByInitializersTests
             $"{Probes}/ProbeFixedSettings.cs:3: ProbeFixedSettings.Port has no init accessor",
             $"{Probes}/ProbeOptionalSettings.cs:3: ProbeOptionalSettings.Port is neither required nor given a default",
             $"{Probes}/ProbeCheckedSettings.cs:3: ProbeCheckedSettings.Port is neither required nor given a default",
+            $"{Probes}/ProbeDerivedSettings.cs:3: ProbeDerivedSettings derives from ProbeConfigurationBase",
         ];
         foreach (var finding in findings)
         {
