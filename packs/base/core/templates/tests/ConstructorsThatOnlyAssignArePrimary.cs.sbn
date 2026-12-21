@@ -14,7 +14,8 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// derives from a class, whose base constructor runs after an initializer but before the body; and one that assigns a
 /// member its type does not declare as an instance field or auto-property (an inherited member, a static, virtual or
 /// abstract one, a property with an accessor body), since no initializer can take it. Sources under <c>src/</c> and
-/// <c>tests/</c> are parsed; code a tool writes (<see cref="GeneratedCode"/>) is exempt.
+/// <c>tests/</c> are parsed; code a tool writes (<see cref="GeneratedCode"/>) is not reported, though its parts of a
+/// partial type count.
 /// </summary>
 public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
 {
@@ -24,13 +25,16 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
     {
         {{ not_null "model" }}
 
-        var trees = Sources.All.Where(tree => !GeneratedCode.Holds(tree.FilePath)).ToList();
+        var trees = Sources.All;
         var projects = new Dictionary<string, string>(StringComparer.Ordinal);
         var parts = trees
             .SelectMany(tree => tree.GetRoot().DescendantNodes().OfType<TypeDeclarationSyntax>())
             .ToLookup(type => Key(type, projects), StringComparer.Ordinal);
         var interfaces = Interfaces(trees.Select(tree => tree.GetRoot()));
-        return trees.SelectMany(tree => Violations(tree, parts, projects, interfaces)).ToList();
+        return trees
+            .Where(tree => !GeneratedCode.Holds(tree.FilePath))
+            .SelectMany(tree => Violations(tree, parts, projects, interfaces))
+            .ToList();
     }
 
     /// <summary>The violations in one source file, its path relative to the project root.</summary>
@@ -168,9 +172,9 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
 
     /// <summary>
     /// Each type name the sources declare, with whether every declaration of it is an interface. A base-list type
-    /// counts as an interface only where every declaration of its name is one, or, declared nowhere in the sources (a
-    /// framework's), where its name is <c>I</c> and a capital letter. Anything unclear (a name declared both ways, an
-    /// alias) counts as a class, whose derived constructors the rule leaves alone.
+    /// counts as an interface only where every declaration of its name is one. Anything else (a type declared
+    /// elsewhere, such as a framework's <c>IOException</c>, a name declared both ways, an alias) counts as a class,
+    /// whose derived constructors the rule leaves alone.
     /// </summary>
     private static Dictionary<string, bool> Interfaces(IEnumerable<SyntaxNode> roots) =>
         roots.SelectMany(root => root.DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
@@ -184,9 +188,7 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
     private static bool IsInterface(
         string name,
         Dictionary<string, bool> interfaces) =>
-        interfaces.TryGetValue(name, out var declared)
-            ? declared
-            : name.Length > 1 && name[0] == 'I' && char.IsUpper(name[1]);
+        interfaces.TryGetValue(name, out var declared) && declared;
 
     /// <summary>
     /// The members the type itself declares that take an initializer: its instance fields and its instance
