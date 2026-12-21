@@ -23,18 +23,20 @@ public sealed class OptionsAndSettingsAreFilledByInitializers : IArchitectureRul
     {
         {{ not_null "model" }}
 
+        var interfaces = Interfaces(Sources.All.Select(tree => tree.GetRoot()));
         return Sources.All
             .Where(tree => tree.FilePath.StartsWith("src/", StringComparison.Ordinal)
                 && !GeneratedCode.Holds(tree.FilePath))
-            .SelectMany(Violations)
+            .SelectMany(tree => Violations(tree, interfaces))
             .ToList();
     }
 
     /// <summary>
-    /// The class it derives from, if any: the first type of its base list unless that is an interface, which by the
-    /// project's naming rule (CA1715) is <c>I</c> and a capital letter.
+    /// The class it derives from, if any: the first type of its base list unless that is an interface.
     /// </summary>
-    private static string? BaseClass(TypeDeclarationSyntax type)
+    private static string? BaseClass(
+        TypeDeclarationSyntax type,
+        Dictionary<string, bool> interfaces)
     {
         if (type is StructDeclarationSyntax || type.BaseList?.Types.FirstOrDefault() is not { } first) return null;
 
@@ -44,11 +46,34 @@ public sealed class OptionsAndSettingsAreFilledByInitializers : IArchitectureRul
             SimpleNameSyntax simple => simple.Identifier.ValueText,
             _ => null,
         };
-        return name is null || (name.Length > 1 && name[0] == 'I' && char.IsUpper(name[1])) ? null : name;
+        return name is null || IsInterface(name, interfaces) ? null : name;
     }
 
+    /// <summary>
+    /// Each type name the sources declare, with whether every declaration of it is an interface. A base-list type is
+    /// told apart by its declaration where the sources have one; only a type declared elsewhere (a framework's) is told
+    /// by its name, an interface being <c>I</c> and a capital letter.
+    /// </summary>
+    private static Dictionary<string, bool> Interfaces(IEnumerable<SyntaxNode> roots) =>
+        roots.SelectMany(root => root.DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
+            .GroupBy(type => type.Identifier.ValueText, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => group.All(type => type is InterfaceDeclarationSyntax),
+                StringComparer.Ordinal);
+
+    /// <summary>Whether a base-list type of that name is an interface.</summary>
+    private static bool IsInterface(
+        string name,
+        Dictionary<string, bool> interfaces) =>
+        interfaces.TryGetValue(name, out var declared)
+            ? declared
+            : name.Length > 1 && name[0] == 'I' && char.IsUpper(name[1]);
+
     /// <summary>The violations in one source file, its path relative to the project root.</summary>
-    private static IEnumerable<string> Violations(SyntaxTree tree)
+    private static IEnumerable<string> Violations(
+        SyntaxTree tree,
+        Dictionary<string, bool> interfaces)
     {
         var path = tree.FilePath;
         foreach (var type in tree.GetRoot().DescendantNodes().OfType<TypeDeclarationSyntax>())
@@ -59,7 +84,7 @@ public sealed class OptionsAndSettingsAreFilledByInitializers : IArchitectureRul
             if (type is InterfaceDeclarationSyntax) continue;
 
             var line = type.Identifier.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
-            if (BaseClass(type) is { } baseClass)
+            if (BaseClass(type, interfaces) is { } baseClass)
             {
                 yield return $"{path}:{line}: {name} derives from {baseClass}, whose properties this rule cannot " +
                     "see. Declare every setting on the type itself.";
