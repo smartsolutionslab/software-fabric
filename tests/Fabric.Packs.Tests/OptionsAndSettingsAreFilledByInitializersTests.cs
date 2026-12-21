@@ -220,6 +220,8 @@ public sealed class OptionsAndSettingsAreFilledByInitializersTests
                 public int Retries { get; init; } = 3;
 
                 public string? Proxy { get; init; }
+
+                public System.Nullable<int> Timeout { get; init; }
             }
 
             """);

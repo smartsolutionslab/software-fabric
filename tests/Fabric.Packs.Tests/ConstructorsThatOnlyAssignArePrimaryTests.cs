@@ -423,6 +423,16 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
                 }
             }
 
+            public sealed class Qualified : Contracts.ICounted
+            {
+                private readonly int count;
+
+                public Qualified(int count)
+                {
+                    this.count = count;
+                }
+            }
+
             public sealed class ReadFailure : IOException
             {
                 public ReadFailure(string path)
@@ -467,6 +477,29 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
                 public int Count { get; }
             }
             """;
+
+        const string aliased = """
+            using IShadow = External.Parent;
+
+            public sealed class Shadowed : IShadow
+            {
+                private readonly int count;
+
+                public Shadowed(int count)
+                {
+                    this.count = count;
+                }
+            }
+            """;
+        const string shadow = """
+            namespace Contracts;
+
+            public interface IShadow
+            {
+            }
+            """;
+
+        Findings([("Aliased.cs", "Main", aliased), ("Shadow.cs", "Main", shadow)]).ShouldBeEmpty();
 
         var again = twin.Replace("class Twin", "class Twin2", StringComparison.Ordinal)
             .Replace("public Twin(", "public Twin2(", StringComparison.Ordinal);
@@ -909,28 +942,35 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
     {
         if (type is StructDeclarationSyntax || type.BaseList?.Types.FirstOrDefault() is not { } first) return false;
 
-        var name = first.Type switch
-        {
-            QualifiedNameSyntax qualified => qualified.Right.Identifier.ValueText,
-            SimpleNameSyntax simple => simple.Identifier.ValueText,
-            _ => string.Empty,
-        };
-        return !IsInterface(name, interfaces);
+        return first.Type is not SimpleNameSyntax simple || !IsInterface(simple.Identifier.ValueText, interfaces);
     }
 
     /// <summary>
     /// Each type name the sources declare, with whether every declaration of it is an interface. A base-list type
-    /// counts as an interface only where every declaration of its name is one. Anything else (a type declared
-    /// elsewhere, such as a framework's <c>IOException</c>, a name declared both ways, an alias) counts as a class,
-    /// whose derived constructors the rule leaves alone.
+    /// counts as an interface only where it is written as a bare name, no file makes that name an alias, and every
+    /// declaration of it is an interface. Anything else (a type declared elsewhere, such as a framework's
+    /// <c>IOException</c>, a qualified name, an alias, a name declared both ways) counts as a class, whose derived
+    /// constructors the rule leaves alone.
     /// </summary>
-    private static Dictionary<string, bool> Interfaces(IEnumerable<SyntaxNode> roots) =>
-        roots.SelectMany(root => root.DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
+    private static Dictionary<string, bool> Interfaces(IEnumerable<SyntaxNode> roots)
+    {
+        var nodes = roots.SelectMany(root => root.DescendantNodes()).ToList();
+        var interfaces = nodes.OfType<BaseTypeDeclarationSyntax>()
             .GroupBy(type => type.Identifier.ValueText, StringComparer.Ordinal)
             .ToDictionary(
                 group => group.Key,
                 group => group.All(type => type is InterfaceDeclarationSyntax),
                 StringComparer.Ordinal);
+        var aliases = nodes.OfType<UsingDirectiveSyntax>()
+            .Select(directive => directive.Alias)
+            .OfType<NameEqualsSyntax>();
+        foreach (var alias in aliases)
+        {
+            interfaces[alias.Name.Identifier.ValueText] = false;
+        }
+
+        return interfaces;
+    }
 
     /// <summary>Whether a base-list type of that name is an interface.</summary>
     private static bool IsInterface(
