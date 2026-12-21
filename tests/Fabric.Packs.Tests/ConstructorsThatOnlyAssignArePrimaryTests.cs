@@ -13,8 +13,9 @@ namespace Fabric.Packs.Tests;
 /// parameters (a guard such as <c>Ensure.That(...)</c>, a computed value), one that chains to <c>this(...)</c>, one of a
 /// type with another constructor that does not chain to it, an empty one, and one that is not public: a primary
 /// constructor is public, so it would open a type that a private or internal constructor keeps to its factory
-/// (<c>SampleId.From</c>). A call to <c>base(...)</c> does not excuse one, since a primary constructor passes its
-/// parameters to the base as well. Options and settings types take no constructor parameters at all: their properties
+/// (<c>SampleId.From</c>). One of a type that derives from a class is left alone too (owner, #1024): the base
+/// constructor runs before an initializer would and may call an override that reads the member, so the conversion may
+/// change what it sees. An interface in the base list does not count. Options and settings types take no constructor parameters at all: their properties
 /// are <c>required</c> or have a default, are set with <c>init</c>, and are filled by an object initializer.
 /// </summary>
 public sealed class ConstructorsThatOnlyAssignArePrimaryTests
@@ -380,9 +381,21 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
 
                 public int Count { get; }
             }
+
+            public sealed class Implementing : IComparable<int>
+            {
+                private readonly int count;
+
+                public Implementing(int count)
+                {
+                    this.count = count;
+                }
+
+                public int CompareTo(int other) => count.CompareTo(other);
+            }
             """;
 
-        Findings([("Probe.cs", "Main", source)]).ShouldBe(["Probe.cs:5: Assigning", "Probe.cs:29: Derived"]);
+        Findings([("Probe.cs", "Main", source)]).ShouldBe(["Probe.cs:5: Assigning", $"Probe.cs:{ImplementingLine(source)}: Implementing"]);
     }
 
     /// <summary>
@@ -692,7 +705,6 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
         string[] findings =
         [
             $"{Probes}/ProbeAssigning.cs:7: ProbeAssigning",
-            $"{Probes}/ProbeDerived.cs:5: ProbeDerived",
         ];
         foreach (var finding in findings)
         {
@@ -704,6 +716,7 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
         output.ShouldNotContain("ProbeComputing.cs", customMessage: output);
         output.ShouldNotContain("ProbeOverloads.cs", customMessage: output);
         output.ShouldNotContain("ProbePrivate.cs", customMessage: output);
+        output.ShouldNotContain("ProbeDerived.cs", customMessage: output);
         output.ShouldNotContain("ProbeMutatingBase.cs", customMessage: output);
         output.ShouldNotContain("ProbeCallingBase.cs", customMessage: output);
         output.ShouldNotContain("ProbeSettable.cs", customMessage: output);
@@ -744,6 +757,9 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
             }
         }
     }
+
+    private static int ImplementingLine(string source) =>
+        source.Split('\n').ToList().FindIndex(line => line.Contains("public Implementing(", StringComparison.Ordinal)) + 1;
 
     private static SyntaxNode Parsed(string source) => CSharpSyntaxTree.ParseText(source, ParseOptions).GetRoot();
 
@@ -795,13 +811,13 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
 
         if (IsCopyConstructor(constructor)) return false;
 
+        if (parts.Any(DerivesFromAClass)) return false;
+
         var others = parts.SelectMany(part => part.Members.OfType<ConstructorDeclarationSyntax>())
             .Where(other => other != constructor && !other.Modifiers.Any(SyntaxKind.StaticKeyword));
         if (others.Any(other => other.Initializer is not { RawKind: (int)SyntaxKind.ThisConstructorInitializer })) return false;
 
         var parameters = constructor.ParameterList.Parameters.Select(parameter => parameter.Identifier.ValueText).ToHashSet(StringComparer.Ordinal);
-        if (constructor.Initializer is { } initializer && !PassesPlainValues(initializer)) return false;
-
         var members = Initializable(parts);
         List<ExpressionSyntax> expressions = constructor switch
         {
@@ -824,13 +840,22 @@ public sealed class ConstructorsThatOnlyAssignArePrimaryTests
         constructor is { Parent: RecordDeclarationSyntax, ParameterList.Parameters.Count: 1 };
 
     /// <summary>
-    /// Whether a call to <c>base(...)</c> passes only names and literals, by value. Anything else may change a
-    /// parameter before the body assigns it (<c>count++</c>, an assignment, a <c>ref</c> argument, a call or an
-    /// indexer on a struct parameter), and a member initializer would see the value from before it.
+    /// Whether the type derives from a class: the first type of its base list is not an interface, which by the
+    /// project's naming rule (CA1715) is <c>I</c> and a capital letter. Its base constructor runs before a member
+    /// initializer would and may call an override that reads the member, so the conversion could change what it sees.
     /// </summary>
-    private static bool PassesPlainValues(ConstructorInitializerSyntax initializer) =>
-        initializer.ArgumentList.Arguments.All(argument => argument.RefKindKeyword.IsKind(SyntaxKind.None)
-            && argument.Expression is IdentifierNameSyntax or LiteralExpressionSyntax);
+    private static bool DerivesFromAClass(TypeDeclarationSyntax type)
+    {
+        if (type is StructDeclarationSyntax || type.BaseList?.Types.FirstOrDefault() is not { } first) return false;
+
+        var name = first.Type switch
+        {
+            QualifiedNameSyntax qualified => qualified.Right.Identifier.ValueText,
+            SimpleNameSyntax simple => simple.Identifier.ValueText,
+            _ => string.Empty,
+        };
+        return !(name.Length > 1 && name[0] == 'I' && char.IsUpper(name[1]));
+    }
 
     private static HashSet<string> Initializable(IEnumerable<TypeDeclarationSyntax> parts)
     {
