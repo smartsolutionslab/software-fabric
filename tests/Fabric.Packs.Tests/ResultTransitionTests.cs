@@ -3,7 +3,7 @@ namespace Fabric.Packs.Tests;
 /// <summary>
 /// The transition API of ADR-0016 C5 (#921): for one minor release the union's results keep what typed-outcomes code
 /// calls, <c>Success(...)</c>, <c>Failure(...)</c>, <c>IsFailure</c> and <c>Error</c>, so that code builds on the union
-/// unchanged. The typed <c>Value</c> is not among them: the union declaration has a <c>Value</c> of its own (C5, O1).
+/// unchanged. The typed <c>Value</c> of <c>Result&lt;T, TError&gt;</c> comes with a part of its own (C5, O1).
 /// </summary>
 public sealed class ResultTransitionTests
 {

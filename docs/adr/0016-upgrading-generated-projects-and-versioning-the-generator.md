@@ -8,8 +8,8 @@ Amended (owner, 2026-11-22, #861): C2 also allows M5's dimensions to be
 changeable, see the note at C2 and ADR-0019. Amended (owner, 2026-12-09,
 #934): `fabric change --module` changes a module's style, depth and CQRS,
 C4 below. Amended (owner, 2026-12-09, #921): result style and absence become
-changeable through a transition release and a codemod, C5 below, with points
-still open.
+changeable through a transition release and a codemod, C5 below; the points
+the proposal left open are decided there (owner, 2026-12-22).
 **Date:** 2026-11-11
 
 ## Context
@@ -577,39 +577,45 @@ become `changeable`, under two conditions.
 A mark before that would let `fabric change` leave a project that does not
 build.
 
-### What the proposal leaves open
+### What the proposal left open, decided (owner, 2026-12-22)
 
-Building it showed that the proposal does not settle the following. The owner
-decides them; nothing that depends on one is built before that.
+Building it showed six points the proposal does not settle. The owner decided
+them on #921.
 
-- **O1. The typed `.Value`.** A union declaration already has a `Value`, an
-  `object?` (ADR-0022, D8), and one of its own in the body does not compile
-  (CS0102). So `.Value` cannot return the success's value on `Result<T>` or
-  `Result<T, TError>` as ADR-0022 D2 declares them.
+- **O1. The typed `.Value`: a deviation from ADR-0022 for one release.** A
+  union declaration already has a `Value`, an `object?` (ADR-0022, D8), and
+  one of its own in the body does not compile (CS0102). For 0.13.0 only,
+  `Result<T, TError>` is therefore a `[Union]` struct written by hand, whose
+  `Value` is the success's, typed. It still converts from either case and is
+  switched on exhaustively. This deviates from ADR-0022 D2 and D8, which say
+  so. `Result<T>` stays the declaration of D2, its `Value` an `object?`.
 - **O2. The suppressions.** A public `Option<T>` breaks CA1716, and
-  `Option<T>.Some(...)` and `Result<T, TError>.Success(...)` break CA1000. The
-  `option` and `typed-outcomes` packs switch both off with a `#pragma` in the
-  Kernel; the `nullable` and `union` packs have none.
-- **O3. The rules that refuse old code.** `HandlersReturnResults` names a
-  handler returning `Result<T, ApiError>`, and `AbsenceIsANullableReference`
-  every `Option<T>`; both fail at once. A changed project cannot pass its
-  tests while they do.
-- **O4. The old API beyond the list.** Moved code also uses `IsSuccess`,
-  `Match`, `MapError`, `ToHttpResult()` on a `Result<T, ApiError>`, a `switch`
-  on `SuccessOutcome<T>` and `FailureOutcome<TError>`, and `HasValue` and
-  `Value` on what a generated store now returns as `T?`.
-- **O5. The codemod's form and reach.** Tool or analyzer; whether
-  `fabric change` runs it; and whether it rewrites `Option<T>` signatures too:
-  `o is not { } v` on an `Option<T>` does not compile (CS8518), so the third
-  shape needs its declaration to become `T?` first.
-- **O6. Which changes the mark allows, and until when.** `changeable: true`
-  allows every direction (`union` to `minimal`, `nullable` to `option`), and
-  the transition covers one each. Once 0.14.0 removes the transition API, the
-  mark no longer meets its first condition.
+  `Option<T>.Some(...)` and `Result<T, TError>.Success(...)` break CA1000.
+  `#pragma` for these two is allowed in the transition files only, until those
+  files go in 0.14.0. The rule against suppressions stands everywhere else.
+- **O3. The rules that refuse old code.** What `HandlersReturnResults` finds
+  in a handler returning `Result<T, ApiError>`, and
+  `AbsenceIsANullableReference` in an `Option<T>`, goes to the counting rule,
+  which only reports until 0.14.0 (ADR-0021). Their other findings still fail.
+- **O4. The old API beyond the list.** `IsSuccess`, `Match`, `MapError`,
+  `ToHttpResult()` on a `Result<T, ApiError>`, and `HasValue` and `Value` on a
+  `T?` stay too. A `switch` on `SuccessOutcome<T>` and `FailureOutcome<TError>`
+  stays a compile error, which names each place.
+- **O5. The codemod is a command of its own in the tool,** so its diff can be
+  reviewed alone; `fabric change` does not run it, and no generated project
+  carries it (E4). It rewrites `Option<T>` signatures too: `o is not { } v`
+  on an `Option<T>` does not compile (CS8518) until its declaration is `T?`.
+- **O6. The mark allows two changes:** `typed-outcomes` to `union` and
+  `option` to `nullable`. `changeable-from`, today a module dimension's (C4),
+  is allowed on a project dimension for that. The mark goes with the
+  transition API in 0.14.0; a later project goes through 0.13.0.
+
+The transition API does not ship in 0.12.0: it merges after the `v0.12.0` tag
+and the version bump to 0.13.0-dev (#998).
 
 ### As built
 
-- **The part of the old API that depends on none of them** is
+- **The first part of the old API**, which needs none of O1 to O4, is
   `src/Kernel/ResultTransition.cs` of the `union` pack: `Success(value)` and
   `Failure(error)`, imported everywhere with `using static` as
   `typed-outcomes` imports its own, return the case itself, which converts
