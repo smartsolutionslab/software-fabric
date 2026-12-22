@@ -33,6 +33,43 @@ public class ResultTransitionTests
         {{ `domain.Error` | should_be `Overdue` }};
     }
 
+    {{ test_attribute }}
+    public void A_domain_result_has_the_value_of_a_success_and_refuses_it_of_a_failure()
+    {
+        var success = Result<int, DomainError>.Success(42);
+        var failure = Result<int, DomainError>.Failure(Overdue);
+
+        {{ `success.IsSuccess` | should_be_true }};
+        {{ `success.Value` | should_be `42` }};
+        {{ `failure.IsSuccess` | should_be_false }};
+        {{ should_throw `InvalidOperationException` `() => failure.Value` }};
+    }
+
+    {{ test_attribute }}
+    public void Match_takes_the_branch_of_the_case_the_result_holds()
+    {
+        Result<int> result = 42;
+        Result<int> failed = NotFound;
+
+        {{ `result.IsSuccess` | should_be_true }};
+        {{ `result.Match(value => value + 1, _ => 0)` | should_be `43` }};
+        {{ `failed.Match(value => value + 1, _ => 0)` | should_be `0` }};
+        {{ `Result<int, DomainError>.Success(42).Match(value => value + 1, _ => 0)` | should_be `43` }};
+        {{ `Result<int, DomainError>.Failure(Overdue).Match(value => value + 1, _ => 0)` | should_be `0` }};
+    }
+
+    {{ test_attribute }}
+    public void Map_error_translates_a_failure_and_keeps_a_success()
+    {
+        Result<int> result = 42;
+        Result<int> failed = NotFound;
+
+        {{ `result.MapError(error => error.Code).Value` | should_be `42` }};
+        {{ `failed.MapError(error => error.Code).Error` | should_be `"billing.invoice-not-found"` }};
+        {{ `Result<int, DomainError>.Success(42).MapError(error => error.Code).Value` | should_be `42` }};
+        {{ `Result<int, DomainError>.Failure(Overdue).MapError(error => error.Code).Error` | should_be `"billing.invoice-overdue"` }};
+    }
+
     private sealed record InvoiceNotFound() : ApiError(
         "billing.invoice-not-found",
         "No such invoice.",

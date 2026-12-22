@@ -615,15 +615,24 @@ and the version bump to 0.13.0-dev (#998).
 
 ### As built
 
-- **The first part of the old API**, which needs none of O1 to O4, is
-  `src/Kernel/ResultTransition.cs` of the `union` pack: `Success(value)` and
-  `Failure(error)`, imported everywhere with `using static` as
-  `typed-outcomes` imports its own, return the case itself, which converts
-  into the result; `IsFailure` and `Error` are extension members of
-  `Result<T>` and `Result<T, TError>`. The union declarations stay as
-  ADR-0022 D2 has them, and removing the API is deleting that file, its test
-  and the import.
-- Every `union` project has it, a new one too: C3 promises that a changed
+- **The results.** `src/Kernel/ResultTransition.cs` of the `union` pack holds
+  `Success(value)` and `Failure(error)`, imported everywhere with
+  `using static` as `typed-outcomes` imports its own: they return the case
+  itself, which converts into the result. It also gives `Result<T>` the
+  members it had, but no typed `Value`. `Result<T, TError>` is the struct of
+  O1, `src/Kernel/Result{T,TError}.cs`, with every old member of its own;
+  only its two factories need a `#pragma` (CA1000, O2). Conversion operators
+  beside the union's `Create` keep #817's constrained calls out of code whose
+  value is not typed as an interface.
+- **The HTTP answers** of a `Result<T, ApiError>` are
+  `ResultTransitionHttpExtensions.cs` of the `errors: result` pack, written
+  only with `union`.
+- **Removing it in 0.14.0** is deleting these files, the test and the import,
+  and writing `Result<T, TError>` as the declaration of ADR-0022 D2 again.
+- **Still to come, with 0.13.0-dev (#998):** `Option<T>` over `T?`, and the
+  counting rule with O3's findings. A report-only gate may name the next minor
+  release at most (ADR-0021), so none can name 0.14.0 before.
+- Every `union` project has them, a new one too: C3 promises that a changed
   project equals a fresh one.
 
 ## Consequences

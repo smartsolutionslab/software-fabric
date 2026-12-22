@@ -1,6 +1,7 @@
 option: backend.result-style.union
 files:
   - { template: templates/Result.cs.sbn, target: src/Kernel/Result.cs }
+  # Written by hand for 0.13.0 alone, with the old API's members; 0.14.0 declares it as ADR-0022 D2 does (ADR-0016 C5 O1, #942).
   - { template: templates/ResultOfTError.cs.sbn, target: "src/Kernel/Result{T,TError}.cs" }
   - { template: templates/ApiError.cs.sbn, target: src/Kernel/ApiError.cs }
   - { template: templates/DomainFailure.cs.sbn, target: src/Kernel/DomainFailure.cs }
