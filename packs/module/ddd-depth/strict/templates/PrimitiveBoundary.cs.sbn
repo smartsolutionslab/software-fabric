@@ -110,9 +110,9 @@ public static class PrimitiveBoundary
         while (changed)
         {
             changed = false;
-            foreach (var use in uses.Where(use => recurring.Contains(use.From)))
+            foreach (var (_, _, to, _, _) in uses.Where(use => recurring.Contains(use.From)))
             {
-                changed |= recurring.Add(use.To);
+                changed |= recurring.Add(to);
             }
         }
 
@@ -168,11 +168,11 @@ public static class PrimitiveBoundary
         {
             if (current == goal) return true;
 
-            foreach (var use in uses.Where(use => (use.From, use.FromPosition) == current))
+            foreach (var (_, _, to, toPosition, _) in uses.Where(use => (use.From, use.FromPosition) == current))
             {
-                if (reached.Add((use.To, use.ToPosition)))
+                if (reached.Add((to, toPosition)))
                 {
-                    pending.Enqueue((use.To, use.ToPosition));
+                    pending.Enqueue((to, toPosition));
                 }
             }
         }

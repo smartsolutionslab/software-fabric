@@ -136,7 +136,7 @@ public sealed class RequestTool : McpServerTool
         where T : notnull =>
         result switch
         {
-            ApiError error => Failed($"{error.Code}: {error.Message}"),
+            ApiError(var code, var message, _) => Failed($"{code}: {message}"),
             T value => Succeeded(value),
         };
 {{~ else ~}}
@@ -152,7 +152,7 @@ public sealed class RequestTool : McpServerTool
         }
 
         var error = Read(result, nameof(Result<object, object>.Error));
-        return Failed(error is ApiError apiError ? $"{apiError.Code}: {apiError.Message}" : JsonSerializer.Serialize(
+        return Failed(error is ApiError(var code, var message, _) ? $"{code}: {message}" : JsonSerializer.Serialize(
             error,
             error.GetType(),
             Json));
