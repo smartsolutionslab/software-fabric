@@ -12,12 +12,20 @@ namespace Fabric.Core.Codemod;
 /// </summary>
 internal sealed class ErrorTypePlan
 {
+    private const string Unreadable = "comes from a call this command cannot read";
+
+    /// <summary>What reads the same of a result with and without its error type, whatever its value.</summary>
+    private static readonly string[] SameOnBoth = ["IsSuccess", "IsFailure", "Error"];
+
     private readonly SourceSet sources;
 
     private readonly Dictionary<ITypeSymbol, TypeGroup> groups = new(SymbolEqualityComparer.Default);
 
     /// <summary>The groups that change together, each under one of them.</summary>
     private readonly Dictionary<TypeGroup, TypeGroup> together = [];
+
+    /// <summary>Uses of a member by its name alone, of a value whose type is not known.</summary>
+    private readonly List<(ExpressionSyntax Use, string Name)> unknown = [];
 
     private ErrorTypePlan(SourceSet sources) => this.sources = sources;
 
@@ -27,6 +35,14 @@ internal sealed class ErrorTypePlan
         foreach (var tree in sources.Trees.Where(tree => !sources.IsWrittenByFabric(tree)))
         {
             plan.Read(sources.Model(tree), [.. tree.GetRoot().DescendantNodes()], sources.IsEditable(tree));
+        }
+
+        foreach (var (use, name) in plan.unknown)
+        {
+            foreach (var group in plan.groups.Values.Where(group => group.Declared.Contains(name)))
+            {
+                group.Block(use, Unreadable);
+            }
         }
 
         plan.Inactive();
@@ -75,6 +91,11 @@ internal sealed class ErrorTypePlan
             else
             {
                 Use(model, expression);
+            }
+
+            if (symbol is null && expression is InvocationExpressionSyntax or BaseObjectCreationExpressionSyntax or MemberAccessExpressionSyntax { Parent: not InvocationExpressionSyntax })
+            {
+                Unresolved(model, expression);
             }
 
             if (symbol is not null && expression is SimpleNameSyntax)
@@ -343,6 +364,68 @@ internal sealed class ErrorTypePlan
         {
             Member(model, group, value, binding, binding.Name);
         }
+    }
+
+    /// <summary>
+    /// A call that is given something of a package does not resolve, and what it returns has no type here: a result among it
+    /// would be read without this command seeing it.
+    /// </summary>
+    private void Unresolved(SemanticModel model, ExpressionSyntax expression)
+    {
+        ArgumentSyntax[] arguments = [.. (expression as InvocationExpressionSyntax)?.ArgumentList.Arguments ?? (expression as BaseObjectCreationExpressionSyntax)?.ArgumentList?.Arguments ?? []];
+        ISymbol[] candidates = [.. model.GetSymbolInfo(expression).CandidateSymbols, .. expression is InvocationExpressionSyntax call ? model.GetMemberGroup(call.Expression) : []];
+        if (arguments.FirstOrDefault(argument => IsUnknown(model, argument.Expression)) is { } given)
+        {
+            foreach (var value in candidates.OfType<IMethodSymbol>().SelectMany(method => method.Parameters).SelectMany(parameter => ResultsIn(parameter.Type)).ToArray())
+            {
+                Group(value).Block(given.Expression, Unreadable);
+            }
+        }
+
+        if (!IsUnknown(model, expression) || IsReadTheSame(model, expression))
+        {
+            return;
+        }
+
+        IEnumerable<ITypeSymbol> returned = candidates.Length > 0
+            ? candidates.SelectMany(candidate => TypesOf(candidate).Take(1)).SelectMany(ResultsIn)
+            : arguments.Select(argument => model.GetTypeInfo(argument.Expression).Type).OfType<ITypeSymbol>().SelectMany(type => type.AllInterfaces).SelectMany(ResultsIn);
+        foreach (var value in returned.ToArray())
+        {
+            Group(value).Block(expression, Unreadable);
+        }
+
+        var member = expression is InvocationExpressionSyntax invoked ? invoked.Expression : expression;
+        if (candidates.Length == 0 && member is MemberAccessExpressionSyntax access)
+        {
+            unknown.Add((expression, access.Name.Identifier.ValueText));
+        }
+    }
+
+    /// <summary>Whether an expression is of a type this command does not know, other than one that has none by itself.</summary>
+    private static bool IsUnknown(SemanticModel model, ExpressionSyntax expression) =>
+        model.GetTypeInfo(expression).Type is null or { TypeKind: TypeKind.Error } &&
+        expression is not (AnonymousFunctionExpressionSyntax or LiteralExpressionSyntax or ImplicitObjectCreationExpressionSyntax or CollectionExpressionSyntax);
+
+    /// <summary>Whether nothing but what reads the same on both results is read of what the expression gives.</summary>
+    private static bool IsReadTheSame(SemanticModel model, ExpressionSyntax expression)
+    {
+        ExpressionSyntax read = expression;
+        while (read.Parent is AwaitExpressionSyntax or ParenthesizedExpressionSyntax)
+        {
+            read = (ExpressionSyntax)read.Parent;
+        }
+
+        return read.Parent switch
+        {
+            ExpressionStatementSyntax => true,
+            MemberAccessExpressionSyntax access => access.Expression == read && SameOnBoth.Contains(access.Name.Identifier.ValueText),
+            EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax { Parent.Parent: LocalDeclarationStatementSyntax } local } =>
+                Syntax.MemberOf(local).DescendantNodes().OfType<IdentifierNameSyntax>()
+                    .Where(name => name.Identifier.ValueText == local.Identifier.ValueText && SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(name).Symbol, model.GetDeclaredSymbol(local)))
+                    .All(name => name.Parent is MemberAccessExpressionSyntax access && access.Expression == name && SameOnBoth.Contains(access.Name.Identifier.ValueText)),
+            _ => false,
+        };
     }
 
     private static void Member(SemanticModel model, TypeGroup group, ITypeSymbol value, ExpressionSyntax use, SimpleNameSyntax name)
