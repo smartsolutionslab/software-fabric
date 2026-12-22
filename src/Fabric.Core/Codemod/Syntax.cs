@@ -1,0 +1,57 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
+
+namespace Fabric.Core.Codemod;
+
+/// <summary>What the two passes ask of a piece of syntax.</summary>
+internal static class Syntax
+{
+    private const int ShownLength = 80;
+
+    public static OldUse Left(SyntaxNode node, string reason) =>
+        new(node.SyntaxTree.FilePath, node.GetLocation().GetLineSpan().StartLinePosition.Line + 1, reason);
+
+    /// <summary>The code as a report quotes it: on one line, cut when long.</summary>
+    public static string Shown(SyntaxNode node)
+    {
+        var text = string.Join(' ', node.ToString().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return text.Length > ShownLength ? text[..ShownLength] + "..." : text;
+    }
+
+    /// <summary>
+    /// The edits that leave only <paramref name="kept"/> of <paramref name="whole"/>, or nothing when a comment would go
+    /// with the rest.
+    /// </summary>
+    public static IReadOnlyList<TextChange>? Unwrap(SyntaxNode whole, SyntaxNode kept, string before = "", string after = "")
+    {
+        var dropped = whole.DescendantTrivia().Where(trivia => whole.Span.Contains(trivia.Span) && !kept.Span.Contains(trivia.Span));
+        return dropped.All(trivia => trivia.IsKind(SyntaxKind.WhitespaceTrivia) || trivia.IsKind(SyntaxKind.EndOfLineTrivia))
+            ? [new(TextSpan.FromBounds(whole.SpanStart, kept.SpanStart), before), new(TextSpan.FromBounds(kept.Span.End, whole.Span.End), after)]
+            : null;
+    }
+
+    /// <summary>Whether any expression may stand where <paramref name="expression"/> stands, without parentheses.</summary>
+    public static bool TakesAnyExpression(SyntaxNode expression) => expression.Parent switch
+    {
+        ReturnStatementSyntax or ArrowExpressionClauseSyntax or ArgumentSyntax or EqualsValueClauseSyntax or SwitchExpressionArmSyntax
+            or ParenthesizedExpressionSyntax or YieldStatementSyntax => true,
+        LambdaExpressionSyntax lambda => lambda.Body == expression,
+        AssignmentExpressionSyntax assignment => assignment.Right == expression,
+        ConditionalExpressionSyntax conditional => conditional.Condition != expression,
+        _ => false,
+    };
+
+    public static bool IsPrimary(ExpressionSyntax expression) =>
+        expression is IdentifierNameSyntax or MemberAccessExpressionSyntax or InvocationExpressionSyntax or LiteralExpressionSyntax
+            or ElementAccessExpressionSyntax or ParenthesizedExpressionSyntax or ObjectCreationExpressionSyntax or ThisExpressionSyntax;
+
+    /// <summary>Whether the statement is, or is a block of, one <c>return</c>.</summary>
+    public static bool IsOneReturn(StatementSyntax statement) =>
+        statement is ReturnStatementSyntax or BlockSyntax { Statements: [ReturnStatementSyntax] };
+
+    /// <summary>The member or accessor the code belongs to, whose names a new local must not take.</summary>
+    public static SyntaxNode MemberOf(SyntaxNode node) =>
+        node.Ancestors().FirstOrDefault(ancestor => ancestor is MemberDeclarationSyntax and not GlobalStatementSyntax) ?? node.SyntaxTree.GetRoot();
+}

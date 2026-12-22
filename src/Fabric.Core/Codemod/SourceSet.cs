@@ -1,0 +1,130 @@
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Text;
+
+namespace Fabric.Core.Codemod;
+
+/// <summary>
+/// The project's sources compiled as one assembly, against the running runtime only. Every type the project declares
+/// resolves; a type of one of its packages does not.
+/// </summary>
+internal sealed class SourceSet
+{
+    private static readonly string[] ImplicitUsings =
+    [
+        "System", "System.Collections.Generic", "System.IO", "System.Linq", "System.Net.Http", "System.Threading", "System.Threading.Tasks",
+    ];
+
+    private static readonly CSharpParseOptions ParseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
+
+    private static readonly Lazy<ImmutableArray<MetadataReference>> Runtime = new(ReadRuntime);
+
+    private readonly CSharpCompilation compilation;
+
+    private readonly IReadOnlyList<SourceFile> files;
+
+    private SourceSet(CSharpCompilation compilation, IReadOnlyList<SourceFile> files, string kernel)
+    {
+        this.compilation = compilation;
+        this.files = files;
+        Kernel = new KernelTypes(compilation, kernel);
+        Trees = [.. compilation.SyntaxTrees.Skip(1)];
+    }
+
+    public KernelTypes Kernel { get; }
+
+    /// <summary>The sources' trees, ordered by path.</summary>
+    public IReadOnlyList<SyntaxTree> Trees { get; }
+
+    public static SourceSet Compile(RewriteRequest request)
+    {
+        SourceFile[] files = [.. request.Files.OrderBy(file => file.Path, StringComparer.Ordinal)];
+        var usings = string.Concat(ImplicitUsings.Concat(request.GlobalUsings).Distinct(StringComparer.Ordinal).Select(name => $"global using {name};\n"));
+        var compilation = CSharpCompilation.Create(
+            "Sources",
+            [Parse(usings, "GlobalUsings"), .. files.Select(file => Parse(file.Text, file.Path))],
+            Runtime.Value,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable, allowUnsafe: true));
+        return new SourceSet(compilation, files, request.RootNamespace + ".Kernel");
+    }
+
+    public SemanticModel Model(SyntaxTree tree) => compilation.GetSemanticModel(tree);
+
+    public bool IsEditable(SyntaxTree tree) => files[Index(tree.FilePath)].Editable;
+
+    public bool IsWrittenByFabric(SyntaxTree tree) => files[Index(tree.FilePath)].WrittenByFabric;
+
+    /// <summary>Whether a value of one type is one of the other without a conversion the project defines: the same, a base or an interface.</summary>
+    public bool IsOne(ITypeSymbol type, ITypeSymbol of)
+    {
+        var conversion = compilation.ClassifyConversion(type, of);
+        return conversion.IsImplicit && (conversion.IsIdentity || conversion.IsReference || conversion.IsBoxing);
+    }
+
+    /// <summary>These sources with the units' edits made.</summary>
+    public SourceSet With(IReadOnlyList<RewriteUnit> units)
+    {
+        var edited = compilation;
+        var changed = files.ToArray();
+        foreach (var edits in units.SelectMany(unit => unit.Edits).GroupBy(edit => edit.Path, edit => edit.Change, StringComparer.Ordinal))
+        {
+            var index = Index(edits.Key);
+            var text = SourceText.From(files[index].Text).WithChanges(edits.OrderBy(change => change.Span)).ToString();
+            changed[index] = files[index] with { Text = text };
+            edited = edited.ReplaceSyntaxTree(Trees[index], Parse(text, edits.Key));
+        }
+
+        return new SourceSet(edited, changed, Kernel.Namespace);
+    }
+
+    public IReadOnlyList<SourceFile> ChangedSince(SourceSet before) =>
+        [.. files.Where((file, index) => file.Text != before.files[index].Text)];
+
+    /// <summary>
+    /// The compiler's errors and nullable warnings (which a project's build fails on), by file and id, in the order of the
+    /// files.
+    /// </summary>
+    public ILookup<(string Path, string Id), Diagnostic> Problems() =>
+        compilation.GetDiagnostics()
+            .Where(diagnostic => diagnostic.Location.SourceTree is not null &&
+                (diagnostic.Severity == DiagnosticSeverity.Error || diagnostic.Id.StartsWith("CS86", StringComparison.Ordinal) || diagnostic.Id.StartsWith("CS87", StringComparison.Ordinal)))
+            .OrderBy(diagnostic => diagnostic.Location.SourceTree!.FilePath, StringComparer.Ordinal)
+            .ThenBy(diagnostic => diagnostic.Location.SourceSpan)
+            .ThenBy(diagnostic => diagnostic.Id, StringComparer.Ordinal)
+            .ToLookup(diagnostic => (diagnostic.Location.SourceTree!.FilePath, diagnostic.Id));
+
+    private static SyntaxTree Parse(string text, string path) => CSharpSyntaxTree.ParseText(text, ParseOptions, path);
+
+    /// <summary>The runtime's own assemblies, not the tool's, which the host also lists as trusted.</summary>
+    private static ImmutableArray<MetadataReference> ReadRuntime()
+    {
+        var runtime = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
+        return
+        [
+            .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
+                .Split(Path.PathSeparator)
+                .Where(path => Path.GetDirectoryName(path) == runtime)
+                .Order(StringComparer.Ordinal)
+                .Select(path => MetadataReference.CreateFromFile(path)),
+        ];
+    }
+
+    private int Index(string path)
+    {
+        var (low, high) = (0, files.Count - 1);
+        while (low <= high)
+        {
+            var middle = (low + high) / 2;
+            var order = string.CompareOrdinal(files[middle].Path, path);
+            if (order == 0)
+            {
+                return middle;
+            }
+
+            (low, high) = order < 0 ? (middle + 1, high) : (low, middle - 1);
+        }
+
+        throw new ArgumentException($"{path} is not one of the sources.", nameof(path));
+    }
+}

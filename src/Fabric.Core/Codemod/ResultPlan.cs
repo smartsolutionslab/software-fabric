@@ -1,0 +1,210 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
+
+namespace Fabric.Core.Codemod;
+
+/// <summary>
+/// The two shapes of code written for <c>typed-outcomes</c>: <c>return Success(x)</c> becomes <c>return x</c>, and
+/// <c>if (r.IsFailure) return Failure(r.Error)</c> becomes <c>if (r is ApiError error) return error</c>.
+/// </summary>
+internal sealed class ResultPlan
+{
+    private static readonly string[] OldMembers = ["IsFailure", "IsSuccess", "Error", "Match", "MapError"];
+
+    private readonly SourceSet sources;
+
+    private readonly SemanticModel model;
+
+    private readonly SyntaxNode root;
+
+    private readonly FreeNames names = new();
+
+    private readonly List<TextChange> edits = [];
+
+    private readonly List<OldUse> left = [];
+
+    private readonly HashSet<SyntaxNode> settled = [];
+
+    private ResultPlan(SourceSet sources, SyntaxTree tree)
+    {
+        this.sources = sources;
+        model = sources.Model(tree);
+        root = tree.GetRoot();
+    }
+
+    public static RewritePlan Of(SourceSet sources)
+    {
+        List<RewriteUnit> units = [];
+        List<OldUse> left = [];
+        foreach (var tree in sources.Trees.Where(sources.IsEditable))
+        {
+            var plan = new ResultPlan(sources, tree);
+            plan.Failures();
+            plan.Outcomes();
+            plan.Members();
+            left.AddRange(plan.left);
+            if (plan.edits.Count > 0)
+            {
+                units.Add(new RewriteUnit("this file's results", [.. plan.edits.Select(edit => (tree.FilePath, edit))]));
+            }
+        }
+
+        return new RewritePlan(units, left);
+    }
+
+    private void Failures()
+    {
+        foreach (var access in root.DescendantNodes().OfType<MemberAccessExpressionSyntax>().Where(access => access.Name.Identifier.ValueText == "IsFailure"))
+        {
+            if (sources.Kernel.ResultOf(model.GetTypeInfo(access.Expression).Type) is not var (value, error))
+            {
+                continue;
+            }
+
+            settled.Add(access);
+            if (access.Parent is not IfStatementSyntax { Else: null } guard || guard.Condition != access ||
+                access.Expression is not IdentifierNameSyntax name || !Syntax.IsOneReturn(guard.Statement) ||
+                model.GetSymbolInfo(name).Symbol is not { Kind: SymbolKind.Local or SymbolKind.Parameter } symbol)
+            {
+                left.Add(Syntax.Left(access, $"`{Syntax.Shown(access)}` is not `if (result.IsFailure) return ...;` on a local or parameter; match the error with `is` or `switch`."));
+                continue;
+            }
+
+            if (!AreApart(value, error))
+            {
+                left.Add(Syntax.Left(access, $"`{Syntax.Shown(access)}`: `{Syntax.Shown(name)} is {error.ToMinimalDisplayString(model, access.SpanStart)}` could be either case, since a {value.ToMinimalDisplayString(model, access.SpanStart)} may be one too."));
+                continue;
+            }
+
+            MatchFailure(access, name, symbol, guard.Statement, error);
+        }
+    }
+
+    private void MatchFailure(MemberAccessExpressionSyntax condition, IdentifierNameSyntax result, ISymbol symbol, StatementSyntax body, ITypeSymbol error)
+    {
+        MemberAccessExpressionSyntax[] reads =
+        [
+            .. body.DescendantNodes().OfType<MemberAccessExpressionSyntax>().Where(access =>
+                access.Name.Identifier.ValueText == "Error" && SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(access.Expression).Symbol, symbol)),
+        ];
+        var pattern = $"{result.Identifier.Text} is {error.ToMinimalDisplayString(model, condition.SpanStart)}";
+        if (reads.Length > 0)
+        {
+            var name = names.Take(condition, "error", $"{result.Identifier.ValueText}Error");
+            pattern += $" {name}";
+            edits.AddRange(reads.Select(read => new TextChange(read.Span, name)));
+            settled.UnionWith(reads);
+        }
+
+        edits.Add(new TextChange(condition.Span, pattern));
+    }
+
+    private void Outcomes()
+    {
+        foreach (var call in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
+        {
+            var method = model.GetSymbolInfo(call).Symbol as IMethodSymbol;
+            var spelledOut = sources.Kernel.IsResultFactory(method);
+            if (!spelledOut && !sources.Kernel.IsOutcome(method))
+            {
+                continue;
+            }
+
+            settled.Add(call.Expression);
+            var argument = call.ArgumentList.Arguments[0].Expression;
+            var reason = spelledOut ? WhyNotConverted(call, method!, argument) : WhyNotItsArgument(call, method!, argument);
+            if (reason is null && Syntax.Unwrap(call, argument) is { } unwrapped)
+            {
+                edits.AddRange(unwrapped);
+            }
+            else
+            {
+                left.Add(Syntax.Left(call, $"`{Syntax.Shown(call)}` {reason ?? "holds a comment that would go with it."}"));
+            }
+        }
+    }
+
+    /// <summary><c>Success(x)</c> gives back <c>x</c>, so <c>x</c> stands for it anywhere, if it has a type without the call.</summary>
+    private string? WhyNotItsArgument(InvocationExpressionSyntax call, IMethodSymbol method, ExpressionSyntax argument)
+    {
+        if (model.GetTypeInfo(argument).Type is not { } type || argument is ImplicitObjectCreationExpressionSyntax || argument.IsKind(SyntaxKind.DefaultLiteralExpression))
+        {
+            return "gives its value a type; it has no type of its own.";
+        }
+
+        var stated = method.Parameters[0].Type;
+        if (call.Expression.DescendantNodesAndSelf().OfType<GenericNameSyntax>().Any() && !sources.IsOne(type, stated))
+        {
+            return $"gives its value the type {stated.ToMinimalDisplayString(model, call.SpanStart)}.";
+        }
+
+        return Syntax.TakesAnyExpression(call) ? null : "is not returned, passed or assigned.";
+    }
+
+    /// <summary><c>Result&lt;T, TError&gt;.Success(x)</c> has the result's type, so <c>x</c> stands for it only where that type is stated.</summary>
+    private string? WhyNotConverted(InvocationExpressionSyntax call, IMethodSymbol method, ExpressionSyntax argument)
+    {
+        if (!IsReturnedAs(call, method.ContainingType))
+        {
+            return "is not returned from a method that states the same result type.";
+        }
+
+        var (value, error) = sources.Kernel.ResultOf(method.ContainingType)!.Value;
+        if (model.GetTypeInfo(argument).Type is not { TypeKind: not TypeKind.Error } type || argument is ImplicitObjectCreationExpressionSyntax || argument.IsKind(SyntaxKind.DefaultLiteralExpression))
+        {
+            return "gives its value a type; it has no type of its own.";
+        }
+
+        var (own, other) = method.Name == "Success" ? (value, error) : (error, value);
+        return sources.IsOne(type, own) && AreApart(value, error) && !sources.IsOne(type, other)
+            ? null
+            : "holds a value that could be either case of the result.";
+    }
+
+    /// <summary>Whether the expression is what a method, accessor or local function returns, and that is <paramref name="type"/>, awaited or not.</summary>
+    private bool IsReturnedAs(SyntaxNode expression, ITypeSymbol type)
+    {
+        while (expression.Parent is ConditionalExpressionSyntax or ParenthesizedExpressionSyntax or SwitchExpressionArmSyntax or SwitchExpressionSyntax && Syntax.TakesAnyExpression(expression))
+        {
+            expression = expression.Parent is SwitchExpressionArmSyntax arm ? arm.Parent! : expression.Parent;
+        }
+
+        if (expression.Parent is not (ReturnStatementSyntax or ArrowExpressionClauseSyntax) ||
+            expression.Ancestors().FirstOrDefault(ancestor => ancestor is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or MemberDeclarationSyntax or AccessorDeclarationSyntax) is AnonymousFunctionExpressionSyntax)
+        {
+            return false;
+        }
+
+        var returned = model.GetEnclosingSymbol(expression.SpanStart) switch
+        {
+            IMethodSymbol { IsAsync: true, ReturnType: INamedTypeSymbol { TypeArguments: [var awaited] } } => awaited,
+            IMethodSymbol method => method.ReturnType,
+            _ => null,
+        };
+        return SymbolEqualityComparer.Default.Equals(returned, type);
+    }
+
+    /// <summary>Whether a value can never be matched as the error, nor an error as the value: both known, neither the other's base.</summary>
+    private bool AreApart(ITypeSymbol value, ITypeSymbol error) =>
+        value.TypeKind is not (TypeKind.Error or TypeKind.TypeParameter) && error.TypeKind is not (TypeKind.Error or TypeKind.TypeParameter) &&
+        !sources.IsOne(value, error) && !sources.IsOne(error, value);
+
+    /// <summary>What else of the old API is read of a result: named, never rewritten.</summary>
+    private void Members()
+    {
+        foreach (var access in root.DescendantNodes().OfType<MemberAccessExpressionSyntax>().Where(access => !settled.Contains(access)))
+        {
+            var name = access.Name.Identifier.ValueText;
+            if ((OldMembers.Contains(name) || (name == "Value" && ReadsTypedValue(access))) && sources.Kernel.ResultOf(model.GetTypeInfo(access.Expression).Type) is not null)
+            {
+                left.Add(Syntax.Left(access, $"`{Syntax.Shown(access)}` is the old API; match the result with `is` or `switch`."));
+            }
+        }
+    }
+
+    /// <summary>A union's own <c>Value</c> is an <c>object?</c>; one of the success's type is the old API's.</summary>
+    private bool ReadsTypedValue(MemberAccessExpressionSyntax access) =>
+        model.GetSymbolInfo(access).Symbol is IPropertySymbol { Type.SpecialType: not SpecialType.System_Object };
+}

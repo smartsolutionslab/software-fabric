@@ -1,0 +1,230 @@
+using Fabric.Core.Codemod;
+
+namespace Fabric.Core.Tests.Codemod;
+
+/// <summary>
+/// The codemod of ADR-0016 C5 (#921): the three shapes of code written for <c>typed-outcomes</c> and <c>option</c>, and
+/// the <c>Option&lt;T&gt;</c> signatures, each rewritten where the sources decide what it means, and left and named where
+/// they do not.
+/// </summary>
+public sealed class OldApiRewriterTests
+{
+    private const string Path = "src/Modules/Billing/Billing.Application/Payments.cs";
+
+    private const string Header = """
+        using System;
+        using System.Collections.Generic;
+        using System.Net;
+        using System.Threading.Tasks;
+
+        namespace Shop.Modules.Billing;
+
+        public sealed record Invoice(string Number, int Total);
+        public sealed record NotFound() : ApiError("billing.not-found", "No such invoice.", HttpStatusCode.NotFound);
+        public sealed record Paid() : DomainError("billing.paid", "It is paid already.");
+        public interface IInvoices { Task<Invoice?> FindAsync(int id); }
+
+        public sealed class Payments(IInvoices invoices)
+        {
+            private static Result<int, DomainError> Pay(bool paid) => paid ? new Paid() : 1;
+            private static Result<Invoice> Find(bool any) => any ? new Invoice("1", 1) : new NotFound();
+            private readonly IInvoices invoices = invoices;
+
+        """;
+
+    [Theory]
+    // return Success(x), return Failure(e)
+    [InlineData("Result<int> A() { return Success(1); }", "Result<int> A() { return 1; }")]
+    [InlineData("Result<int> A() { return Failure(new NotFound()); }", "Result<int> A() { return new NotFound(); }")]
+    [InlineData("Result<int> A() => Success(1 + 2);", "Result<int> A() => 1 + 2;")]
+    [InlineData("async Task<Result<Unit>> A() { await Task.Yield(); return Success(Unit.Value); }", "async Task<Result<Unit>> A() { await Task.Yield(); return Unit.Value; }")]
+    [InlineData("Result<int> A(bool b) { return b ? Success(1) : Failure(new NotFound()); }", "Result<int> A(bool b) { return b ? 1 : new NotFound(); }")]
+    [InlineData("Result<int> A(bool b) => b switch { true => Success(1), _ => Failure(new NotFound()) };", "Result<int> A(bool b) => b switch { true => 1, _ => new NotFound() };")]
+    [InlineData("Task<Result<int>> A() => Task.FromResult<Result<int>>(Success(1));", "Task<Result<int>> A() => Task.FromResult<Result<int>>(1);")]
+    [InlineData("Result<int, DomainError> A() { return Failure<DomainError>(new Paid()); }", "Result<int, DomainError> A() { return new Paid(); }")]
+    [InlineData("Result<int, ApiError> A() { return Result<int, ApiError>.Failure(new NotFound()); }", "Result<int, ApiError> A() { return new NotFound(); }")]
+    [InlineData("async Task<Result<int, ApiError>> A() { await Task.Yield(); return Result<int, ApiError>.Success(1); }", "async Task<Result<int, ApiError>> A() { await Task.Yield(); return 1; }")]
+    // if (r.IsFailure) return Failure(r.Error)
+    [InlineData("Result<int> A() { var r = Find(true); if (r.IsFailure) return Failure(r.Error); return Success(1); }", "Result<int> A() { var r = Find(true); if (r is ApiError error) return error; return 1; }")]
+    [InlineData("Result<int> A() { var r = Find(true); if (r.IsFailure) { return Failure(r.Error); } return Success(1); }", "Result<int> A() { var r = Find(true); if (r is ApiError error) { return error; } return 1; }")]
+    [InlineData("Result<int> A() { var r = Pay(true); if (r.IsFailure) return Failure(ApiError.From(r.Error, HttpStatusCode.Conflict)); return Success(1); }", "Result<int> A() { var r = Pay(true); if (r is DomainError error) return ApiError.From(error, HttpStatusCode.Conflict); return 1; }")]
+    [InlineData("Result<int> A() { var r = Pay(true); if (r.IsFailure) return Failure(new NotFound()); return Success(1); }", "Result<int> A() { var r = Pay(true); if (r is DomainError) return new NotFound(); return 1; }")]
+    [InlineData("Result<int> A() { var r = Find(true); if (r.IsFailure) return Failure(r.Error); var s = Find(false); if (s.IsFailure) return Failure(s.Error); return Success(1); }", "Result<int> A() { var r = Find(true); if (r is ApiError error) return error; var s = Find(false); if (s is ApiError sError) return sError; return 1; }")]
+    // if (!o.HasValue) return ...; o.Value
+    [InlineData("async Task<Result<int>> A() { var o = await invoices.FindAsync(1); if (!o.HasValue) return Failure(new NotFound()); return Success(o.Value.Total); }", "async Task<Result<int>> A() { var o = await invoices.FindAsync(1); if (o is not { } oValue) return new NotFound(); return oValue.Total; }")]
+    [InlineData("async Task<int> A() { var o = await invoices.FindAsync(1); if (!o.HasValue) throw new Exception(); return 1; }", "async Task<int> A() { var o = await invoices.FindAsync(1); if (o is null) throw new Exception(); return 1; }")]
+    [InlineData("int A(Option<Invoice> o) { if (!o.HasValue) { return 0; } var twice = o.Value.Total * 2; return twice + o.Value.Total; }", "int A(Invoice? o) { if (o is not { } oValue) { return 0; } var twice = oValue.Total * 2; return twice + oValue.Total; }")]
+    [InlineData("int A(Option<int> o, int oValue) { if (!o.HasValue) return oValue; return o.Value; }", "int A(int? o, int oValue) { if (o is not { } oValue2) return oValue; return oValue2; }")]
+    // Option<T> signatures
+    [InlineData("Option<Invoice> A(bool any) { if (any) return Option<Invoice>.Some(new Invoice(\"1\", 1)); return Option<Invoice>.None; }", "Invoice? A(bool any) { if (any) return new Invoice(\"1\", 1); return null; }")]
+    [InlineData("async Task<Option<int>> A() { await Task.Yield(); return Option<int>.None; }", "async Task<int?> A() { await Task.Yield(); return null; }")]
+    [InlineData("Task<Option<Invoice>> A() => Task.FromResult(Option<Invoice>.None);", "Task<Invoice?> A() => Task.FromResult((Invoice?)null);")]
+    [InlineData("Task<Option<int>> A(int a) => Task.FromResult(Option<int>.Some(a + 1));", "Task<int?> A(int a) => Task.FromResult((int?)(a + 1));")]
+    [InlineData("void A(IReadOnlyList<Kernel.Option<Invoice>> all) { Option<Invoice> first = Option<Invoice>.None; foreach (var one in all) { if (one.HasValue) first = one; } }", "void A(IReadOnlyList<Invoice?> all) { Invoice? first = null; foreach (var one in all) { if (one.HasValue) first = one; } }")]
+    [InlineData("Option<TItem> A<TItem>(List<TItem> all) where TItem : class => all.Count == 0 ? Option<TItem>.None : Option<TItem>.Some(all[0]);", "TItem? A<TItem>(List<TItem> all) where TItem : class => all.Count == 0 ? null : all[0];")]
+    public void Rewrites_what_the_sources_decide(string old, string expected)
+    {
+        var rewriting = Rewrite(old);
+
+        Member(rewriting).ShouldBe(expected);
+    }
+
+    [Theory]
+    // Results
+    [InlineData("Result<int> A() { return Success<int>(new()); }", "has no type of its own")]
+    [InlineData("Task<long> A() => Task.FromResult(Success<long>(1));", "gives its value the type long")]
+    [InlineData("Result<object, ApiError> A() { return Result<object, ApiError>.Success(1); }", "could be either case")]
+    [InlineData("int A() { var r = Result<int, ApiError>.Success(1); return 1; }", "is not returned")]
+    [InlineData("Result<int> A() { return Success(/* the total */ 1); }", "comment")]
+    [InlineData("int A() { var r = Find(true); if (r.IsFailure) { Console.WriteLine(r.Error); return 0; } return 1; }", "r.IsFailure")]
+    [InlineData("int A() { var r = Find(true); return r.IsFailure ? 0 : 1; }", "r.IsFailure")]
+    [InlineData("int A() { if (Find(true).IsFailure) return 0; return 1; }", "Find(true).IsFailure")]
+    [InlineData("int A(Result<object, ApiError> r) { if (r.IsFailure) return 0; return 1; }", "could be either case")]
+    [InlineData("int A<TValue>(Result<TValue> r) where TValue : notnull { if (r.IsFailure) return 0; return 1; }", "could be either case")]
+    [InlineData("int A() { var r = Pay(true); return r.Value; }", "r.Value")]
+    // Absence
+    [InlineData("async Task<int> A() { var o = await invoices.FindAsync(1); if (o.HasValue) return o.Value.Total; return 0; }", "o.HasValue")]
+    [InlineData("async Task<int> A() { var o = await invoices.FindAsync(1); if (!o.HasValue) return 0; o = null; return o.Value.Total; }", "assigned again")]
+    [InlineData("async Task<int> A() { var o = await invoices.FindAsync(1); if (!o.HasValue) o = new Invoice(\"\", 1); return o.Value.Total; }", "does not leave")]
+    [InlineData("int A(Option<Invoice> o) => o.Match(some => some.Total, () => 0);", "o.Match")]
+    [InlineData("bool A(Option<Invoice> o, Option<Invoice> p) => o == p;", "o == p")]
+    [InlineData("string A(Option<Invoice> o) => $\"{o}\";", "o")]
+    [InlineData("object A(Option<Invoice> o) => o;", "o")]
+    [InlineData("bool A(Held h) => h is { Found: { HasValue: false } }; record Held(Option<Invoice> Found);", "{ HasValue: false }")]
+    [InlineData("int A(Held? h) => (h?.Found).HasValue ? 1 : 0; record Held(Option<Invoice> Found);", "h?.Found")]
+    [InlineData("Type A() => typeof(Option<Invoice>);", "typeof(Option<Invoice>)")]
+    [InlineData("Option<TItem> A<TItem>() where TItem : notnull => Option<TItem>.None;", "TItem")]
+    [InlineData("Func<Invoice, Option<Invoice>> A() => Option<Invoice>.Some;", "Option<Invoice>.Some")]
+    public void Leaves_what_they_do_not_and_says_where_and_why(string old, string reason)
+    {
+        var rewriting = Rewrite(old);
+
+        rewriting.Changed.ShouldBeEmpty();
+        rewriting.Left.ShouldContain(use => use.Path == Path && use.Line == Lines(Header) + 1 && use.Reason.Contains(reason, StringComparison.Ordinal), string.Join('\n', rewriting.Left));
+    }
+
+    [Fact]
+    public void An_option_whose_own_value_the_rewritten_code_would_read_instead_stays_an_option()
+    {
+        const string old = "string A(Option<SampleName> o) { var name = o.HasValue ? o.Value : new SampleName(\"\"); return name.Value; } public sealed record SampleName(string Value);";
+
+        var rewriting = Rewrite(old);
+
+        rewriting.Changed.ShouldBeEmpty();
+        rewriting.Left.ShouldContain(use => use.Reason.Contains("SampleName", StringComparison.Ordinal) && use.Reason.Contains("own Value", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void One_use_it_cannot_rewrite_keeps_every_option_of_that_type_and_no_other()
+    {
+        var rewriting = Rewrite("Option<Invoice> A() => Option<Invoice>.None; int B() => A().Match(some => some.Total, () => 0); Option<int> C() => Option<int>.None;");
+
+        Member(rewriting).ShouldBe("Option<Invoice> A() => Option<Invoice>.None; int B() => A().Match(some => some.Total, () => 0); int? C() => null;");
+    }
+
+    [Fact]
+    public void A_rewrite_that_would_not_compile_is_taken_back_and_named_with_the_compilers_error()
+    {
+        const string old = "interface IFinds<TItem> where TItem : notnull { Option<TItem> Find(); } sealed class Finds : IFinds<Invoice> { public Option<Invoice> Find() => Option<Invoice>.None; } Option<int> C() => Option<int>.None;";
+
+        var rewriting = Rewrite(old);
+
+        Member(rewriting).ShouldBe(old.Replace("Option<int> C() => Option<int>.None;", "int? C() => null;", StringComparison.Ordinal));
+        rewriting.Left.ShouldContain(use => use.Reason.Contains("CS0738", StringComparison.Ordinal) && use.Reason.Contains("Option<Invoice>", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_second_run_changes_nothing_and_leaves_the_same_uses()
+    {
+        const string old = "Result<int> A(Option<Invoice> o) { var r = Find(true); if (r.IsFailure) return Failure(r.Error); if (!o.HasValue) return Failure(new NotFound()); return Success(o.Value.Total); } bool B() => Find(true).IsFailure; int C(Option<int> o) => o.Match(some => some, () => 0);";
+
+        var first = Rewrite(old);
+        var second = OldApiRewriter.Rewrite(Request([Kernel, .. first.Changed]));
+
+        first.Changed.Count.ShouldBe(1);
+        second.Changed.ShouldBeEmpty();
+        second.Left.ShouldBe(first.Left);
+        first.Left.Count.ShouldBe(2, string.Join('\n', first.Left));
+    }
+
+    [Fact]
+    public void The_order_the_files_come_in_changes_nothing()
+    {
+        var files = new[] { Kernel, File("Option<Invoice> A() => Option<Invoice>.None; bool B() => Find(true).IsFailure;"), new SourceFile("src/Other.cs", "namespace Shop; class Other { bool A(Result<int> r) => r.IsFailure; Option<int> B() => Option<int>.None; }", true) };
+
+        var forward = OldApiRewriter.Rewrite(Request(files));
+        var backward = OldApiRewriter.Rewrite(Request([.. files.Reverse()]));
+
+        forward.Changed.Count.ShouldBe(2);
+        backward.Changed.ShouldBe(forward.Changed);
+        backward.Left.ShouldBe(forward.Left);
+    }
+
+    [Fact]
+    public void A_file_that_is_not_editable_is_not_changed_and_keeps_the_options_it_uses()
+    {
+        var generated = new SourceFile("src/Modules/Billing/Migrations/First.cs", "namespace Shop.Modules.Billing; class First { Option<Invoice> A() => Option<Invoice>.None; Result<int> B() { return Success(1); } }", Editable: false);
+
+        var rewriting = OldApiRewriter.Rewrite(Request([Kernel, generated, File("Option<Invoice> A() => Option<Invoice>.None;")]));
+
+        rewriting.Changed.ShouldBeEmpty();
+        rewriting.Left.ShouldContain(use => use.Path == generated.Path && use.Reason.Contains("Option<Invoice>", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_file_fabric_wrote_is_not_changed_and_keeps_no_option_of_the_projects()
+    {
+        var generated = new SourceFile("tests/Kernel/TransitionTests.cs", "namespace Shop.Tests; class TransitionTests { Option<Invoice> A() => Option<Invoice>.None; } record Invoice;", Editable: false) { WrittenByFabric = true };
+
+        var rewriting = OldApiRewriter.Rewrite(Request([Kernel, generated, File("Option<Invoice> A() => Option<Invoice>.None;")]));
+
+        Member(rewriting).ShouldBe("Invoice? A() => null;");
+        rewriting.Left.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void What_a_rewrite_leaves_of_an_option_is_named_as_it_reads_afterwards()
+    {
+        var rewriting = Rewrite("int A(Option<Invoice> o) => o.HasValue ? 1 : 0;");
+
+        Member(rewriting).ShouldBe("int A(Invoice? o) => o.HasValue ? 1 : 0;");
+        rewriting.Left.ShouldHaveSingleItem().Reason.ShouldStartWith("`o.HasValue` is the old API;");
+    }
+
+    [Theory]
+    [InlineData(true, false, "Result<int> A() { return 1; } Option<int> B() => Option<int>.None;")]
+    [InlineData(false, true, "Result<int> A() { return Success(1); } int? B() => null;")]
+    public void Only_the_api_the_project_moved_away_from_is_rewritten(bool results, bool absence, string expected)
+    {
+        var request = Request([Kernel, File("Result<int> A() { return Success(1); } Option<int> B() => Option<int>.None;")]) with { Results = results, Absence = absence };
+
+        Member(OldApiRewriter.Rewrite(request)).ShouldBe(expected);
+    }
+
+    [Fact]
+    public void Everything_around_a_rewrite_stays_as_it_was_line_endings_and_comments_included()
+    {
+        const string old = "// one\r\n    Result<int>   A( )\r\n    {\r\n        return Success(\r\n            1); // two\r\n    }";
+
+        Member(Rewrite(old)).ShouldBe("// one\r\n    Result<int>   A( )\r\n    {\r\n        return 1; // two\r\n    }");
+    }
+
+    private static SourceFile Kernel => new(MovedKernel.Path, MovedKernel.Text, Editable: false);
+
+    private static SourceFile File(string member) => new(Path, Header + member + "\n}\n", Editable: true);
+
+    private static Rewriting Rewrite(string member) => OldApiRewriter.Rewrite(Request([Kernel, File(member)]));
+
+    private static RewriteRequest Request(IReadOnlyList<SourceFile> files) =>
+        new("Shop", ["Shop.Kernel", "static Shop.Kernel.ResultTransition"], files, Results: true, Absence: true);
+
+    /// <summary>The member under test as the run leaves it; the header around it must stay as it was.</summary>
+    private static string Member(Rewriting rewriting)
+    {
+        var text = rewriting.Changed.ShouldHaveSingleItem().Text;
+        text.ShouldStartWith(Header);
+        return text[Header.Length..^3];
+    }
+
+    private static int Lines(string text) => text.Count(character => character == '\n');
+}
