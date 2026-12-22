@@ -624,6 +624,14 @@ and the version bump to 0.13.0-dev (#998).
   only its two factories need a `#pragma` (CA1000, O2). Conversion operators
   beside the union's `Create` keep #817's constrained calls out of code whose
   value is not typed as an interface.
+- **`Success(x)` and `Failure(e)` have another type than before:** that of `x`
+  and `e`, no longer an outcome. Where such a call is an argument of a method
+  or constructor with several overloads, another one may be chosen. A
+  constructor `(TAnswer answer) : this(Success(answer))` beside one that takes
+  a `Result<TAnswer>` then calls itself, which does not compile (CS0516); a
+  method with an overload for `object` or for the value compiles and takes
+  that one. The transition cannot prevent this. Say which one is meant with a
+  cast, `(Result<TAnswer>)answer`.
 - **The HTTP answers** of a `Result<T, ApiError>` are
   `ResultTransitionHttpExtensions.cs` of the `errors: result` pack, written
   only with `union`.
