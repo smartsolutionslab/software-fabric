@@ -55,6 +55,12 @@ public sealed class OldApiRewriterTests
     [InlineData("async Task<int> A() { var o = await invoices.FindAsync(1); if (!o.HasValue) throw new Exception(); return 1; }", "async Task<int> A() { var o = await invoices.FindAsync(1); if (o is null) throw new Exception(); return 1; }")]
     [InlineData("int A(Option<Invoice> o) { if (!o.HasValue) { return 0; } var twice = o.Value.Total * 2; return twice + o.Value.Total; }", "int A(Invoice? o) { if (o is not { } oValue) { return 0; } var twice = oValue.Total * 2; return twice + oValue.Total; }")]
     [InlineData("int A(Option<int> o, int oValue) { if (!o.HasValue) return oValue; return o.Value; }", "int A(int? o, int oValue) { if (o is not { } oValue2) return oValue; return oValue2; }")]
+    [InlineData("int A(Option<int> o) { if (!o.HasValue) return 0; if (!o.HasValue) return 1; return o.Value; }", "int A(int? o) { if (o is not { } oValue) return 0; if (o is null) return 1; return oValue; }")]
+    // what stands beside them, and reads as before
+    [InlineData("string A(Option<int> o) { if (!o.HasValue) return \"\"; return nameof(o.Value); }", "string A(int? o) { if (o is null) return \"\"; return nameof(o.Value); }")]
+    [InlineData("string A() { var r = Find(true); if (r.IsFailure) return nameof(r.Error); return \"\"; }", "string A() { var r = Find(true); if (r is ApiError) return nameof(r.Error); return \"\"; }")]
+    [InlineData("int A(Option<int> o) { if (!/* why */o.HasValue) return 0; return o.Value; }", "int A(int? o) { if (!/* why */o.HasValue) return 0; return o.Value; }")]
+    [InlineData("interface INumbered { } sealed record Numbered : INumbered; Result<INumbered, DomainError> A() { return Success<INumbered>(new Numbered()); }", "interface INumbered { } sealed record Numbered : INumbered; Result<INumbered, DomainError> A() { return new Numbered(); }")]
     // Option<T> signatures
     [InlineData("Option<Invoice> A(bool any) { if (any) return Option<Invoice>.Some(new Invoice(\"1\", 1)); return Option<Invoice>.None; }", "Invoice? A(bool any) { if (any) return new Invoice(\"1\", 1); return null; }")]
     [InlineData("async Task<Option<int>> A() { await Task.Yield(); return Option<int>.None; }", "async Task<int?> A() { await Task.Yield(); return null; }")]
@@ -73,6 +79,11 @@ public sealed class OldApiRewriterTests
     // Results
     [InlineData("Result<int> A() { return Success<int>(new()); }", "has no type of its own")]
     [InlineData("Task<long> A() => Task.FromResult(Success<long>(1));", "gives its value the type long")]
+    [InlineData("string A() => Pick(Success<object>(\"x\")); static string Pick(object any) => \"object\"; static string Pick(string text) => \"string\";", "gives its value the type object")]
+    [InlineData("Result<object> A() { return Success<object>(new NotFound()); }", "gives its value the type object")]
+    [InlineData("Func<object> A() => () => { return Success<object>(\"x\"); };", "gives its value the type object")]
+    [InlineData("int A() { var r = Find(true); if (r/* why */.IsFailure) return 0; return 1; }", "comment")]
+    [InlineData("ApiError? A() { var r = Find(true); if (r.IsFailure) return r/* why */.Error; return null; }", "comment")]
     [InlineData("Result<object, ApiError> A() { return Result<object, ApiError>.Success(1); }", "could be either case")]
     [InlineData("int A() { var r = Result<int, ApiError>.Success(1); return 1; }", "is not returned")]
     [InlineData("Result<int> A() { return Success(/* the total */ 1); }", "comment")]
@@ -86,6 +97,9 @@ public sealed class OldApiRewriterTests
     [InlineData("async Task<int> A() { var o = await invoices.FindAsync(1); if (o.HasValue) return o.Value.Total; return 0; }", "o.HasValue")]
     [InlineData("async Task<int> A() { var o = await invoices.FindAsync(1); if (!o.HasValue) return 0; o = null; return o.Value.Total; }", "assigned again")]
     [InlineData("async Task<int> A() { var o = await invoices.FindAsync(1); if (!o.HasValue) o = new Invoice(\"\", 1); return o.Value.Total; }", "does not leave")]
+    [InlineData("async Task<int> A() { var o = await invoices.FindAsync(1); if (!o/* why */.HasValue) return 0; return o.Value.Total; }", "comment")]
+    [InlineData("async Task<int> A() { var o = await invoices.FindAsync(1); if (!o.HasValue) return 0; return o/* why */.Value.Total; }", "comment")]
+    [InlineData("string A() => nameof(Option<Invoice>);", "nameof(Option<Invoice>)")]
     [InlineData("int A(Option<Invoice> o) => o.Match(some => some.Total, () => 0);", "o.Match")]
     [InlineData("bool A(Option<Invoice> o, Option<Invoice> p) => o == p;", "o == p")]
     [InlineData("string A(Option<Invoice> o) => $\"{o}\";", "o")]
@@ -131,6 +145,26 @@ public sealed class OldApiRewriterTests
 
         Member(rewriting).ShouldBe(old.Replace("Option<int> C() => Option<int>.None;", "int? C() => null;", StringComparison.Ordinal));
         rewriting.Left.ShouldContain(use => use.Reason.Contains("CS0738", StringComparison.Ordinal) && use.Reason.Contains("Option<Invoice>", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_rewrite_that_repairs_one_error_and_brings_another_of_its_kind_is_taken_back()
+    {
+        const string old = "interface IFinds<TItem> where TItem : notnull { Option<TItem> Find(); } sealed class Finds : IFinds<Invoice> { public Option<Invoice> Find() => Option<Invoice>.None; } interface ILooks { Invoice? Look(); } sealed class Looks : ILooks { public Option<Invoice> Look() => Option<Invoice>.None; }";
+
+        var rewriting = Rewrite(old);
+
+        rewriting.Changed.ShouldBeEmpty();
+        rewriting.Left.ShouldContain(use => use.Reason.Contains("CS0738", StringComparison.Ordinal) && use.Reason.Contains("IFinds<Invoice>", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void An_error_that_was_there_before_does_not_keep_a_rewrite_that_moves_it()
+    {
+        var rewriting = Rewrite("Option<Invoice> A() => Option<Invoice>.None; Missing B() => new Missing(); Result<int> C() { return Success(1); } Missing D() => new Missing();");
+
+        Member(rewriting).ShouldBe("Invoice? A() => null; Missing B() => new Missing(); Result<int> C() { return 1; } Missing D() => new Missing();");
+        rewriting.Left.ShouldBeEmpty();
     }
 
     [Fact]
