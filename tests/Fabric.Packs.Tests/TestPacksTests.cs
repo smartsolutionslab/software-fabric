@@ -89,9 +89,10 @@ public sealed class TestPacksTests : IDisposable
         var (recordExitCode, record) = Shell.Run(Repository.Root, "bash", "build/test-packs.sh", Inputs, times, Path.Combine(work, "reports"));
         recordExitCode.ShouldBe(0, record);
         var changed = Write("changed", "packs/backend/x/t");
+        var since = Write("since.txt");
 
         var (exitCode, output) = Shell.Run(
-            Repository.Root, "bash", "build/test-select.sh", "--repository", tree, "--changed", changed, "--inputs", Inputs, Write("record.tsv", record.TrimEnd('\n')));
+            Repository.Root, "bash", "build/test-select.sh", "--repository", tree, "--changed", changed, "--since", since, Write("record.tsv", record.TrimEnd('\n')));
 
         exitCode.ShouldBe(0, output);
         output.ShouldStartWith("selected ", Case.Sensitive, output);

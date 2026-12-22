@@ -5,7 +5,9 @@ namespace Fabric.Packs.Tests;
 /// documentation selects nothing, a test class's file selects that class and every class whose source names it, an
 /// option's pack selects the classes the pack record says used it, and anything else, or anything the record cannot
 /// answer, selects everything. A changed test class also selects the classes that read the test sources themselves,
-/// by a glob of C# sources, or the test assembly, taken through one of its own test classes.
+/// by a glob of C# sources, or the test assembly, taken through one of its own test classes. The record is of an earlier
+/// commit of main (#1033): it answers for a changed pack only when no path changed since then can change what it says,
+/// and not for the test classes that changed since, nor for those a change of them selects.
 /// Each case runs the script on a small tree of its own, but the last ones, which ask about this repository's guards.
 /// </summary>
 public sealed class TestSelectTests : IDisposable
@@ -16,7 +18,7 @@ public sealed class TestSelectTests : IDisposable
     private const string Scan = "Fabric.Packs.Tests.ScanTests";
     private const string Guard = "Fabric.Packs.Tests.GuardTests";
     private const string Inputs = "1111111111111111111111111111111111111111111111111111111111111111";
-    private const string StaleRecord = "everything the pack record is missing or of another state of the repository";
+    private const string NoRecord = "everything the pack record is missing";
 
     private readonly string work = Directory.CreateTempSubdirectory("fabric-select-").FullName;
     private readonly string tree;
@@ -40,7 +42,7 @@ public sealed class TestSelectTests : IDisposable
     [Fact]
     public void Documentation_and_a_Markdown_file_at_the_root_select_nothing()
     {
-        var (exitCode, lines, errors) = Select(Changed("docs/a.md", "README.md"), Record(Inputs), "--inputs", Inputs);
+        var (exitCode, lines, errors) = Select(Changed("docs/a.md", "README.md"), Record(Inputs), "--since", Since());
 
         exitCode.ShouldBe(0, errors);
         lines.Length.ShouldBe(1, string.Join('\n', lines));
@@ -50,7 +52,7 @@ public sealed class TestSelectTests : IDisposable
     [Fact]
     public void A_changed_test_class_selects_itself_and_the_classes_whose_source_names_it()
     {
-        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/ATests.cs"), Record(Inputs), "--inputs", Inputs);
+        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/ATests.cs"), Record(Inputs), "--since", Since());
 
         exitCode.ShouldBe(0, errors);
         lines[0].ShouldStartWith("selected ", Case.Sensitive, errors);
@@ -63,7 +65,7 @@ public sealed class TestSelectTests : IDisposable
     {
         WriteTree("tests/Fabric.Packs.Tests/DTests.cs", "public sealed class DTests\n{\n    [Fact]\n    public void It_runs() => new BTests().It_runs(2);\n}\n");
 
-        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/ATests.cs"), Record(Inputs), "--inputs", Inputs);
+        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/ATests.cs"), Record(Inputs), "--since", Since());
 
         exitCode.ShouldBe(0, errors);
         lines[0].ShouldStartWith("selected ", Case.Sensitive, errors);
@@ -75,7 +77,7 @@ public sealed class TestSelectTests : IDisposable
     {
         WriteTree("tests/Fabric.Packs.Tests/DTests.cs", "public sealed class DTests\n{\n    [Fact]\n    public void It_runs() => SeparATests.Run();\n}\n");
 
-        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/ATests.cs"), Record(Inputs), "--inputs", Inputs);
+        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/ATests.cs"), Record(Inputs), "--since", Since());
 
         exitCode.ShouldBe(0, errors);
         lines[1..].ShouldBe([A, B]);
@@ -90,7 +92,7 @@ public sealed class TestSelectTests : IDisposable
         WriteTree("tests/Fabric.Packs.Tests/GlobTests.cs", "public sealed class GlobTests\n{\n    // Reads *.cs files of '*.cs' kind.\n    [Fact]\n    public void It_runs() => Helper.Help();\n}\n");
         WriteTree("tests/Fabric.Packs.Tests/Scanner.cs", "internal static class Scanner\n{\n    public const string Pattern = \"*.cs\";\n}\n");
 
-        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/ATests.cs"), Record(Inputs), "--inputs", Inputs);
+        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/ATests.cs"), Record(Inputs), "--since", Since());
 
         exitCode.ShouldBe(0, errors);
         lines[0].ShouldStartWith("selected ", Case.Sensitive, errors);
@@ -103,7 +105,7 @@ public sealed class TestSelectTests : IDisposable
         WriteScanner();
         File.Delete(Path.Combine(tree, "tests", "Fabric.Packs.Tests", "ATests.cs"));
 
-        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/ATests.cs"), Record(Inputs), "--inputs", Inputs);
+        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/ATests.cs"), Record(Inputs), "--since", Since());
 
         exitCode.ShouldBe(0, errors);
         lines[1..].ShouldBe([B, Scan]);
@@ -114,7 +116,7 @@ public sealed class TestSelectTests : IDisposable
     {
         WriteScanner();
 
-        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/CTests.cs", "docs/a.md"), Record(Inputs), "--inputs", Inputs);
+        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/CTests.cs", "docs/a.md"), Record(Inputs), "--since", Since());
 
         exitCode.ShouldBe(0, errors);
         lines[1..].ShouldBe([C, Scan]);
@@ -125,7 +127,7 @@ public sealed class TestSelectTests : IDisposable
     {
         WriteScanner();
 
-        var (exitCode, lines, errors) = Select(Changed("docs/a.md", "README.md"), Record(Inputs), "--inputs", Inputs);
+        var (exitCode, lines, errors) = Select(Changed("docs/a.md", "README.md"), Record(Inputs), "--since", Since());
 
         exitCode.ShouldBe(0, errors);
         lines.Length.ShouldBe(1, string.Join('\n', lines));
@@ -138,7 +140,7 @@ public sealed class TestSelectTests : IDisposable
         WriteScanner();
         var record = Record(Inputs, $"{A}\tbackend.x", $"{B}\t*", $"{C}\t", $"{Scan}\tbackend.y");
 
-        var (exitCode, lines, errors) = Select(Changed("packs/backend/x/t", "docs/a.md"), record, "--inputs", Inputs);
+        var (exitCode, lines, errors) = Select(Changed("packs/backend/x/t", "docs/a.md"), record, "--since", Since());
 
         exitCode.ShouldBe(0, errors);
         lines[0].ShouldStartWith("selected ", Case.Sensitive, errors);
@@ -155,7 +157,7 @@ public sealed class TestSelectTests : IDisposable
         // glob of C# sources, an asterisk, then letters, digits and dots, then .cs.
         WriteGuard($"Directory.GetFiles(Sources, \"*{ending}\").ShouldNotBeEmpty()");
 
-        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/CTests.cs"), Record(Inputs), "--inputs", Inputs);
+        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/CTests.cs"), Record(Inputs), "--since", Since());
 
         exitCode.ShouldBe(0, errors);
         lines[0].ShouldStartWith("selected ", Case.Sensitive, errors);
@@ -171,7 +173,7 @@ public sealed class TestSelectTests : IDisposable
         // renaming any test alters them.
         WriteGuard($"DotNet.Run(Root, typeof({through}).Assembly.Location, \"-list\", \"methods\").ShouldNotBeNull()");
 
-        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/CTests.cs"), Record(Inputs), "--inputs", Inputs);
+        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/CTests.cs"), Record(Inputs), "--since", Since());
 
         exitCode.ShouldBe(0, errors);
         lines[0].ShouldStartWith("selected ", Case.Sensitive, errors);
@@ -188,7 +190,7 @@ public sealed class TestSelectTests : IDisposable
         WriteGuard(reading == "glob" ? "Directory.GetFiles(Sources, \"*Tests.cs\").ShouldNotBeEmpty()" : $"DotNet.Run(Root, typeof({nameof(Guard)}Tests).Assembly.Location).ShouldNotBeNull()");
         File.Delete(Path.Combine(tree, "tests", "Fabric.Packs.Tests", "CTests.cs"));
 
-        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/CTests.cs"), Record(Inputs), "--inputs", Inputs);
+        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/CTests.cs"), Record(Inputs), "--since", Since());
 
         exitCode.ShouldBe(0, errors);
         lines[0].ShouldStartWith("selected ", Case.Sensitive, errors);
@@ -209,7 +211,7 @@ public sealed class TestSelectTests : IDisposable
     {
         WriteGuard(body);
 
-        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/CTests.cs"), Record(Inputs), "--inputs", Inputs);
+        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/CTests.cs"), Record(Inputs), "--since", Since());
 
         exitCode.ShouldBe(0, errors);
         lines[0].ShouldStartWith("selected ", Case.Sensitive, errors);
@@ -221,7 +223,7 @@ public sealed class TestSelectTests : IDisposable
     {
         WriteTree("tests/Fabric.Packs.Tests/Lister.cs", $"internal static class Lister\n{{\n    public static string Tests => typeof({nameof(A)}Tests).Assembly.Location + \"*Tests.cs\";\n}}\n");
 
-        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/CTests.cs"), Record(Inputs), "--inputs", Inputs);
+        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/CTests.cs"), Record(Inputs), "--since", Since());
 
         exitCode.ShouldBe(0, errors);
         lines[1..].ShouldBe([C], errors);
@@ -233,7 +235,7 @@ public sealed class TestSelectTests : IDisposable
         WriteGuard($"DotNet.Run(Root, typeof({nameof(Guard)}Tests).Assembly.Location, Directory.GetFiles(Sources, \"*Tests.cs\")).ShouldNotBeNull()");
         var record = Record(Inputs, $"{A}\tbackend.x", $"{B}\t", $"{C}\t", $"{Guard}\tbackend.y");
 
-        var (exitCode, lines, errors) = Select(Changed("packs/backend/x/t", "docs/a.md"), record, "--inputs", Inputs);
+        var (exitCode, lines, errors) = Select(Changed("packs/backend/x/t", "docs/a.md"), record, "--since", Since());
 
         exitCode.ShouldBe(0, errors);
         lines[0].ShouldStartWith("selected ", Case.Sensitive, errors);
@@ -247,7 +249,7 @@ public sealed class TestSelectTests : IDisposable
         const string Changes = "tests/Fabric.Packs.Tests/CoverageGateTests.cs";
         File.Exists(Path.Combine(Repository.Root, Changes)).ShouldBeTrue();
 
-        var (exitCode, lines, errors) = SelectIn(Repository.Root, Changed(Changes), Record(Inputs), "--inputs", Inputs);
+        var (exitCode, lines, errors) = SelectIn(Repository.Root, Changed(Changes), Record(Inputs), "--since", Since());
 
         exitCode.ShouldBe(0, errors);
         lines[0].ShouldBe("selected CoverageGateTests.cs changed", errors);
@@ -269,7 +271,7 @@ public sealed class TestSelectTests : IDisposable
             File.Copy(source, Path.Combine(copy, Path.GetFileName(source)));
         }
 
-        var (exitCode, lines, errors) = SelectIn(Path.Combine(work, "repository"), Changed($"tests/Fabric.Packs.Tests/{Deleted}"), Record(Inputs), "--inputs", Inputs);
+        var (exitCode, lines, errors) = SelectIn(Path.Combine(work, "repository"), Changed($"tests/Fabric.Packs.Tests/{Deleted}"), Record(Inputs), "--since", Since());
 
         exitCode.ShouldBe(0, errors);
         lines[0].ShouldBe("selected CoverageGateTests.cs changed", errors);
@@ -284,7 +286,7 @@ public sealed class TestSelectTests : IDisposable
     {
         File.Delete(Path.Combine(tree, "tests", "Fabric.Packs.Tests", "ATests.cs"));
 
-        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/ATests.cs"), Record(Inputs), "--inputs", Inputs);
+        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/ATests.cs"), Record(Inputs), "--since", Since());
 
         exitCode.ShouldBe(0, errors);
         lines[0].ShouldStartWith("selected ", Case.Sensitive, errors);
@@ -296,7 +298,7 @@ public sealed class TestSelectTests : IDisposable
     {
         WriteTree("tests/Fabric.Packs.Tests/SharedTests.cs", "internal static class SharedTests\n{\n    public static void Run()\n    {\n    }\n}\n");
 
-        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/SharedTests.cs"), Record(Inputs), "--inputs", Inputs);
+        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/SharedTests.cs"), Record(Inputs), "--since", Since());
 
         exitCode.ShouldBe(0, errors);
         lines.Length.ShouldBe(1, string.Join('\n', lines));
@@ -317,7 +319,7 @@ public sealed class TestSelectTests : IDisposable
     [InlineData("global.json")]
     public void A_path_the_selection_cannot_place_selects_everything_and_is_named(string path)
     {
-        var (exitCode, lines, errors) = Select(Changed("docs/a.md", path, "tests/Fabric.Packs.Tests/CTests.cs"), Record(Inputs), "--inputs", Inputs);
+        var (exitCode, lines, errors) = Select(Changed("docs/a.md", path, "tests/Fabric.Packs.Tests/CTests.cs"), Record(Inputs), "--since", Since());
 
         exitCode.ShouldBe(0, errors);
         lines.ShouldBe([$"everything {path} changed"]);
@@ -328,7 +330,7 @@ public sealed class TestSelectTests : IDisposable
     {
         var record = Record(Inputs, $"{A}\tbackend.x backend.y", $"{B}\t*", $"{C}\t", "Fabric.Packs.Tests.GoneTests\tbackend.x", "*\tbase.core");
 
-        var (exitCode, lines, errors) = Select(Changed("packs/backend/x/t"), record, "--inputs", Inputs);
+        var (exitCode, lines, errors) = Select(Changed("packs/backend/x/t"), record, "--since", Since());
 
         exitCode.ShouldBe(0, errors);
         lines[0].ShouldStartWith("selected ", Case.Sensitive, errors);
@@ -341,7 +343,7 @@ public sealed class TestSelectTests : IDisposable
     {
         var record = Record(Inputs, $"{A}\tbackend.x", $"{B}\t*");
 
-        var (exitCode, lines, errors) = Select(Changed("packs/backend/x/t"), record, "--inputs", Inputs);
+        var (exitCode, lines, errors) = Select(Changed("packs/backend/x/t"), record, "--since", Since());
 
         exitCode.ShouldBe(0, errors);
         lines[0].ShouldStartWith("selected ", Case.Sensitive, errors);
@@ -353,7 +355,7 @@ public sealed class TestSelectTests : IDisposable
     {
         var record = Record(Inputs, $"{A}\tbackend.y", $"{B}\t", $"{C}\tfrontend.z");
 
-        var (exitCode, lines, errors) = Select(Changed("packs/backend/x/t"), record, "--inputs", Inputs);
+        var (exitCode, lines, errors) = Select(Changed("packs/backend/x/t"), record, "--since", Since());
 
         exitCode.ShouldBe(0, errors);
         lines.Length.ShouldBe(1, string.Join('\n', lines));
@@ -366,7 +368,7 @@ public sealed class TestSelectTests : IDisposable
     {
         var record = Record(Inputs, $"{A}\tbackend.y", $"{B}\tbackend.y", $"{C}\tbackend.x");
 
-        var (exitCode, lines, errors) = Select(Changed("packs/backend/x/t", "tests/Fabric.Packs.Tests/BTests.cs", "docs/a.md"), record, "--inputs", Inputs);
+        var (exitCode, lines, errors) = Select(Changed("packs/backend/x/t", "tests/Fabric.Packs.Tests/BTests.cs", "docs/a.md"), record, "--since", Since());
 
         exitCode.ShouldBe(0, errors);
         lines[0].ShouldStartWith("selected ", Case.Sensitive, errors);
@@ -374,34 +376,184 @@ public sealed class TestSelectTests : IDisposable
     }
 
     [Fact]
-    public void A_record_of_another_state_of_the_repository_selects_everything()
-    {
-        var record = Record("2222222222222222222222222222222222222222222222222222222222222222", $"{A}\tbackend.x", $"{B}\t*", $"{C}\t");
-
-        var (exitCode, lines, errors) = Select(Changed("packs/backend/x/t"), record, "--inputs", Inputs);
-
-        exitCode.ShouldBe(0, errors);
-        lines.ShouldBe([StaleRecord]);
-    }
-
-    [Fact]
     public void Without_a_record_a_changed_pack_selects_everything()
     {
-        var (exitCode, lines, errors) = Select(Changed("packs/backend/x/t"), Path.Combine(work, "no-record.tsv"), "--inputs", Inputs);
+        var (exitCode, lines, errors) = Select(Changed("packs/backend/x/t"), Path.Combine(work, "no-record.tsv"), "--since", Since());
 
         exitCode.ShouldBe(0, errors);
-        lines.ShouldBe([StaleRecord]);
+        lines.ShouldBe([NoRecord]);
+    }
+
+    [Theory]
+    [InlineData("no --since")]
+    [InlineData("no file at --since")]
+    public void Without_the_paths_changed_since_the_record_a_changed_pack_selects_everything(string missing)
+    {
+        string[] options = missing == "no --since" ? [] : ["--since", Path.Combine(work, "no-since.txt")];
+
+        var (exitCode, lines, errors) = Select(Changed("packs/backend/x/t"), UsedRecord(), options);
+
+        exitCode.ShouldBe(0, errors);
+        lines.ShouldBe([NoRecord]);
     }
 
     [Fact]
-    public void Without_the_state_the_record_must_be_of_a_changed_pack_selects_everything()
+    public void Documentation_and_an_option_pack_s_files_changed_since_the_record_leave_it_as_it_is()
     {
-        var record = Record(Inputs, $"{A}\tbackend.x", $"{B}\t*", $"{C}\t");
-
-        var (exitCode, lines, errors) = Select(Changed("packs/backend/x/t"), record);
+        var (exitCode, lines, errors) = Select(Changed("packs/backend/x/t"), UsedRecord(), "--since", Since("docs/a.md", "README.md", "packs/backend/x/other"));
 
         exitCode.ShouldBe(0, errors);
-        lines.ShouldBe([StaleRecord]);
+        lines[0].ShouldBe("selected backend.x changed", errors);
+        lines[1..].ShouldBe([A, B], errors);
+        errors.ShouldNotContain("as unknown", Case.Sensitive, "no test class changed since the record.");
+    }
+
+    [Theory]
+    [InlineData("src/x")]
+    [InlineData("src/notes.md")]
+    [InlineData("build/x")]
+    [InlineData("catalog/catalog.yaml")]
+    [InlineData(".github/x")]
+    [InlineData("global.json")]
+    [InlineData("packs/base/core/t")]
+    [InlineData("packs/base/core/pack.yaml")]
+    [InlineData("packs/backend/x/pack.yaml")]
+    [InlineData("packs/backend/gone/t")]
+    [InlineData("packs/stray.txt")]
+    [InlineData("tests/Fabric.Packs.Tests/Helper.cs")]
+    [InlineData("tests/Fabric.Packs.Tests/SharedTests.cs")]
+    [InlineData("tests/Fabric.Packs.Tests/Board/ATests.cs")]
+    [InlineData("tests/fixtures/x")]
+    public void A_record_does_not_hold_when_a_path_that_can_change_it_changed_since_and_the_first_is_named(string path)
+    {
+        // SharedTests is a helper under a test's name: it holds no test.
+        WriteTree("tests/Fabric.Packs.Tests/SharedTests.cs", "internal static class SharedTests\n{\n    public static void Run()\n    {\n    }\n}\n");
+        var since = Since("docs/a.md", "packs/backend/x/other", "tests/Fabric.Packs.Tests/CTests.cs", path, "src/later");
+
+        var (exitCode, lines, errors) = Select(Changed("packs/backend/x/t"), UsedRecord(), "--since", since);
+
+        exitCode.ShouldBe(0, errors);
+        lines.ShouldBe([DoesNotHold(path)], errors);
+    }
+
+    [Fact]
+    public void A_test_class_changed_since_the_record_and_those_it_reaches_are_selected_with_any_changed_pack()
+    {
+        // The record says neither CTests, nor DTests that names it, nor ETests that names DTests, nor the guard used backend.x.
+        WriteScanner();
+        WriteNamer("DTests", "CTests");
+        WriteNamer("ETests", "DTests");
+
+        var (exitCode, lines, errors) = Select(
+            Changed("packs/backend/x/t"),
+            UsedRecord("Fabric.Packs.Tests.DTests\t", "Fabric.Packs.Tests.ETests\t", $"{Scan}\t", "Fabric.Packs.Tests.FTests\t"),
+            "--since",
+            Since("docs/a.md", "tests/Fabric.Packs.Tests/CTests.cs"));
+
+        exitCode.ShouldBe(0, errors);
+        lines[0].ShouldBe("selected backend.x changed", errors);
+        lines[1..].ShouldBe([A, B, C, "Fabric.Packs.Tests.DTests", "Fabric.Packs.Tests.ETests", Scan], errors);
+        errors.ShouldContain("The pack record counts 4 class(es) as unknown, changed on main since its commit: ", Case.Sensitive);
+        var named = errors.Split('\n').Single(line => line.Contains("as unknown", StringComparison.Ordinal));
+        foreach (var name in (string[])["CTests", "DTests", "ETests", "ScanTests"])
+        {
+            named.ShouldContain(name, Case.Sensitive);
+        }
+
+        named.ShouldNotContain("ATests", Case.Sensitive, "ATests did not change and names no class that did.");
+        named.ShouldNotContain(" more", Case.Sensitive);
+    }
+
+    [Fact]
+    public void A_class_nothing_reached_since_the_record_keeps_its_line()
+    {
+        // DTests names nothing that changed, so the record still answers for it.
+        WriteNamer("DTests", "Helper");
+
+        var (exitCode, lines, errors) = Select(
+            Changed("packs/backend/x/t"),
+            UsedRecord("Fabric.Packs.Tests.DTests\tbackend.y"),
+            "--since",
+            Since("tests/Fabric.Packs.Tests/CTests.cs"));
+
+        exitCode.ShouldBe(0, errors);
+        lines[1..].ShouldBe([A, B, C], errors);
+    }
+
+    [Fact]
+    public void A_test_class_deleted_since_the_record_makes_its_namers_and_the_guards_unknown()
+    {
+        WriteScanner();
+        WriteNamer("DTests", "CTests");
+        File.Delete(Path.Combine(tree, "tests", "Fabric.Packs.Tests", "CTests.cs"));
+
+        var (exitCode, lines, errors) = Select(
+            Changed("packs/backend/x/t"),
+            UsedRecord("Fabric.Packs.Tests.DTests\t", $"{Scan}\t"),
+            "--since",
+            Since("tests/Fabric.Packs.Tests/CTests.cs"));
+
+        exitCode.ShouldBe(0, errors);
+        lines[1..].ShouldBe([A, B, "Fabric.Packs.Tests.DTests", Scan], errors);
+        errors.ShouldContain("counts 2 class(es) as unknown", Case.Sensitive);
+    }
+
+    [Fact]
+    public void Of_many_classes_counted_as_unknown_ten_are_named_and_the_others_counted()
+    {
+        string[] names = [.. Enumerable.Range(10, 11).Select(number => $"N{number}Tests")];
+        foreach (var name in names)
+        {
+            WriteNamer(name, "CTests");
+        }
+
+        var (exitCode, lines, errors) = Select(
+            Changed("packs/backend/x/t"),
+            UsedRecord([.. names.Select(name => $"Fabric.Packs.Tests.{name}\t")]),
+            "--since",
+            Since("tests/Fabric.Packs.Tests/CTests.cs"));
+
+        exitCode.ShouldBe(0, errors);
+        lines[1..].ShouldBe([A, B, C, .. names.Select(name => $"Fabric.Packs.Tests.{name}")], errors);
+        var named = errors.Split('\n').Single(line => line.Contains("as unknown", StringComparison.Ordinal));
+        named.ShouldContain("counts 12 class(es)", Case.Sensitive);
+        named.ShouldEndWith("and 2 more", Case.Sensitive);
+        names.Append("CTests").Count(name => named.Contains(name, StringComparison.Ordinal)).ShouldBe(10, named);
+    }
+
+    [Theory]
+    [InlineData("src/x changed")]
+    [InlineData("the file is missing")]
+    public void The_paths_since_the_record_do_not_matter_to_a_change_of_documentation(string since)
+    {
+        var (exitCode, lines, errors) = Select(Changed("docs/a.md"), UsedRecord(), "--since", SinceWhen(since));
+
+        exitCode.ShouldBe(0, errors);
+        lines.Length.ShouldBe(1, errors);
+        lines[0].ShouldStartWith("nothing ", Case.Sensitive, errors);
+    }
+
+    [Theory]
+    [InlineData("src/x changed")]
+    [InlineData("the file is missing")]
+    public void The_paths_since_the_record_do_not_matter_to_a_change_of_a_test_class(string since)
+    {
+        WriteNamer("DTests", "CTests");
+
+        var (exitCode, lines, errors) = Select(Changed("tests/Fabric.Packs.Tests/CTests.cs"), UsedRecord(), "--since", SinceWhen(since));
+
+        exitCode.ShouldBe(0, errors);
+        lines[0].ShouldBe("selected CTests.cs changed", errors);
+        lines[1..].ShouldBe([C, "Fabric.Packs.Tests.DTests"], errors);
+    }
+
+    [Fact]
+    public void A_record_that_does_not_hold_is_said_so_before_what_it_says_of_a_pack_used_outside_any_test_class()
+    {
+        var (exitCode, lines, errors) = Select(Changed("packs/backend/x/t"), UsedRecord("*\tbackend.x"), "--since", Since("src/x"));
+
+        exitCode.ShouldBe(0, errors);
+        lines.ShouldBe([DoesNotHold("src/x")], errors);
     }
 
     [Fact]
@@ -409,7 +561,7 @@ public sealed class TestSelectTests : IDisposable
     {
         var record = Record(Inputs, $"{A}\tbackend.x", $"{B}\t*", $"{C}\t", "*\tbackend.x");
 
-        var (exitCode, lines, errors) = Select(Changed("packs/backend/x/t"), record, "--inputs", Inputs);
+        var (exitCode, lines, errors) = Select(Changed("packs/backend/x/t"), record, "--since", Since());
 
         exitCode.ShouldBe(0, errors);
         lines.Length.ShouldBe(1, string.Join('\n', lines));
@@ -422,11 +574,15 @@ public sealed class TestSelectTests : IDisposable
         var record = Record(Inputs, $"{A}\tbackend.x", $"{B}\t*", $"{C}\t");
         var stderr = Path.Combine(work, "stderr.txt");
 
-        var (exitCode, output) = Shell.Run(Repository.Root, "bash", "-c", "build/test-select.sh \"$@\" 2> \"$0\"", stderr, "--repository", tree, "--inputs", Inputs, record);
+        var (exitCode, output) = Shell.Run(Repository.Root, "bash", "-c", "build/test-select.sh \"$@\" 2> \"$0\"", stderr, "--repository", tree, "--since", Since(), record);
 
         exitCode.ShouldBe(0, Errors(stderr));
         output.ShouldBe("everything no list of changes\n", Errors(stderr));
     }
+
+    /// <summary>The answer for a changed pack when the path, changed since the record's commit, can change the record.</summary>
+    private static string DoesNotHold(string path) =>
+        $"everything the pack record does not hold for the base: {path} changed on main since its commit";
 
     private static string Errors(string stderr) => File.Exists(stderr) ? File.ReadAllText(stderr) : string.Empty;
 
@@ -455,6 +611,19 @@ public sealed class TestSelectTests : IDisposable
         return path;
     }
 
+    /// <summary>What build/test-packs-fetch.sh writes: the paths changed on main from the record's commit to the base.</summary>
+    private string Since(params string[] paths)
+    {
+        var path = Path.Combine(work, "since.txt");
+        File.WriteAllLines(path, paths);
+        return path;
+    }
+
+    private string SinceWhen(string state) => state == "the file is missing" ? Path.Combine(work, "no-since.txt") : Since("src/x");
+
+    /// <summary>A record in which ATests used backend.x, BTests every pack and CTests another one.</summary>
+    private string UsedRecord(params string[] lines) => Record(Inputs, [$"{A}\tbackend.x", $"{B}\t*", $"{C}\tbackend.y", .. lines]);
+
     /// <summary>A pack record: the state of the repository it is of, then a line per class of the options it used.</summary>
     private string Record(string inputs, params string[] lines)
     {
@@ -468,6 +637,10 @@ public sealed class TestSelectTests : IDisposable
         WriteTree(
             "tests/Fabric.Packs.Tests/ScanTests.cs",
             "public sealed class ScanTests\n{\n    [Fact]\n    public void It_runs() => Directory.EnumerateFiles(Sources, \"*.cs\", SearchOption.AllDirectories).ShouldNotBeEmpty();\n}\n");
+
+    /// <summary>A test class whose one test calls the named class.</summary>
+    private void WriteNamer(string name, string named) =>
+        WriteTree($"tests/Fabric.Packs.Tests/{name}.cs", $"public sealed class {name}\n{{\n    [Fact]\n    public void It_runs() => {named}.Help();\n}}\n");
 
     /// <summary>GuardTests, a test class whose one test is the statement; no class of the tree names it, nor it one of them.</summary>
     private void WriteGuard(string statement) =>

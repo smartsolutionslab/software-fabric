@@ -6,8 +6,9 @@ namespace Fabric.Packs.Tests;
 /// <summary>
 /// A stand-in for the GitHub CLI on <c>PATH</c> for the scripts that ask GitHub's record of runs (#987):
 /// build/ci-passed.sh and build/test-packs-fetch.sh. It answers <c>gh api</c> for the runs of ci.yml and for a run's
-/// artifacts from files a test writes, with <c>--jq</c> applied as gh applies it, and <c>gh run download</c> by writing
-/// a record.tsv that names the run; anything else fails loudly. It is plain bash 3.2, so it also runs on macOS.
+/// artifacts from files a test writes, with <c>--jq</c> applied as gh applies it, and <c>gh run download</c> with the
+/// record.tsv a test gave that run, or one that only names the run; anything else fails loudly. It is plain bash 3.2, so
+/// it also runs on macOS.
 /// </summary>
 internal sealed class GhStub : IDisposable
 {
@@ -71,8 +72,18 @@ internal sealed class GhStub : IDisposable
               echo "gh stand-in: run download of '$name' of run '$run' into '$directory' is not answered" >&2
               exit 2
             fi
+            if [ -e "$state/no-download" ]; then
+              echo "error downloading test-packs: HTTP 410: Gone" >&2
+              exit 1
+            fi
             mkdir -p "$directory"
-            printf 'record of run %s\n' "$run" > "$directory/record.tsv"
+            if [ -e "$state/without-record-$run" ]; then
+              echo "not a record" > "$directory/other.txt"
+            elif [ -e "$state/record-$run.tsv" ]; then
+              cp "$state/record-$run.tsv" "$directory/record.tsv"
+            else
+              printf 'record of run %s\n' "$run" > "$directory/record.tsv"
+            fi
             ;;
           *) echo "gh stand-in: $command is not answered" >&2; exit 2 ;;
         esac
@@ -139,6 +150,18 @@ internal sealed class GhStub : IDisposable
                 ["total_count"] = artifacts.Length,
                 ["artifacts"] = new JsonArray([.. artifacts.Select((artifact, index) => new JsonObject { ["id"] = (run * 100) + index, ["name"] = artifact.Name, ["expired"] = artifact.Expired })]),
             }.ToJsonString());
+
+    /// <summary>The record.tsv of a run's artifact; without a call here it is a line that names the run.</summary>
+    public void Record(long run, string content) => File.WriteAllText(Path.Combine(State, $"record-{run}.tsv"), content);
+
+    /// <summary>The run's artifact holds another file and no record.tsv.</summary>
+    public void WithoutRecord(long run) => File.WriteAllText(Path.Combine(State, $"without-record-{run}"), string.Empty);
+
+    /// <summary>GitHub answers for the runs with something that is not a list of runs.</summary>
+    public void UnreadableRuns() => File.WriteAllText(Path.Combine(State, "runs.json"), "<html>Unicorn!</html>\n");
+
+    /// <summary>From now on every download fails, while the lists are still answered.</summary>
+    public void FailDownloads() => File.WriteAllText(Path.Combine(State, "no-download"), string.Empty);
 
     /// <summary>From now on every call fails, as when GitHub does not answer.</summary>
     public void Fail() => File.WriteAllText(Path.Combine(State, "fail"), string.Empty);

@@ -213,6 +213,27 @@ public sealed class CiPlanTests : IDisposable
         selected["digest"].ShouldNotBe(everything["digest"]);
     }
 
+    [Fact]
+    public void A_changed_pack_with_a_record_that_holds_runs_the_classes_that_used_it()
+    {
+        var plan = PlanWith(History(), PackRecord(), "--changed", Changed("packs/backend/x/t"), "--since", Write("since.txt"));
+
+        plan["selection"].ShouldBe("selected", plan["reason"]);
+        plan["selected"].ShouldBe($"{Packs}.AgGridTests");
+        Shards(plan).ShouldBe([$"{Packs}.AgGridTests"]);
+        plan["matrix"].ShouldBe("[1]");
+    }
+
+    [Fact]
+    public void A_changed_pack_with_a_record_that_does_not_hold_for_the_base_runs_everything()
+    {
+        var plan = PlanWith(History(), PackRecord(), "--changed", Changed("packs/backend/x/t"), "--since", Write("since.txt", "docs/a.md", "src/x"));
+
+        plan["selection"].ShouldBe("everything");
+        plan["reason"].ShouldContain("does not hold for the base: src/x changed on main");
+        plan["selected"].ShouldBeEmpty();
+    }
+
     /// <summary>The shards of a plan: the split's lines that are not comments.</summary>
     private static string[] Shards(Dictionary<string, string> plan) =>
         [.. plan["shards"].Split('\n').Where(line => line.Length > 0 && !line.StartsWith('#'))];
@@ -253,13 +274,16 @@ public sealed class CiPlanTests : IDisposable
     }
 
     /// <summary>Runs the script on the tree, with no pack record, and returns its outputs; its messages go to stderr.</summary>
-    private Dictionary<string, string> Plan(string history, params string[] options)
+    private Dictionary<string, string> Plan(string history, params string[] options) => PlanWith(history, noRecord, options);
+
+    /// <summary>Runs the script on the tree with a pack record and returns its outputs; its messages go to stderr.</summary>
+    private Dictionary<string, string> PlanWith(string history, string record, params string[] options)
     {
         var stderr = Path.Combine(work, "stderr.txt");
         var (exitCode, output) = Shell.Run(
             Repository.Root,
             "bash",
-            ["-c", "build/ci-plan.sh \"$@\" 2> \"$0\"", stderr, "--repository", tree, .. options, history, noRecord, fallback]);
+            ["-c", "build/ci-plan.sh \"$@\" 2> \"$0\"", stderr, "--repository", tree, .. options, history, record, fallback]);
         var errors = File.Exists(stderr) ? File.ReadAllText(stderr) : string.Empty;
         exitCode.ShouldBe(0, $"{output}{errors}");
         var outputs = Outputs(output);
@@ -270,6 +294,21 @@ public sealed class CiPlanTests : IDisposable
 
         return outputs;
     }
+
+    /// <summary>Test times for every class of the tree, without which no selection is split.</summary>
+    private string History() => Write(
+        "history.tsv",
+        $"{Packs}\t{Packs}.AgGridTests\tserial\t300.0\t0.00\t1",
+        $"{Packs}\t{Packs}.AgUiTests\tserial\t300.0\t0.00\t1",
+        $"{Packs}\t{Packs}.AnthropicTests\tserial\t300.0\t0.00\t1");
+
+    /// <summary>A pack record in which only AgGridTests used backend.x.</summary>
+    private string PackRecord() => Write(
+        "record.tsv",
+        "# inputs 1111111111111111111111111111111111111111111111111111111111111111",
+        $"{Packs}.AgGridTests\tbackend.x",
+        $"{Packs}.AgUiTests\tbackend.y",
+        $"{Packs}.AnthropicTests\t");
 
     private string Changed(params string[] paths) => Write("changed", paths);
 
