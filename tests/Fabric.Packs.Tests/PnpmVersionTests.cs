@@ -27,7 +27,7 @@ public sealed partial class PnpmVersionTests
     [MemberData(nameof(Workspaces))]
     public void Every_workspace_pack_pins_the_stated_pnpm_version(string workspace)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", "saas-standard-react", [$"frontend.workspace={workspace}"]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", "saas-standard-react", [$"frontend.workspace={workspace}"]);
         generated.Errors.ShouldBeEmpty();
 
         generated.Files.Single(file => file.Path == "web/package.json").Content

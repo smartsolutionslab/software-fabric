@@ -23,7 +23,7 @@ public static class ModuleAssemblies
         string layer)
     {
         {{ not_null "module" }}
-        var api = module.Assembly.GetName().Name!;
+        var api = module.Assembly.GetName().Name ?? throw new InvalidOperationException($"{module.Assembly} has no name.");
         return Assembly.Load(api[..api.LastIndexOf('.')] + "." + layer);
     }
 }

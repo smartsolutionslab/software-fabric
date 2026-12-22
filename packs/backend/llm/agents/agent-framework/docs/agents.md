@@ -17,6 +17,8 @@
 - A list query with `Page` and `PageSize` can be a tool as it is: the model passes them as whole numbers, as `?page=` and `?pageSize=`. Do not add a second, unpaged query for an agent.
 {{~ if project["backend.absence"] == "option" ~}}
 - An `Option<T>` argument of a tool is required and may be null: the model passes `null` for None, and a call without it is refused before the handler, even when its constructor parameter has a default. Never put an `Option` inside a collection or dictionary of a tool's request; `EveryAgentToolRequestIsValid` fails the build. Use a list of a record whose property is the `Option` instead.
+{{~ else ~}}
+- A nullable argument of a tool (`string? note`) without a default is required and may be null: the model passes `null` for none, and a call without it is refused before the handler. Give the parameter a default (`string? note = null`) only where the model may leave it out. When "not given" must differ from "given as null", give the argument a small type of its own; never a sentinel.
 {{~ end ~}}
 - To let agents work together, give one agent the command or query that runs the other, as a tool.
 {{~ if client ~}}

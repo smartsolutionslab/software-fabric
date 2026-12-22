@@ -1,5 +1,5 @@
 namespace {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
 
 public sealed record MisplacedWidget(
-    string Key,
+    string? Key,
     string Reason) : DomainError("dashboards.invalid-widget", $"The widget {Key} {Reason}");

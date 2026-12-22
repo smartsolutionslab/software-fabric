@@ -8,6 +8,6 @@ public static class DashboardErrors
     public static DomainError TooManyWidgets(int maximum) => new TooManyWidgets(maximum);
 
     public static DomainError MisplacedWidget(
-        string key,
+        string? key,
         string reason) => new MisplacedWidget(key, reason);
 }

@@ -19,6 +19,8 @@ public sealed class OptionJsonConverterFactory : JsonConverterFactory
     {
         {{ not_null "typeToConvert" }}
 
-        return (JsonConverter)Activator.CreateInstance(typeof(OptionJsonConverter<>).MakeGenericType(typeToConvert.GetGenericArguments()[0]))!;
+        var converter = typeof(OptionJsonConverter<>).MakeGenericType(typeToConvert.GetGenericArguments()[0]);
+        return Activator.CreateInstance(converter) as JsonConverter
+            ?? throw new InvalidOperationException($"{converter} cannot be created.");
     }
 }

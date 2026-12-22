@@ -77,7 +77,7 @@ public sealed class EmailTests
     [Fact]
     public void A_project_sending_email_generates_from_the_real_packs_alone()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [Smtp]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [Smtp]);
 
         generated.Errors.ShouldBeEmpty();
     }
@@ -281,7 +281,7 @@ public sealed class EmailTests
 
     private static Dictionary<string, string> Files(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty(profile);
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

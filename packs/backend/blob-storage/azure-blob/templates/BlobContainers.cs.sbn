@@ -57,7 +57,7 @@ public sealed class BlobContainers
             service.GetBlobContainerClient);
 {{~ else ~}}
         return containers.GetOrAdd(
-            NameOf(module.Assembly.GetName().Name ?? string.Empty),
+            NameOf(module.Assembly.GetName().Name ?? throw new InvalidOperationException($"{module.Assembly} has no name.")),
             account.Value.Service.GetBlobContainerClient);
 {{~ end ~}}
     }

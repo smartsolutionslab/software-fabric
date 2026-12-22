@@ -90,7 +90,7 @@ public sealed class GenerativeDashboardsTests
             ("saas-standard-vue", [Anthropic, AgentFramework, AgUi, Generative]),
         })
         {
-            Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides).Errors.ShouldBeEmpty(profile);
+            Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides).Errors.ShouldBeEmpty(profile);
         }
     }
 
@@ -163,9 +163,10 @@ public sealed class GenerativeDashboardsTests
         moduleOutput.ShouldContain("failed: 0");
 
         // The module's own test and the sample model test, the agent's 8 and the proposal's 9, then the user-editable pack's 37,
-        // and its 5 that only a ddd or event-sourced module has (a removed id saved again, a missing widget list, a widget
-        // missing its fields, the empty id read; #608; the dashboard rearranged with its own widgets, #643).
-        moduleOutput.ShouldContain("succeeded: 61");
+        // and its 6 that only a ddd or event-sourced module has (a removed id saved again, a missing widget list, a widget
+        // missing its fields, the empty id read; #608; the dashboard rearranged with its own widgets, #643; a missing
+        // name, #920).
+        moduleOutput.ShouldContain("succeeded: 62");
 
         var (architectureExitCode, architectureOutput) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
         architectureExitCode.ShouldBe(0, architectureOutput);
@@ -199,8 +200,8 @@ public sealed class GenerativeDashboardsTests
 
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
-        // 61 under ddd (#608, #643), and the module's CanManage handler test that roles bring (#609).
-        output.ShouldContain("succeeded: 62");
+        // 62 under ddd (#608, #643, #920), and the module's CanManage handler test that roles bring (#609).
+        output.ShouldContain("succeeded: 63");
     }
 
     /// <summary>
@@ -446,7 +447,7 @@ public sealed class GenerativeDashboardsTests
 
     private static Dictionary<string, string> Files(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

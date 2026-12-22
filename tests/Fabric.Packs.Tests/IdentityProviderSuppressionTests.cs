@@ -62,7 +62,7 @@ public sealed class IdentityProviderSuppressionTests
 
     private static Dictionary<string, string> Files(string provider)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", "saas-standard-react", [$"backend.auth={provider}"]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", "saas-standard-react", [$"backend.auth={provider}"]);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

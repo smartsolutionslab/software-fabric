@@ -35,7 +35,7 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
     {
         {{ not_null "model" }}
 
-        var root = RepositoryRoot();
+        var root = Repository.Root;
         return SourceFiles(root).SelectMany(path => Violations(
             path,
             File.ReadAllText(Path.Combine(root, path)))).ToList();
@@ -231,16 +231,4 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
             .Where(path => !path.Contains("/bin/", StringComparison.Ordinal)
                 && !path.Contains("/obj/", StringComparison.Ordinal))
             .Order(StringComparer.Ordinal);
-
-    /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
-    private static string RepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "build.proj")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName ?? throw new InvalidOperationException("build.proj not found above the test output directory.");
-    }
 }

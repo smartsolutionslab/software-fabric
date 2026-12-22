@@ -31,7 +31,7 @@ public sealed class DesignSystemTests
     [Fact]
     public void A_project_with_tokens_and_components_generates_from_the_real_packs_alone()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [Choice]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [Choice]);
 
         generated.Errors.ShouldBeEmpty();
         generated.Files.Select(file => file.Path).ShouldContain("web/packages/tokens/package.json");
@@ -178,14 +178,14 @@ public sealed class DesignSystemTests
     [Fact]
     public void A_design_system_for_another_styling_than_tailwind_is_refused_before_generating()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [Choice, "frontend.styling=css-modules", "frontend.ui-library=radix-headless"]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [Choice, "frontend.styling=css-modules", "frontend.ui-library=radix-headless"]);
 
         generated.Errors.ShouldContain(error => error.Contains("frontend.design-system=tokens-and-components requires frontend.styling == tailwind", StringComparison.Ordinal));
     }
 
     private static Dictionary<string, string> Files(string choice)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [choice]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [choice]);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

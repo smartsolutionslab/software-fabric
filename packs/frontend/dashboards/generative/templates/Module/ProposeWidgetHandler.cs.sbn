@@ -49,7 +49,7 @@ public sealed class ProposeWidgetHandler(
             query.Source,
             out var widget) || !await access.AllowsAsync(widget, cancellationToken))
         {
-            return {{ fail "WidgetProposalDto" "DashboardsFailures.UnknownWidget(query.Source ?? string.Empty)" }};
+            return {{ fail "WidgetProposalDto" "DashboardsFailures.UnknownWidget(query.Source)" }};
         }
 
         var fits = widget.Kind == WidgetKind.Chart ? ChartVisuals.Contains(

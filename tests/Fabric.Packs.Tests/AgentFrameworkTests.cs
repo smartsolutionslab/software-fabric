@@ -396,9 +396,9 @@ public sealed class AgentFrameworkTests
     [Fact]
     public void A_project_with_agents_generates_from_the_real_packs_alone()
     {
-        Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [Anthropic, AgentFramework]).Errors.ShouldBeEmpty();
-        Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [Anthropic, AgentFramework, "backend.mcp=client"]).Errors.ShouldBeEmpty();
-        Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [Anthropic]).Errors.ShouldBeEmpty();
+        Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [Anthropic, AgentFramework]).Errors.ShouldBeEmpty();
+        Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [Anthropic, AgentFramework, "backend.mcp=client"]).Errors.ShouldBeEmpty();
+        Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [Anthropic]).Errors.ShouldBeEmpty();
     }
 
     [Fact]
@@ -472,7 +472,7 @@ public sealed class AgentFrameworkTests
         var (agentsExitCode, agentsOutput) = project.Test("tests/Agents.Tests/Agents.Tests.csproj");
         agentsExitCode.ShouldBe(0, agentsOutput);
         agentsOutput.ShouldContain("failed: 0");
-        agentsOutput.ShouldContain("succeeded: 30");
+        agentsOutput.ShouldContain("succeeded: 31");
 
         var (architectureExitCode, architectureOutput) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
         architectureExitCode.ShouldBe(0, architectureOutput);
@@ -506,7 +506,7 @@ public sealed class AgentFrameworkTests
         var (agentsExitCode, agentsOutput) = project.Test("tests/Agents.Tests/Agents.Tests.csproj");
         agentsExitCode.ShouldBe(0, agentsOutput);
         agentsOutput.ShouldContain("failed: 0");
-        agentsOutput.ShouldContain("succeeded: 31");
+        agentsOutput.ShouldContain("succeeded: 32");
 
         var (mcpExitCode, mcpOutput) = project.Test("tests/Mcp.Tests/Mcp.Tests.csproj");
         mcpExitCode.ShouldBe(0, mcpOutput);
@@ -523,7 +523,7 @@ public sealed class AgentFrameworkTests
 
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
-        output.ShouldContain("succeeded: 30");
+        output.ShouldContain("succeeded: 31");
         output.ShouldNotContain("Without_an_http_caller_a_tool_is_refused");
     }
 
@@ -558,7 +558,7 @@ public sealed class AgentFrameworkTests
 
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
-        output.ShouldContain("succeeded: 20");
+        output.ShouldContain("succeeded: 21");
     }
 
     [Fact]
@@ -573,7 +573,7 @@ public sealed class AgentFrameworkTests
         var (agentsExitCode, agentsOutput) = project.Test("tests/Agents.Tests/Agents.Tests.csproj");
         agentsExitCode.ShouldBe(0, agentsOutput);
         agentsOutput.ShouldContain("failed: 0");
-        agentsOutput.ShouldContain("succeeded: 30");
+        agentsOutput.ShouldContain("succeeded: 31");
 
         var (architectureExitCode, architectureOutput) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
         architectureExitCode.ShouldBe(0, architectureOutput);
@@ -693,7 +693,7 @@ public sealed class AgentFrameworkTests
 
     private static Dictionary<string, string> Files(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

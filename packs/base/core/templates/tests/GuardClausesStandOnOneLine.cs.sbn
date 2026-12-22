@@ -15,28 +15,22 @@ public sealed class GuardClausesStandOnOneLine : IArchitectureRule
 {
     public const int MaximumLineLength = 120;
 
-    private static readonly string[] SourceFolders = ["src", "tests"];
-
-    private static readonly CSharpParseOptions ParseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
-
     public string Description => "A guard that fits in 120 characters stands on one line without braces.";
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
-        var root = RepositoryRoot();
-        return SourceFiles(root).SelectMany(path => Violations(
-            path,
-            File.ReadAllText(Path.Combine(root, path)))).ToList();
+        return Sources.All
+            .Where(tree => !GeneratedCode.Holds(tree.FilePath))
+            .SelectMany(Violations)
+            .ToList();
     }
 
-    /// <summary>The violations in one source file; <paramref name="path"/> is relative to the repository root.</summary>
-    public static IEnumerable<string> Violations(
-        string path,
-        string source)
+    /// <summary>The violations in one source file, its path relative to the project root.</summary>
+    private static IEnumerable<string> Violations(SyntaxTree tree)
     {
-        var tree = CSharpSyntaxTree.ParseText(source, ParseOptions);
+        var path = tree.FilePath;
         var text = tree.GetText();
         foreach (var statement in tree.GetRoot().DescendantNodes().OfType<IfStatementSyntax>())
         {
@@ -85,28 +79,4 @@ public sealed class GuardClausesStandOnOneLine : IArchitectureRule
 
     private static bool HasComment(SyntaxTriviaList trivia) =>
         trivia.Any(piece => !piece.IsKind(SyntaxKind.WhitespaceTrivia) && !piece.IsKind(SyntaxKind.EndOfLineTrivia));
-
-    private static IEnumerable<string> SourceFiles(string root) =>
-        SourceFolders
-            .SelectMany(folder => Directory.EnumerateFiles(
-                Path.Combine(root, folder),
-                "*.cs",
-                SearchOption.AllDirectories))
-            .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
-            .Where(path => !path.Contains("/bin/", StringComparison.Ordinal)
-                && !path.Contains("/obj/", StringComparison.Ordinal)
-                && !GeneratedCode.Holds(path))
-            .Order(StringComparer.Ordinal);
-
-    /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
-    private static string RepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "build.proj")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName ?? throw new InvalidOperationException("build.proj not found above the test output directory.");
-    }
 }

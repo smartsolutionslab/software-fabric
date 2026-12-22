@@ -28,9 +28,10 @@ public static class GrpcServiceEndpoints
                 .OrderBy(type => type.FullName, StringComparer.Ordinal))
             {
 {{~ if auth ~}}
-                var mapped = (GrpcServiceEndpointConventionBuilder)MapGrpcService.MakeGenericMethod(service).Invoke(
+                var mapped = MapGrpcService.MakeGenericMethod(service).Invoke(
                     null,
-                    [endpoints])!;
+                    [endpoints]) as GrpcServiceEndpointConventionBuilder
+                    ?? throw new InvalidOperationException($"Mapping the gRPC service {service} gave no endpoint builder.");
                 mapped.RequireAuthorization();
 {{~ else ~}}
                 MapGrpcService.MakeGenericMethod(service).Invoke(null, [endpoints]);

@@ -17,7 +17,7 @@ public sealed class ZustandTanStackQueryTests
     {
         foreach (var (profile, overrides) in new[] { (Profile, new[] { Zustand }), ("saas-standard-react", [Zustand, "frontend.api-client=orval"]) })
         {
-            Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides).Errors.ShouldBeEmpty($"{profile} {string.Join(' ', overrides)}");
+            Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides).Errors.ShouldBeEmpty($"{profile} {string.Join(' ', overrides)}");
         }
     }
 
@@ -111,7 +111,7 @@ public sealed class ZustandTanStackQueryTests
 
     private static Dictionary<string, string> Files(params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

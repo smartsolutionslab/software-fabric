@@ -14,6 +14,8 @@ public sealed record SaveDashboard(
     string Name,
     IReadOnlyList<WidgetPlacement> Widgets) : ICommand<Result<Guid{{ api_error }}>>;
 {{ else ~}}
+{{~ # Under strict event-sourced a placed widget holds a value object per part, so the request's widget, whose parts may be missing, is a type of its own. ~}}
+{{~ widget = module.values["module.style"] == "event-sourced" && module.values["module.ddd-depth"] == "strict" ? "RequestedWidget?" : "DashboardWidget" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
 using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
 
@@ -21,11 +23,12 @@ namespace {{ namespace }}.Modules.Dashboards.Application.Commands.SaveDashboard;
 
 /// <summary>
 /// Creates the caller's dashboard with this id, or replaces its name and widgets: the client chooses the id (a Guid v7),
-/// so sending the same request twice saves the same dashboard once, and a retried PUT cannot apply twice. Widgets is
-/// null when the request had no list of them, which is refused rather than taken for an empty one.
+/// so sending the same request twice saves the same dashboard once, and a retried PUT cannot apply twice. Name is null
+/// when the request had none, which the dashboard refuses as it does a blank one. Widgets is null when the request had
+/// no list of them, which is refused rather than taken for an empty one.
 /// </summary>
 public sealed record SaveDashboard(
     DashboardId Id,
-    DashboardName Name,
-    IReadOnlyList<DashboardWidget>? Widgets) : ICommand<Result<Guid{{ api_error }}>>;
+    DashboardName? Name,
+    IReadOnlyList<{{ widget }}>? Widgets) : ICommand<Result<Guid{{ api_error }}>>;
 {{ end ~}}

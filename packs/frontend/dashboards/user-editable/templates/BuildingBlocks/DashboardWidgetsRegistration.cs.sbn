@@ -26,7 +26,7 @@ public static class DashboardWidgetsRegistration
             foreach (var module in modules)
             {
                 var api = module.GetType().Assembly;
-                var name = api.GetName().Name!;
+                var name = api.GetName().Name ?? throw new InvalidOperationException($"{api} has no name.");
                 name = name[..name.LastIndexOf('.')];
                 var application = ModuleAssemblies.Of(
                     module,

@@ -101,12 +101,11 @@ public static class DashboardDraft
     {
         if (widget.ValueKind != JsonValueKind.Object || !widget.TryGetProperty(
             name,
-            out var property) || property.ValueKind != JsonValueKind.String)
+            out var property) || property.ValueKind != JsonValueKind.String || property.GetString() is not { } text)
         {
             return string.Empty;
         }
 
-        var text = property.GetString() ?? string.Empty;
         return string.IsNullOrWhiteSpace(text) || text.Length > maximum ? string.Empty : text;
     }
 }

@@ -14,5 +14,6 @@ public static class ModuleDiscovery
             .Select(Assembly.LoadFrom)
             .SelectMany(assembly => assembly.GetTypes())
             .Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IModule).IsAssignableFrom(type))
-            .Select(type => (IModule)Activator.CreateInstance(type)!)];
+            .Select(type => Activator.CreateInstance(type) as IModule
+                ?? throw new InvalidOperationException($"{type} cannot be created."))];
 }

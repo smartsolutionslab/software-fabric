@@ -2,9 +2,7 @@
 {{~ # Marten's streams are not separated by tenant yet; rendering them would leak (ADR-0006: fail loudly). ~}}
 {{ marten_event_store_needs_backend_tenancy_none }}
 {{~ end ~}}
-{{~ if project["backend.topology"] == "services" ~}}
 using System.Reflection;
-{{~ end ~}}
 using {{ namespace }}.BuildingBlocks.EventStore;
 using {{ namespace }}.BuildingBlocks.Modules;
 using JasperFx;
@@ -46,10 +44,7 @@ public static class EventStoreRegistration
             if (eventStore is null) return services;
 
             var connectionString = ModuleEventStore.ConnectionString(configuration);
-            typeof(EventStoreRegistration)
-                .GetMethod(
-                    nameof(AddStore),
-                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+            OwnMethod(nameof(AddStore))
                 .MakeGenericMethod(eventStore.Store)
                 .Invoke(
                     null,
@@ -73,10 +68,7 @@ public static class EventStoreRegistration
                 .OfType<ModuleEventStore>();
             foreach (var module in stores)
             {
-                typeof(EventStoreRegistration)
-                    .GetMethod(
-                        nameof(IntegrateWithWolverine),
-                        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+                OwnMethod(nameof(IntegrateWithWolverine))
                     .MakeGenericMethod(module.Store)
                     .Invoke(null, [services]);
             }
@@ -85,6 +77,13 @@ public static class EventStoreRegistration
         }
 {{~ end ~}}
     }
+
+    /// <summary>One of this class's own generic registrations, to close over a module's store type.</summary>
+    private static MethodInfo OwnMethod(string name) =>
+        typeof(EventStoreRegistration).GetMethod(
+            name,
+            BindingFlags.NonPublic | BindingFlags.Static)
+        ?? throw new InvalidOperationException($"{nameof(EventStoreRegistration)} has no {name}.");
 
     private static void AddStore<TStore>(
         IServiceCollection services,

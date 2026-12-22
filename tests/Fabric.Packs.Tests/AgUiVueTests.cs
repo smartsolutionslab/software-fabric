@@ -43,10 +43,10 @@ public sealed class AgUiVueTests
             With(Anthropic, AgentFramework, AgUi, "frontend.test.extras="),
         })
         {
-            Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, overrides).Errors.ShouldBeEmpty(string.Join(' ', overrides));
+            Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, overrides).Errors.ShouldBeEmpty(string.Join(' ', overrides));
         }
 
-        Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", "saas-standard-vue", [Anthropic, AgentFramework, AgUi]).Errors.ShouldBeEmpty();
+        Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", "saas-standard-vue", [Anthropic, AgentFramework, AgUi]).Errors.ShouldBeEmpty();
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public sealed class AgUiVueTests
 
     private static Dictionary<string, string> Files(string profile, string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

@@ -358,7 +358,7 @@ public sealed partial class PermissionProbeTests
         var addition = Add(withBilling, "billing");
         var record = FabricFile.Read(new StringReader(addition.FabricYaml!), FabricFile.FileName);
 
-        var regenerated = Generator.Regenerate(Repository.Catalog, Repository.Packs.Packs, record);
+        var regenerated = Generator.Regenerate(Repository.Catalog, Repository.GeneratorPacks, record);
 
         regenerated.Errors.ShouldBeEmpty();
         var document = JsonNode.Parse(regenerated.Files.Single(file => file.Path == "web/app/openapi.json").Content)!;
@@ -368,21 +368,21 @@ public sealed partial class PermissionProbeTests
 
     private static FabricRecord Record(string profile, string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return FabricFile.Read(new StringReader(generated.Files.Single(file => file.Path == FabricFile.FileName).Content), FabricFile.FileName);
     }
 
     private static ModuleAddition Add(FabricRecord project, string name)
     {
-        var addition = Generator.AddModule(Repository.Catalog, Repository.Packs.Packs, project, name, []);
+        var addition = Generator.AddModule(Repository.Catalog, Repository.GeneratorPacks, project, name, []);
         addition.Errors.ShouldBeEmpty();
         return addition;
     }
 
     private static Dictionary<string, string> Generate(string profile, string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

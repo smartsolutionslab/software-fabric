@@ -24,8 +24,9 @@ public static class AgentUiRegistration
             {{ not_null "environment" }}
 
             List<AgentConversation> registered = [.. services
-                .Where(service => service.ServiceType == typeof(AgentConversation) && service.ImplementationInstance is AgentConversation)
-                .Select(service => (AgentConversation)service.ImplementationInstance!)];
+                .Where(service => service.ServiceType == typeof(AgentConversation))
+                .Select(service => service.ImplementationInstance)
+                .OfType<AgentConversation>()];
             var conversations = AgentConversations.From(registered);
             if (conversations.Problems.Count > 0)
             {

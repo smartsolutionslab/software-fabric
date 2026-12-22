@@ -47,8 +47,11 @@ public static class PersistenceRegistration
 {{~ if slots["persistence.dependency-services"] != "" ~}}
 {{ slots["persistence.dependency-services"] }}
 {{~ end ~}}
-            typeof(PersistenceRegistration)
-                .GetMethod(nameof(Register), BindingFlags.NonPublic | BindingFlags.Static)!
+            var register = typeof(PersistenceRegistration).GetMethod(
+                nameof(Register),
+                BindingFlags.NonPublic | BindingFlags.Static)
+                ?? throw new InvalidOperationException($"{nameof(PersistenceRegistration)} has no {nameof(Register)}.");
+            register
                 .MakeGenericMethod(context)
                 .Invoke(null, [services, connectionString, schema]);
             return services;

@@ -3,7 +3,7 @@ using {{ namespace }}.Modules.{{ module.namespace }}.Application.Commands.Create
 namespace {{ namespace }}.Modules.{{ module.namespace }}.Api.Endpoints;
 
 /// <summary>
-/// The request as the command the use case takes: a missing name is passed on empty, for the use case to refuse with
+/// The request as the command the use case takes: a missing name is passed on as it is, for the use case to refuse with
 /// its own code. A conversion lives here, never in the endpoint (AGENTS.md).
 /// </summary>
 public static class Create{{ module.namespace }}SampleRequestMappings
@@ -14,7 +14,7 @@ public static class Create{{ module.namespace }}SampleRequestMappings
         {
             {{ not_null "request" }}
 
-            return new(request.Name ?? string.Empty);
+            return new(request.Name);
         }
     }
 }

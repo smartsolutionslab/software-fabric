@@ -1,4 +1,3 @@
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace {{ namespace }}.Architecture.Tests.Rules;
@@ -20,28 +19,21 @@ public sealed class MartenWritesAreCommitted : IArchitectureRule
     {
         {{ not_null "model" }}
 
-        var root = RepositoryRoot();
         List<string> violations = [];
-        var modules = Path.Combine(root, "src", "Modules");
+        var modules = Path.Combine(Repository.Root, "src", "Modules");
         foreach (var module in Directory.EnumerateDirectories(modules).Order(StringComparer.Ordinal))
         {
             var name = Path.GetFileName(module);
-            List<string> projects = [Path.Combine(module, $"{name}.Application"), Path.Combine(module, $"{name}.Api")];
+            string[] projects = [$"src/Modules/{name}/{name}.Application/", $"src/Modules/{name}/{name}.Api/"];
             var eventStore = Path.Combine(module, $"{name}.Infrastructure", "EventStore", $"I{name}EventStore.cs");
             if (!File.Exists(eventStore)) continue;
 
-            var declarations = projects
-                .Where(Directory.Exists)
-                .SelectMany(project => Directory.EnumerateFiles(project, "*.cs", SearchOption.AllDirectories))
-                .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
-                .Where(path => !path.Contains("/bin/", StringComparison.Ordinal)
-                    && !path.Contains("/obj/", StringComparison.Ordinal))
-                .Order(StringComparer.Ordinal)
-                .SelectMany(path => CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, path)))
-                    .GetRoot()
+            var declarations = Sources.All
+                .Where(tree => projects.Any(project => tree.FilePath.StartsWith(project, StringComparison.Ordinal)))
+                .SelectMany(tree => tree.GetRoot()
                     .DescendantNodes()
                     .OfType<TypeDeclarationSyntax>()
-                    .Select(type => (Path: path, Type: type)));
+                    .Select(type => (Path: tree.FilePath, Type: type)));
 
             // The declarations of a partial type are one type: it may stage in one and commit in another.
             var types = declarations.GroupBy(declaration => FullName(declaration.Type), StringComparer.Ordinal);
@@ -84,16 +76,4 @@ public sealed class MartenWritesAreCommitted : IArchitectureRule
             .Where(name => name.Ancestors().OfType<TypeDeclarationSyntax>().First() == type)
             .Select(name => name.Identifier.ValueText)
             .ToHashSet(StringComparer.Ordinal);
-
-    /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
-    private static string RepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "build.proj")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName ?? throw new InvalidOperationException("build.proj not found above the test output directory.");
-    }
 }

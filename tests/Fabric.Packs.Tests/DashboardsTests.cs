@@ -199,7 +199,7 @@ public sealed class DashboardsTests
     [Fact]
     public void A_project_with_user_editable_dashboards_generates_from_the_real_packs_alone()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [Dashboards]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [Dashboards]);
 
         generated.Errors.ShouldBeEmpty();
     }
@@ -588,11 +588,17 @@ public sealed class DashboardsTests
         architectureOutput.ShouldContain("failed: 0");
     }
 
-    /// <summary>Under event-sourced the module's events, aggregate and Domain project pass the event-sourced rules (#608).</summary>
-    [Fact]
-    public void In_an_event_sourced_project_the_dashboards_module_builds_and_passes_its_rules_and_its_tests()
+    /// <summary>
+    /// Under event-sourced the module's events, aggregate and Domain project pass the event-sourced rules (#608), on either
+    /// event store and mediator: the module's tests stand in for its aggregate store, so no handler Wolverine builds reaches
+    /// KurrentDB's connection string (#1011).
+    /// </summary>
+    [Theory]
+    [InlineData("module.event-store=marten")]
+    [InlineData("module.event-store=kurrentdb", "module.cqrs=logical", "backend.tenancy=none", "backend.mediator=wolverine")]
+    public void In_an_event_sourced_project_the_dashboards_module_builds_and_passes_its_rules_and_its_tests(params string[] choices)
     {
-        using var project = new GeneratedProject("industrial-event-driven-mfe", Dashboards);
+        using var project = new GeneratedProject("industrial-event-driven-mfe", [Dashboards, .. choices]);
         File.Exists(Path.Combine(project.ProjectDirectory, "src/Modules/Dashboards/Dashboards.Application/IDashboardsAggregateStore.cs")).ShouldBeTrue();
         project.Build();
 
@@ -753,7 +759,7 @@ public sealed class DashboardsTests
 
     private static Dictionary<string, string> Files(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }
