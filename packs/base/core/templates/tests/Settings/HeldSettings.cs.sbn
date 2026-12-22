@@ -1,0 +1,12 @@
+namespace {{ namespace }}.Settings.Tests;
+
+/// <summary>
+/// Settings the binder fills in ways their declared types do not show: an <c>object</c> holding an instance it binds in
+/// place, and a beacon it builds through its public constructor, never through its private parameterless one.
+/// </summary>
+public sealed class HeldSettings
+{
+    public object Retry { get; set; } = new RetryLimits();
+
+    public Beacon? Beacon { get; set; }
+}

@@ -79,6 +79,8 @@ files:
   - { template: templates/tests/Settings/RegionSettings.cs.sbn, target: tests/Settings.Tests/RegionSettings.cs }
   - { template: templates/tests/Settings/Relay.cs.sbn, target: tests/Settings.Tests/Relay.cs }
   - { template: templates/tests/Settings/ShapeSettings.cs.sbn, target: tests/Settings.Tests/ShapeSettings.cs }
+  - { template: templates/tests/Settings/HeldSettings.cs.sbn, target: tests/Settings.Tests/HeldSettings.cs }
+  - { template: templates/tests/Settings/Beacon.cs.sbn, target: tests/Settings.Tests/Beacon.cs }
   - { template: templates/tests/Settings/ValidatedSettingsTests.cs.sbn, target: tests/Settings.Tests/ValidatedSettingsTests.cs }
   - { template: templates/Modules/Directory.Build.props.sbn, target: src/Modules/Directory.Build.props }
   - { template: templates/tests/Directory.Build.props.sbn, target: tests/Directory.Build.props }

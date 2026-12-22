@@ -365,6 +365,52 @@ public class ValidatedSettingsTests
         {{ `Names(refused.Message, "Shapes:Limits:Nested")` | should_be_true `refused.Message` }};
     }
 
+    {{ test_attribute }}
+    public async Task An_object_holding_an_instance_and_a_type_built_through_its_public_constructor_are_read()
+    {
+        using var host = HeldHost(Held());
+
+        await host.StartAsync({{ test_cancellation_token }});
+
+        var held = host.Services.GetRequiredService<IOptions<HeldSettings>>().Value;
+        var retry = held.Retry as RetryLimits;
+        {{ `(retry?.Delay)` | should_be `TimeSpan.FromSeconds(2)` }};
+        {{ `(held.Beacon?.Interval)` | should_be `45` }};
+        await host.StopAsync({{ test_cancellation_token }});
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `"Held:Retry:Delay"` }}
+    {{ test_case_attribute `"Held:Beacon:Interval"` }}
+    public async Task A_value_missing_from_an_object_s_instance_or_a_public_constructor_stops_the_host_naming_it(
+        string setting)
+    {
+        var settings = Held();
+        settings.Remove(setting);
+        using var host = HeldHost(settings);
+
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `Names(refused.Message, setting)` | should_be_true `refused.Message` }};
+    }
+
+    private static Dictionary<string, string?> Held() =>
+        new()
+        {
+            ["Held:Retry:Attempts"] = "4",
+            ["Held:Retry:Delay"] = "00:00:02",
+            ["Held:Beacon:Interval"] = "45",
+            ["Held:Beacon:Name"] = "north",
+        };
+
+    private static IHost HeldHost(Dictionary<string, string?> settings)
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(settings);
+        builder.Services.AddValidatedSettings<HeldSettings>(builder.Configuration, "Held");
+        return builder.Build();
+    }
+
     private static Dictionary<string, string?> Shapes() =>
         new()
         {
