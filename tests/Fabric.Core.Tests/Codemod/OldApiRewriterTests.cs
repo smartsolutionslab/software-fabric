@@ -66,6 +66,8 @@ public sealed class OldApiRewriterTests
     [InlineData("async Task<Option<int>> A() { await Task.Yield(); return Option<int>.None; }", "async Task<int?> A() { await Task.Yield(); return null; }")]
     [InlineData("Task<Option<Invoice>> A() => Task.FromResult(Option<Invoice>.None);", "Task<Invoice?> A() => Task.FromResult((Invoice?)null);")]
     [InlineData("Task<Option<int>> A(int a) => Task.FromResult(Option<int>.Some(a + 1));", "Task<int?> A(int a) => Task.FromResult((int?)(a + 1));")]
+    [InlineData("int A() => Pick(Option<int>.Some(1)); int Pick(Option<int> x) => 1;", "int A() => Pick(1); int Pick(int? x) => 1;")]
+    [InlineData("int A() => Pick(Option<int>.Some(1)); int Pick(Option<int> x) => 1; int Pick(int x) => 2;", "int A() => Pick((int?)1); int Pick(int? x) => 1; int Pick(int x) => 2;")]
     [InlineData("void A(IReadOnlyList<Kernel.Option<Invoice>> all) { Option<Invoice> first = Option<Invoice>.None; foreach (var one in all) { if (one.HasValue) first = one; } }", "void A(IReadOnlyList<Invoice?> all) { Invoice? first = null; foreach (var one in all) { if (one.HasValue) first = one; } }")]
     [InlineData("Option<TItem> A<TItem>(List<TItem> all) where TItem : class => all.Count == 0 ? Option<TItem>.None : Option<TItem>.Some(all[0]);", "TItem? A<TItem>(List<TItem> all) where TItem : class => all.Count == 0 ? null : all[0];")]
     public void Rewrites_what_the_sources_decide(string old, string expected)
@@ -99,6 +101,8 @@ public sealed class OldApiRewriterTests
     [InlineData("async Task<int> A() { var o = await invoices.FindAsync(1); if (!o.HasValue) o = new Invoice(\"\", 1); return o.Value.Total; }", "does not leave")]
     [InlineData("async Task<int> A() { var o = await invoices.FindAsync(1); if (!o/* why */.HasValue) return 0; return o.Value.Total; }", "comment")]
     [InlineData("async Task<int> A() { var o = await invoices.FindAsync(1); if (!o.HasValue) return 0; return o/* why */.Value.Total; }", "comment")]
+    [InlineData("Option<int> A() => Option<int>/* reason */.None;", "comment")]
+    [InlineData("bool A(Found? o) { if (!o.HasValue) return false; return true; } sealed class Found : PackageOptional;", "derives from a type of a package")]
     [InlineData("string A() => nameof(Option<Invoice>);", "nameof(Option<Invoice>)")]
     [InlineData("int A(Option<Invoice> o) => o.Match(some => some.Total, () => 0);", "o.Match")]
     [InlineData("bool A(Option<Invoice> o, Option<Invoice> p) => o == p;", "o == p")]
@@ -156,6 +160,30 @@ public sealed class OldApiRewriterTests
 
         rewriting.Changed.ShouldBeEmpty();
         rewriting.Left.ShouldContain(use => use.Reason.Contains("CS0738", StringComparison.Ordinal) && use.Reason.Contains("IFinds<Invoice>", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Options_that_code_a_compilation_symbol_switches_off_may_use_stay()
+    {
+        const string old = "Option<int> A()\n{\n#if DEBUG\nreturn Option<int>.Some(1);\n#else\nreturn Option<int>.None;\n#endif\n}\nOption<Invoice> B() => Option<Invoice>.None;";
+        var other = new SourceFile("src/Other.cs", "namespace Shop.Modules.Billing; class Other { Option<long> A() => Option<long>.None; Option<string> B() => Option<string>.None; }", Editable: true);
+        var named = new SourceFile("src/Third.cs", "namespace Shop.Modules.Billing;\n#if DEBUG\nclass Third { Option< long > A() => new Other().A(); }\n#endif\n", Editable: true);
+
+        var rewriting = OldApiRewriter.Rewrite(Request([Kernel, File(old), other, named]));
+
+        rewriting.Changed.ShouldHaveSingleItem().Text.ShouldBe("namespace Shop.Modules.Billing; class Other { Option<long> A() => Option<long>.None; string? B() => null; }");
+        rewriting.Left.ShouldContain(use => use.Path == Path && use.Reason.Contains("compilation symbol", StringComparison.Ordinal) && use.Reason.Contains("Option<int>", StringComparison.Ordinal));
+        rewriting.Left.ShouldContain(use => use.Path == named.Path && use.Reason.Contains("Option<long>", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_method_of_the_kernel_that_only_looks_like_the_old_factory_is_still_called()
+    {
+        var telemetry = new SourceFile("src/Kernel/Telemetry.cs", "namespace Shop.Kernel; public static class Telemetry { public static T Success<T>(T value) where T : notnull { System.Console.WriteLine(value); return value; } }", Editable: false);
+
+        var rewriting = OldApiRewriter.Rewrite(Request([Kernel, telemetry, File("Result<int> A() { return Telemetry.Success(1); }")]));
+
+        rewriting.Changed.ShouldBeEmpty();
     }
 
     [Fact]
