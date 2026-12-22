@@ -110,6 +110,7 @@ public sealed class OldApiRewriterTests
     [InlineData("string A(Option<int> o) => Pick(o); string Pick<T>(T x) => \"generic\"; string Pick(int? x) => \"nullable\";", "`Pick` would mean another member")]
     [InlineData("void A(Option<int> o) => Missing.Send(o);", "code this command does not read")]
     [InlineData("void A(Option<Invoice> o) => Missing.Send(Task.FromResult(o));", "code this command does not read")]
+    [InlineData("int A(Taker t, Option<int> o) => t.Take(o); public sealed class Taker : PackageTaker { public int Take(int? x) => 1; }", "code this command does not read")]
     [InlineData("Found A(Option<Found> o) => o.Value; public sealed class Found : PackageOptional;", "derives from a type of a package")]
     [InlineData("T A<T>(Option<T> o) where T : PackageOptional => o.Value;", "derives from a type of a package")]
     [InlineData("ApiError? A(Result<int> r, Result<int> other) { if (r.IsFailure) return ((r = other), r.Error).Item2; return null; }", "assigned again")]
