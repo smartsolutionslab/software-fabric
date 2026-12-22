@@ -69,6 +69,9 @@ public sealed class OldApiRewriterTests
     [InlineData("int A() => Pick(Option<int>.Some(1)); int Pick(Option<int> x) => 1;", "int A() => Pick(1); int Pick(int? x) => 1;")]
     [InlineData("int A() => Pick(Option<int>.Some(1)); int Pick(Option<int> x) => 1; int Pick(int x) => 2;", "int A() => Pick((int?)1); int Pick(int? x) => 1; int Pick(int x) => 2;")]
     [InlineData("void A(IReadOnlyList<Kernel.Option<Invoice>> all) { Option<Invoice> first = Option<Invoice>.None; foreach (var one in all) { if (one.HasValue) first = one; } }", "void A(IReadOnlyList<Invoice?> all) { Invoice? first = null; foreach (var one in all) { if (one.HasValue) first = one; } }")]
+    [InlineData("private Option<int> last = Option<int>.None; void A() => last = Option<int>.None;", "private int? last; void A() => last = null;")]
+    [InlineData("Option<Invoice> Last { get; set; } = Option<Invoice>.None;", "Invoice? Last { get; set; }")]
+    [InlineData("const int X = 1; void A(int b) { Option<int> last = Option<int>.None; if (b > 0) last = Option<int>.Some(b); }", "const int X = 1; void A(int b) { int? last = null; if (b > 0) last = b; }")]
     [InlineData("Option<TItem> A<TItem>(List<TItem> all) where TItem : class => all.Count == 0 ? Option<TItem>.None : Option<TItem>.Some(all[0]);", "TItem? A<TItem>(List<TItem> all) where TItem : class => all.Count == 0 ? null : all[0];")]
     public void Rewrites_what_the_sources_decide(string old, string expected)
     {
