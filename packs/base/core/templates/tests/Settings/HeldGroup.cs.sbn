@@ -1,0 +1,10 @@
+namespace {{ namespace }}.Settings.Tests;
+
+/// <summary>A group held by an <c>object</c>, holding its limits in another.</summary>
+public sealed class HeldGroup
+{
+    [System.ComponentModel.DataAnnotations.Range(1, 10)]
+    public int Attempts { get; set; } = 1;
+
+    public object Limits { get; set; } = new RetryLimits();
+}

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -410,6 +411,75 @@ public class ValidatedSettingsTests
             ["Held:Beacon:Interval"] = "45",
             ["Held:Beacon:Name"] = "north",
         };
+
+    {{ test_attribute }}
+    public async Task A_section_missing_from_an_object_held_by_an_object_stops_the_host_naming_it()
+    {
+        using var host = SettingsHost<NestedHeldSettings>(
+            new Dictionary<string, string?> { ["Nested:Group:Attempts"] = "2" },
+            "Nested");
+
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+
+        {{ `Names(refused.Message, "Nested:Group:Limits")` | should_be_true `refused.Message` }};
+    }
+
+    {{ test_attribute }}
+    public async Task A_key_is_read_with_the_current_culture_s_positive_sign_as_the_binder_reads_it()
+    {
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.PositiveSign = "p";
+
+        var limits = await KeyedLimitsAsync(culture, "p2");
+
+        {{ `limits[2]` | should_be `5` }};
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => KeyedLimitsAsync(culture, \"+2\")") }};
+        {{ `Names(refused.Message, "Keyed:Limits:+2")` | should_be_true `refused.Message` }};
+    }
+
+    {{ test_attribute }}
+    public async Task A_key_is_read_with_the_current_culture_s_negative_sign_as_the_binder_reads_it()
+    {
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.NegativeSign = "\u2212";
+
+        var limits = await KeyedLimitsAsync(culture, "\u22121");
+
+        {{ `limits[-1]` | should_be `5` }};
+    }
+
+    private static async Task<Dictionary<int, int>> KeyedLimitsAsync(
+        CultureInfo culture,
+        string key)
+    {
+        var current = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = culture;
+        try
+        {
+            using var host = SettingsHost<KeyedSettings>(
+                new Dictionary<string, string?> { [$"Keyed:Limits:{key}"] = "5" },
+                "Keyed");
+            await host.StartAsync({{ test_cancellation_token }});
+            var limits = host.Services.GetRequiredService<IOptions<KeyedSettings>>().Value.Limits;
+            await host.StopAsync({{ test_cancellation_token }});
+            return limits;
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = current;
+        }
+    }
+
+    private static IHost SettingsHost<TSettings>(
+        Dictionary<string, string?> settings,
+        string section)
+        where TSettings : class
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(settings);
+        builder.Services.AddValidatedSettings<TSettings>(builder.Configuration, section);
+        return builder.Build();
+    }
 
     private static IHost HeldHost(Dictionary<string, string?> settings)
     {
