@@ -74,7 +74,7 @@ public sealed class SaveDashboardHandler(
         dashboard.Widgets.Clear();
         foreach (var placement in command.Widgets)
         {
-            dashboard.Widgets.Add(new DashboardWidget
+            var widget = new DashboardWidget
             {
                 Key = placement.Key,
                 Source = placement.Source,
@@ -83,7 +83,8 @@ public sealed class SaveDashboardHandler(
                 Y = placement.Y,
                 Width = placement.Width,
                 Height = placement.Height,
-            });
+            };
+            dashboard.Widgets.Add(widget);
         }
 
         // A dashboard with this id that belongs to someone else is not found above; inserting it then fails on the
