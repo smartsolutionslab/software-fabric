@@ -225,7 +225,7 @@ internal sealed class ErrorTypePlan
         {
             Made(model, group, value, name, access);
         }
-        else if (Syntax.IsNamed(whole) || whole.Parent is TypeOfExpressionSyntax or BinaryExpressionSyntax or UsingDirectiveSyntax or TypeConstraintSyntax or DeclarationPatternSyntax or RecursivePatternSyntax or TypePatternSyntax or ConstantPatternSyntax)
+        else if (Syntax.IsNamed(whole) || Outermost(whole).Parent is TypeOfExpressionSyntax or BinaryExpressionSyntax or UsingDirectiveSyntax or TypeConstraintSyntax or DeclarationPatternSyntax or RecursivePatternSyntax or TypePatternSyntax or ConstantPatternSyntax)
         {
             group.Block(whole.Parent!, "needs the type itself");
         }
@@ -241,6 +241,17 @@ internal sealed class ErrorTypePlan
         {
             group.Block(whole, "holds a comment that would go with it");
         }
+    }
+
+    /// <summary>The whole type that one is written in: an array of it, or a generic type that takes it.</summary>
+    private static SyntaxNode Outermost(SyntaxNode type)
+    {
+        while (type.Parent is TypeSyntax or TypeArgumentListSyntax or TupleElementSyntax)
+        {
+            type = type.Parent;
+        }
+
+        return type;
     }
 
     /// <summary>The edits that take the error type out. The type's own name is written anew, as it means another type then.</summary>
