@@ -44,6 +44,65 @@ internal static class Syntax
     public static IReadOnlyList<SyntaxTrivia> Inactive(SyntaxTree tree) =>
         tree.GetRoot().ContainsDirectives ? [.. tree.GetRoot().DescendantTrivia().Where(trivia => trivia.IsKind(SyntaxKind.DisabledTextTrivia))] : [];
 
+    public static HashSet<string> Words(SyntaxTrivia inactive) =>
+        [.. SyntaxFactory.ParseTokens(inactive.ToFullString()).Where(token => token.IsKind(SyntaxKind.IdentifierToken)).Select(token => token.ValueText)];
+
+    /// <summary>
+    /// The simple name of what each <paramref name="generic"/> of switched-off code holds, or an empty name for
+    /// one that is written without a type.
+    /// </summary>
+    public static HashSet<string> TypesHeldBy(string generic, SyntaxTrivia inactive)
+    {
+        SyntaxToken[] tokens = [.. SyntaxFactory.ParseTokens(inactive.ToFullString())];
+        HashSet<string> held = [];
+        for (var at = 0; at < tokens.Length; at++)
+        {
+            if (!tokens[at].IsKind(SyntaxKind.IdentifierToken) || tokens[at].ValueText != generic)
+            {
+                continue;
+            }
+
+            var name = string.Empty;
+            for (var next = at + 2; at + 1 < tokens.Length && tokens[at + 1].IsKind(SyntaxKind.LessThanToken) && next < tokens.Length; next++)
+            {
+                if (tokens[next].Kind() is SyntaxKind.LessThanToken or SyntaxKind.GreaterThanToken)
+                {
+                    break;
+                }
+
+                name = tokens[next].Text;
+            }
+
+            held.Add(name);
+        }
+
+        return held;
+    }
+
+    /// <summary>The names other code reaches a declaration by that has the type in its signature; none for a type in a body.</summary>
+    public static IEnumerable<string> DeclaredWith(SyntaxNode type)
+    {
+        foreach (var ancestor in type.Ancestors().TakeWhile(ancestor => ancestor is not (StatementSyntax or ArrowExpressionClauseSyntax)))
+        {
+            var names = ancestor switch
+            {
+                ParameterSyntax parameter => [parameter.Identifier],
+                VariableDeclarationSyntax variables => variables.Variables.Select(variable => variable.Identifier),
+                MemberDeclarationSyntax member => member.ChildTokens().Where(token => token.IsKind(SyntaxKind.IdentifierToken)),
+                _ => [],
+            };
+            foreach (var name in names)
+            {
+                yield return name.ValueText;
+            }
+
+            if (ancestor is MemberDeclarationSyntax)
+            {
+                yield break;
+            }
+        }
+    }
+
     /// <summary>Whether any expression may stand where <paramref name="expression"/> stands, without parentheses.</summary>
     public static bool TakesAnyExpression(SyntaxNode expression) => expression.Parent switch
     {

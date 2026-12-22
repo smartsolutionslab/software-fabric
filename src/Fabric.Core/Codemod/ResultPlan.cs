@@ -91,6 +91,12 @@ internal sealed class ResultPlan
                 continue;
             }
 
+            if (reads.Length > 0 && Certainty.WhyItMayChange(model, guard, symbol, readOnlyInGuard: true) is { } reason)
+            {
+                left.Add(Syntax.Left(access, $"`{Syntax.Shown(access)}`: {reason}"));
+                continue;
+            }
+
             MatchFailure(access, name, reads, error);
         }
     }

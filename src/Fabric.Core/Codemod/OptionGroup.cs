@@ -14,6 +14,9 @@ internal sealed class OptionGroup(string name)
 
     public IReadOnlyList<(string Path, TextChange Change)> Edits => edits;
 
+    /// <summary>The names of what is declared with the option, by which code reaches it without naming it.</summary>
+    public HashSet<string> Declared { get; } = [];
+
     public IReadOnlyList<OldUse> Blocks => blocks;
 
     public void Add(SyntaxNode node, IReadOnlyList<TextChange> changes) => edits.AddRange(changes.Select(change => (node.SyntaxTree.FilePath, change)));

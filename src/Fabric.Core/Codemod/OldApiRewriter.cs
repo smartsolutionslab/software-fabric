@@ -1,6 +1,5 @@
 using System.Globalization;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Text;
 
 namespace Fabric.Core.Codemod;
 
@@ -8,7 +7,8 @@ namespace Fabric.Core.Codemod;
 /// The codemod of ADR-0016 C5 (#921): rewrites code written for <c>typed-outcomes</c> and <c>option</c> to what a
 /// project moved to <c>union</c> and <c>nullable</c> writes. It works on the sources' own semantic model, compiled
 /// against the running runtime alone, so it needs no build of the project; what that model does not decide, and what
-/// would not compile rewritten, is left as it is and named. The same sources give the same result, in any order.
+/// would not compile rewritten or make a name beside it mean
+/// something else, is left as it is and named. The same sources give the same result, in any order.
 /// </summary>
 public static class OldApiRewriter
 {
@@ -56,8 +56,9 @@ public static class OldApiRewriter
         }
 
         var baseline = sources.Problems();
+        var bindings = new Bindings(sources);
         var all = sources.With(units);
-        if (NewProblem(baseline, units, all) is null)
+        if (NewProblem(baseline, units, all) is null && bindings.FirstChanged(units, all) is null)
         {
             return all;
         }
@@ -66,9 +67,18 @@ public static class OldApiRewriter
         foreach (var unit in units)
         {
             RewriteUnit[] tried = [.. kept, unit];
-            if (NewProblem(baseline, tried, sources.With(tried)) is not { } problem)
+            var rewritten = sources.With(tried);
+            if (NewProblem(baseline, tried, rewritten) is not { } problem)
             {
-                kept.Add(unit);
+                if (bindings.FirstChanged(tried, rewritten) is { } changed)
+                {
+                    left.Add(changed with { Reason = $"{unit.Name} stays as it is: rewritten, {changed.Reason}." });
+                }
+                else
+                {
+                    kept.Add(unit);
+                }
+
                 continue;
             }
 
@@ -92,7 +102,7 @@ public static class OldApiRewriter
         var moves = units.SelectMany(unit => unit.Edits).ToLookup(edit => edit.Path, edit => edit.Change, StringComparer.Ordinal);
         var known = before
             .GroupBy(Identity)
-            .ToDictionary(problems => problems.Key, problems => problems.Select(problem => Moved(problem.Location.SourceSpan, moves[problems.Key.Path])).ToList());
+            .ToDictionary(problems => problems.Key, problems => problems.Select(problem => Moves.Around(problem.Location.SourceSpan, moves[problems.Key.Path])).ToList());
         return after.Problems().FirstOrDefault(problem =>
         {
             var index = known.TryGetValue(Identity(problem), out var places) ? places.FindIndex(place => place.IntersectsWith(problem.Location.SourceSpan)) : -1;
@@ -107,26 +117,6 @@ public static class OldApiRewriter
 
     private static (string Path, string Id, string Message) Identity(Diagnostic problem) =>
         (problem.Location.SourceTree!.FilePath, problem.Id, problem.GetMessage(CultureInfo.InvariantCulture));
-
-    /// <summary>Where the code of <paramref name="span"/> stands after the edits of its file, with all of every edit that touches it.</summary>
-    private static TextSpan Moved(TextSpan span, IEnumerable<TextChange> edits)
-    {
-        var (start, end, shift, grown) = (span.Start, span.End, 0, 0);
-        foreach (var edit in edits)
-        {
-            var added = edit.NewText!.Length - edit.Span.Length;
-            if (edit.Span.End < span.Start)
-            {
-                shift += added;
-            }
-            else if (edit.Span.Start <= span.End)
-            {
-                (start, end, grown) = (Math.Min(start, edit.Span.Start), Math.Max(end, edit.Span.End), grown + added);
-            }
-        }
-
-        return TextSpan.FromBounds(start + shift, end + shift + grown);
-    }
 
     private static int ByPlace(OldUse? one, OldUse? other)
     {

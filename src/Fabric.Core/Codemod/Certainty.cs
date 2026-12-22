@@ -1,0 +1,51 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace Fabric.Core.Codemod;
+
+/// <summary>Whether what a guard matched is still what the code behind it reads: a rewrite that names the value reads it once.</summary>
+internal static class Certainty
+{
+    /// <summary>Why a local or parameter may hold something else by the time it is read again, or nothing if it cannot.</summary>
+    public static string? WhyItMayChange(SemanticModel model, IfStatementSyntax guard, ISymbol symbol, bool readOnlyInGuard)
+    {
+        if (symbol is IParameterSymbol { RefKind: not RefKind.None } or ILocalSymbol { RefKind: not RefKind.None } ||
+            symbol.DeclaringSyntaxReferences.Any(declared => declared.GetSyntax() is ParameterSyntax { Parent.Parent: TypeDeclarationSyntax }))
+        {
+            return $"`{symbol.Name}` may change elsewhere, so what was matched may not be what is read.";
+        }
+
+        var member = Syntax.MemberOf(guard);
+        if (member.DescendantTrivia().Any(trivia => trivia.IsKind(SyntaxKind.DisabledTextTrivia)))
+        {
+            return $"code switched off by a compilation symbol in the same member may assign `{symbol.Name}`.";
+        }
+
+        var assigned = member.DescendantNodes().OfType<IdentifierNameSyntax>().Any(name =>
+            name.Identifier.ValueText == symbol.Name && IsWritten(name, out var isAliased) &&
+            (!readOnlyInGuard || isAliased || guard.Span.Contains(name.Span) || IsInFunction(name, member)) &&
+            SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(name).Symbol, symbol));
+        return assigned ? $"`{symbol.Name}` is assigned again, so what was matched may not be what is read." : null;
+    }
+
+    private static bool IsInFunction(SyntaxNode node, SyntaxNode member) =>
+        node.Ancestors().TakeWhile(ancestor => ancestor != member).Any(ancestor => ancestor is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax);
+
+    private static bool IsWritten(SyntaxNode name, out bool isAliased)
+    {
+        SyntaxNode written = name;
+        while (written.Parent is ParenthesizedExpressionSyntax || written.Parent is ArgumentSyntax { Parent: TupleExpressionSyntax })
+        {
+            written = written.Parent is ArgumentSyntax element ? element.Parent! : written.Parent;
+        }
+
+        isAliased = written.Parent is RefExpressionSyntax or PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.AddressOfExpression };
+        return isAliased || written.Parent switch
+        {
+            AssignmentExpressionSyntax assignment => assignment.Left == written,
+            ArgumentSyntax argument => !argument.RefKindKeyword.IsKind(SyntaxKind.None),
+            _ => false,
+        };
+    }
+}

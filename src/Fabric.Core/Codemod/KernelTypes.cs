@@ -58,9 +58,20 @@ internal sealed class KernelTypes(CSharpCompilation compilation, string kernel)
     public bool IsOldMemberOfReference(ITypeSymbol? type, ISymbol? symbol) =>
         type is { IsReferenceType: true } && symbol is not null && IsOf(symbol, "AbsenceTransition") && !HasUnknownBase(type);
 
+    /// <summary>Whether <c>HasValue</c> or <c>Value</c> of an option became that of the <c>T?</c> it was rewritten to.</summary>
+    public bool IsSuccessorOfOptionMember(ISymbol? before, ISymbol? now) =>
+        before is { Name: "HasValue" or "Value", ContainingType: { } type } && now?.Name == before.Name &&
+        option is not null && type.OriginalDefinition.ToDisplayString() == option.ToDisplayString() &&
+        (IsOf(now, "AbsenceTransition") || now.ContainingType?.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T);
+
     /// <summary>Whether a type above this one is not among the sources, so that what it brings is not known.</summary>
     public static bool HasUnknownBase(ITypeSymbol type)
     {
+        if (type is ITypeParameterSymbol parameter)
+        {
+            return parameter.ConstraintTypes.Any(HasUnknownBase);
+        }
+
         for (var above = type; above is not null; above = above.BaseType)
         {
             if (above.TypeKind == TypeKind.Error)

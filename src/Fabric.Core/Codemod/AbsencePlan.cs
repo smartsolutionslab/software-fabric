@@ -92,7 +92,8 @@ internal sealed class AbsencePlan
 
     /// <summary>
     /// Code that a compilation symbol switches off is not read, and the compiler does not check it here: every option its
-    /// file uses, and every one it names itself, stays.
+    /// file uses stays, every one it names, and every one that a declaration it names holds. Where it names one by a name
+    /// that is none of theirs, such as an alias, all stay.
     /// </summary>
     private void Inactive()
     {
@@ -111,14 +112,19 @@ internal sealed class AbsencePlan
                 .ToHashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
             foreach (var trivia in inactive)
             {
-                var text = string.Concat(trivia.ToFullString().Where(character => !char.IsWhiteSpace(character)));
-                foreach (var (_, group) in groups.Where(group => used.Contains(group.Key) || text.Contains(string.Concat(group.Value.Name.Where(character => !char.IsWhiteSpace(character))), StringComparison.Ordinal)))
+                var words = Syntax.Words(trivia);
+                var named = Syntax.TypesHeldBy("Option", trivia);
+                var isUnclear = !named.All(name => groups.Any(group => IsCalled(group.Key, name)));
+                foreach (var (_, group) in groups.Where(group => used.Contains(group.Key) || isUnclear || named.Any(name => IsCalled(group.Key, name)) || words.Overlaps(group.Value.Declared)))
                 {
                     group.Block(trivia);
                 }
             }
         }
     }
+
+    private static bool IsCalled(ITypeSymbol held, string name) =>
+        held.Name == name || held.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat) == name;
 
     /// <summary>A file that must not change keeps the options it names. The Kernel's own declaration names none but its type parameter's.</summary>
     private void ReadOnly(SemanticModel model, SyntaxNode[] nodes)
@@ -158,6 +164,7 @@ internal sealed class AbsencePlan
             return;
         }
 
+        group.Declared.UnionWith(Syntax.DeclaredWith(whole));
         if (Syntax.IsNamed(whole))
         {
             group.Block(whole.Parent!.Parent!.Parent!, "names the type itself");
@@ -236,13 +243,23 @@ internal sealed class AbsencePlan
 
     /// <summary>Whether the call can mean no other method, whatever type its arguments have.</summary>
     private static bool IsTheOnlyOne(SemanticModel model, SyntaxNode call) =>
-        model.GetSymbolInfo(call).Symbol is IMethodSymbol { IsGenericMethod: false } &&
+        model.GetSymbolInfo(call).Symbol is IMethodSymbol { IsGenericMethod: false } && HasOneCandidate(model, call);
+
+    private static bool HasOneCandidate(SemanticModel model, SyntaxNode call) =>
         model.GetMemberGroup(call is InvocationExpressionSyntax invocation ? invocation.Expression : call).Count(member => !member.IsImplicitlyDeclared) == 1;
 
     /// <summary>An expression that is an option may be passed on as one, or asked for its value; anything else needs the option itself.</summary>
     private void Use(SemanticModel model, ExpressionSyntax expression)
     {
         var info = model.GetTypeInfo(expression);
+        if (IsGivenToUnread(model, expression))
+        {
+            foreach (var given in OptionsIn(info.Type))
+            {
+                Group(given).Block(expression, "is given to code this command does not read");
+            }
+        }
+
         if (info.Type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable && sources.Kernel.OptionOf(nullable.TypeArguments[0]) is { } wrapped)
         {
             Group(wrapped).Block(expression, "may be null beside being an empty option, which one `null` could not tell apart");
@@ -280,12 +297,55 @@ internal sealed class AbsencePlan
         }
     }
 
+    /// <summary>What the options hold that a type is, or is made of.</summary>
+    private IEnumerable<ITypeSymbol> OptionsIn(ITypeSymbol? type) => type switch
+    {
+        IArrayTypeSymbol array => OptionsIn(array.ElementType),
+        INamedTypeSymbol named when sources.Kernel.OptionOf(named) is { } held => [held, .. OptionsIn(held)],
+        INamedTypeSymbol named => named.TypeArguments.SelectMany(OptionsIn),
+        _ => [],
+    };
+
+    /// <summary>
+    /// Whether the expression is an argument, or what a lambda argument returns, of a call the sources do not resolve: a
+    /// package may have an overload for the rewritten type.
+    /// </summary>
+    private static bool IsGivenToUnread(SemanticModel model, SyntaxNode expression)
+    {
+        while (true)
+        {
+            switch (expression.Parent)
+            {
+                case ParenthesizedExpressionSyntax or LambdaExpressionSyntax:
+                    expression = expression.Parent;
+                    break;
+                case ConditionalExpressionSyntax conditional when conditional.Condition != expression:
+                    expression = conditional;
+                    break;
+                case SwitchExpressionArmSyntax { Parent: { } choice } arm when arm.Expression == expression:
+                    expression = choice;
+                    break;
+                case ReturnStatementSyntax returned when returned.Ancestors().First(ancestor => ancestor is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or MemberDeclarationSyntax) is AnonymousFunctionExpressionSyntax function:
+                    expression = function;
+                    break;
+                case ArgumentSyntax { Parent.Parent: { } call } when !Syntax.IsNamed(expression) && call is not TupleExpressionSyntax:
+                    return model.GetSymbolInfo(call).Symbol is null && !HasOneCandidate(model, call);
+                default:
+                    return false;
+            }
+        }
+    }
+
     private void Member(SemanticModel model, OptionGroup group, ITypeSymbol held, MemberAccessExpressionSyntax access)
     {
         var name = access.Name.Identifier.ValueText;
         if (name is not ("HasValue" or "Value"))
         {
             group.Block(access, "uses the option itself");
+        }
+        else if (KernelTypes.HasUnknownBase(held))
+        {
+            group.Block(access, $"would read {held.ToMinimalDisplayString(model, access.SpanStart)}, which derives from a type of a package that may have a {name} of its own");
         }
         else if (settled.Add(access) && held.IsReferenceType && !model.LookupSymbols(access.SpanStart, held, name).IsEmpty)
         {
@@ -376,17 +436,6 @@ internal sealed class AbsencePlan
             return $"the guard's body does not leave, so `{symbol.Name}` may still be absent behind it.";
         }
 
-        var assigned = Syntax.MemberOf(guard).DescendantNodes().OfType<IdentifierNameSyntax>().Any(name =>
-            name.Identifier.ValueText == symbol.Name && IsWritten(name) && SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(name).Symbol, symbol));
-        return assigned ? $"`{symbol.Name}` is assigned again, so what was matched may not be what is read." : null;
+        return Certainty.WhyItMayChange(model, guard, symbol, readOnlyInGuard: false);
     }
-
-    private static bool IsWritten(IdentifierNameSyntax name) => name.Parent switch
-    {
-        AssignmentExpressionSyntax assignment => assignment.Left == name,
-        ArgumentSyntax { Parent: TupleExpressionSyntax { Parent: AssignmentExpressionSyntax assignment } tuple } => assignment.Left == tuple,
-        ArgumentSyntax argument => !argument.RefKindKeyword.IsKind(SyntaxKind.None),
-        RefExpressionSyntax => true,
-        _ => false,
-    };
 }
