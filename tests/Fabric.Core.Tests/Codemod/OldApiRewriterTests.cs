@@ -103,6 +103,17 @@ public sealed class OldApiRewriterTests
     [InlineData("async Task<int> A() { var o = await invoices.FindAsync(1); if (!o.HasValue) return 0; return o/* why */.Value.Total; }", "comment")]
     [InlineData("Option<int> A() => Option<int>/* reason */.None;", "comment")]
     [InlineData("bool A(Found? o) { if (!o.HasValue) return false; return true; } sealed class Found : PackageOptional;", "derives from a type of a package")]
+    // what would mean something else rewritten, or may
+    [InlineData("string A(Option<int> o) => Pick(o); string Pick<T>(T x) => \"generic\"; string Pick(int? x) => \"nullable\";", "`Pick` would mean another member")]
+    [InlineData("void A(Option<int> o) => Missing.Send(o);", "code this command does not read")]
+    [InlineData("void A(Option<Invoice> o) => Missing.Send(Task.FromResult(o));", "code this command does not read")]
+    [InlineData("Found A(Option<Found> o) => o.Value; public sealed class Found : PackageOptional;", "derives from a type of a package")]
+    [InlineData("T A<T>(Option<T> o) where T : PackageOptional => o.Value;", "derives from a type of a package")]
+    [InlineData("ApiError? A(Result<int> r, Result<int> other) { if (r.IsFailure) return ((r = other), r.Error).Item2; return null; }", "assigned again")]
+    [InlineData("ApiError? A(Result<int> r, Result<int> other) { int n; if (r.IsFailure) return F(() => { ((r, n), _) = ((other, 1), 2); }, r.Error); return null; } static ApiError? F(Action a, ApiError e) => e;", "assigned again")]
+    [InlineData("ApiError? A(ref Result<int> r) { if (r.IsFailure) return r.Error; return null; }", "may change elsewhere")]
+    [InlineData("sealed class Late(Result<int> r) { public ApiError? A() { if (r.IsFailure) return r.Error; return null; } public void B() => r = 1; }", "may change elsewhere")]
+    [InlineData("sealed class Late(Invoice? o) { public int A() { if (!o.HasValue) return 0; return o.Value.Total; } public void B() => o = null; }", "may change elsewhere")]
     [InlineData("string A() => nameof(Option<Invoice>);", "nameof(Option<Invoice>)")]
     [InlineData("int A(Option<Invoice> o) => o.Match(some => some.Total, () => 0);", "o.Match")]
     [InlineData("bool A(Option<Invoice> o, Option<Invoice> p) => o == p;", "o == p")]
@@ -174,6 +185,31 @@ public sealed class OldApiRewriterTests
         rewriting.Changed.ShouldHaveSingleItem().Text.ShouldBe("namespace Shop.Modules.Billing; class Other { Option<long> A() => Option<long>.None; string? B() => null; }");
         rewriting.Left.ShouldContain(use => use.Path == Path && use.Reason.Contains("compilation symbol", StringComparison.Ordinal) && use.Reason.Contains("Option<int>", StringComparison.Ordinal));
         rewriting.Left.ShouldContain(use => use.Path == named.Path && use.Reason.Contains("Option<long>", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("class Third { Option<global::Shop.Modules.Billing.Invoice> A() => new Payments(null!).Read(); }")]
+    [InlineData("class Third { Option<Renamed> A() => new Payments(null!).Other(); }")]
+    [InlineData("class Third { int A() => new Payments(null!).Read().Match(some => some.Total, () => 0); }")]
+    public void Options_stay_that_switched_off_code_of_another_file_reaches_by_name(string inactive)
+    {
+        var other = new SourceFile("src/Third.cs", $"namespace Shop.Modules.Billing;\n#if DEBUG\n{inactive}\n#endif\n", Editable: true);
+
+        var rewriting = OldApiRewriter.Rewrite(Request([Kernel, other, File("public Option<Invoice> Read() => Option<Invoice>.None;")]));
+
+        rewriting.Changed.ShouldBeEmpty();
+        rewriting.Left.ShouldContain(use => use.Path == other.Path && use.Reason.Contains("Option<Invoice>", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("ApiError? A(Result<int> r)\n{\nif (r.IsFailure) return r.Error;\n#if DEBUG\nr = 1;\n#endif\nreturn null;\n}")]
+    [InlineData("int A(Invoice? o)\n{\nif (!o.HasValue) return 0;\n#if DEBUG\no = null;\n#endif\nreturn o.Value.Total;\n}")]
+    public void A_guard_beside_switched_off_code_stays_since_that_may_assign_what_it_checked(string old)
+    {
+        var rewriting = Rewrite(old);
+
+        rewriting.Changed.ShouldBeEmpty();
+        rewriting.Left.ShouldContain(use => use.Reason.Contains("switched off", StringComparison.Ordinal));
     }
 
     [Fact]
