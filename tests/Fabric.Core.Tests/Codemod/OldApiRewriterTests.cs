@@ -42,8 +42,8 @@ public sealed class OldApiRewriterTests
     [InlineData("Result<int> A(bool b) => b switch { true => Success(1), _ => Failure(new NotFound()) };", "Result<int> A(bool b) => b switch { true => 1, _ => new NotFound() };")]
     [InlineData("Task<Result<int>> A() => Task.FromResult<Result<int>>(Success(1));", "Task<Result<int>> A() => Task.FromResult<Result<int>>(1);")]
     [InlineData("Result<int, DomainError> A() { return Failure<DomainError>(new Paid()); }", "Result<int, DomainError> A() { return new Paid(); }")]
-    [InlineData("Result<int, ApiError> A() { return Result<int, ApiError>.Failure(new NotFound()); }", "Result<int, ApiError> A() { return new NotFound(); }")]
-    [InlineData("async Task<Result<int, ApiError>> A() { await Task.Yield(); return Result<int, ApiError>.Success(1); }", "async Task<Result<int, ApiError>> A() { await Task.Yield(); return 1; }")]
+    [InlineData("Result<int, ApiError> A() { return Result<int, ApiError>.Failure(new NotFound()); }", "Result<int> A() { return new NotFound(); }")]
+    [InlineData("async Task<Result<int, ApiError>> A() { await Task.Yield(); return Result<int, ApiError>.Success(1); }", "async Task<Result<int>> A() { await Task.Yield(); return 1; }")]
     // if (r.IsFailure) return Failure(r.Error)
     [InlineData("Result<int> A() { var r = Find(true); if (r.IsFailure) return Failure(r.Error); return Success(1); }", "Result<int> A() { var r = Find(true); if (r is ApiError error) return error; return 1; }")]
     [InlineData("Result<int> A() { var r = Find(true); if (r.IsFailure) { return Failure(r.Error); } return Success(1); }", "Result<int> A() { var r = Find(true); if (r is ApiError error) { return error; } return 1; }")]
@@ -62,6 +62,14 @@ public sealed class OldApiRewriterTests
     [InlineData("string A() { var r = Find(true); if (r.IsFailure) return nameof(r.Error); return \"\"; }", "string A() { var r = Find(true); if (r is ApiError) return nameof(r.Error); return \"\"; }")]
     [InlineData("int A(Option<int> o) { if (!/* why */o.HasValue) return 0; return o.Value; }", "int A(int? o) { if (!/* why */o.HasValue) return 0; return o.Value; }")]
     [InlineData("interface INumbered { } sealed record Numbered : INumbered; Result<INumbered, DomainError> A() { return Success<INumbered>(new Numbered()); }", "interface INumbered { } sealed record Numbered : INumbered; Result<INumbered, DomainError> A() { return new Numbered(); }")]
+    // Result<T, ApiError> signatures, with the factory calls that name ApiError
+    [InlineData("interface IFind { Task<Result<Invoice, ApiError>> FindAsync(int id); } sealed class Finder : IFind { public Task<Result<Invoice, ApiError>> FindAsync(int id) => Task.FromResult(Result<Invoice, ApiError>.Failure(new NotFound())); }", "interface IFind { Task<Result<Invoice>> FindAsync(int id); } sealed class Finder : IFind { public Task<Result<Invoice>> FindAsync(int id) => Task.FromResult((Result<Invoice>)new NotFound()); }")]
+    [InlineData("abstract class Base { public abstract Result<int, ApiError> Get(); } sealed class Derived : Base { public override Result<int, ApiError> Get() { return Success(1); } } Result<int, ApiError> A(Base b) => b.Get();", "abstract class Base { public abstract Result<int> Get(); } sealed class Derived : Base { public override Result<int> Get() { return 1; } } Result<int> A(Base b) => b.Get();")]
+    [InlineData("void A(int b) { var r = Result<int, ApiError>.Success(b + 1); if (r.IsSuccess) r = Result<int, ApiError>.Failure(new NotFound()); }", "void A(int b) { var r = (Result<int>)(b + 1); if (r.IsSuccess) r = (Result<int>)new NotFound(); }")]
+    [InlineData("bool A() => Kernel.Result<int, ApiError>.Success(1).IsSuccess;", "bool A() => ((Kernel.Result<int>)1).IsSuccess;")]
+    [InlineData("static Result<T, ApiError> Same<T>(Result<T, ApiError> r) where T : notnull => r; Result<int, ApiError> A() => Same<int>(1); Result<string, ApiError> B() => Same<string>(\"\");", "static Result<T> Same<T>(Result<T> r) where T : notnull => r; Result<int> A() => Same<int>(1); Result<string> B() => Same<string>(\"\");")]
+    [InlineData("int A(Result<int, ApiError> r) => r.Match(value => value, error => 0); string B(Result<int, ApiError> r) => r is ApiError error ? error.Code : \"\";", "int A(Result<int> r) => r.Match(value => value, error => 0); string B(Result<int> r) => r is ApiError error ? error.Code : \"\";")]
+    [InlineData("Result<int, ApiError> A() => 1; Result<int> B() { var r = A(); if (r.IsFailure) return Failure(r.Error); return Success(1); }", "Result<int> A() => 1; Result<int> B() { var r = A(); if (r is ApiError error) return error; return 1; }")]
     // Option<T> signatures
     [InlineData("Option<Invoice> A(bool any) { if (any) return Option<Invoice>.Some(new Invoice(\"1\", 1)); return Option<Invoice>.None; }", "Invoice? A(bool any) { if (any) return new Invoice(\"1\", 1); return null; }")]
     [InlineData("async Task<Option<int>> A() { await Task.Yield(); return Option<int>.None; }", "async Task<int?> A() { await Task.Yield(); return null; }")]
@@ -131,6 +139,21 @@ public sealed class OldApiRewriterTests
     [InlineData("private Option<int> last = Option<int>.None; public bool Has() => last.HasValue;", "CS0649")]
     [InlineData("void A() { Option<int> last = Option<int>.None; }", "CS0219")]
     // the rest of the old API, however it is reached
+    // Result<T, ApiError>, where something needs that type or the sources do not show all that uses it
+    [InlineData("Result<int, ApiError> A() => 1; int B() => A().Value;", "is an `object?` on `Result<int>`, so `Result<int, ApiError>` stays")]
+    [InlineData("int A(Result<int, ApiError> r) => r is { IsFailure: true } ? 0 : r.Value;", "so `Result<int, ApiError>` stays")]
+    [InlineData("void A(Result<int, ApiError> r) { object o = r; }", "is passed on as object, so `Result<int, ApiError>` stays")]
+    [InlineData("string A(Result<int, ApiError> r) => $\"{r}\";", "so `Result<int, ApiError>` stays")]
+    [InlineData("bool A(object o) => o is Result<int, ApiError>;", "needs the type itself, so `Result<int, ApiError>` stays")]
+    [InlineData("bool A() { Result<int, ApiError> r = default; return r.IsSuccess; }", "holds neither case, so `Result<int, ApiError>` stays")]
+    [InlineData("private Result<int, ApiError> last; public Result<int, ApiError> A() => last; public void B() => last = 1;", "holds neither case, so `Result<int, ApiError>` stays")]
+    [InlineData("Result<object, ApiError> A() => new object();", "could be either case, so `Result<object, ApiError>` stays")]
+    [InlineData("void A(Result<int, ApiError> r) => Package.Use(r);", "is given to code this command does not read, so `Result<int, ApiError>` stays")]
+    [InlineData("Result<int, ApiError> A(int b) => b; void B() => A(1).ShouldBe(A(2));", "is given to code this command does not read, so `Result<int, ApiError>` stays")]
+    [InlineData("Result<Package, ApiError> A() => throw new Exception();", "holds a type of a package, which this command does not read, so `Result<Package, ApiError>` stays")]
+    [InlineData("Result<long, ApiError> A() { var r = Result<long, ApiError>.Success(1); return r; }", "is not proven to be the same case of the result, so `Result<long, ApiError>` stays")]
+    [InlineData("static Result<T, ApiError> Same<T>(Result<T, ApiError> r) where T : notnull => r; int A() => Same<int>(1).Value; Result<string, ApiError> B() => Same<string>(\"\");", "`Result<string, ApiError>` stays with `Result<int, ApiError>`")]
+    [InlineData("Result<int, DomainError> A() => 1; Result<int, ApiError> B() => A().Match<Result<int, ApiError>>(v => v, e => new NotFound()); Result<int, TError> C<TError>(Result<int, TError> r) where TError : ApiError => r; void D() => C(B());", "would not compile")]
     [InlineData("Func<int, Result<int, ApiError>> A() => Result<int, ApiError>.Success;", "Result<int, ApiError>.Success")]
     [InlineData("Func<int, int> A() => Success;", "`Success`")]
     [InlineData("bool? A(Result<int>? r) => r?.IsFailure;", "IsFailure")]
@@ -375,6 +398,53 @@ public sealed class OldApiRewriterTests
 
         rewriting.Changed.ShouldBeEmpty();
         rewriting.Left.ShouldContain(use => use.Reason.Contains("Some.Package.Log", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_result_that_names_its_error_changes_in_every_file_or_in_none()
+    {
+        const string port = "namespace Shop.Modules.Billing; public interface IFind { Result<Invoice, ApiError> Find(); Result<int, ApiError> Count(); }";
+        const string user = "namespace Shop.Modules.Billing; sealed class User { bool Run(IFind find) => find.Find().IsSuccess; int Count(IFind find) => find.Count().Value; }";
+        var finder = File("sealed class Finder : IFind { public Result<Invoice, ApiError> Find() => new NotFound(); public Result<int, ApiError> Count() => 1; }");
+
+        var rewriting = OldApiRewriter.Rewrite(Request([Kernel, finder, new SourceFile("src/IFind.cs", port, Editable: true), new SourceFile("src/User.cs", user, Editable: true)]));
+
+        rewriting.Changed.Select(file => file.Path).ShouldBe([Path, "src/IFind.cs"]);
+        rewriting.Changed[1].Text.ShouldBe(port.Replace("Invoice, ApiError", "Invoice", StringComparison.Ordinal));
+        rewriting.Left.ShouldContain(use => use.Path == "src/User.cs" && use.Reason.Contains("`Result<int, ApiError>` stays", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_http_answer_of_a_result_that_named_its_error_becomes_that_of_the_new_one()
+    {
+        var http = new SourceFile(
+            "src/Http.cs",
+            """
+            namespace Microsoft.AspNetCore.Http;
+            public static class ResultHttpExtensions { extension<T>(Result<T> result) where T : notnull { public string ToHttpResult() => ""; } }
+            public static class ResultTransitionHttpExtensions { extension<T, TError>(Result<T, TError> result) where T : notnull where TError : ApiError { public string ToHttpResult() => ""; } }
+            """,
+            Editable: false) { WrittenByFabric = true };
+        var request = Request([Kernel, http, File("Result<int, ApiError> A() => 1; string B() => A().ToHttpResult();")]);
+
+        var rewriting = OldApiRewriter.Rewrite(request with { GlobalUsings = [.. request.GlobalUsings, "Microsoft.AspNetCore.Http"] });
+
+        Member(rewriting).ShouldBe("Result<int> A() => 1; string B() => A().ToHttpResult();");
+    }
+
+    [Theory]
+    [InlineData("#if DEBUG\nnamespace Shop.Other; class Other { int Run(Shop.Modules.Billing.Payments p) => p.A().Value; }\n#endif", "switches off")]
+    [InlineData("namespace Shop.Other; class Other { int Run(Shop.Modules.Billing.Payments p) => p.A().Value; }", "global usings")]
+    public void A_result_that_code_which_is_not_read_may_use_keeps_its_error(string text, string reason)
+    {
+        var log = new SourceFile("src/Log.cs", Log, Editable: false);
+        var other = new SourceFile("src/Other.cs", text + " class More { object Run() => Success(1); }", Editable: true) { CertainUsings = ["Shop.Kernel", "static Shop.Logging.Log"] };
+        var request = Request([Kernel, log, other, File("public Result<int, ApiError> A() => 1; public Result<string, ApiError> B() => \"\";")]);
+
+        var rewriting = OldApiRewriter.Rewrite(request with { GlobalUsings = [.. request.GlobalUsings, "static Shop.Logging.Log"] });
+
+        Member(rewriting).ShouldBe("public Result<int, ApiError> A() => 1; public Result<string> B() => \"\";");
+        rewriting.Left.ShouldContain(use => use.Reason.Contains(reason, StringComparison.Ordinal) && use.Reason.Contains("so `Result<int, ApiError>` stays", StringComparison.Ordinal));
     }
 
     [Theory]

@@ -52,12 +52,16 @@ internal static class MovedKernel
             public static TError Failure<TError>(TError error) where TError : notnull => error;
             extension<T>(Result<T> result) where T : notnull
             {
+                public bool IsSuccess => result is not ApiError;
                 public bool IsFailure => result is ApiError;
+                public TOut Match<TOut>(System.Func<T, TOut> onSuccess, System.Func<ApiError, TOut> onFailure) => result switch { ApiError error => onFailure(error), T value => onSuccess(value) };
                 public ApiError Error => result is ApiError error ? error : throw new System.InvalidOperationException();
             }
             extension<T, TError>(Result<T, TError> result) where T : notnull where TError : notnull
             {
+                public bool IsSuccess => result is not TError;
                 public bool IsFailure => result is TError;
+                public TOut Match<TOut>(System.Func<T, TOut> onSuccess, System.Func<TError, TOut> onFailure) => result switch { TError error => onFailure(error), T value => onSuccess(value) };
                 public TError Error => result is TError error ? error : throw new System.InvalidOperationException();
             }
         }
