@@ -18,5 +18,12 @@ internal sealed class OptionGroup(string name)
 
     public void Add(SyntaxNode node, IReadOnlyList<TextChange> changes) => edits.AddRange(changes.Select(change => (node.SyntaxTree.FilePath, change)));
 
+    /// <summary>Keeps the options for the sake of code that is switched off.</summary>
+    public void Block(SyntaxTrivia inactive)
+    {
+        var line = inactive.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+        blocks.Add(new OldUse(inactive.SyntaxTree!.FilePath, line, $"code that a compilation symbol switches off here may use the option, so `{name}` stays."));
+    }
+
     public void Block(SyntaxNode node, string reason) => blocks.Add(Syntax.Left(node, $"`{Syntax.Shown(node)}` {reason}, so `{name}` stays."));
 }

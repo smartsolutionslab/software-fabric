@@ -40,6 +40,10 @@ internal static class Syntax
     public static bool IsNamed(SyntaxNode node) =>
         node.Parent is ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: "nameof" } } };
 
+    /// <summary>The code of the file that a compilation symbol (<c>#if</c>) switches off, which has no syntax to read.</summary>
+    public static IReadOnlyList<SyntaxTrivia> Inactive(SyntaxTree tree) =>
+        tree.GetRoot().ContainsDirectives ? [.. tree.GetRoot().DescendantTrivia().Where(trivia => trivia.IsKind(SyntaxKind.DisabledTextTrivia))] : [];
+
     /// <summary>Whether any expression may stand where <paramref name="expression"/> stands, without parentheses.</summary>
     public static bool TakesAnyExpression(SyntaxNode expression) => expression.Parent switch
     {

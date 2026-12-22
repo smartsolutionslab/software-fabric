@@ -34,6 +34,7 @@ internal sealed class AbsencePlan
             plan.Read(tree);
         }
 
+        plan.Inactive();
         OptionGroup[] ordered = [.. plan.groups.Values.OrderBy(group => group.Name, StringComparer.Ordinal)];
         plan.left.AddRange(ordered.SelectMany(group => group.Blocks));
         return new RewritePlan(
@@ -85,6 +86,36 @@ internal sealed class AbsencePlan
                 sources.Kernel.IsOldMemberOfReference(model.GetTypeInfo(access.Expression).Type, model.GetSymbolInfo(access).Symbol))
             {
                 left.Add(Syntax.Left(access, $"`{Syntax.Shown(access)}` is the old API; match the value with `is {{ }} value` or `is null`."));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Code that a compilation symbol switches off is not read, and the compiler does not check it here: every option its
+    /// file uses, and every one it names itself, stays.
+    /// </summary>
+    private void Inactive()
+    {
+        foreach (var tree in sources.Trees.Where(tree => !sources.IsWrittenByFabric(tree)))
+        {
+            var inactive = Syntax.Inactive(tree);
+            if (inactive.Count == 0)
+            {
+                continue;
+            }
+
+            var model = sources.Model(tree);
+            var used = tree.GetRoot().DescendantNodes().OfType<ExpressionSyntax>()
+                .Select(expression => sources.Kernel.OptionOf(model.GetTypeInfo(expression).Type ?? model.GetSymbolInfo(expression).Symbol as ITypeSymbol))
+                .OfType<ITypeSymbol>()
+                .ToHashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+            foreach (var trivia in inactive)
+            {
+                var text = string.Concat(trivia.ToFullString().Where(character => !char.IsWhiteSpace(character)));
+                foreach (var (_, group) in groups.Where(group => used.Contains(group.Key) || text.Contains(string.Concat(group.Value.Name.Where(character => !char.IsWhiteSpace(character))), StringComparison.Ordinal)))
+                {
+                    group.Block(trivia);
+                }
             }
         }
     }
@@ -162,7 +193,11 @@ internal sealed class AbsencePlan
     {
         var name = access.Name.Identifier.ValueText;
         var type = access.Expression.DescendantNodesAndSelf().OfType<GenericNameSyntax>().First().TypeArgumentList.Arguments[0].ToString() + "?";
-        if (name == "None")
+        if (Syntax.HoldsComment(access))
+        {
+            group.Block(access, "holds a comment that would go with it");
+        }
+        else if (name == "None")
         {
             group.Add(access, [new TextChange(access.Span, IsTyped(model, access) ? "null" : $"({type})null")]);
         }
@@ -195,9 +230,14 @@ internal sealed class AbsencePlan
             made.Ancestors().First(ancestor => ancestor is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or MemberDeclarationSyntax) is not AnonymousFunctionExpressionSyntax,
         EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Type.IsVar: true } } } => false,
         EqualsValueClauseSyntax or AssignmentExpressionSyntax => true,
-        ArgumentSyntax { Parent.Parent: { } call } => model.GetSymbolInfo(call).Symbol is IMethodSymbol { IsGenericMethod: false },
+        ArgumentSyntax { Parent.Parent: { } call } => IsTheOnlyOne(model, call),
         _ => false,
     };
+
+    /// <summary>Whether the call can mean no other method, whatever type its arguments have.</summary>
+    private static bool IsTheOnlyOne(SemanticModel model, SyntaxNode call) =>
+        model.GetSymbolInfo(call).Symbol is IMethodSymbol { IsGenericMethod: false } &&
+        model.GetMemberGroup(call is InvocationExpressionSyntax invocation ? invocation.Expression : call).Count(member => !member.IsImplicitlyDeclared) == 1;
 
     /// <summary>An expression that is an option may be passed on as one, or asked for its value; anything else needs the option itself.</summary>
     private void Use(SemanticModel model, ExpressionSyntax expression)
@@ -260,6 +300,11 @@ internal sealed class AbsencePlan
         var held = sources.Kernel.OptionOf(type);
         if (held is null && !sources.Kernel.IsOldMemberOfReference(type, model.GetSymbolInfo(access).Symbol))
         {
+            if (type is { IsReferenceType: true, TypeKind: not TypeKind.Error } && KernelTypes.HasUnknownBase(type))
+            {
+                left.Add(Syntax.Left(access, $"`{Syntax.Shown(access)}`: {type.ToMinimalDisplayString(model, access.SpanStart)} derives from a type of a package, which may have a HasValue of its own."));
+            }
+
             return;
         }
 

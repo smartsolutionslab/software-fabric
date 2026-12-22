@@ -45,15 +45,41 @@ internal sealed class KernelTypes(CSharpCompilation compilation, string kernel)
     /// caller's result type converts it.
     /// </summary>
     public bool IsOutcome(IMethodSymbol? method) =>
-        method is { Name: "Success" or "Failure", IsStatic: true, Parameters.Length: 1, OriginalDefinition.ReturnType: ITypeParameterSymbol } && IsIn(method);
+        method is { Name: "Success" or "Failure", IsStatic: true, Parameters.Length: 1, OriginalDefinition.ReturnType: ITypeParameterSymbol } && IsOf(method, "ResultTransition");
 
     /// <summary>Whether the call is a result type's own factory, <c>Result&lt;T, TError&gt;.Success(x)</c> or <c>Failure(x)</c>.</summary>
     public bool IsResultFactory(IMethodSymbol? method) =>
         method is { Name: "Success" or "Failure", IsStatic: true, Parameters.Length: 1 } && ResultOf(method.ContainingType) is not null;
 
-    /// <summary>Whether a member of this name, bound to <paramref name="symbol"/> or to nothing, is the old API's on a <c>T?</c>.</summary>
+    /// <summary>
+    /// Whether a member of this name, bound to <paramref name="symbol"/>, is the old API's on a <c>T?</c>. Where the type
+    /// has a package's type above it, that one may bring a member of the name, which would then be meant.
+    /// </summary>
     public bool IsOldMemberOfReference(ITypeSymbol? type, ISymbol? symbol) =>
-        type is { IsReferenceType: true, TypeKind: not TypeKind.Error } && (symbol is null || IsIn(symbol));
+        type is { IsReferenceType: true } && symbol is not null && IsOf(symbol, "AbsenceTransition") && !HasUnknownBase(type);
 
-    private bool IsIn(ISymbol symbol) => symbol.ContainingNamespace?.ToDisplayString() == kernel;
+    /// <summary>Whether a type above this one is not among the sources, so that what it brings is not known.</summary>
+    public static bool HasUnknownBase(ITypeSymbol type)
+    {
+        for (var above = type; above is not null; above = above.BaseType)
+        {
+            if (above.TypeKind == TypeKind.Error)
+            {
+                return true;
+            }
+        }
+
+        return type.TypeKind == TypeKind.Interface && type.AllInterfaces.Any(contract => contract.TypeKind == TypeKind.Error);
+    }
+
+    private bool IsOf(ISymbol symbol, string type)
+    {
+        var declaring = symbol.ContainingType;
+        while (declaring?.ContainingType is { } outer)
+        {
+            declaring = outer;
+        }
+
+        return declaring?.Name == type && declaring.ContainingNamespace.ToDisplayString() == kernel;
+    }
 }
