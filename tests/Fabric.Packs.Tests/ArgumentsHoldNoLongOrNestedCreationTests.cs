@@ -85,6 +85,26 @@ public sealed class ArgumentsHoldNoLongOrNestedCreationTests
         agents.ShouldNotContain("Raise(new ");
     }
 
+    /// <summary>The rule's text is every project's: it names no factory or method that only some of the choices write.</summary>
+    [Fact]
+    public void A_project_without_result_wrappers_or_aggregates_reads_of_neither_in_its_rules_and_the_base_adr()
+    {
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", "lean-crud", ["backend.result-style=union"]);
+        generated.Errors.ShouldBeEmpty();
+        var texts = generated.Files
+            .Where(file => file.Path == "AGENTS.md" || (file.Path.StartsWith("docs/adr/fabric/", StringComparison.Ordinal) && file.Content.Contains(Rule, StringComparison.Ordinal)))
+            .ToList();
+
+        texts.Count.ShouldBe(2);
+        foreach (var text in texts)
+        {
+            foreach (var absent in new[] { "Success(", "Failure(", "`Success`", "`Failure`", "Raise(", "`Raise`" })
+            {
+                text.Content.ShouldNotContain(absent, Case.Sensitive, $"{text.Path} shows {absent}, which the project does not have.");
+            }
+        }
+    }
+
     /// <summary>Each argument the rule names, as a statement or expression, with the reasons it gives.</summary>
     [Theory]
     [InlineData("Raise(new Paid(\n    number,\n    amount,\n    paidAt));", "is a creation of 4 lines")]
