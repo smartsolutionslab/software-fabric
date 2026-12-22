@@ -15,7 +15,7 @@ public sealed class ValidatedSettingsTests
     [Fact]
     public void The_base_gives_validated_settings_their_tests_and_their_agent_rule()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, []);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, []);
         generated.Errors.ShouldBeEmpty();
         var files = generated.Files.ToDictionary(file => file.Path, file => file.Content);
 
