@@ -155,8 +155,9 @@ public static class SettingsRegistration
 
         if (element is not null) return MissingItems(children, element, path, enclosing);
 
-        // The binder makes a plain object of children it is given for one, and drops what they hold.
-        if (type == typeof(object)) return [$"The setting {path} could not be read."];
+        // An object property holding an instance has it bound in place, as that instance's own type; one holding none
+        // the binder makes a plain object of, and drops what its children hold.
+        if (bound?.GetType() == typeof(object)) return [$"The setting {path} could not be read."];
         if (bound is null) return [];
 
         return MissingMembers(value, bound, prior, path, [.. enclosing, Underlying(type)]);
@@ -254,14 +255,14 @@ public static class SettingsRegistration
 
     private static string Missing(string path) => $"The setting {path} is missing.";
 
-    // The binder builds a type through its constructor when it has no parameterless one: its one public constructor.
+    // The binder builds a type through its constructor when it has no public parameterless one: its one public
+    // constructor. A parameterless constructor that is not public it never calls.
     private static ConstructorInfo? Constructor(Type type)
     {
-        const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
-        var parameterless = type.GetConstructors(Declared).Any(constructor => constructor.GetParameters().Length == 0);
+        var constructors = type.GetConstructors(BindingFlags.Public | BindingFlags.Instance);
+        var parameterless = constructors.Any(constructor => constructor.GetParameters().Length == 0);
         if (type.IsValueType || parameterless) return null;
 
-        var constructors = type.GetConstructors(BindingFlags.Public | BindingFlags.Instance);
         return constructors.Length == 1 ? constructors[0] : null;
     }
 
@@ -320,7 +321,7 @@ public static class SettingsRegistration
         Type type,
         object? bound) =>
         bound is not null
-            && type != typeof(object)
+            && bound.GetType() != typeof(object)
             && Keyed(type) is null
             && Sequence(type) is null
             && Constructor(type) is null
