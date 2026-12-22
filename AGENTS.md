@@ -75,7 +75,8 @@ This repo runs the protocol its packs generate (ADR-0004), copied into
   build and the generator's tests), and `build` is red by design: watch `fast`.
 - **Mark it ready** (`gh pr ready`) after verify. From then on every push runs
   the tests and profiles the change can alter (ADR-0003, amendment of
-  2026-12-10).
+  2026-12-10) and cancels the run before it, so push when a piece of work is
+  complete, not commit by commit. The two-hour push rule still holds.
 - **Escalate instead of guessing** with `escalate.sh <issue> needs:decision
   "<question>"` (or `agent:blocked` with the verbatim failure). A decision
   this repo's ADRs do not settle is always a `needs:decision`: agents
