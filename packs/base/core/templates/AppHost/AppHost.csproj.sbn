@@ -11,6 +11,10 @@
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.AppHost" />
     <PackageReference Include="Aspire.Hosting.Dotnet" />
+    <!-- Aspire.Hosting 17.0.x depends on YamlDotNet 18.1.0, which has a known high-severity vulnerability
+         (GHSA-r5w3-c3gf-w53h): referenced here, the version Directory.Packages.props pins wins in the AppHost and in
+         every test project that references it. -->
+    <PackageReference Include="YamlDotNet" />
 {{ slots["apphost.packages"] }}
   </ItemGroup>
 
