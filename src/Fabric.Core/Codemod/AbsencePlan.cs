@@ -262,8 +262,10 @@ internal sealed class AbsencePlan
     private static bool IsTheOnlyOne(SemanticModel model, SyntaxNode call) =>
         model.GetSymbolInfo(call).Symbol is IMethodSymbol { IsGenericMethod: false } && HasOneCandidate(model, call);
 
+    /// <summary>Whether the sources show all that the call may reach; a type from a package's base may bring more.</summary>
     private static bool HasOneCandidate(SemanticModel model, SyntaxNode call) =>
-        model.GetMemberGroup(call is InvocationExpressionSyntax invocation ? invocation.Expression : call).Count(member => !member.IsImplicitlyDeclared) == 1;
+        model.GetMemberGroup(call is InvocationExpressionSyntax invocation ? invocation.Expression : call)
+            .Where(member => !member.IsImplicitlyDeclared).ToList() is [var only] && !KernelTypes.HasUnknownBase(only.ContainingType);
 
     /// <summary>An expression that is an option may be passed on as one, or asked for its value; anything else needs the option itself.</summary>
     private void Use(SemanticModel model, ExpressionSyntax expression)

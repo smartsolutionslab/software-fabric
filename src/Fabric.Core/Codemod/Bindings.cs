@@ -33,7 +33,7 @@ internal sealed class Bindings(SourceSet sources)
             var (root, model) = rewritten[path];
             var place = Moves.Start(token.SpanStart, moves[path]);
             var found = root.FindToken(place);
-            var now = found.SpanStart == place && Bound(found) is { } node ? model.GetSymbolInfo(node).Symbol : null;
+            var now = found.SpanStart == place && Bound(found) is { } node ? Meant(model, node) : null;
             if (Identity(symbol, moves) != Identity(now, null) && !after.Kernel.IsSuccessorOfOptionMember(symbol, now))
             {
                 var line = token.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
@@ -54,12 +54,22 @@ internal sealed class Bindings(SourceSet sources)
             {
                 if (Bound(token) is { } node)
                 {
-                    read.Add((tree.FilePath, token, model.GetSymbolInfo(node).Symbol));
+                    read.Add((tree.FilePath, token, Meant(model, node)));
                 }
             }
         }
 
         return read;
+    }
+
+    /// <summary>
+    /// What a node means, also where an argument is not read and only one member could be meant; a rewrite may make such an
+    /// argument readable.
+    /// </summary>
+    private static ISymbol? Meant(SemanticModel model, SyntaxNode node)
+    {
+        var info = model.GetSymbolInfo(node);
+        return info.Symbol ?? (info.CandidateSymbols is [var only] && (only.ContainingType is not { } type || !KernelTypes.HasUnknownBase(type)) ? only : null);
     }
 
     /// <summary>The node whose symbol the token stands for, if any. <c>var</c> stands for whatever type there is.</summary>
