@@ -195,6 +195,23 @@ internal sealed class AbsencePlan
     private bool IsInOption(SemanticModel model, SyntaxNode whole) =>
         whole.Parent is TypeArgumentListSyntax { Parent: GenericNameSyntax outer } && sources.Kernel.OptionOf(model.GetSymbolInfo(outer).Symbol as ITypeSymbol) is not null;
 
+    /// <summary>A field or property that starts as null needs no initializer, and CA1805 refuses one.</summary>
+    private static TextChange? Initializer(MemberAccessExpressionSyntax none)
+    {
+        if (none.Parent is not EqualsValueClauseSyntax { Parent: { } declared } initializer || Syntax.HoldsComment(initializer))
+        {
+            return null;
+        }
+
+        var start = initializer.GetFirstToken().GetPreviousToken().Span.End;
+        return declared switch
+        {
+            VariableDeclaratorSyntax { Parent.Parent: FieldDeclarationSyntax } => new TextChange(TextSpan.FromBounds(start, initializer.Span.End), string.Empty),
+            PropertyDeclarationSyntax property => new TextChange(TextSpan.FromBounds(start, property.SemicolonToken.Span.End), string.Empty),
+            _ => null,
+        };
+    }
+
     /// <summary><c>Option&lt;T&gt;.None</c> and <c>Option&lt;T&gt;.Some(x)</c>.</summary>
     private static void Made(SemanticModel model, OptionGroup group, MemberAccessExpressionSyntax access)
     {
@@ -206,7 +223,7 @@ internal sealed class AbsencePlan
         }
         else if (name == "None")
         {
-            group.Add(access, [new TextChange(access.Span, IsTyped(model, access) ? "null" : $"({type})null")]);
+            group.Add(access, [Initializer(access) ?? new TextChange(access.Span, IsTyped(model, access) ? "null" : $"({type})null")]);
         }
         else if (name == "Some" && access.Parent is InvocationExpressionSyntax { ArgumentList.Arguments: [var argument] } call)
         {
