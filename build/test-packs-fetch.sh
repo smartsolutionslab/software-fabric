@@ -5,9 +5,9 @@
 # commit the pull request started from, in the current directory's repository.
 #
 # The record is the artifact test-packs of the newest run of ci.yml on a push to main that is of a commit in <base>'s
-# history and has one unexpired. Only a run on main uploads it (ci.yml's build job, from build/test-packs.sh), and the
-# runs, their commits and their artifacts are GitHub's record (gh api), so no job of a pull request can write what
-# decides which of its tests run. The commit is only ever the one GitHub names for the run: the record's first line,
+# history and has one unexpired, among the last 20 completed. Only a run on main uploads it (ci.yml's build job, from
+# build/test-packs.sh), and the runs, their commits and their artifacts are GitHub's record (gh api), so no job of a
+# pull request can write what decides which of its tests run. The commit is only ever the one GitHub names for the run: the record's first line,
 # "# inputs <sha256>", must be that commit's (build/test-inputs.sh), so it can reject the record but never say what it
 # is of. No older run is tried for a record that is rejected.
 # Without such a record, or when GitHub does not answer, a ::warning:: goes to stderr, nothing is written and the script

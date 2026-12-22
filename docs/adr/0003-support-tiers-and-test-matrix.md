@@ -146,7 +146,8 @@ repository" in the amendment of 2026-12-10; the rest of it stands.
 
 **A pack record of an older commit of `main` is used while nothing since can
 have changed it.** The record is that of the newest commit of `main` in the
-history of the pull request's base that has one. It holds for the base when
+history of the pull request's base that has one, among the last 20 completed
+runs on `main`; when it is rejected, no older one is tried. It holds for the base when
 every path changed between the two is documentation, a file of an option's
 pack other than its manifest (`pack.yaml`), or a test class's file. The
 classes a change to such a test class's file would run (the class, the

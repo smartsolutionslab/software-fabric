@@ -69,9 +69,16 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 # The files named like a test class, directly in the test project, that <pattern> matches: their names without .cs.
+# None is an answer; a search that failed is not, and ends the script with 2 rather than leave a class out.
 named_like_tests() {
-  [ -d "$tests" ] || return 0
-  (cd "$tests" && grep -l "$@" -- *Tests.cs 2> /dev/null || true) | sed 's/\.cs$//'
+  local status=0
+  compgen -G "$tests/*Tests.cs" > /dev/null || return 0
+  (cd "$tests" || exit 2; grep -l "$@" -- *Tests.cs) > "$work/matched" || status=$?
+  if [ "$status" -gt 1 ]; then
+    echo "build/test-select.sh: the test classes in $tests could not be searched." >&2
+    return 2
+  fi
+  sed 's/\.cs$//' "$work/matched"
 }
 
 # The option whose pack holds a changed path under packs/, or nothing when no pack.yaml is above it (a pack the
@@ -118,8 +125,9 @@ place() {
       continue
     fi
     option=""
-    [[ $path != packs/* ]] || option="$(owning_option "$path")"
-    if [ -z "$option" ] || [[ $option == base.* ]] || [[ $manifests == --manifests-unplaced && $path == */pack.yaml ]]; then
+    # A base pack's file is one by its path, whatever manifests the pull request's tree holds.
+    [[ $path != packs/* || $path == packs/base/* ]] || option="$(owning_option "$path")"
+    if [ -z "$option" ] || [[ $manifests == --manifests-unplaced && $path == */pack.yaml ]]; then
       unplaced="$path"
       return
     fi
@@ -141,7 +149,8 @@ reach() {
         continue
       fi
       echo "$name" >> "$work/seen"
-      named_like_tests -wF -e "$name" | grep -vxF -- "$name" >> "$work/next" || true
+      named_like_tests -wF -e "$name" > "$work/found"
+      grep -vxF -- "$name" "$work/found" >> "$work/next" || true
     done < "$work/queue"
     cat "$work/next" >> "$work/namers"
     sort -u "$work/next" > "$work/queue"
@@ -191,7 +200,7 @@ if [ -s "$work/changed.options" ]; then
   fi
   reach "$work/since"
   if [ -s "$work/since.reached" ]; then
-    echo "The pack record counts $(awk 'END { print NR }' "$work/since.reached") class(es) as unknown, changed on main since its commit: $(first_ten < "$work/since.reached")" >&2
+    echo "The pack record counts $(awk 'END { print NR }' "$work/since.reached") class(es) as unknown, changed on main since its commit or reached by one that was: $(first_ten < "$work/since.reached")" >&2
   fi
   # A class the record does not know is new, or ran in no full run yet, or was reached by a change on main since the
   # record's commit: nothing says which packs it asks for.
