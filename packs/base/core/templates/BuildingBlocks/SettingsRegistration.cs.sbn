@@ -63,10 +63,11 @@ public static class SettingsRegistration
             var settings = services.AddOptions<TSettings>()
                 .Bind(bound)
                 .ValidateDataAnnotations();
-            services.AddSingleton<IValidateOptions<TSettings>>(new CompleteSection<TSettings>(
+            var completeSection = new CompleteSection<TSettings>(
                 settings.Name,
                 bound,
-                section));
+                section);
+            services.AddSingleton<IValidateOptions<TSettings>>(completeSection);
             return settings.ValidateOnStart();
         }
     }
