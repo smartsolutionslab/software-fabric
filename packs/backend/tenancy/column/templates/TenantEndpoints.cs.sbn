@@ -50,13 +50,14 @@ public static class TenantEndpoints
                     operation.Parameters ??= [];
                     if (!operation.Parameters.Any(parameter => parameter.Name == TenantParameter && parameter.In == ParameterLocation.Path))
                     {
-                        operation.Parameters.Insert(0, new OpenApiParameter
+                        var tenant = new OpenApiParameter
                         {
                             Name = TenantParameter,
                             In = ParameterLocation.Path,
                             Required = true,
                             Schema = new OpenApiSchema { Type = JsonSchemaType.String },
-                        });
+                        };
+                        operation.Parameters.Insert(0, tenant);
                     }
 
                     return Task.CompletedTask;
@@ -67,13 +68,14 @@ public static class TenantEndpoints
                     var directory = context.HttpContext.RequestServices.GetRequiredService<ITenantDirectory>();
                     if (tenant is null || !directory.Contains(tenant))
                     {
-                        return TypedResults.Problem(new ProblemDetails
+                        var problem = new ProblemDetails
                         {
                             Status = StatusCodes.Status404NotFound,
                             Title = "There is no such tenant.",
                             Detail = "Choose one of the tenants GET /tenants lists.",
                             Extensions = { ["code"] = TenantNotFound },
-                        });
+                        };
+                        return TypedResults.Problem(problem);
                     }
 
                     using var forTenant = TenantScope.ForTenant(tenant);

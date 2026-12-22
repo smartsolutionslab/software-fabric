@@ -81,12 +81,10 @@ public sealed class ModuleBlobStore<TModule>
         var blob = container.GetBlobClient(name.Value);
 {{~ end ~}}
         await container.CreateIfNotExistsAsync(PublicAccessType.None, cancellationToken: cancellationToken);
+        var onlyWhenNew = new BlobUploadOptions { Conditions = new BlobRequestConditions { IfNoneMatch = ETag.All } };
         try
         {
-            await blob.UploadAsync(
-                content,
-                new BlobUploadOptions { Conditions = new BlobRequestConditions { IfNoneMatch = ETag.All } },
-                cancellationToken);
+            await blob.UploadAsync(content, onlyWhenNew, cancellationToken);
         }
         catch (RequestFailedException written) when (written.ErrorCode == BlobErrorCode.BlobAlreadyExists || written.ErrorCode == BlobErrorCode.ConditionNotMet)
         {
