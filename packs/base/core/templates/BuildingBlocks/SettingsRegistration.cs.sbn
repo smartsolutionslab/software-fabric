@@ -139,7 +139,8 @@ public static class SettingsRegistration
         // the binder fills nothing in (a queue, a stack) needs nothing.
         if (children.Count == 0)
         {
-            return enclosing.Contains(Underlying(element ?? type)) || FillsNothing(type, bound) ? [] : [Missing(path)];
+            var node = element is null ? Effective(type, bound) : Underlying(element);
+            return enclosing.Contains(node) || FillsNothing(type, bound) ? [] : [Missing(path)];
         }
 
         if (dictionary is not null)
@@ -160,8 +161,14 @@ public static class SettingsRegistration
         if (bound?.GetType() == typeof(object)) return [$"The setting {path} could not be read."];
         if (bound is null) return [];
 
-        return MissingMembers(value, bound, prior, path, [.. enclosing, Underlying(type)]);
+        return MissingMembers(value, bound, prior, path, [.. enclosing, Effective(type, bound)]);
     }
+
+    // The binder binds an instance member by member as the instance's own type, whatever the declared one.
+    private static Type Effective(
+        Type type,
+        object? bound) =>
+        bound?.GetType() ?? Underlying(type);
 
     // The binder leaves out an entry whose key or value it cannot read rather than failing, and keeps an entry it held
     // before binding when reading into it fails: either way the entry's value names what it could not read.
@@ -360,6 +367,7 @@ public static class SettingsRegistration
 
         try
         {
+            // The binder converts keys with Convert.ChangeType without a provider, in CurrentCulture; so does this.
             return Convert.ChangeType(key, keyType, CultureInfo.CurrentCulture);
         }
         catch (Exception exception) when (exception is FormatException or OverflowException)
