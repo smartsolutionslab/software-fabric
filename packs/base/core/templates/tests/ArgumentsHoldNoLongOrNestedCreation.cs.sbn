@@ -1,0 +1,100 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// An argument is a name or a short expression. One that is a creation (<c>new</c> with or without a type, an array, an
+/// anonymous object) of more than <see cref="MaximumLines"/> lines, or one that holds another creation, in a collection
+/// expression too, is built beforehand: in a named local, a factory method or a <c>*Mappings</c> conversion. A
+/// target-typed <c>new(...)</c> of up to <see cref="MaximumSimpleArguments"/> simple arguments (a name, a literal, a
+/// member access or <c>nameof</c>) is fine on any number of lines, and so is a collection expression that holds no
+/// creation. What a lambda creates is not the argument's; an expression-bodied lambda has no place for a local, so the
+/// arguments in one are not checked, while a lambda's block is checked like any method's. Attributes are left alone.
+/// Sources under <c>src/</c> are parsed; code a tool writes (<see cref="GeneratedCode"/>) is exempt.
+/// </summary>
+public sealed class ArgumentsHoldNoLongOrNestedCreation : IArchitectureRule
+{
+    public const int MaximumLines = 3;
+
+    public const int MaximumSimpleArguments = 3;
+
+    public string Description => "A long or nested object creation is built before the call it is passed to.";
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        return Sources.All
+            .Where(tree => tree.FilePath.StartsWith("src/", StringComparison.Ordinal))
+            .Where(tree => !GeneratedCode.Holds(tree.FilePath))
+            .SelectMany(Violations)
+            .ToList();
+    }
+
+    /// <summary>The violations in one source file, one per argument, its path relative to the project root.</summary>
+    private static IEnumerable<string> Violations(SyntaxTree tree)
+    {
+        var arguments = tree.GetRoot().DescendantNodes()
+            .OfType<BaseArgumentListSyntax>()
+            .Where(list => !IsInAnExpressionBodiedLambda(list))
+            .SelectMany(list => list.Arguments);
+        foreach (var argument in arguments)
+        {
+            var value = Unwrapped(argument.Expression);
+            if (!IsCreation(value) && value is not CollectionExpressionSyntax) continue;
+
+            List<string> reasons = [];
+            var span = value.GetLocation().GetLineSpan();
+            var lines = span.EndLinePosition.Line - span.StartLinePosition.Line + 1;
+            if (IsCreation(value) && lines > MaximumLines && !IsShortTargetTypedCreation(value))
+            {
+                reasons.Add($"is a creation of {lines} lines");
+            }
+
+            if (value.DescendantNodes(node => node is not AnonymousFunctionExpressionSyntax).Any(IsCreation))
+            {
+                reasons.Add("holds another creation");
+            }
+
+            if (reasons.Count > 0)
+            {
+                yield return $"{tree.FilePath}:{span.StartLinePosition.Line + 1}: the argument {string.Join(" and ", reasons)}. Build it before the call, in a named local or a factory method.";
+            }
+        }
+    }
+
+    private static bool IsCreation(SyntaxNode node) =>
+        node is BaseObjectCreationExpressionSyntax
+            or ArrayCreationExpressionSyntax
+            or ImplicitArrayCreationExpressionSyntax
+            or AnonymousObjectCreationExpressionSyntax;
+
+    /// <summary>The expression without the parentheses, casts and <c>!</c> around it.</summary>
+    private static ExpressionSyntax Unwrapped(ExpressionSyntax expression) => expression switch
+    {
+        ParenthesizedExpressionSyntax parenthesized => Unwrapped(parenthesized.Expression),
+        CastExpressionSyntax cast => Unwrapped(cast.Expression),
+        PostfixUnaryExpressionSyntax postfix when postfix.IsKind(SyntaxKind.SuppressNullableWarningExpression) => Unwrapped(postfix.Operand),
+        _ => expression,
+    };
+
+    private static bool IsShortTargetTypedCreation(ExpressionSyntax value) =>
+        value is ImplicitObjectCreationExpressionSyntax { Initializer: null, ArgumentList.Arguments: var arguments }
+        && arguments.Count <= MaximumSimpleArguments
+        && arguments.All(argument => IsSimple(argument.Expression));
+
+    /// <summary>Whether the expression is a name, a literal (a signed number too), a member access on a name or <c>nameof</c>.</summary>
+    private static bool IsSimple(ExpressionSyntax expression) => expression switch
+    {
+        LiteralExpressionSyntax or NameSyntax or PredefinedTypeSyntax or ThisExpressionSyntax or BaseExpressionSyntax => true,
+        MemberAccessExpressionSyntax access => IsSimple(access.Expression),
+        PrefixUnaryExpressionSyntax signed => signed.Operand is LiteralExpressionSyntax,
+        InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.Text: "nameof" } } => true,
+        _ => false,
+    };
+
+    private static bool IsInAnExpressionBodiedLambda(BaseArgumentListSyntax list) =>
+        list.Ancestors().OfType<AnonymousFunctionExpressionSyntax>().FirstOrDefault() is { ExpressionBody: not null };
+}

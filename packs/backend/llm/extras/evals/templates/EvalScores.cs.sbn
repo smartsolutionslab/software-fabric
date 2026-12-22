@@ -32,7 +32,7 @@ public sealed class EvalScores(IReadOnlyList<EvalScore> scores)
                 continue;
             }
 
-            var invalid = metric.FirstOrDefault(score => score.Value is not { } value || !double.IsFinite(value) || value < MinimumScore || value > MaximumScore);
+            var invalid = metric.FirstOrDefault(score => score.Value is not { } value || !double.IsFinite(value) || value is < MinimumScore or > MaximumScore);
             if (invalid is not null)
             {
                 violations.Add($"{useCase}: {name} has an invalid score of {Format(invalid.Value)} for example {invalid.Example}; a score runs from 1 to 5.");

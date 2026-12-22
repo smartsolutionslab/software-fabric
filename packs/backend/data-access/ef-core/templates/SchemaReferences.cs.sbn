@@ -55,7 +55,7 @@ public static class SchemaReferences
             tokens,
             index - 1,
             Kind.Other,
-            "(") && index >= 2 && tokens[index - 2].Kind == Kind.Identifier && NameFunctions.Contains(tokens[index - 2].Text));
+            "(") && index >= 2 && tokens[index - 2] is (Kind.Identifier, var name) && NameFunctions.Contains(name));
 
     /// <summary>Whether an object identifier type's name starts at the index, qualified by its schema or not.</summary>
     private static bool StartsAnObjectIdentifierType(
@@ -70,7 +70,7 @@ public static class SchemaReferences
     private static bool IsObjectIdentifierType(
         List<(Kind Kind, string Text)> tokens,
         int index) =>
-        index >= 0 && index < tokens.Count && tokens[index].Kind == Kind.Identifier && tokens[index].Text.StartsWith(
+        index >= 0 && index < tokens.Count && tokens[index] is (Kind.Identifier, var name) && name.StartsWith(
             "reg",
             StringComparison.Ordinal);
 

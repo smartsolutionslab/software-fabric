@@ -32,11 +32,11 @@ public static class DashboardWidgetsRegistration
                     module,
                     "Application");
                 scans.Add(WidgetCatalog.Scan(name[(name.LastIndexOf('.') + 1)..], application{{ if policies }}, api{{ end }}));
-                scans.Add(new WidgetScan(
-                    [],
-                    [.. WidgetCatalog.Misplaced(api), .. WidgetCatalog.Misplaced(ModuleAssemblies.Of(
-                        module,
-                        "Infrastructure"))]));
+                var infrastructure = ModuleAssemblies.Of(
+                    module,
+                    "Infrastructure");
+                List<string> misplaced = [.. WidgetCatalog.Misplaced(api), .. WidgetCatalog.Misplaced(infrastructure)];
+                scans.Add(new WidgetScan([], misplaced));
             }
 
             List<string> problems = [.. scans.SelectMany(scan => scan.Problems)];
