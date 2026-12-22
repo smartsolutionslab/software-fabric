@@ -44,4 +44,5 @@ Errors are sealed records deriving from the abstract `ApiError(Code, Message, St
 - A `switch` on a result that misses a case does not compile (CS8509).
 - A value-type success boxes: `Result<Guid>`, which every create returns, allocates once per request (accepted by the owner, ADR-0022 of the generator).
 - A test asserts on the case a result holds, its `Value`, an `object?`.
+- `src/Kernel/ResultTransition.cs` keeps part of the old `typed-outcomes` API, so that a project moved to the union can be rewritten step by step. It is removed in fabric 0.14.0, and new code uses none of it. A result's `Value` is the union's own, an `object?`, not the typed one of `typed-outcomes`.
 - The option is experimental until the nightly matrix passes every combination containing it, coverage included.
