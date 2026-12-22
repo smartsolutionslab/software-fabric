@@ -53,9 +53,10 @@ public sealed class CountWidgetsHandler(
 
         // All of them: a chart's query takes no page, so a chart that showed only the first would hide the rest for good.
         var owned = await dashboards.AllAsync({{ if ddd }}DashboardOwner.From(owner){{ else }}owner{{ end }}, cancellationToken);
+        var widgets = new ChartValues("Widgets", [.. owned.Select(dashboard => (decimal)dashboard.Widgets.Count)]);
         var series = new ChartSeries(
             [.. owned.Select(dashboard => dashboard.Name{{ if aggregates }}.Value{{ end }})],
-            [new ChartValues("Widgets", [.. owned.Select(dashboard => (decimal)dashboard.Widgets.Count)])]);
+            [widgets]);
         return {{ ok "ChartSeries" "series" }};
     }
 }

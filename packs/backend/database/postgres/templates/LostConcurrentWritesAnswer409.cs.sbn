@@ -142,8 +142,9 @@ public sealed class LostConcurrentWritesAnswer409 : IArchitectureRule
 
 {{~ end ~}}
     /// <summary>
-    /// The host with its web server started and nothing else: no other hosted service runs, so the configuration Aspire
-    /// would provide only has to be present, never reachable.
+    /// The host with its web server started and nothing else, configured as the shared hosts are
+    /// (<see cref="MappedHosts.Configure"/>): no other hosted service runs, so the configuration Aspire would provide only
+    /// has to be present, never reachable.
     /// </summary>
 {{~ if project["backend.topology"] == "services" ~}}
     private sealed class ServedHost<TEntryPoint>(string environment) : WebApplicationFactory<TEntryPoint>, IServedHost
@@ -154,23 +155,7 @@ public sealed class LostConcurrentWritesAnswer409 : IArchitectureRule
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.UseEnvironment(environment);
-            builder.UseSetting("ConnectionStrings:database", "Host=localhost;Database=unused");
-{{~ if project["backend.bus.transport"] == "kafka" ~}}
-            builder.UseSetting("ConnectionStrings:messaging", "localhost:9092");
-{{~ else if project["backend.bus.transport"] != "none" ~}}
-            builder.UseSetting("ConnectionStrings:messaging", "amqp://localhost");
-{{~ end ~}}
-{{~ if project["backend.topology"] == "services" && project["backend.bus.transport"] == "rabbitmq" ~}}
-            builder.UseSetting("Messaging:Queue", "unused");
-{{~ else if project["backend.topology"] == "services" && project["backend.bus.transport"] == "azure-service-bus" ~}}
-            builder.UseSetting("Messaging:Subscription", "unused");
-{{~ else if project["backend.topology"] == "services" && project["backend.bus.transport"] == "kafka" ~}}
-            builder.UseSetting("Messaging:ConsumerGroup", "unused");
-{{~ end ~}}
-{{~ if project["backend.auth"] != "none" ~}}
-            {{ unstarted_host_settings }}
-{{~ end ~}}
+            MappedHosts.Configure(builder, environment);
             builder.ConfigureServices(services =>
             {
                 foreach (var started in services.Where(IsStartedWork).ToList())

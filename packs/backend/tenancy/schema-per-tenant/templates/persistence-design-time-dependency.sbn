@@ -1,2 +1,2 @@
-            Tenants: new {{ namespace }}.BuildingBlocks.Tenancy.HttpTenantContext(new Microsoft.AspNetCore.Http.HttpContextAccessor()),
+            Tenants: {{ namespace }}.BuildingBlocks.Tenancy.HttpTenantContext.WithoutRequest(),
             Configuration: new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()
