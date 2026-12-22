@@ -63,9 +63,8 @@ public static class TenantEndpoints
                 })
                 .AddEndpointFilter(async (context, next) =>
                 {
-                    var tenant = context.HttpContext.GetRouteValue(TenantParameter) as string;
                     var directory = context.HttpContext.RequestServices.GetRequiredService<ITenantDirectory>();
-                    if (tenant is null || !directory.Contains(tenant))
+                    if (context.HttpContext.GetRouteValue(TenantParameter) is not string tenant || !directory.Contains(tenant))
                     {
                         return TypedResults.Problem(new ProblemDetails
                         {
