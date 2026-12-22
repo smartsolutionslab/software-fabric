@@ -47,9 +47,9 @@ public sealed class FakeEmbeddingsServer : IAsyncDisposable
     private readonly HttpListener listener = new();
     private readonly FakeEmbeddingGenerator generator = new(VectorTables.Dimensions);
     private readonly CancellationTokenSource stopping = new();
-    private readonly ConcurrentDictionary<string, HeldEmbeddings> held = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, HeldEmbeddings> held = [with(StringComparer.OrdinalIgnoreCase)];
 {{~ if chat ~}}
-    private readonly ConcurrentDictionary<string, Answering> chats = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, Answering> chats = [with(StringComparer.OrdinalIgnoreCase)];
 {{~ end ~}}
     private readonly Task serving;
 

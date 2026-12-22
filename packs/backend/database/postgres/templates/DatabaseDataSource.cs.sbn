@@ -13,7 +13,7 @@ namespace {{ namespace }}.BuildingBlocks.Persistence;
 /// </summary>
 public static class DatabaseDataSource
 {
-    private static readonly ConcurrentDictionary<string, Lazy<NpgsqlDataSource>> DataSources = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, Lazy<NpgsqlDataSource>> DataSources = [with(StringComparer.Ordinal)];
 
     public static NpgsqlDataSource For(string connectionString)
     {

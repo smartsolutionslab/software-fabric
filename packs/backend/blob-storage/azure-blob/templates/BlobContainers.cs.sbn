@@ -35,7 +35,7 @@ public sealed class BlobContainers
 
     private readonly Lazy<(BlobServiceClient Service, string? Container)> account;
 
-    private readonly ConcurrentDictionary<string, BlobContainerClient> containers = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, BlobContainerClient> containers = [with(StringComparer.Ordinal)];
 
     public BlobContainers(IConfiguration configuration)
     {
