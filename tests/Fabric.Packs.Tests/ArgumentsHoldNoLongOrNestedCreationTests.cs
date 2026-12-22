@@ -211,6 +211,7 @@ public sealed class ArgumentsHoldNoLongOrNestedCreationTests
     [InlineData("saas-strict-react", "")]
     [InlineData("industrial-event-driven-mfe", "")]
     [InlineData("saas-services-vue", "")]
+    [InlineData("saas-services-vue", "backend.auth=entra-id backend.llm=azure-openai backend.llm.agents=agent-framework frontend.agent-ui=ag-ui")]
     [InlineData("saas-ai-react", "backend.mcp=server,client")]
     [InlineData("saas-ai-react", "backend.mcp=server,client backend.authorization=roles backend.result-style=minimal")]
     public void No_generated_argument_under_src_is_a_long_creation_or_holds_another(
