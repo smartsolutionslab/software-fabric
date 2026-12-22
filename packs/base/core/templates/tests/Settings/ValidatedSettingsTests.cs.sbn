@@ -430,10 +430,11 @@ public class ValidatedSettingsTests
         var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
         culture.NumberFormat.PositiveSign = "p";
 
-        var limits = await KeyedLimitsAsync(culture, "p2");
+        Task<Dictionary<int, int>> Keyed(string key) => KeyedLimitsAsync(culture, key);
+        var limits = await Keyed("p2");
 
         {{ `limits[2]` | should_be `5` }};
-        var refused = await {{ should_throw_async "OptionsValidationException" ("() => KeyedLimitsAsync(culture, \"+2\")") }};
+        var refused = await {{ should_throw_async "OptionsValidationException" ("() => Keyed(\"+2\")") }};
         {{ `Names(refused.Message, "Keyed:Limits:+2")` | should_be_true `refused.Message` }};
     }
 
