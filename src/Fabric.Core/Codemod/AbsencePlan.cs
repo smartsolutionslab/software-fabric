@@ -127,7 +127,11 @@ internal sealed class AbsencePlan
             return;
         }
 
-        if (held is ITypeParameterSymbol { IsReferenceType: false, HasValueTypeConstraint: false })
+        if (Syntax.IsNamed(whole))
+        {
+            group.Block(whole.Parent!.Parent!.Parent!, "names the type itself");
+        }
+        else if (held is ITypeParameterSymbol { IsReferenceType: false, HasValueTypeConstraint: false })
         {
             group.Block(whole, $"holds the type parameter {held.Name}, which may be a value type: `{held.Name}?` would not be able to be absent then");
         }
@@ -267,7 +271,14 @@ internal sealed class AbsencePlan
             return;
         }
 
-        if (WhyNotMatched(model, guard, symbol) is { } reason)
+        // An earlier guard of the same option has claimed the reads behind it already.
+        MemberAccessExpressionSyntax[] reads =
+        [
+            .. guard.Parent.DescendantNodes().OfType<MemberAccessExpressionSyntax>().Where(read =>
+                read.SpanStart > guard.Span.End && read.Name.Identifier.ValueText == "Value" && !settled.Contains(read) && !Syntax.IsNamed(read) &&
+                SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(read.Expression).Symbol, symbol)),
+        ];
+        if (WhyNotMatched(model, guard, symbol, reads) is { } reason)
         {
             // An option of this type may still become a T?; the guard then stays, on the old API.
             if (held is null)
@@ -279,12 +290,6 @@ internal sealed class AbsencePlan
             return;
         }
 
-        MemberAccessExpressionSyntax[] reads =
-        [
-            .. guard.Parent.DescendantNodes().OfType<MemberAccessExpressionSyntax>().Where(read =>
-                read.SpanStart > guard.Span.End && read.Name.Identifier.ValueText == "Value" &&
-                SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(read.Expression).Symbol, symbol)),
-        ];
         if (held is null && !reads.All(read => sources.Kernel.IsOldMemberOfReference(type, model.GetSymbolInfo(read).Symbol)))
         {
             settled.Add(access);
@@ -314,8 +319,13 @@ internal sealed class AbsencePlan
         }
     }
 
-    private static string? WhyNotMatched(SemanticModel model, IfStatementSyntax guard, ISymbol symbol)
+    private static string? WhyNotMatched(SemanticModel model, IfStatementSyntax guard, ISymbol symbol, MemberAccessExpressionSyntax[] reads)
     {
+        if (Syntax.HoldsComment(guard.Condition) || reads.Any(Syntax.HoldsComment))
+        {
+            return "holds a comment that would go with it.";
+        }
+
         if (model.AnalyzeControlFlow(guard.Statement) is not { Succeeded: true, EndPointIsReachable: false })
         {
             return $"the guard's body does not leave, so `{symbol.Name}` may still be absent behind it.";

@@ -78,17 +78,25 @@ internal sealed class ResultPlan
                 continue;
             }
 
-            MatchFailure(access, name, symbol, guard.Statement, error);
+            // An outer guard whose return holds this one has claimed the reads in it already.
+            MemberAccessExpressionSyntax[] reads =
+            [
+                .. guard.Statement.DescendantNodes().OfType<MemberAccessExpressionSyntax>().Where(read =>
+                    read.Name.Identifier.ValueText == "Error" && !settled.Contains(read) && !Syntax.IsNamed(read) &&
+                    SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(read.Expression).Symbol, symbol)),
+            ];
+            if (Syntax.HoldsComment(access) || reads.Any(Syntax.HoldsComment))
+            {
+                left.Add(Syntax.Left(access, $"`{Syntax.Shown(access)}` holds a comment that would go with it."));
+                continue;
+            }
+
+            MatchFailure(access, name, reads, error);
         }
     }
 
-    private void MatchFailure(MemberAccessExpressionSyntax condition, IdentifierNameSyntax result, ISymbol symbol, StatementSyntax body, ITypeSymbol error)
+    private void MatchFailure(MemberAccessExpressionSyntax condition, IdentifierNameSyntax result, MemberAccessExpressionSyntax[] reads, ITypeSymbol error)
     {
-        MemberAccessExpressionSyntax[] reads =
-        [
-            .. body.DescendantNodes().OfType<MemberAccessExpressionSyntax>().Where(access =>
-                access.Name.Identifier.ValueText == "Error" && SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(access.Expression).Symbol, symbol)),
-        ];
         var pattern = $"{result.Identifier.Text} is {error.ToMinimalDisplayString(model, condition.SpanStart)}";
         if (reads.Length > 0)
         {
@@ -135,7 +143,7 @@ internal sealed class ResultPlan
         }
 
         var stated = method.Parameters[0].Type;
-        if (call.Expression.DescendantNodesAndSelf().OfType<GenericNameSyntax>().Any() && !sources.IsOne(type, stated))
+        if (call.Expression.DescendantNodesAndSelf().OfType<GenericNameSyntax>().Any() && !SymbolEqualityComparer.Default.Equals(type, stated) && !IsTheSameCase(call, type, stated))
         {
             return $"gives its value the type {stated.ToMinimalDisplayString(model, call.SpanStart)}.";
         }
@@ -143,10 +151,19 @@ internal sealed class ResultPlan
         return Syntax.TakesAnyExpression(call) ? null : "is not returned, passed or assigned.";
     }
 
+    /// <summary>
+    /// Whether a value of its own type becomes the same case of the result a method returns as one of the type the call
+    /// gives it. Anywhere else, the type given may choose an overload or infer a type.
+    /// </summary>
+    private bool IsTheSameCase(SyntaxNode call, ITypeSymbol own, ITypeSymbol given) =>
+        Returned(call) is { } returned && sources.Kernel.ResultOf(returned) is var (value, error) && AreApart(value, error) &&
+        sources.IsOne(own, given) && sources.IsOne(given, value) != sources.IsOne(given, error) &&
+        sources.IsOne(own, value) == sources.IsOne(given, value) && sources.IsOne(own, error) == sources.IsOne(given, error);
+
     /// <summary><c>Result&lt;T, TError&gt;.Success(x)</c> has the result's type, so <c>x</c> stands for it only where that type is stated.</summary>
     private string? WhyNotConverted(InvocationExpressionSyntax call, IMethodSymbol method, ExpressionSyntax argument)
     {
-        if (!IsReturnedAs(call, method.ContainingType))
+        if (!SymbolEqualityComparer.Default.Equals(Returned(call), method.ContainingType))
         {
             return "is not returned from a method that states the same result type.";
         }
@@ -163,8 +180,8 @@ internal sealed class ResultPlan
             : "holds a value that could be either case of the result.";
     }
 
-    /// <summary>Whether the expression is what a method, accessor or local function returns, and that is <paramref name="type"/>, awaited or not.</summary>
-    private bool IsReturnedAs(SyntaxNode expression, ITypeSymbol type)
+    /// <summary>The type stated by the method, accessor or local function that returns the expression, awaited or not.</summary>
+    private ITypeSymbol? Returned(SyntaxNode expression)
     {
         while (expression.Parent is ConditionalExpressionSyntax or ParenthesizedExpressionSyntax or SwitchExpressionArmSyntax or SwitchExpressionSyntax && Syntax.TakesAnyExpression(expression))
         {
@@ -174,16 +191,15 @@ internal sealed class ResultPlan
         if (expression.Parent is not (ReturnStatementSyntax or ArrowExpressionClauseSyntax) ||
             expression.Ancestors().FirstOrDefault(ancestor => ancestor is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or MemberDeclarationSyntax or AccessorDeclarationSyntax) is AnonymousFunctionExpressionSyntax)
         {
-            return false;
+            return null;
         }
 
-        var returned = model.GetEnclosingSymbol(expression.SpanStart) switch
+        return model.GetEnclosingSymbol(expression.SpanStart) switch
         {
             IMethodSymbol { IsAsync: true, ReturnType: INamedTypeSymbol { TypeArguments: [var awaited] } } => awaited,
             IMethodSymbol method => method.ReturnType,
             _ => null,
         };
-        return SymbolEqualityComparer.Default.Equals(returned, type);
     }
 
     /// <summary>Whether a value can never be matched as the error, nor an error as the value: both known, neither the other's base.</summary>

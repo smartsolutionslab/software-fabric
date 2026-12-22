@@ -1,4 +1,6 @@
+using System.Globalization;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Text;
 
 namespace Fabric.Core.Codemod;
 
@@ -55,7 +57,7 @@ public static class OldApiRewriter
 
         var baseline = sources.Problems();
         var all = sources.With(units);
-        if (NewProblem(baseline, all) is null)
+        if (NewProblem(baseline, units, all) is null)
         {
             return all;
         }
@@ -63,7 +65,8 @@ public static class OldApiRewriter
         List<RewriteUnit> kept = [];
         foreach (var unit in units)
         {
-            if (NewProblem(baseline, sources.With([.. kept, unit])) is not { } problem)
+            RewriteUnit[] tried = [.. kept, unit];
+            if (NewProblem(baseline, tried, sources.With(tried)) is not { } problem)
             {
                 kept.Add(unit);
                 continue;
@@ -73,18 +76,57 @@ public static class OldApiRewriter
             left.Add(new OldUse(
                 problem.Location.SourceTree!.FilePath,
                 line,
-                $"{unit.Name} stays as it is: rewritten, this would not compile ({problem.Id}: {problem.GetMessage(System.Globalization.CultureInfo.InvariantCulture)})"));
+                $"{unit.Name} stays as it is: rewritten, this would not compile ({problem.Id}: {problem.GetMessage(CultureInfo.InvariantCulture)})"));
         }
 
         return sources.With(kept);
     }
 
     /// <summary>
-    /// The first problem of a kind and file the rewritten sources have more of than before. The sources never compile
-    /// without problems, since the project's packages are not there; what counts is what a rewrite adds.
+    /// The first problem of the rewritten sources that was not there before: that says something else, or says it of other
+    /// code. The sources never compile without problems, since the project's packages are not there; what counts is what a
+    /// rewrite adds, even where it repairs as much.
     /// </summary>
-    private static Diagnostic? NewProblem(ILookup<(string Path, string Id), Diagnostic> before, SourceSet after) =>
-        after.Problems().FirstOrDefault(problems => problems.Count() > before[problems.Key].Count())?.First();
+    private static Diagnostic? NewProblem(IReadOnlyList<Diagnostic> before, IReadOnlyList<RewriteUnit> units, SourceSet after)
+    {
+        var moves = units.SelectMany(unit => unit.Edits).ToLookup(edit => edit.Path, edit => edit.Change, StringComparer.Ordinal);
+        var known = before
+            .GroupBy(Identity)
+            .ToDictionary(problems => problems.Key, problems => problems.Select(problem => Moved(problem.Location.SourceSpan, moves[problems.Key.Path])).ToList());
+        return after.Problems().FirstOrDefault(problem =>
+        {
+            var index = known.TryGetValue(Identity(problem), out var places) ? places.FindIndex(place => place.IntersectsWith(problem.Location.SourceSpan)) : -1;
+            if (index >= 0)
+            {
+                places!.RemoveAt(index);
+            }
+
+            return index < 0;
+        });
+    }
+
+    private static (string Path, string Id, string Message) Identity(Diagnostic problem) =>
+        (problem.Location.SourceTree!.FilePath, problem.Id, problem.GetMessage(CultureInfo.InvariantCulture));
+
+    /// <summary>Where the code of <paramref name="span"/> stands after the edits of its file, with all of every edit that touches it.</summary>
+    private static TextSpan Moved(TextSpan span, IEnumerable<TextChange> edits)
+    {
+        var (start, end, shift, grown) = (span.Start, span.End, 0, 0);
+        foreach (var edit in edits)
+        {
+            var added = edit.NewText!.Length - edit.Span.Length;
+            if (edit.Span.End < span.Start)
+            {
+                shift += added;
+            }
+            else if (edit.Span.Start <= span.End)
+            {
+                (start, end, grown) = (Math.Min(start, edit.Span.Start), Math.Max(end, edit.Span.End), grown + added);
+            }
+        }
+
+        return TextSpan.FromBounds(start + shift, end + shift + grown);
+    }
 
     private static int ByPlace(OldUse? one, OldUse? other)
     {

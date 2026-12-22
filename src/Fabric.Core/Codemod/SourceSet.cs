@@ -82,17 +82,17 @@ internal sealed class SourceSet
         [.. files.Where((file, index) => file.Text != before.files[index].Text)];
 
     /// <summary>
-    /// The compiler's errors and nullable warnings (which a project's build fails on), by file and id, in the order of the
-    /// files.
+    /// The compiler's errors and nullable warnings (which a project's build fails on), in the order of the files.
     /// </summary>
-    public ILookup<(string Path, string Id), Diagnostic> Problems() =>
-        compilation.GetDiagnostics()
+    public IReadOnlyList<Diagnostic> Problems() =>
+    [
+        .. compilation.GetDiagnostics()
             .Where(diagnostic => diagnostic.Location.SourceTree is not null &&
                 (diagnostic.Severity == DiagnosticSeverity.Error || diagnostic.Id.StartsWith("CS86", StringComparison.Ordinal) || diagnostic.Id.StartsWith("CS87", StringComparison.Ordinal)))
             .OrderBy(diagnostic => diagnostic.Location.SourceTree!.FilePath, StringComparer.Ordinal)
             .ThenBy(diagnostic => diagnostic.Location.SourceSpan)
-            .ThenBy(diagnostic => diagnostic.Id, StringComparer.Ordinal)
-            .ToLookup(diagnostic => (diagnostic.Location.SourceTree!.FilePath, diagnostic.Id));
+            .ThenBy(diagnostic => diagnostic.Id, StringComparer.Ordinal),
+    ];
 
     private static SyntaxTree Parse(string text, string path) => CSharpSyntaxTree.ParseText(text, ParseOptions, path);
 
