@@ -86,9 +86,11 @@ public static class SettingsRegistration
         var built = prior ?? Build(settings, constructor);
         foreach (var parameter in parameters)
         {
+            if (parameter is not { Name: { } name }) continue;
+
             // Keys are read without regard to case; the path names the property a user sets, where there is one.
-            var property = Named(settings, parameter.Name ?? string.Empty);
-            var key = property?.Name ?? parameter.Name ?? string.Empty;
+            var property = Named(settings, name);
+            var key = property?.Name ?? name;
             var missing = MissingValues(
                 value.GetSection(key),
                 parameter.ParameterType,
@@ -290,7 +292,7 @@ public static class SettingsRegistration
         object settings,
         ParameterInfo parameter)
     {
-        var value = Named(settings, parameter.Name ?? string.Empty)?.GetValue(settings);
+        var value = parameter is { Name: { } name } ? Named(settings, name)?.GetValue(settings) : null;
         if (parameter.ParameterType.IsInstanceOfType(value)) return value;
         if (parameter.HasDefaultValue) return parameter.DefaultValue;
 
