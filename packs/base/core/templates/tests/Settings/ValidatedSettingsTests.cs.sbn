@@ -152,8 +152,10 @@ public class ValidatedSettingsTests
         await host.StartAsync({{ test_cancellation_token }});
 
         var tree = host.Services.GetRequiredService<IOptions<SettingsNode>>().Value;
-        {{ (((`tree.Child` | should_not_be_null) + `.Child` | should_not_be_null) + `.Limit`) | should_be `3` }};
-        {{ (((`tree.Child` | should_not_be_null) + `.Child` | should_not_be_null) + `.Child`) | should_be_null }};
+        var child = {{ `tree.Child` | should_not_be_null_as `SettingsNode` }};
+        var grandchild = {{ `child.Child` | should_not_be_null_as `SettingsNode` }};
+        {{ `grandchild.Limit` | should_be `3` }};
+        {{ `grandchild.Child` | should_be_null }};
         {{ `tree.Branches.Single().Branches.Single().Limit` | should_be `6` }};
         await host.StopAsync({{ test_cancellation_token }});
     }
@@ -182,13 +184,16 @@ public class ValidatedSettingsTests
         await host.StartAsync({{ test_cancellation_token }});
 
         var fleet = host.Services.GetRequiredService<IOptions<FleetSettings>>().Value;
-        {{ ((`fleet.Primary` | should_not_be_null) + `.Name`) | should_be `"main"` }};
-        {{ ((`fleet.Gateway` | should_not_be_null) + `.Host`) | should_be `"gateway.local"` }};
+        var primary = {{ `fleet.Primary` | should_not_be_null_as `Endpoint` }};
+        var gateway = {{ `fleet.Gateway` | should_not_be_null_as `Gateway` }};
+        {{ `primary.Name` | should_be `"main"` }};
+        {{ `gateway.Host` | should_be `"gateway.local"` }};
         {{ `fleet.Targets.Single().Limit` | should_be `4` }};
         {{ `fleet.Archive.Single().Name` | should_be `"cold"` }};
         {{ `fleet.Mirrors["eu"].Limit` | should_be `6` }};
-        {{ ((`fleet.Station` | should_not_be_null) + `.Relay.Host`) | should_be `"relay.local"` }};
-        {{ ((`fleet.Station` | should_not_be_null) + `.Relay.Port`) | should_be `8443` }};
+        var station = {{ `fleet.Station` | should_not_be_null_as `Station` }};
+        {{ `station.Relay.Host` | should_be `"relay.local"` }};
+        {{ `station.Relay.Port` | should_be `8443` }};
         await host.StopAsync({{ test_cancellation_token }});
     }
 
@@ -373,9 +378,12 @@ public class ValidatedSettingsTests
         await host.StartAsync({{ test_cancellation_token }});
 
         var held = host.Services.GetRequiredService<IOptions<HeldSettings>>().Value;
-        var retry = held.Retry as RetryLimits;
-        {{ ((`retry` | should_not_be_null) + `.Delay`) | should_be `TimeSpan.FromSeconds(2)` }};
-        {{ ((`held.Beacon` | should_not_be_null) + `.Interval`) | should_be `45` }};
+        var codes = {{ `(held.Codes as int[])` | should_not_be_null_as `int[]` }};
+        var retry = {{ `(held.Retry as RetryLimits)` | should_not_be_null_as `RetryLimits` }};
+        var beacon = {{ `held.Beacon` | should_not_be_null_as `Beacon` }};
+        {{ `retry.Delay` | should_be `TimeSpan.FromSeconds(2)` }};
+        {{ `beacon.Interval` | should_be `45` }};
+        {{ `codes.Single()` | should_be `1` }};
         await host.StopAsync({{ test_cancellation_token }});
     }
 
