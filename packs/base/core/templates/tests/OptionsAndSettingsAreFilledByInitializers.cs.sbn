@@ -1,0 +1,153 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// An options or settings type (named <c>*Options</c> or <c>*Settings</c>) under <c>src/</c> takes no constructor
+/// parameters, neither as a positional record, a primary constructor nor a constructor of its own, and sets its
+/// properties with <c>init</c>, never <c>set</c>, nor leaves a get-only auto-property without a value: each init
+/// property that keeps its value itself (an auto-property, or one whose accessors use <c>field</c>) is
+/// <c>required</c> or has a default (a nullable one has <c>null</c>), and an object initializer fills it,
+/// so a new setting is one property and not a changed signature at every caller. Code a tool writes
+/// (<see cref="GeneratedCode"/>) is exempt, and so is an interface, a contract with nothing to fill.
+/// </summary>
+public sealed class OptionsAndSettingsAreFilledByInitializers : IArchitectureRule
+{
+    private static readonly string[] Suffixes = ["Options", "Settings"];
+
+    public string Description => "An options or settings type is filled by an object initializer: init, no parameters.";
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        var classes = Classes(Sources.All.Select(tree => tree.GetRoot()));
+        return Sources.All
+            .Where(tree => tree.FilePath.StartsWith("src/", StringComparison.Ordinal)
+                && !GeneratedCode.Holds(tree.FilePath))
+            .SelectMany(tree => Violations(tree, classes))
+            .ToList();
+    }
+
+    /// <summary>Whether the type is nullable: <c>T?</c> or <c>Nullable&lt;T&gt;</c>, qualified or not.</summary>
+    private static bool IsNullable(TypeSyntax type) => type switch
+    {
+        NullableTypeSyntax => true,
+        GenericNameSyntax { Identifier.ValueText: "Nullable" } => true,
+        QualifiedNameSyntax { Right: GenericNameSyntax { Identifier.ValueText: "Nullable" } } => true,
+        _ => false,
+    };
+
+    /// <summary>
+    /// The class it derives from, if any: the first type of its base list, where the sources declare it as a class.
+    /// </summary>
+    private static string? BaseClass(
+        TypeDeclarationSyntax type,
+        Dictionary<string, bool> classes)
+    {
+        if (type is StructDeclarationSyntax || type.BaseList?.Types.FirstOrDefault() is not { } first) return null;
+
+        return first.Type is SimpleNameSyntax simple
+            && classes.TryGetValue(simple.Identifier.ValueText, out var isClass)
+            && isClass
+                ? simple.Identifier.ValueText
+                : null;
+    }
+
+    /// <summary>
+    /// Each type name the sources declare, with whether every declaration of it is a class, record or struct. A
+    /// base-list type written as a bare name counts as a class only then: a qualified name, a name declared both ways,
+    /// an alias or a type declared elsewhere is not reported, since the rule cannot tell it is a class.
+    /// </summary>
+    private static Dictionary<string, bool> Classes(IEnumerable<SyntaxNode> roots)
+    {
+        var nodes = roots.SelectMany(root => root.DescendantNodes()).ToList();
+        var classes = nodes.OfType<BaseTypeDeclarationSyntax>()
+            .GroupBy(type => type.Identifier.ValueText, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => group.All(type => type is TypeDeclarationSyntax and not InterfaceDeclarationSyntax),
+                StringComparer.Ordinal);
+        var aliases = nodes.OfType<UsingDirectiveSyntax>()
+            .Select(directive => directive.Alias)
+            .OfType<NameEqualsSyntax>();
+        foreach (var alias in aliases)
+        {
+            classes[alias.Name.Identifier.ValueText] = false;
+        }
+
+        return classes;
+    }
+
+    /// <summary>The violations in one source file, its path relative to the project root.</summary>
+    private static IEnumerable<string> Violations(
+        SyntaxTree tree,
+        Dictionary<string, bool> classes)
+    {
+        var path = tree.FilePath;
+        foreach (var type in tree.GetRoot().DescendantNodes().OfType<TypeDeclarationSyntax>())
+        {
+            var name = type.Identifier.Text;
+            if (!Suffixes.Any(suffix => name.EndsWith(suffix, StringComparison.Ordinal))) continue;
+
+            if (type is InterfaceDeclarationSyntax) continue;
+
+            var line = type.Identifier.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+            if (BaseClass(type, classes) is { } baseClass)
+            {
+                yield return $"{path}:{line}: {name} derives from {baseClass}, whose properties this rule cannot " +
+                    "see. Declare every setting on the type itself.";
+            }
+
+            var constructed = type.ParameterList is { Parameters.Count: > 0 }
+                || type.Members.OfType<ConstructorDeclarationSyntax>().Any(constructor =>
+                    !constructor.Modifiers.Any(SyntaxKind.StaticKeyword)
+                    && constructor.ParameterList.Parameters.Count > 0);
+            if (constructed)
+            {
+                yield return $"{path}:{line}: {name} takes its values as constructor parameters. Give it required or " +
+                    "defaulted init properties and fill it with an object initializer.";
+            }
+
+            var mutable = type.Members.OfType<PropertyDeclarationSyntax>()
+                .Where(property => !property.Modifiers.Any(SyntaxKind.StaticKeyword)
+                    && property.AccessorList?.Accessors.Any(accessor =>
+                        accessor.IsKind(SyntaxKind.SetAccessorDeclaration)) == true);
+            foreach (var property in mutable)
+            {
+                yield return $"{path}:{line}: {name}.{property.Identifier.Text} has a set accessor. Set it with init.";
+            }
+
+            var fixedWithoutValue = type.Members.OfType<PropertyDeclarationSyntax>()
+                .Where(property => !property.Modifiers.Any(SyntaxKind.StaticKeyword)
+                    && !property.Modifiers.Any(SyntaxKind.AbstractKeyword)
+                    && property.Initializer is null
+                    && property.AccessorList is { } accessors
+                    && accessors.Accessors.All(accessor => accessor is { Body: null, ExpressionBody: null })
+                    && accessors.Accessors.All(accessor => accessor.IsKind(SyntaxKind.GetAccessorDeclaration)));
+            foreach (var property in fixedWithoutValue)
+            {
+                yield return $"{path}:{line}: {name}.{property.Identifier.Text} has no init accessor, so no " +
+                    "initializer can fill it. Give it init.";
+            }
+
+            var optional = type.Members.OfType<PropertyDeclarationSyntax>()
+                .Where(property => !property.Modifiers.Any(SyntaxKind.StaticKeyword)
+                    && !property.Modifiers.Any(SyntaxKind.AbstractKeyword)
+                    && !property.Modifiers.Any(SyntaxKind.RequiredKeyword)
+                    && !IsNullable(property.Type)
+                    && property.Initializer is null
+                    && property.AccessorList is { } accessors
+                    && accessors.Accessors.Any(accessor => accessor.IsKind(SyntaxKind.InitAccessorDeclaration))
+                    && accessors.Accessors.All(accessor => accessor is { Body: null, ExpressionBody: null }
+                        || accessor.DescendantNodes().OfType<FieldExpressionSyntax>().Any()));
+            foreach (var property in optional)
+            {
+                yield return $"{path}:{line}: {name}.{property.Identifier.Text} is neither required nor given a " +
+                    "default. Mark it required or give it a value.";
+            }
+        }
+    }
+}

@@ -17,7 +17,14 @@ public class SmtpSettingsTests
     {
         var settings = SmtpSettings.From(Configuration(connection));
 
-        {{ `settings` | should_be `new SmtpSettings(host, port, "noreply@example.com", security)` }};
+        var expected = new SmtpSettings
+        {
+            Host = host,
+            Port = port,
+            SenderAddress = "noreply@example.com",
+            Security = security,
+        };
+        {{ `settings` | should_be `expected` }};
     }
 
     {{ test_attribute }}

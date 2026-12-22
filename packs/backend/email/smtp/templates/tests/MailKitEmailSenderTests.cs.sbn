@@ -62,5 +62,11 @@ public class MailKitEmailSenderTests
     private static MailKitEmailSender Sender(
         int port,
         SecureSocketOptions security) =>
-        new(new SmtpSettings("127.0.0.1", port, "noreply@example.com", security));
+        new(new SmtpSettings
+        {
+            Host = "127.0.0.1",
+            Port = port,
+            SenderAddress = "noreply@example.com",
+            Security = security,
+        });
 }

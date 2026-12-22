@@ -1,0 +1,254 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// A public constructor whose body only assigns its parameters to members (<c>this.time = time;</c>,
+/// <c>Count = count;</c>) is a primary constructor whose parameters initialize the members:
+/// <c>private readonly TimeProvider time = time;</c>. Left alone are a constructor that guards
+/// (<c>Ensure.That(...)</c>) or does anything else, one that chains to <c>this(...)</c>, one of a type with another
+/// constructor (in any part of the type within its project) that does not chain to it, an empty one, a static one, one
+/// that is not public and a record's (a primary constructor would add positional members); one of a type that
+/// derives from a class, whose base constructor runs after an initializer but before the body; and one that assigns a
+/// member its type does not declare as an instance field or auto-property (an inherited member, a static, virtual or
+/// abstract one, a property with an accessor body), since no initializer can take it. Sources under <c>src/</c> and
+/// <c>tests/</c> are parsed; code a tool writes (<see cref="GeneratedCode"/>) is not reported, though its parts of a
+/// partial type count.
+/// </summary>
+public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
+{
+    public string Description => "A public constructor that only assigns its parameters is a primary constructor.";
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        var trees = Sources.All;
+        var projects = new Dictionary<string, string>(StringComparer.Ordinal);
+        var parts = trees
+            .SelectMany(tree => tree.GetRoot().DescendantNodes().OfType<TypeDeclarationSyntax>())
+            .ToLookup(type => Key(type, projects), StringComparer.Ordinal);
+        var interfaces = Interfaces(trees.Select(tree => tree.GetRoot()));
+        return trees
+            .Where(tree => !GeneratedCode.Holds(tree.FilePath))
+            .SelectMany(tree => Violations(tree, parts, projects, interfaces))
+            .ToList();
+    }
+
+    /// <summary>The violations in one source file, its path relative to the project root.</summary>
+    private static IEnumerable<string> Violations(
+        SyntaxTree tree,
+        ILookup<string, TypeDeclarationSyntax> parts,
+        Dictionary<string, string> projects,
+        Dictionary<string, bool> interfaces)
+    {
+        var path = tree.FilePath;
+        foreach (var constructor in tree.GetRoot().DescendantNodes().OfType<ConstructorDeclarationSyntax>())
+        {
+            if (constructor.Parent is not TypeDeclarationSyntax type) continue;
+
+            if (!OnlyAssigns(constructor, [.. parts[Key(type, projects)]], interfaces)) continue;
+
+            var line = constructor.Identifier.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+            yield return $"{path}:{line}: {constructor.Identifier.Text} has a constructor that only assigns its " +
+                "parameters to members. Make it a primary constructor whose parameters initialize them.";
+        }
+    }
+
+    /// <summary>
+    /// What every part of one partial type shares and no other type does: its project, its full name and, for a
+    /// file-local type, its file. <paramref name="projects"/> caches each source folder's project.
+    /// </summary>
+    private static string Key(
+        TypeDeclarationSyntax type,
+        Dictionary<string, string> projects)
+    {
+        var path = type.SyntaxTree.FilePath;
+        var local = type.AncestorsAndSelf().OfType<TypeDeclarationSyntax>()
+            .Any(part => part.Modifiers.Any(SyntaxKind.FileKeyword));
+        return local
+            ? $"{ProjectOf(path, projects)}|{path}|{FullName(type)}"
+            : $"{ProjectOf(path, projects)}|{FullName(type)}";
+    }
+
+    /// <summary>The folder of the nearest project file above a source, relative to the project root.</summary>
+    private static string ProjectOf(
+        string path,
+        Dictionary<string, string> projects)
+    {
+        var folder = Path.GetDirectoryName(path) ?? string.Empty;
+        if (projects.TryGetValue(folder, out var project)) return project;
+
+        var directory = folder;
+        while (directory.Length > 0
+            && !Directory.EnumerateFiles(Path.Combine(Repository.Root, directory), "*.csproj").Any())
+        {
+            directory = Path.GetDirectoryName(directory) ?? string.Empty;
+        }
+
+        projects[folder] = directory;
+        return directory;
+    }
+
+    /// <summary>The type's name with its namespace, its containing types and each one's arity.</summary>
+    private static string FullName(TypeDeclarationSyntax type) =>
+        string.Join('.', type.AncestorsAndSelf()
+            .Select(node => node switch
+            {
+                BaseNamespaceDeclarationSyntax space => string.Join('.', space.Name.DescendantNodesAndSelf()
+                    .OfType<IdentifierNameSyntax>()
+                    .Select(identifier => identifier.Identifier.ValueText)),
+                TypeDeclarationSyntax part =>
+                    $"{part.Identifier.ValueText}`{part.TypeParameterList?.Parameters.Count ?? 0}",
+                _ => null,
+            })
+            .OfType<string>()
+            .Reverse());
+
+    /// <summary>
+    /// Whether it only assigns its parameters to members that a primary constructor's parameter can initialize instead;
+    /// <paramref name="parts"/> are every declaration of its type, so a constructor in another part counts.
+    /// </summary>
+    private static bool OnlyAssigns(
+        ConstructorDeclarationSyntax constructor,
+        IReadOnlyList<TypeDeclarationSyntax> parts,
+        Dictionary<string, bool> interfaces)
+    {
+        if (constructor.Modifiers.Any(SyntaxKind.StaticKeyword)) return false;
+
+        if (!constructor.Modifiers.Any(SyntaxKind.PublicKeyword)) return false;
+
+        if (constructor.Initializer is { RawKind: (int)SyntaxKind.ThisConstructorInitializer }) return false;
+
+        if (constructor.Parent is RecordDeclarationSyntax) return false;
+
+        if (parts.Any(part => DerivesFromAClass(part, interfaces))) return false;
+
+        var others = parts.SelectMany(part => part.Members.OfType<ConstructorDeclarationSyntax>())
+            .Where(other => other != constructor && !other.Modifiers.Any(SyntaxKind.StaticKeyword));
+        if (others.Any(other => other.Initializer is not { RawKind: (int)SyntaxKind.ThisConstructorInitializer }))
+        {
+            return false;
+        }
+
+        var parameters = constructor.ParameterList.Parameters
+            .Select(parameter => parameter.Identifier.ValueText)
+            .ToHashSet(StringComparer.Ordinal);
+        var members = Initializable(parts);
+        var expressions = constructor switch
+        {
+            { Body: { } body } when body.Statements.All(statement => statement is ExpressionStatementSyntax) =>
+                body.Statements.Cast<ExpressionStatementSyntax>().Select(statement => statement.Expression).ToList(),
+            { Body: not null } => [],
+            { ExpressionBody: { } arrow } => [arrow.Expression],
+            _ => [],
+        };
+
+        return expressions.Count > 0
+            && expressions.All(expression => IsMemberAssignment(expression, parameters, members));
+    }
+
+    /// <summary>
+    /// Whether the type derives from a class: the first type of its base list is not an interface. A member
+    /// initializer runs before the base constructor, an assignment in the body after it, so the conversion would show
+    /// the base constructor, and an override it calls, the value where it now sees the default.
+    /// </summary>
+    private static bool DerivesFromAClass(
+        TypeDeclarationSyntax type,
+        Dictionary<string, bool> interfaces)
+    {
+        if (type is StructDeclarationSyntax || type.BaseList?.Types.FirstOrDefault() is not { } first) return false;
+
+        return first.Type is not SimpleNameSyntax simple || !IsInterface(simple.Identifier.ValueText, interfaces);
+    }
+
+    /// <summary>
+    /// Each type name the sources declare, with whether every declaration of it is an interface. A base-list type
+    /// counts as an interface only where it is written as a bare name, no file makes that name an alias, and every
+    /// declaration of it is an interface. Anything else (a type declared elsewhere, such as a framework's
+    /// <c>IOException</c>, a qualified name, an alias, a name declared both ways) counts as a class, whose derived
+    /// constructors the rule leaves alone.
+    /// </summary>
+    private static Dictionary<string, bool> Interfaces(IEnumerable<SyntaxNode> roots)
+    {
+        var nodes = roots.SelectMany(root => root.DescendantNodes()).ToList();
+        var interfaces = nodes.OfType<BaseTypeDeclarationSyntax>()
+            .GroupBy(type => type.Identifier.ValueText, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => group.All(type => type is InterfaceDeclarationSyntax),
+                StringComparer.Ordinal);
+        var aliases = nodes.OfType<UsingDirectiveSyntax>()
+            .Select(directive => directive.Alias)
+            .OfType<NameEqualsSyntax>();
+        foreach (var alias in aliases)
+        {
+            interfaces[alias.Name.Identifier.ValueText] = false;
+        }
+
+        return interfaces;
+    }
+
+    /// <summary>Whether a base-list type of that name is an interface.</summary>
+    private static bool IsInterface(
+        string name,
+        Dictionary<string, bool> interfaces) =>
+        interfaces.TryGetValue(name, out var declared) && declared;
+
+    /// <summary>
+    /// The members the type itself declares that take an initializer: its instance fields and its instance
+    /// auto-properties. An inherited member, a static one, a property with an accessor body and an abstract, virtual,
+    /// override, partial or extern property (an initializer would not call an overriding setter) are not among them.
+    /// </summary>
+    private static HashSet<string> Initializable(IEnumerable<TypeDeclarationSyntax> parts)
+    {
+        var members = parts.SelectMany(part => part.Members).ToList();
+        var fields = members.OfType<FieldDeclarationSyntax>()
+            .Where(field => !field.Modifiers.Any(SyntaxKind.StaticKeyword)
+                && !field.Modifiers.Any(SyntaxKind.ConstKeyword))
+            .SelectMany(field => field.Declaration.Variables)
+            .Select(variable => variable.Identifier.ValueText);
+        var properties = members.OfType<PropertyDeclarationSyntax>()
+            .Where(property => !property.Modifiers.Any(SyntaxKind.StaticKeyword)
+                && !property.Modifiers.Any(SyntaxKind.AbstractKeyword)
+                && !property.Modifiers.Any(SyntaxKind.VirtualKeyword)
+                && !property.Modifiers.Any(SyntaxKind.OverrideKeyword)
+                && !property.Modifiers.Any(SyntaxKind.PartialKeyword)
+                && !property.Modifiers.Any(SyntaxKind.ExternKeyword)
+                && property.AccessorList is { } accessors
+                && accessors.Accessors.All(accessor => accessor is { Body: null, ExpressionBody: null }))
+            .Select(property => property.Identifier.ValueText);
+        return fields.Concat(properties).ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Whether it assigns a parameter to one of <paramref name="members"/>: <c>this.name = name</c> or
+    /// <c>Name = name</c>.
+    /// </summary>
+    private static bool IsMemberAssignment(
+        ExpressionSyntax expression,
+        HashSet<string> parameters,
+        HashSet<string> members)
+    {
+        if (expression is not AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression } assignment)
+        {
+            return false;
+        }
+
+        if (assignment.Right is not IdentifierNameSyntax value || !parameters.Contains(value.Identifier.ValueText))
+        {
+            return false;
+        }
+
+        var member = assignment.Left switch
+        {
+            MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax, Name: IdentifierNameSyntax name } =>
+                name.Identifier.ValueText,
+            IdentifierNameSyntax name when !parameters.Contains(name.Identifier.ValueText) => name.Identifier.ValueText,
+            _ => null,
+        };
+        return member is not null && members.Contains(member);
+    }
+}
