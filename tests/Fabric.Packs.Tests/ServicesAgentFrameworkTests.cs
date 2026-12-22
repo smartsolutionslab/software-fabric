@@ -69,9 +69,9 @@ public sealed class ServicesAgentFrameworkTests
 
         rule.ShouldNotContain("#error");
         rule.ShouldContain("ServiceHostEntryPoints.All");
-        rule.ShouldContain("MappedHost<TEntryPoint>");
+        rule.ShouldContain("MappedHosts.Of(entryPoint, environment)");
         rule.ShouldContain("src/Services/", customMessage: "a violation names the service host of the request's module.");
-        rule.ShouldNotContain("WebApplicationFactory<Program>", customMessage: "with services there is no single host's Program.");
+        rule.ShouldNotContain("typeof(Program)", customMessage: "with services there is no single host's Program.");
     }
 
     [Fact]
@@ -80,7 +80,7 @@ public sealed class ServicesAgentFrameworkTests
         var rule = Files(["backend.tenancy=none", "backend.llm=ollama", "backend.llm.agents=agent-framework"])[Rule];
 
         rule.ShouldNotContain("#error");
-        rule.ShouldContain("WebApplicationFactory<Program>");
+        rule.ShouldContain("MappedHosts.Of(typeof(Program), environment)");
         rule.ShouldNotContain("ServiceHostEntryPoints");
     }
 

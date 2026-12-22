@@ -9,6 +9,7 @@ files:
   - { template: templates/RoleClaims.cs.sbn, target: src/Host/Wiring/RoleClaims.cs, when: '(object.has_key(project, "backend.authorization") && array.contains(project["backend.authorization"], "roles")) && project["backend.topology"] != "services"' }
   - { template: templates/RoleClaims.cs.sbn, target: src/Host/Shared/Wiring/RoleClaims.cs, when: '(object.has_key(project, "backend.authorization") && array.contains(project["backend.authorization"], "roles")) && project["backend.topology"] == "services"' }
 slots:
+  - { slot: tests.architecture.host-settings, template: templates/architecture-host-settings.sbn, order: 30 }
   - { slot: templates.functions, template: templates/functions.sbn }
   - { slot: dotnet.package-versions, template: templates/package-versions.sbn }
   - { slot: apphost.resources, template: templates/apphost-resources.sbn, order: 20 }
