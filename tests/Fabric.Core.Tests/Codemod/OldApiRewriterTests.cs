@@ -414,8 +414,10 @@ public sealed class OldApiRewriterTests
         rewriting.Left.ShouldContain(use => use.Path == "src/User.cs" && use.Reason.Contains("`Result<int, ApiError>` stays", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public void The_http_answer_of_a_result_that_named_its_error_becomes_that_of_the_new_one()
+    [Theory]
+    [InlineData(true, "Result<int> A() => 1; string B() => A().ToHttpResult();")]
+    [InlineData(false, null)]
+    public void The_http_answer_of_a_result_that_named_its_error_becomes_that_of_the_new_one_where_fabric_wrote_both(bool writtenByFabric, string? expected)
     {
         var http = new SourceFile(
             "src/Http.cs",
@@ -424,12 +426,19 @@ public sealed class OldApiRewriterTests
             public static class ResultHttpExtensions { extension<T>(Result<T> result) where T : notnull { public string ToHttpResult() => ""; } }
             public static class ResultTransitionHttpExtensions { extension<T, TError>(Result<T, TError> result) where T : notnull where TError : ApiError { public string ToHttpResult() => ""; } }
             """,
-            Editable: false) { WrittenByFabric = true };
+            Editable: false) { WrittenByFabric = writtenByFabric };
         var request = Request([Kernel, http, File("Result<int, ApiError> A() => 1; string B() => A().ToHttpResult();")]);
 
         var rewriting = OldApiRewriter.Rewrite(request with { GlobalUsings = [.. request.GlobalUsings, "Microsoft.AspNetCore.Http"] });
 
-        Member(rewriting).ShouldBe("Result<int> A() => 1; string B() => A().ToHttpResult();");
+        if (expected is not null)
+        {
+            Member(rewriting).ShouldBe(expected);
+            return;
+        }
+
+        rewriting.Changed.ShouldBeEmpty();
+        rewriting.Left.ShouldContain(use => use.Reason.Contains("`ToHttpResult` would mean another member", StringComparison.Ordinal));
     }
 
     [Theory]
