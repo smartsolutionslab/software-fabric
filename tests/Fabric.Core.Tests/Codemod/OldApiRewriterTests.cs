@@ -57,6 +57,7 @@ public sealed class OldApiRewriterTests
     [InlineData("int A(Option<int> o, int oValue) { if (!o.HasValue) return oValue; return o.Value; }", "int A(int? o, int oValue) { if (o is not { } oValue2) return oValue; return oValue2; }")]
     [InlineData("int A(Option<int> o) { if (!o.HasValue) return 0; if (!o.HasValue) return 1; return o.Value; }", "int A(int? o) { if (o is not { } oValue) return 0; if (o is null) return 1; return oValue; }")]
     // what stands beside them, and reads as before
+    [InlineData("int A(Option<Counter> o) { if (!o.HasValue) return 0; o.Value.Next(); return o.Value.Next(); } struct Counter { private int at; public int Next() => ++at; }", "int A(Counter? o) { if (!o.HasValue) return 0; o.Value.Next(); return o.Value.Next(); } struct Counter { private int at; public int Next() => ++at; }")]
     [InlineData("string A(Option<int> o) { if (!o.HasValue) return \"\"; return nameof(o.Value); }", "string A(int? o) { if (o is null) return \"\"; return nameof(o.Value); }")]
     [InlineData("string A() { var r = Find(true); if (r.IsFailure) return nameof(r.Error); return \"\"; }", "string A() { var r = Find(true); if (r is ApiError) return nameof(r.Error); return \"\"; }")]
     [InlineData("int A(Option<int> o) { if (!/* why */o.HasValue) return 0; return o.Value; }", "int A(int? o) { if (!/* why */o.HasValue) return 0; return o.Value; }")]
@@ -69,7 +70,7 @@ public sealed class OldApiRewriterTests
     [InlineData("int A() => Pick(Option<int>.Some(1)); int Pick(Option<int> x) => 1;", "int A() => Pick(1); int Pick(int? x) => 1;")]
     [InlineData("int A() => Pick(Option<int>.Some(1)); int Pick(Option<int> x) => 1; int Pick(int x) => 2;", "int A() => Pick((int?)1); int Pick(int? x) => 1; int Pick(int x) => 2;")]
     [InlineData("void A(IReadOnlyList<Kernel.Option<Invoice>> all) { Option<Invoice> first = Option<Invoice>.None; foreach (var one in all) { if (one.HasValue) first = one; } }", "void A(IReadOnlyList<Invoice?> all) { Invoice? first = null; foreach (var one in all) { if (one.HasValue) first = one; } }")]
-    [InlineData("private Option<int> last = Option<int>.None; void A() => last = Option<int>.None;", "private int? last; void A() => last = null;")]
+    [InlineData("private Option<int> last = Option<int>.None; public Option<int> A() { last = Option<int>.None; return last; }", "private int? last; public int? A() { last = null; return last; }")]
     [InlineData("Option<Invoice> Last { get; set; } = Option<Invoice>.None;", "Invoice? Last { get; set; }")]
     [InlineData("const int X = 1; void A(int b) { Option<int> last = Option<int>.None; if (b > 0) last = Option<int>.Some(b); }", "const int X = 1; void A(int b) { int? last = null; if (b > 0) last = b; }")]
     [InlineData("Option<TItem> A<TItem>(List<TItem> all) where TItem : class => all.Count == 0 ? Option<TItem>.None : Option<TItem>.Some(all[0]);", "TItem? A<TItem>(List<TItem> all) where TItem : class => all.Count == 0 ? null : all[0];")]
@@ -118,6 +119,25 @@ public sealed class OldApiRewriterTests
     [InlineData("ApiError? A(ref Result<int> r) { if (r.IsFailure) return r.Error; return null; }", "may change elsewhere")]
     [InlineData("sealed class Late(Result<int> r) { public ApiError? A() { if (r.IsFailure) return r.Error; return null; } public void B() => r = 1; }", "may change elsewhere")]
     [InlineData("sealed class Late(Invoice? o) { public int A() { if (!o.HasValue) return 0; return o.Value.Total; } public void B() => o = null; }", "may change elsewhere")]
+    // what is written to, in any form, between the guard and the read
+    [InlineData("int A(Count? o) { if (!o.HasValue) return 0; o++; return o.Value.Total; } sealed record Count(int Total) { public static Count operator ++(Count x) => new(x.Total + 1); }", "assigned again")]
+    [InlineData("int A(Count? o) { if (!o.HasValue) return 0; --o; return o.Value.Total; } sealed record Count(int Total) { public static Count operator --(Count x) => new(x.Total - 1); }", "assigned again")]
+    [InlineData("int A(Invoice? o) { if (!o.HasValue) return 0; Swap(ref o!); return o.Value.Total; } static void Swap(ref Invoice x) { x = new Invoice(\"\", 2); }", "assigned again")]
+    [InlineData("int A(Count? o) { if (!o.HasValue) return 0; o += 1; return o.Value.Total; } sealed record Count(int Total) { public static Count operator +(Count? x, int y) => new(y); }", "assigned again")]
+    [InlineData("ApiError? A(Result<int> r) { if (r.IsFailure) return Other(r.Refill(), r.Error); return null; } static ApiError? Other(int x, ApiError e) => e; } public static class Refills { public static int Refill(this ref Result<int> r) { r = 1; return 0; }", "assigned again")]
+    // a call or name that a package's code may answer
+    [InlineData("sealed class Late : PackageBase { public object A() => Success(1); }", "may be a member of a type of a package")]
+    // what the build refuses
+    [InlineData("private Option<int> last = Option<int>.None; public bool Has() => last.HasValue;", "CS0649")]
+    [InlineData("void A() { Option<int> last = Option<int>.None; }", "CS0219")]
+    // the rest of the old API, however it is reached
+    [InlineData("Func<int, Result<int, ApiError>> A() => Result<int, ApiError>.Success;", "Result<int, ApiError>.Success")]
+    [InlineData("Func<int, int> A() => Success;", "`Success`")]
+    [InlineData("bool? A(Result<int>? r) => r?.IsFailure;", "IsFailure")]
+    [InlineData("bool A(Result<int> r) => r is FailureOutcome<ApiError>;", "`FailureOutcome<ApiError>`")]
+    [InlineData("SuccessOutcome<int> A() => new(1);", "`SuccessOutcome<int>`")]
+    [InlineData("object A() => Shop.Kernel.Outcome.Success(1);", "`Shop.Kernel.Outcome`")]
+    [InlineData("bool A(Option<Invoice> o) => Is<Some<Invoice>>(o); static bool Is<T>(object o) => o is T;", "`Some<Invoice>`")]
     [InlineData("string A() => nameof(Option<Invoice>);", "nameof(Option<Invoice>)")]
     [InlineData("int A(Option<Invoice> o) => o.Match(some => some.Total, () => 0);", "o.Match")]
     [InlineData("bool A(Option<Invoice> o, Option<Invoice> p) => o == p;", "o == p")]
@@ -291,6 +311,70 @@ public sealed class OldApiRewriterTests
 
         Member(rewriting).ShouldBe("int A(Invoice? o) => o.HasValue ? 1 : 0;");
         rewriting.Left.ShouldHaveSingleItem().Reason.ShouldStartWith("`o.HasValue` is the old API;");
+    }
+
+    private const string Log = "namespace Shop.Logging; public static class Log { public static object Success(object x) => x; }";
+
+    [Fact]
+    public void A_file_whose_own_project_gives_a_name_another_meaning_stays()
+    {
+        var log = new SourceFile("src/Log.cs", Log, Editable: false);
+        var other = new SourceFile("src/Other/Other.cs", "namespace Shop.Other; class Other { object Run() => Success(1); }", Editable: true) { CertainUsings = ["Shop.Kernel", "static Shop.Logging.Log"] };
+        var request = Request([Kernel, log, File("Result<int> A() { return Success(1); }"), other]);
+
+        var rewriting = OldApiRewriter.Rewrite(request with { GlobalUsings = [.. request.GlobalUsings, "static Shop.Logging.Log"] });
+
+        Member(rewriting).ShouldBe("Result<int> A() { return 1; }");
+        rewriting.Left.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            use => use.Path.ShouldBe("src/Other/Other.cs"),
+            use => use.Reason.ShouldContain("`Success` means something else"));
+    }
+
+    [Fact]
+    public void A_global_using_in_the_code_of_another_project_does_not_decide_what_a_name_means()
+    {
+        var global = new SourceFile("src/Third/Usings.cs", "global using static Shop.Kernel.ResultTransition;", Editable: true);
+        var other = new SourceFile("src/Other/Other.cs", "using static Shop.Logging.Log; namespace Shop.Other; class Other { object Run() => Success(1); }", Editable: true) { CertainUsings = ["Shop.Kernel"] };
+
+        var rewriting = OldApiRewriter.Rewrite(Request([Kernel, new SourceFile("src/Log.cs", Log, Editable: false), global, other]) with { GlobalUsings = ["Shop.Kernel"] });
+
+        rewriting.Changed.ShouldBeEmpty();
+        rewriting.Left.ShouldContain(use => use.Path == "src/Other/Other.cs" && use.Reason.Contains("`Success` means something else", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("#if DEBUG\nusing static Shop.Logging.Log;\n#endif\n")]
+    [InlineData("#if !DEBUG\nusing static Shop.Logging.Log;\n#endif\n")]
+    public void A_file_whose_usings_a_compilation_symbol_decides_stays(string usings)
+    {
+        var text = usings + "namespace Shop.Other; class Other { Result<int> Run() { return Success(1); } Option<int> None() => Option<int>.None; }";
+
+        var rewriting = OldApiRewriter.Rewrite(Request([Kernel, new SourceFile("src/Log.cs", Log, Editable: false), new SourceFile("src/Other.cs", text, Editable: true)]));
+
+        rewriting.Changed.ShouldBeEmpty();
+        rewriting.Left.ShouldContain(use => use.Path == "src/Other.cs" && use.Reason.Contains("compilation symbol", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void An_option_that_a_file_with_other_usings_may_use_stays()
+    {
+        var other = new SourceFile("src/Other/Other.cs", "namespace Shop.Other; class Other { object Run(Shop.Modules.Billing.Payments p) => Success(p.A()); }", Editable: true) { CertainUsings = ["Shop.Kernel", "static Shop.Logging.Log"] };
+        var request = Request([Kernel, new SourceFile("src/Log.cs", Log, Editable: false), File("public Option<Invoice> A() => Option<Invoice>.None; public Option<int> B() => Option<int>.None;"), other]);
+
+        var rewriting = OldApiRewriter.Rewrite(request with { GlobalUsings = [.. request.GlobalUsings, "static Shop.Logging.Log"] });
+
+        Member(rewriting).ShouldBe("public Option<Invoice> A() => Option<Invoice>.None; public int? B() => null;");
+    }
+
+    [Fact]
+    public void A_call_stays_that_a_static_using_of_a_package_may_answer()
+    {
+        var request = Request([Kernel, File("Result<int> A() { return Success(1); }")]);
+
+        var rewriting = OldApiRewriter.Rewrite(request with { GlobalUsings = [.. request.GlobalUsings, "static Some.Package.Log"] });
+
+        rewriting.Changed.ShouldBeEmpty();
+        rewriting.Left.ShouldContain(use => use.Reason.Contains("Some.Package.Log", StringComparison.Ordinal));
     }
 
     [Theory]

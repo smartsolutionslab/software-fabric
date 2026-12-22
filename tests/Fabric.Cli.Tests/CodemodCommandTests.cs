@@ -93,6 +93,28 @@ public sealed class CodemodCommandTests : IDisposable
     }
 
     [Fact]
+    public void A_static_using_of_one_project_does_not_decide_what_a_name_means_in_another()
+    {
+        const string contracts = "src/Modules/Billing/Billing.Api/Notes.cs";
+        const string notes = "namespace Shop.Modules.Billing.Api;\n\npublic static class Notes\n{\n    public static object Run() => Success(1);\n}\n";
+        Generate("union", "nullable");
+        Write(Transition, OldApi);
+        Write("src/Kernel/Log.cs", "namespace Shop.Kernel;\n\npublic static class Log\n{\n    public static object Success(object value) => value;\n}\n");
+        Using("src/Modules/Billing/Billing.Application/Billing.Application.csproj", "Shop.Kernel.ResultTransition");
+        Using("src/Modules/Billing/Billing.Api/Billing.Api.csproj", "Shop.Kernel.Log");
+        Write(FindInvoice, Old.Replace("using static Shop.Kernel.ResultTransition;\n\n", string.Empty, StringComparison.Ordinal));
+        Write(contracts, notes);
+        Git.Commit(project, "our code, from before the change");
+
+        var run = Codemod();
+
+        run.ExitCode.ShouldBe(0, run.Error);
+        run.Output.ShouldStartWith("rewrote 1 file of shop; nothing is committed.\n");
+        Read(contracts).ShouldBe(notes);
+        run.Output.ShouldContain($"  {contracts}:5: `Success` ");
+    }
+
+    [Fact]
     public void A_second_run_rewrites_nothing_and_names_the_same_places()
     {
         Generate("union", "nullable");
@@ -187,6 +209,9 @@ public sealed class CodemodCommandTests : IDisposable
     }
 
     private CliRun Codemod() => CliRun.Of("codemod", "--project", project, "--catalog", Paths.RepositoryCatalog, "--packs", Paths.RepositoryPacks);
+
+    private void Using(string projectFile, string type) =>
+        Write(projectFile, Read(projectFile).Replace("</Project>", $"  <ItemGroup>\n    <Using Include=\"{type}\" Static=\"true\" />\n  </ItemGroup>\n</Project>", StringComparison.Ordinal));
 
     private string Read(string path) => File.ReadAllText(Path.Combine(project, path));
 

@@ -11,4 +11,10 @@ public sealed record SourceFile(string Path, string Text, bool Editable)
     /// <c>nullable</c> takes one from the project or gives it one, so they keep none of the project's.
     /// </summary>
     public bool WrittenByFabric { get; init; }
+
+    /// <summary>
+    /// The global usings that surely apply to the file, as <c>using</c> directives take them; nothing where all of the
+    /// project's do. Of the others only that they may.
+    /// </summary>
+    public IReadOnlyList<string>? CertainUsings { get; init; }
 }
