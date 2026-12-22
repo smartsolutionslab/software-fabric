@@ -63,6 +63,7 @@ public sealed class OldApiRewriterTests
     [InlineData("int A(Option<int> o) { if (!/* why */o.HasValue) return 0; return o.Value; }", "int A(int? o) { if (!/* why */o.HasValue) return 0; return o.Value; }")]
     [InlineData("interface INumbered { } sealed record Numbered : INumbered; Result<INumbered, DomainError> A() { return Success<INumbered>(new Numbered()); }", "interface INumbered { } sealed record Numbered : INumbered; Result<INumbered, DomainError> A() { return new Numbered(); }")]
     // Result<T, ApiError> signatures, with the factory calls that name ApiError
+    [InlineData("int A() { var r = Result<int, ApiError>.Success(1); return 1; }", "int A() { var r = (Result<int>)1; return 1; }")]
     [InlineData("interface IFind { Task<Result<Invoice, ApiError>> FindAsync(int id); } sealed class Finder : IFind { public Task<Result<Invoice, ApiError>> FindAsync(int id) => Task.FromResult(Result<Invoice, ApiError>.Failure(new NotFound())); }", "interface IFind { Task<Result<Invoice>> FindAsync(int id); } sealed class Finder : IFind { public Task<Result<Invoice>> FindAsync(int id) => Task.FromResult((Result<Invoice>)new NotFound()); }")]
     [InlineData("abstract class Base { public abstract Result<int, ApiError> Get(); } sealed class Derived : Base { public override Result<int, ApiError> Get() { return Success(1); } } Result<int, ApiError> A(Base b) => b.Get();", "abstract class Base { public abstract Result<int> Get(); } sealed class Derived : Base { public override Result<int> Get() { return 1; } } Result<int> A(Base b) => b.Get();")]
     [InlineData("void A(int b) { var r = Result<int, ApiError>.Success(b + 1); if (r.IsSuccess) r = Result<int, ApiError>.Failure(new NotFound()); }", "void A(int b) { var r = (Result<int>)(b + 1); if (r.IsSuccess) r = (Result<int>)new NotFound(); }")]
@@ -99,7 +100,6 @@ public sealed class OldApiRewriterTests
     [InlineData("int A() { var r = Find(true); if (r/* why */.IsFailure) return 0; return 1; }", "comment")]
     [InlineData("ApiError? A() { var r = Find(true); if (r.IsFailure) return r/* why */.Error; return null; }", "comment")]
     [InlineData("Result<object, ApiError> A() { return Result<object, ApiError>.Success(1); }", "could be either case")]
-    [InlineData("int A() { var r = Result<int, ApiError>.Success(1); return 1; }", "is not returned")]
     [InlineData("Result<int> A() { return Success(/* the total */ 1); }", "comment")]
     [InlineData("int A() { var r = Find(true); if (r.IsFailure) { Console.WriteLine(r.Error); return 0; } return 1; }", "r.IsFailure")]
     [InlineData("int A() { var r = Find(true); return r.IsFailure ? 0 : 1; }", "r.IsFailure")]
@@ -409,8 +409,8 @@ public sealed class OldApiRewriterTests
 
         var rewriting = OldApiRewriter.Rewrite(Request([Kernel, finder, new SourceFile("src/IFind.cs", port, Editable: true), new SourceFile("src/User.cs", user, Editable: true)]));
 
-        rewriting.Changed.Select(file => file.Path).ShouldBe([Path, "src/IFind.cs"]);
-        rewriting.Changed[1].Text.ShouldBe(port.Replace("Invoice, ApiError", "Invoice", StringComparison.Ordinal));
+        rewriting.Changed.Select(file => file.Path).ShouldBe(["src/IFind.cs", Path]);
+        rewriting.Changed[0].Text.ShouldBe(port.Replace("Invoice, ApiError", "Invoice", StringComparison.Ordinal));
         rewriting.Left.ShouldContain(use => use.Path == "src/User.cs" && use.Reason.Contains("`Result<int, ApiError>` stays", StringComparison.Ordinal));
     }
 

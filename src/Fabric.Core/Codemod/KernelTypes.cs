@@ -6,6 +6,8 @@ namespace Fabric.Core.Codemod;
 /// <summary>The Kernel's results and option, as the sources declare them.</summary>
 internal sealed class KernelTypes(CSharpCompilation compilation, string kernel)
 {
+    private const string Http = "Microsoft.AspNetCore.Http";
+
     private readonly INamedTypeSymbol? apiError = compilation.GetTypeByMetadataName($"{kernel}.ApiError");
 
     private readonly INamedTypeSymbol? result = compilation.GetTypeByMetadataName($"{kernel}.Result`1");
@@ -33,6 +35,14 @@ internal sealed class KernelTypes(CSharpCompilation compilation, string kernel)
             ? (named.TypeArguments[0], named.TypeArguments[1])
             : null;
     }
+
+    public bool IsApiError(ITypeSymbol type) => apiError is not null && SymbolEqualityComparer.Default.Equals(type, apiError);
+
+    public bool IsOrDerivesFromApiError(SourceSet sources, ITypeSymbol type) => apiError is not null && type.TypeKind != TypeKind.Error && sources.IsOne(type, apiError);
+
+    /// <summary>Whether a value of the type may be an error too, so that a result would not tell the two apart.</summary>
+    public bool CouldBeApiError(SourceSet sources, ITypeSymbol type) =>
+        apiError is null || (type is not ITypeParameterSymbol && (sources.IsOne(type, apiError) || sources.IsOne(apiError, type)));
 
     /// <summary>The type an <c>Option&lt;T&gt;</c> holds, or nothing for any other type.</summary>
     public ITypeSymbol? OptionOf(ITypeSymbol? type) =>
@@ -67,6 +77,22 @@ internal sealed class KernelTypes(CSharpCompilation compilation, string kernel)
         option is not null && type.OriginalDefinition.ToDisplayString() == option.ToDisplayString() &&
         (IsOf(now, "AbsenceTransition") || now.ContainingType?.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T);
 
+    /// <summary>
+    /// Whether a member of <c>Result&lt;T, ApiError&gt;</c> became the one of the same name that <c>Result&lt;T&gt;</c> has
+    /// for the same purpose, the transition's or, of an HTTP answer, the lasting one.
+    /// </summary>
+    public bool IsSuccessorOfResultMember(ISymbol? before, ISymbol? now)
+    {
+        if (before is null || now is null || before.Name != now.Name)
+        {
+            return false;
+        }
+
+        var isOld = resultOfError is not null && before.ContainingType?.OriginalDefinition.ToDisplayString() == resultOfError.ToDisplayString();
+        return ((isOld || IsOf(before, "ResultTransition")) && IsOf(now, "ResultTransition"))
+            || (IsIn(before, "ResultTransitionHttpExtensions", Http) && IsIn(now, "ResultHttpExtensions", Http));
+    }
+
     /// <summary>Whether a type above this one is not among the sources, so that what it brings is not known.</summary>
     public static bool HasUnknownBase(ITypeSymbol type)
     {
@@ -86,7 +112,9 @@ internal sealed class KernelTypes(CSharpCompilation compilation, string kernel)
         return type.TypeKind == TypeKind.Interface && type.AllInterfaces.Any(contract => contract.TypeKind == TypeKind.Error);
     }
 
-    private bool IsOf(ISymbol symbol, string type)
+    private bool IsOf(ISymbol symbol, string type) => IsIn(symbol, type, kernel);
+
+    private static bool IsIn(ISymbol symbol, string type, string space)
     {
         var declaring = symbol.ContainingType;
         while (declaring?.ContainingType is { } outer)
@@ -94,6 +122,6 @@ internal sealed class KernelTypes(CSharpCompilation compilation, string kernel)
             declaring = outer;
         }
 
-        return declaring?.Name == type && declaring.ContainingNamespace.ToDisplayString() == kernel;
+        return declaring?.Name == type && declaring.ContainingNamespace.ToDisplayString() == space;
     }
 }

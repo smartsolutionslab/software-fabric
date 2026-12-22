@@ -34,7 +34,7 @@ internal sealed class Bindings(SourceSet sources)
             var place = Moves.Start(token.SpanStart, moves[path]);
             var found = root.FindToken(place);
             var now = found.SpanStart == place && Bound(found) is { } node ? Meant(model, node) : null;
-            if (Identity(symbol, moves) != Identity(now, null) && !after.Kernel.IsSuccessorOfOptionMember(symbol, now))
+            if (Identity(symbol, moves) != Identity(now, null) && !after.Kernel.IsSuccessorOfOptionMember(symbol, now) && !after.Kernel.IsSuccessorOfResultMember(symbol, now))
             {
                 var line = token.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
                 return new OldUse(path, line, $"`{token.Text}` would mean another member");
