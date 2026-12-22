@@ -152,8 +152,8 @@ public class ValidatedSettingsTests
         await host.StartAsync({{ test_cancellation_token }});
 
         var tree = host.Services.GetRequiredService<IOptions<SettingsNode>>().Value;
-        {{ `(tree.Child?.Child?.Limit)` | should_be `3` }};
-        {{ `(tree.Child?.Child?.Child)` | should_be_null }};
+        {{ (((`tree.Child` | should_not_be_null) + `.Child` | should_not_be_null) + `.Limit`) | should_be `3` }};
+        {{ (((`tree.Child` | should_not_be_null) + `.Child` | should_not_be_null) + `.Child`) | should_be_null }};
         {{ `tree.Branches.Single().Branches.Single().Limit` | should_be `6` }};
         await host.StopAsync({{ test_cancellation_token }});
     }
@@ -182,13 +182,13 @@ public class ValidatedSettingsTests
         await host.StartAsync({{ test_cancellation_token }});
 
         var fleet = host.Services.GetRequiredService<IOptions<FleetSettings>>().Value;
-        {{ `(fleet.Primary?.Name)` | should_be `"main"` }};
-        {{ `(fleet.Gateway?.Host)` | should_be `"gateway.local"` }};
+        {{ ((`fleet.Primary` | should_not_be_null) + `.Name`) | should_be `"main"` }};
+        {{ ((`fleet.Gateway` | should_not_be_null) + `.Host`) | should_be `"gateway.local"` }};
         {{ `fleet.Targets.Single().Limit` | should_be `4` }};
         {{ `fleet.Archive.Single().Name` | should_be `"cold"` }};
         {{ `fleet.Mirrors["eu"].Limit` | should_be `6` }};
-        {{ `(fleet.Station?.Relay.Host)` | should_be `"relay.local"` }};
-        {{ `(fleet.Station?.Relay.Port)` | should_be `8443` }};
+        {{ ((`fleet.Station` | should_not_be_null) + `.Relay.Host`) | should_be `"relay.local"` }};
+        {{ ((`fleet.Station` | should_not_be_null) + `.Relay.Port`) | should_be `8443` }};
         await host.StopAsync({{ test_cancellation_token }});
     }
 
@@ -374,8 +374,8 @@ public class ValidatedSettingsTests
 
         var held = host.Services.GetRequiredService<IOptions<HeldSettings>>().Value;
         var retry = held.Retry as RetryLimits;
-        {{ `(retry?.Delay)` | should_be `TimeSpan.FromSeconds(2)` }};
-        {{ `(held.Beacon?.Interval)` | should_be `45` }};
+        {{ ((`retry` | should_not_be_null) + `.Delay`) | should_be `TimeSpan.FromSeconds(2)` }};
+        {{ ((`held.Beacon` | should_not_be_null) + `.Interval`) | should_be `45` }};
         await host.StopAsync({{ test_cancellation_token }});
     }
 
