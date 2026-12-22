@@ -79,7 +79,7 @@ internal sealed class KernelTypes(CSharpCompilation compilation, string kernel)
 
     /// <summary>
     /// Whether a member of <c>Result&lt;T, ApiError&gt;</c> became the one of the same name that <c>Result&lt;T&gt;</c> has
-    /// for the same purpose, the transition's or, of an HTTP answer, the lasting one.
+    /// for the same purpose.
     /// </summary>
     public bool IsSuccessorOfResultMember(ISymbol? before, ISymbol? now)
     {
@@ -89,9 +89,12 @@ internal sealed class KernelTypes(CSharpCompilation compilation, string kernel)
         }
 
         var isOld = resultOfError is not null && before.ContainingType?.OriginalDefinition.ToDisplayString() == resultOfError.ToDisplayString();
-        return ((isOld || IsOf(before, "ResultTransition")) && IsOf(now, "ResultTransition"))
-            || (IsIn(before, "ResultTransitionHttpExtensions", Http) && IsIn(now, "ResultHttpExtensions", Http));
+        return (isOld || IsOf(before, "ResultTransition")) && IsOf(now, "ResultTransition");
     }
+
+    /// <summary>Whether two members are the HTTP answer of the same name, the transition's and the lasting one; the same only as fabric wrote them.</summary>
+    public static bool IsSuccessorOfHttpAnswer(ISymbol? before, ISymbol? now) =>
+        before is not null && now?.Name == before.Name && IsIn(before, "ResultTransitionHttpExtensions", Http) && IsIn(now, "ResultHttpExtensions", Http);
 
     /// <summary>Whether a type above this one is not among the sources, so that what it brings is not known.</summary>
     public static bool HasUnknownBase(ITypeSymbol type)
