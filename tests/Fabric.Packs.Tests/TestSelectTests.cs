@@ -453,7 +453,7 @@ public sealed class TestSelectTests : IDisposable
         exitCode.ShouldBe(0, errors);
         lines[0].ShouldBe("selected backend.x changed", errors);
         lines[1..].ShouldBe([A, B, C, "Fabric.Packs.Tests.DTests", "Fabric.Packs.Tests.ETests", Scan], errors);
-        errors.ShouldContain("The pack record counts 4 class(es) as unknown, changed on main since its commit: ", Case.Sensitive);
+        errors.ShouldContain("The pack record counts 4 class(es) as unknown, changed on main since its commit or reached by one that was: ", Case.Sensitive);
         var named = errors.Split('\n').Single(line => line.Contains("as unknown", StringComparison.Ordinal));
         foreach (var name in (string[])["CTests", "DTests", "ETests", "ScanTests"])
         {
@@ -496,6 +496,56 @@ public sealed class TestSelectTests : IDisposable
         exitCode.ShouldBe(0, errors);
         lines[1..].ShouldBe([A, B, "Fabric.Packs.Tests.DTests", Scan], errors);
         errors.ShouldContain("counts 2 class(es) as unknown", Case.Sensitive);
+    }
+
+    [Theory]
+    [InlineData("the pull request")]
+    [InlineData("main")]
+    public void A_base_pack_s_file_selects_everything_whatever_manifests_the_tree_holds(string changedBy)
+    {
+        // With packs/base/pack.yaml and without the base pack's own, the nearest manifest names the option "base".
+        const string file = "packs/base/core/t";
+        WriteTree("packs/base/pack.yaml", "option: base\n");
+        File.Delete(Path.Combine(tree, "packs", "base", "core", "pack.yaml"));
+        string[] changed = changedBy == "main" ? ["packs/backend/x/t"] : [file];
+        string[] since = changedBy == "main" ? [file] : [];
+
+        var (exitCode, lines, errors) = Select(Changed(changed), UsedRecord(), "--since", Since(since));
+
+        exitCode.ShouldBe(0, errors);
+        lines.ShouldBe([changedBy == "main" ? DoesNotHold(file) : $"everything {file} changed"], errors);
+    }
+
+    [Theory]
+    [InlineData("packs/backend/x/t")]
+    [InlineData("tests/Fabric.Packs.Tests/CTests.cs")]
+    public void A_test_class_that_cannot_be_read_fails_the_selection(string changed)
+    {
+        // A link to nowhere: searching it is an error, not a class that does not match.
+        File.CreateSymbolicLink(Path.Combine(tree, "tests", "Fabric.Packs.Tests", "GoneTests.cs"), Path.Combine(work, "nowhere.cs"));
+
+        var (exitCode, output) = Shell.Run(
+            Repository.Root,
+            "bash",
+            ["build/test-select.sh", "--repository", tree, "--changed", Changed(changed), "--since", Since(), UsedRecord()]);
+
+        exitCode.ShouldBe(2, output);
+        output.ShouldNotContain("selected ", Case.Sensitive);
+        output.ShouldNotContain("nothing ", Case.Sensitive);
+    }
+
+    [Fact]
+    public void A_tree_without_test_classes_is_no_error()
+    {
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(tree, "tests", "Fabric.Packs.Tests"), "*Tests.cs"))
+        {
+            File.Delete(file);
+        }
+
+        var (exitCode, lines, errors) = Select(Changed("packs/backend/x/t"), UsedRecord(), "--since", Since());
+
+        exitCode.ShouldBe(0, errors);
+        lines.ShouldBe(["nothing backend.x changed"], errors);
     }
 
     [Fact]
