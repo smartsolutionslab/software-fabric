@@ -49,9 +49,10 @@ jobs:
 
   # What this run owes (#987), worked out once so every later job reads the same answer: build/ci-plan.sh's outputs.
   # - Which test classes: on a pull request, the ones its changed paths can alter (build/test-select.sh), by the record
-  #   of the packs each class asked for that main's last full run uploaded as its artifact test-packs
-  #   (build/test-packs-fetch.sh); a record of another state of the repository than the pull request's base, or none,
-  #   selects every class, as does a push to main.
+  #   of the packs each class asked for that a full run on main uploaded as its artifact test-packs: the newest of a
+  #   commit in the base's history (build/test-packs-fetch.sh). A record of an older commit than the base is used when
+  #   the paths changed between the two cannot change what it says (#1033); any other, or none, selects every class for
+  #   a changed pack. A push to main runs every class.
   # - Which classes each shard runs (#711): build/test-split.sh balances them by the median of the times the build job
   #   of recent full runs kept in the Actions cache (a few KB, this branch's latest entry, else main's), and runs a
   #   class longer than the 15-minute target in parts, by method (#738). The times carry each run's load and parts,
@@ -64,7 +65,8 @@ jobs:
   #   not when the same diff, owing the same, already passed in an earlier run of this pull request
   #   (build/ci-passed.sh), as after merging main into a branch that main's changes do not touch. The diff is the
   #   pull request's own, its head against the commit it shares with the base (build/diff-fingerprint.sh), which needs
-  #   the whole history; the merge commit's parents are the base and the head.
+  #   the whole history, as does finding the pack record's commit in it; the merge commit's parents are the base and
+  #   the head.
   # What is skipped is decided only by what no job of a pull request can write: GitHub's record of the runs and their
   # artifacts, and git. A cache entry, which any job of an earlier commit of the pull request could have written,
   # decides only how the classes are spread over the shards. Hence the token that may read the runs, in this job and
@@ -96,15 +98,13 @@ jobs:
           path: ${{ runner.temp }}/test-times
           key: test-times-v2-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: test-times-v2-
-      # Without rename detection a moved file lists the path it left and the one it reached. The inputs are the
-      # base's: the pack record must be of the state the pull request started from (build/test-inputs.sh).
+      # Without rename detection a moved file lists the path it left and the one it reached.
       - id: diff
         if: github.event_name == 'pull_request'
         run: |
           git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/changed"
           fingerprint="$(build/diff-fingerprint.sh HEAD^1 HEAD^2)"
-          inputs="$(build/test-inputs.sh HEAD^1)"
-          { echo "fingerprint=$fingerprint"; echo "inputs=$inputs"; } >> "$GITHUB_OUTPUT"
+          echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
       # The earlier runs of this pull request whose diff was this one and whose owed jobs passed, from GitHub's record.
       - if: github.event_name == 'pull_request'
         env:
@@ -112,23 +112,22 @@ jobs:
           NUMBER: ${{ github.event.pull_request.number }}
           HEAD_REF: ${{ github.head_ref }}
         run: build/ci-passed.sh "$NUMBER" "$HEAD_REF" HEAD^1 HEAD^2 > "$RUNNER_TEMP/ci-passed.txt"
-      # Main's pack record, from its last full run that uploaded one.
+      # Main's pack record, from the newest full run of a commit in the base's history, and the paths changed since it.
       - if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: build/test-packs-fetch.sh "$RUNNER_TEMP/test-packs"
+        run: build/test-packs-fetch.sh "$RUNNER_TEMP/test-packs" HEAD^1
       # What the profiles job answered is passed as a value, never as script; without an answer it is "unknown".
       - id: plan
         env:
           EVENT: ${{ github.event_name }}
           DRAFT: ${{ github.event.pull_request.draft }}
           FINGERPRINT: ${{ steps.diff.outputs.fingerprint }}
-          INPUTS: ${{ steps.diff.outputs.inputs }}
           AFFECTED: ${{ needs.profiles.outputs.affected || 'unknown' }}
         run: |
           arguments=()
           if [ "$EVENT" = pull_request ]; then
-            arguments+=(--changed "$RUNNER_TEMP/changed" --inputs "$INPUTS" --fingerprint "$FINGERPRINT" --passed "$RUNNER_TEMP/ci-passed.txt")
+            arguments+=(--changed "$RUNNER_TEMP/changed" --since "$RUNNER_TEMP/test-packs/since.txt" --fingerprint "$FINGERPRINT" --passed "$RUNNER_TEMP/ci-passed.txt")
             arguments+=(--affected "$AFFECTED")
             if [ "$DRAFT" = true ]; then arguments+=(--draft); fi
           fi
@@ -262,8 +261,8 @@ jobs:
         with:
           path: ${{ runner.temp }}/test-times
           key: test-times-v2-${{ github.run_id }}-${{ github.run_attempt }}
-      # The packs each test class asked for, from every shard's reports, with the state of the repository they hold
-      # for (#987). Every full run prints the record's size; only main's is uploaded, as the artifact the plan job of
+      # The packs each test class asked for, from every shard's reports, with the state of the repository they are
+      # of (#987). Every full run prints the record's size; only main's is uploaded, as the artifact the plan job of
       # a pull request looks for among main's runs, which no pull request's job can write.
       - if: steps.verdict.outputs.check == 'true' && needs.plan.outputs.selection == 'everything'
         run: |
