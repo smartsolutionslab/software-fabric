@@ -27,8 +27,11 @@ internal sealed class ResultPlan
 
     private readonly HashSet<SyntaxNode> settled = [];
 
+    private readonly Lazy<string?> unreadStatic;
+
     private ResultPlan(SourceSet sources, SyntaxTree tree)
     {
+        unreadStatic = new(() => sources.UnreadStatic(tree));
         this.sources = sources;
         model = sources.Model(tree);
         root = tree.GetRoot();
@@ -38,6 +41,7 @@ internal sealed class ResultPlan
     {
         List<RewriteUnit> units = [];
         List<OldUse> left = [];
+        left.AddRange(sources.Trees.Where(tree => sources.Unread.ContainsKey(tree.FilePath) && UsingScopes.MayUseOldApi(tree)).Select(tree => sources.Unread[tree.FilePath]));
         foreach (var tree in sources.Trees.Where(sources.IsEditable))
         {
             var plan = new ResultPlan(sources, tree);
@@ -91,7 +95,7 @@ internal sealed class ResultPlan
                 continue;
             }
 
-            if (reads.Length > 0 && Certainty.WhyItMayChange(model, guard, symbol, readOnlyInGuard: true) is { } reason)
+            if (reads.Length > 0 && (Certainty.WhyItMayChange(model, guard, symbol, readOnlyInGuard: true) ?? Certainty.WhyItsReadsDiffer(model, error, reads)) is { } reason)
             {
                 left.Add(Syntax.Left(access, $"`{Syntax.Shown(access)}`: {reason}"));
                 continue;
@@ -128,7 +132,7 @@ internal sealed class ResultPlan
 
             settled.Add(call.Expression);
             var argument = call.ArgumentList.Arguments[0].Expression;
-            var reason = spelledOut ? WhyNotConverted(call, method!, argument) : WhyNotItsArgument(call, method!, argument);
+            var reason = WhyNotMeant(call) ?? (spelledOut ? WhyNotConverted(call, method!, argument) : WhyNotItsArgument(call, method!, argument));
             if (reason is null && Syntax.Unwrap(call, argument) is { } unwrapped)
             {
                 edits.AddRange(unwrapped);
@@ -138,6 +142,19 @@ internal sealed class ResultPlan
                 left.Add(Syntax.Left(call, $"`{Syntax.Shown(call)}` {reason ?? "holds a comment that would go with it."}"));
             }
         }
+    }
+
+    /// <summary>A name alone may also be a member of what is not read, which then comes first or fits better.</summary>
+    private string? WhyNotMeant(InvocationExpressionSyntax call)
+    {
+        if (call.Expression is not SimpleNameSyntax)
+        {
+            return null;
+        }
+
+        return call.Ancestors().OfType<TypeDeclarationSyntax>().Any(type => model.GetDeclaredSymbol(type) is { } declared && KernelTypes.HasUnknownBase(declared))
+            ? "may be a member of a type of a package that this class derives from."
+            : unreadStatic.Value is { } type ? $"may be a member of {type}, which this command does not read." : null;
     }
 
     /// <summary><c>Success(x)</c> gives back <c>x</c>, so <c>x</c> stands for it anywhere, if it has a type without the call.</summary>
@@ -213,20 +230,63 @@ internal sealed class ResultPlan
         value.TypeKind is not (TypeKind.Error or TypeKind.TypeParameter) && error.TypeKind is not (TypeKind.Error or TypeKind.TypeParameter) &&
         !sources.IsOne(value, error) && !sources.IsOne(error, value);
 
-    /// <summary>What else of the old API is read of a result: named, never rewritten.</summary>
+    /// <summary>What else of the old API is used of a result, called or not: named, never rewritten.</summary>
     private void Members()
     {
-        foreach (var access in root.DescendantNodes().OfType<MemberAccessExpressionSyntax>().Where(access => !settled.Contains(access)))
+        foreach (var name in root.DescendantNodes().OfType<SimpleNameSyntax>())
         {
-            var name = access.Name.Identifier.ValueText;
-            if ((OldMembers.Contains(name) || (name == "Value" && ReadsTypedValue(access))) && sources.Kernel.ResultOf(model.GetTypeInfo(access.Expression).Type) is not null)
+            var text = name.Identifier.ValueText;
+            ExpressionSyntax use = name.Parent switch
             {
-                left.Add(Syntax.Left(access, $"`{Syntax.Shown(access)}` is the old API; match the result with `is` or `switch`."));
+                MemberAccessExpressionSyntax access when access.Name == name => access,
+                MemberBindingExpressionSyntax binding => binding,
+                QualifiedNameSyntax qualified when qualified.Right == name => qualified,
+                _ => name,
+            };
+            if (settled.Contains(use))
+            {
+                continue;
+            }
+
+            if (IsMemberOfResult(use, text))
+            {
+                left.Add(Syntax.Left(use, $"`{Syntax.Shown(use)}` is the old API; match the result with `is` or `switch`."));
+            }
+            else if (text is "Success" or "Failure" && Meanings(name).Any(method => sources.Kernel.IsOutcome(method) || sources.Kernel.IsResultFactory(method)))
+            {
+                left.Add(Syntax.Left(use, $"`{Syntax.Shown(use)}` is the old API; the value or the error converts into the result by itself."));
+            }
+            else if (IsOldType(name, use) && Syntax.IsUnknown(model, name))
+            {
+                left.Add(Syntax.Left(use, $"`{Syntax.Shown(use)}` is a type of the old API that is no longer there; match the result with `is` or `switch`."));
             }
         }
     }
 
+    private bool IsMemberOfResult(ExpressionSyntax use, string name) => use switch
+    {
+        MemberAccessExpressionSyntax access =>
+            (OldMembers.Contains(name) || (name == "Value" && ReadsTypedValue(access))) && sources.Kernel.ResultOf(model.GetTypeInfo(access.Expression).Type) is not null,
+        MemberBindingExpressionSyntax binding =>
+            OldMembers.Append("Value").Contains(name) && model.GetSymbolInfo(binding).Symbol is { } member && sources.Kernel.IsOldMemberOfResult(member) && ReadsTypedValue(binding),
+        _ => false,
+    };
+
+    /// <summary>The methods a name may stand for, also where its arguments are not read or it is not called.</summary>
+    private IEnumerable<IMethodSymbol> Meanings(SimpleNameSyntax name)
+    {
+        var info = model.GetSymbolInfo(name);
+        return info.CandidateSymbols.Append(info.Symbol).Concat(model.GetMemberGroup(name)).OfType<IMethodSymbol>();
+    }
+
+    private static bool IsOldType(SimpleNameSyntax name, ExpressionSyntax use) => name switch
+    {
+        GenericNameSyntax { Identifier.ValueText: "SuccessOutcome" or "FailureOutcome", Arity: 1 } => true,
+        IdentifierNameSyntax { Identifier.ValueText: "Outcome" } => use.Parent is UsingDirectiveSyntax or MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Success" or "Failure" },
+        _ => false,
+    };
+
     /// <summary>A union's own <c>Value</c> is an <c>object?</c>; one of the success's type is the old API's.</summary>
-    private bool ReadsTypedValue(MemberAccessExpressionSyntax access) =>
-        model.GetSymbolInfo(access).Symbol is IPropertySymbol { Type.SpecialType: not SpecialType.System_Object };
+    private bool ReadsTypedValue(ExpressionSyntax access) =>
+        model.GetSymbolInfo(access).Symbol is not IPropertySymbol { Name: "Value", Type.SpecialType: SpecialType.System_Object } and not null;
 }

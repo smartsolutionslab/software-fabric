@@ -51,6 +51,9 @@ internal sealed class KernelTypes(CSharpCompilation compilation, string kernel)
     public bool IsResultFactory(IMethodSymbol? method) =>
         method is { Name: "Success" or "Failure", IsStatic: true, Parameters.Length: 1 } && ResultOf(method.ContainingType) is not null;
 
+    /// <summary>Whether a member is the old API's on a result, the type's own or the transition's.</summary>
+    public bool IsOldMemberOfResult(ISymbol member) => ResultOf(member.ContainingType) is not null || IsOf(member, "ResultTransition");
+
     /// <summary>
     /// Whether a member of this name, bound to <paramref name="symbol"/>, is the old API's on a <c>T?</c>. Where the type
     /// has a package's type above it, that one may bring a member of the name, which would then be meant.

@@ -28,5 +28,8 @@ internal sealed class OptionGroup(string name)
         blocks.Add(new OldUse(inactive.SyntaxTree!.FilePath, line, $"code that a compilation symbol switches off here may use the option, so `{name}` stays."));
     }
 
+    /// <summary>Keeps the options for the sake of a file that is not read.</summary>
+    public void Block(OldUse unread) => blocks.Add(unread with { Reason = $"{unread.Reason} It may use the option, so `{name}` stays." });
+
     public void Block(SyntaxNode node, string reason) => blocks.Add(Syntax.Left(node, $"`{Syntax.Shown(node)}` {reason}, so `{name}` stays."));
 }

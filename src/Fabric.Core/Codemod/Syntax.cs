@@ -44,16 +44,24 @@ internal static class Syntax
     public static IReadOnlyList<SyntaxTrivia> Inactive(SyntaxTree tree) =>
         tree.GetRoot().ContainsDirectives ? [.. tree.GetRoot().DescendantTrivia().Where(trivia => trivia.IsKind(SyntaxKind.DisabledTextTrivia))] : [];
 
-    public static HashSet<string> Words(SyntaxTrivia inactive) =>
-        [.. SyntaxFactory.ParseTokens(inactive.ToFullString()).Where(token => token.IsKind(SyntaxKind.IdentifierToken)).Select(token => token.ValueText)];
+    /// <summary>Whether a compilation symbol decides on some of the code.</summary>
+    public static bool DependsOnSymbols(SyntaxNode node) =>
+        node.ContainsDirectives && node.DescendantTrivia().Any(trivia => trivia.IsKind(SyntaxKind.IfDirectiveTrivia) || trivia.IsKind(SyntaxKind.DisabledTextTrivia));
+
+    /// <summary>What a using brings, as directives take it behind <c>using</c>.</summary>
+    public static string Directive(UsingDirectiveSyntax directive) =>
+        (directive.Alias is { } alias ? $"{alias.Name.Identifier.Text} = " : directive.StaticKeyword.IsKind(SyntaxKind.StaticKeyword) ? "static " : string.Empty) + directive.NamespaceOrType;
+
+    public static HashSet<string> Words(string code) =>
+        [.. SyntaxFactory.ParseTokens(code).Where(token => token.IsKind(SyntaxKind.IdentifierToken)).Select(token => token.ValueText)];
 
     /// <summary>
-    /// The simple name of what each <paramref name="generic"/> of switched-off code holds, or an empty name for
+    /// The simple name of what each <paramref name="generic"/> of code that is not read holds, or an empty name for
     /// one that is written without a type.
     /// </summary>
-    public static HashSet<string> TypesHeldBy(string generic, SyntaxTrivia inactive)
+    public static HashSet<string> TypesHeldBy(string generic, string code)
     {
-        SyntaxToken[] tokens = [.. SyntaxFactory.ParseTokens(inactive.ToFullString())];
+        SyntaxToken[] tokens = [.. SyntaxFactory.ParseTokens(code)];
         HashSet<string> held = [];
         for (var at = 0; at < tokens.Length; at++)
         {
@@ -117,6 +125,10 @@ internal static class Syntax
     public static bool IsPrimary(ExpressionSyntax expression) =>
         expression is IdentifierNameSyntax or MemberAccessExpressionSyntax or InvocationExpressionSyntax or LiteralExpressionSyntax
             or ElementAccessExpressionSyntax or ParenthesizedExpressionSyntax or ObjectCreationExpressionSyntax or ThisExpressionSyntax;
+
+    /// <summary>Whether neither the sources nor the runtime have anything of the name there.</summary>
+    public static bool IsUnknown(SemanticModel model, ExpressionSyntax name) =>
+        model.GetSymbolInfo(name) is { Symbol: null, CandidateSymbols.IsEmpty: true } && model.GetTypeInfo(name).Type is null or { TypeKind: TypeKind.Error };
 
     /// <summary>Whether the statement is, or is a block of, one <c>return</c>.</summary>
     public static bool IsOneReturn(StatementSyntax statement) =>

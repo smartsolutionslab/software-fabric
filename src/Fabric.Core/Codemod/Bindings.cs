@@ -44,6 +44,23 @@ internal sealed class Bindings(SourceSet sources)
         return null;
     }
 
+    /// <summary>The first name of a file that means one thing in some sources and another in others with the same code.</summary>
+    public static SyntaxToken? FirstDifference(SourceSet sources, SourceSet others, string path)
+    {
+        var (tree, other) = (sources.Trees.Single(tree => tree.FilePath == path), others.Trees.Single(tree => tree.FilePath == path));
+        var (model, otherModel) = (sources.Model(tree), others.Model(other));
+        var otherRoot = other.GetRoot();
+        foreach (var token in tree.GetCompilationUnitRoot().DescendantTokens(node => node is not UsingDirectiveSyntax))
+        {
+            if (Bound(token) is { } node && Bound(otherRoot.FindToken(token.SpanStart)) is { } same && Identity(Meant(model, node), null) != Identity(Meant(otherModel, same), null))
+            {
+                return token;
+            }
+        }
+
+        return null;
+    }
+
     private static List<(string Path, SyntaxToken Token, ISymbol? Symbol)> Read(SourceSet sources)
     {
         List<(string Path, SyntaxToken Token, ISymbol? Symbol)> read = [];

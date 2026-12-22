@@ -15,7 +15,7 @@ internal sealed class FreeNames
         if (!used.TryGetValue(member, out var taken))
         {
             taken = [.. member.DescendantTokens().Where(token => token.IsKind(SyntaxKind.IdentifierToken)).Select(token => token.ValueText)];
-            taken.UnionWith(Syntax.Inactive(place.SyntaxTree).SelectMany(Syntax.Words));
+            taken.UnionWith(Syntax.Inactive(place.SyntaxTree).SelectMany(trivia => Syntax.Words(trivia.ToFullString())));
             used.Add(member, taken);
         }
 

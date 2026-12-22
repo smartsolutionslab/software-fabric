@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 
 namespace Fabric.Core.Codemod;
@@ -11,16 +12,16 @@ namespace Fabric.Core.Codemod;
 /// </summary>
 internal sealed class SourceSet
 {
-    private static readonly string[] ImplicitUsings =
-    [
-        "System", "System.Collections.Generic", "System.IO", "System.Linq", "System.Net.Http", "System.Threading", "System.Threading.Tasks",
-    ];
-
     private static readonly CSharpParseOptions ParseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
 
     private static readonly Lazy<ImmutableArray<MetadataReference>> Runtime = new(ReadRuntime);
 
+    /// <summary>As the SDK sets it for the latest language: above every version the compiler has warnings for.</summary>
+    private const int AllWarnings = 9999;
+
     private readonly CSharpCompilation compilation;
+
+    private IReadOnlyList<string> computedStatics = [];
 
     private readonly IReadOnlyList<SourceFile> files;
 
@@ -40,18 +41,53 @@ internal sealed class SourceSet
     public static SourceSet Compile(RewriteRequest request)
     {
         SourceFile[] files = [.. request.Files.OrderBy(file => file.Path, StringComparer.Ordinal)];
-        var usings = string.Concat(ImplicitUsings.Concat(request.GlobalUsings).Distinct(StringComparer.Ordinal).Select(name => $"global using {name};\n"));
-        var compilation = CSharpCompilation.Create(
-            "Sources",
-            [Parse(usings, "GlobalUsings"), .. files.Select(file => Parse(file.Text, file.Path))],
-            Runtime.Value,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable, allowUnsafe: true));
-        return new SourceSet(compilation, files, request.RootNamespace + ".Kernel");
+        SyntaxTree[] trees = [.. files.Select(file => Parse(file.Text, file.Path))];
+        var computed = request.GlobalUsings.Where(name => name.AsSpan().ContainsAny('$', '@', '%')).ToArray();
+        string[] usings = [.. ProjectUsings.Implicit.Concat(request.GlobalUsings).Except(computed, StringComparer.Ordinal)];
+        var sources = Compile(usings, trees);
+        if (computed.Length > 0)
+        {
+            sources = Compile([.. usings, .. UsingScopes.Computed(computed, sources.compilation)], trees);
+        }
+
+        var packageTypes = computed.Where(name => name.StartsWith("static ", StringComparison.Ordinal)).ToArray();
+        return new SourceSet(sources.compilation, files, sources.Kernel.Namespace) { Unread = UsingScopes.Unread(sources, files, Compile), computedStatics = packageTypes };
+
+        SourceSet Compile(IEnumerable<string> names, IEnumerable<SyntaxTree> parsed)
+        {
+            var directives = string.Concat(names.Distinct(StringComparer.Ordinal).Select(name => $"global using {name};\n"));
+            var compilation = CSharpCompilation.Create(
+                "Sources",
+                [Parse(directives, "GlobalUsings"), .. parsed],
+                Runtime.Value,
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable, allowUnsafe: true, warningLevel: AllWarnings));
+            return new SourceSet(compilation, files, request.RootNamespace + ".Kernel");
+        }
     }
+
+    /// <summary>The files that are not read, since what a name means there is in doubt, and why.</summary>
+    public IReadOnlyDictionary<string, OldUse> Unread { get; private init; } = new Dictionary<string, OldUse>();
+
+    /// <summary>The global usings of something the sources or the runtime declare, as directives take them.</summary>
+    public IReadOnlySet<string> ReadGlobalUsings =>
+        compilation.SyntaxTrees
+            .SelectMany(tree => tree.GetCompilationUnitRoot().Usings)
+            .Where(directive => directive.GlobalKeyword.IsKind(SyntaxKind.GlobalKeyword) && IsRead(directive))
+            .Select(Syntax.Directive)
+            .ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>A static using of a type that is not read, which may have a member of any name, that the file may have.</summary>
+    public string? UnreadStatic(SyntaxTree tree) =>
+        computedStatics.Concat(new[] { compilation.SyntaxTrees[0], tree }
+            .SelectMany(file => file.GetRoot().DescendantNodes(node => node is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax).OfType<UsingDirectiveSyntax>())
+            .Where(directive => directive.StaticKeyword.IsKind(SyntaxKind.StaticKeyword) && !IsRead(directive))
+            .Select(directive => directive.NamespaceOrType.ToString())).FirstOrDefault();
+
+    private bool IsRead(UsingDirectiveSyntax directive) => Model(directive.SyntaxTree).GetSymbolInfo(directive.NamespaceOrType).Symbol is not null;
 
     public SemanticModel Model(SyntaxTree tree) => compilation.GetSemanticModel(tree);
 
-    public bool IsEditable(SyntaxTree tree) => files[Index(tree.FilePath)].Editable;
+    public bool IsEditable(SyntaxTree tree) => files[Index(tree.FilePath)].Editable && !Unread.ContainsKey(tree.FilePath);
 
     public bool IsWrittenByFabric(SyntaxTree tree) => files[Index(tree.FilePath)].WrittenByFabric;
 
@@ -75,26 +111,26 @@ internal sealed class SourceSet
             edited = edited.ReplaceSyntaxTree(Trees[index], Parse(text, edits.Key));
         }
 
-        return new SourceSet(edited, changed, Kernel.Namespace);
+        return new SourceSet(edited, changed, Kernel.Namespace) { Unread = Unread, computedStatics = computedStatics };
     }
 
     public IReadOnlyList<SourceFile> ChangedSince(SourceSet before) =>
         [.. files.Where((file, index) => file.Text != before.files[index].Text)];
 
     /// <summary>
-    /// The compiler's errors and nullable warnings (which a project's build fails on), in the order of the files.
+    /// The compiler's errors and warnings, which a project's build fails on alike, in the order of the files.
     /// </summary>
     public IReadOnlyList<Diagnostic> Problems() =>
     [
         .. compilation.GetDiagnostics()
             .Where(diagnostic => diagnostic.Location.SourceTree is not null &&
-                (diagnostic.Severity == DiagnosticSeverity.Error || diagnostic.Id.StartsWith("CS86", StringComparison.Ordinal) || diagnostic.Id.StartsWith("CS87", StringComparison.Ordinal)))
+                diagnostic.Severity >= DiagnosticSeverity.Warning)
             .OrderBy(diagnostic => diagnostic.Location.SourceTree!.FilePath, StringComparer.Ordinal)
             .ThenBy(diagnostic => diagnostic.Location.SourceSpan)
             .ThenBy(diagnostic => diagnostic.Id, StringComparer.Ordinal),
     ];
 
-    private static SyntaxTree Parse(string text, string path) => CSharpSyntaxTree.ParseText(text, ParseOptions, path);
+    public static SyntaxTree Parse(string text, string path) => CSharpSyntaxTree.ParseText(text, ParseOptions, path);
 
     /// <summary>The runtime's own assemblies, not the tool's, which the host also lists as trusted.</summary>
     private static ImmutableArray<MetadataReference> ReadRuntime()

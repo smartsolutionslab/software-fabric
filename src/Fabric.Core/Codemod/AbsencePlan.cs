@@ -80,6 +80,11 @@ internal sealed class AbsencePlan
             }
         }
 
+        foreach (var name in nodes.OfType<SimpleNameSyntax>().Where(name => IsOldCase(name) && !name.Ancestors().Any(ancestor => ancestor is PatternSyntax) && Syntax.IsUnknown(model, name)))
+        {
+            left.Add(Syntax.Left(name, $"`{Syntax.Shown(name)}` is a type of the old API that is no longer there; match the value with `is {{ }} value` or `is null`."));
+        }
+
         foreach (var access in nodes.OfType<MemberAccessExpressionSyntax>().Where(access => !settled.Contains(access)))
         {
             if (access.Name.Identifier.ValueText is "HasValue" or "Value" &&
@@ -93,14 +98,15 @@ internal sealed class AbsencePlan
     /// <summary>
     /// Code that a compilation symbol switches off is not read, and the compiler does not check it here: every option its
     /// file uses stays, every one it names, and every one that a declaration it names holds. Where it names one by a name
-    /// that is none of theirs, such as an alias, all stay.
+    /// that is none of theirs, such as an alias, all stay. So it is for a file that is not read.
     /// </summary>
     private void Inactive()
     {
         foreach (var tree in sources.Trees.Where(tree => !sources.IsWrittenByFabric(tree)))
         {
             var inactive = Syntax.Inactive(tree);
-            if (inactive.Count == 0)
+            var isUnread = sources.Unread.TryGetValue(tree.FilePath, out var unread);
+            if (inactive.Count == 0 && !isUnread)
             {
                 continue;
             }
@@ -112,16 +118,32 @@ internal sealed class AbsencePlan
                 .ToHashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
             foreach (var trivia in inactive)
             {
-                var words = Syntax.Words(trivia);
-                var named = Syntax.TypesHeldBy("Option", trivia);
-                var isUnclear = !named.All(name => groups.Any(group => IsCalled(group.Key, name)));
-                foreach (var (_, group) in groups.Where(group => used.Contains(group.Key) || isUnclear || named.Any(name => IsCalled(group.Key, name)) || words.Overlaps(group.Value.Declared)))
+                foreach (var group in MayUse(trivia.ToFullString(), used))
                 {
                     group.Block(trivia);
                 }
             }
+
+            foreach (var group in isUnread ? MayUse(tree.ToString(), used) : [])
+            {
+                group.Block(unread!);
+            }
         }
     }
+
+    private IEnumerable<OptionGroup> MayUse(string code, HashSet<ITypeSymbol> used)
+    {
+        var words = Syntax.Words(code);
+        var named = Syntax.TypesHeldBy("Option", code);
+        var isUnclear = !named.All(name => groups.Any(group => IsCalled(group.Key, name)));
+        return groups
+            .Where(group => used.Contains(group.Key) || isUnclear || named.Any(name => IsCalled(group.Key, name)) || words.Overlaps(group.Value.Declared))
+            .Select(group => group.Value);
+    }
+
+    /// <summary>Whether a name may be that of a case of the old union: <c>Some&lt;T&gt;</c>, or <c>None</c> as a type.</summary>
+    private static bool IsOldCase(SimpleNameSyntax name) =>
+        name is GenericNameSyntax { Identifier.ValueText: "Some", Arity: 1 } or IdentifierNameSyntax { Identifier.ValueText: "None", Parent: TypeArgumentListSyntax or TypeOfExpressionSyntax };
 
     private static bool IsCalled(ITypeSymbol held, string name) =>
         held.Name == name || held.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat) == name;
@@ -402,7 +424,7 @@ internal sealed class AbsencePlan
                 read.SpanStart > guard.Span.End && read.Name.Identifier.ValueText == "Value" && !settled.Contains(read) && !Syntax.IsNamed(read) &&
                 SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(read.Expression).Symbol, symbol)),
         ];
-        if (WhyNotMatched(model, guard, symbol, reads) is { } reason)
+        if (WhyNotMatched(model, guard, symbol, held, reads) is { } reason)
         {
             // An option of this type may still become a T?; the guard then stays, on the old API.
             if (held is null)
@@ -443,7 +465,7 @@ internal sealed class AbsencePlan
         }
     }
 
-    private static string? WhyNotMatched(SemanticModel model, IfStatementSyntax guard, ISymbol symbol, MemberAccessExpressionSyntax[] reads)
+    private static string? WhyNotMatched(SemanticModel model, IfStatementSyntax guard, ISymbol symbol, ITypeSymbol? held, MemberAccessExpressionSyntax[] reads)
     {
         if (Syntax.HoldsComment(guard.Condition) || reads.Any(Syntax.HoldsComment))
         {
@@ -455,6 +477,6 @@ internal sealed class AbsencePlan
             return $"the guard's body does not leave, so `{symbol.Name}` may still be absent behind it.";
         }
 
-        return Certainty.WhyItMayChange(model, guard, symbol, readOnlyInGuard: false);
+        return Certainty.WhyItMayChange(model, guard, symbol, readOnlyInGuard: false) ?? Certainty.WhyItsReadsDiffer(model, held, reads);
     }
 }
