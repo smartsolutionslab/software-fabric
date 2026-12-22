@@ -88,6 +88,7 @@ files:
   - { template: templates/tests/GeneratedCode.cs.sbn, target: tests/Architecture.Tests/GeneratedCode.cs }
   - { template: templates/tests/Repository.cs.sbn, target: tests/Architecture.Tests/Repository.cs }
   - { template: templates/tests/Sources.cs.sbn, target: tests/Architecture.Tests/Sources.cs }
+  - { template: templates/tests/MappedHosts.cs.sbn, target: tests/Architecture.Tests/MappedHosts.cs }
   - { template: templates/Host/CurrentUser.cs.sbn, target: src/Host/CurrentUser.cs, when: '(project["backend.auth"] != "none") && project["backend.topology"] != "services"' }
   - { template: templates/Host/CurrentUser.cs.sbn, target: src/Host/Shared/CurrentUser.cs, when: '(project["backend.auth"] != "none") && project["backend.topology"] == "services"' }
   - { template: templates/tests/EveryEndpointDeclaresItsAuthorization.cs.sbn, target: tests/Architecture.Tests/Rules/EveryEndpointDeclaresItsAuthorization.cs, when: 'project["backend.auth"] != "none"' }
@@ -161,6 +162,7 @@ declares-slots:
   - { slot: tests.usings, description: "<Using> lines for every test project." }
   - { slot: tests.architecture.generated-folders, description: "Lines naming a folder whose C# a tool writes, as a path segment between slashes and followed by a comma (\"/Internal/Generated/\",), each indented eight spaces: the style rules leave its files alone, as they leave EF Core's Migrations." }
   - { slot: tests.architecture.references, description: "<PackageReference> and <ProjectReference> lines for tests/Architecture.Tests, for a rule that looks at more than the module assemblies (the host, say)." }
+  - { slot: tests.architecture.host-settings, description: "Lines of MappedHosts.Configure that set what a host a rule builds needs present but never reaches (builder.UseSetting(\"ConnectionStrings:database\", ...);), each indented eight spaces: the database's and the broker's connection strings, the identity provider's authority." }
   - { slot: pr-template.sections, description: "Sections every pull request description has, each starting with a ## heading.", separator: "\n\n" }
   - { slot: ci.backend-steps, description: "Steps of the backend CI job, indented six spaces." }
   - { slot: ci.frontend-steps, description: "Steps of the frontend CI job, indented six spaces." }
