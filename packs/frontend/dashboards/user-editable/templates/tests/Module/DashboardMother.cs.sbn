@@ -1,0 +1,24 @@
+using {{ namespace }}.Modules.Dashboards.Application.Commands.SaveDashboard;
+
+namespace {{ namespace }}.Modules.Dashboards.Tests;
+
+/// <summary>The module's object mother: what its tests build more than once, each from a method named after what it makes.</summary>
+internal static class DashboardMother
+{
+    /// <summary>The widget count chart in the grid's first place, half the grid wide.</summary>
+    public static WidgetPlacement Chart(
+        string key,
+        string visual) =>
+        new(key, "dashboards.widget-counts", visual, 0, 0, 6, 4);
+
+    /// <summary>This many small widget count charts, one below the other.</summary>
+    public static WidgetPlacement[] Charts(int count) =>
+        [.. Enumerable.Range(0, count).Select(index => new WidgetPlacement(
+            $"w-{index}",
+            "dashboards.widget-counts",
+            "bar",
+            0,
+            index,
+            1,
+            1))];
+}

@@ -34,8 +34,10 @@ public class TalkToTheAssistantTests
         await using var scope = services.CreateAsyncScope();
         var dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>();
 
+        var question = new ChatMessage(ChatRole.User, "How many words?");
+
         var result = await dispatcher.QueryAsync(
-            TalkToTheAssistant.Start([new ChatMessage(ChatRole.User, "How many words?")], null),
+            TalkToTheAssistant.Start([question], null),
             cancellationToken);
 
 {{~ if union ~}}

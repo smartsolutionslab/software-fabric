@@ -340,34 +340,35 @@ public sealed class FakeEmbeddingsServer : IAsyncDisposable
         response.StatusCode = (int)HttpStatusCode.OK;
         if (body["stream"]?.GetValue<bool>() != true)
         {
+            var choice = new JsonObject
+            {
+                ["index"] = 0,
+                ["message"] = new JsonObject { ["role"] = "assistant", ["content"] = answer },
+                ["finish_reason"] = "stop",
+            };
             response.ContentType = "application/json";
-            await JsonSerializer.SerializeAsync(
-                response.OutputStream,
-                Completion("chat.completion", name, new JsonObject
-                {
-                    ["index"] = 0,
-                    ["message"] = new JsonObject { ["role"] = "assistant", ["content"] = answer },
-                    ["finish_reason"] = "stop",
-                }));
+            await JsonSerializer.SerializeAsync(response.OutputStream, Completion("chat.completion", name, choice));
             return;
         }
 
         // Streamed, the answer comes as server-sent events: one chunk with the text, one that finishes, then [DONE].
         response.ContentType = "text/event-stream";
+        var text = new JsonObject
+        {
+            ["index"] = 0,
+            ["delta"] = new JsonObject { ["role"] = "assistant", ["content"] = answer },
+            ["finish_reason"] = null,
+        };
+        var finish = new JsonObject
+        {
+            ["index"] = 0,
+            ["delta"] = new JsonObject(),
+            ["finish_reason"] = "stop",
+        };
         JsonObject[] chunks =
         [
-            Completion("chat.completion.chunk", name, new JsonObject
-            {
-                ["index"] = 0,
-                ["delta"] = new JsonObject { ["role"] = "assistant", ["content"] = answer },
-                ["finish_reason"] = null,
-            }),
-            Completion("chat.completion.chunk", name, new JsonObject
-            {
-                ["index"] = 0,
-                ["delta"] = new JsonObject(),
-                ["finish_reason"] = "stop",
-            }),
+            Completion("chat.completion.chunk", name, text),
+            Completion("chat.completion.chunk", name, finish),
         ];
         var events = string.Concat(chunks.Select(chunk => $"data: {chunk.ToJsonString()}\n\n")) + "data: [DONE]\n\n";
         await response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(events));

@@ -37,13 +37,12 @@ public sealed class TenantSchemaVectorIndexTests({{ database_fixture }}) : {{ te
 
     {{ test_setup }}
     {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                [$"{TenantSchemas.Tenants}:0"] = TenantA,
-                [$"{TenantSchemas.Tenants}:1"] = TenantB,
-            })
-            .Build();
+        Dictionary<string, string?> settings = new()
+        {
+            [$"{TenantSchemas.Tenants}:0"] = TenantA,
+            [$"{TenantSchemas.Tenants}:1"] = TenantB,
+        };
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         services = new ServiceCollection().AddSingleton<IConfiguration>(configuration).AddTenancy().BuildServiceProvider();
         List<string> schemas = [];
         foreach (var module in (string[])[SampleTenantNotesDbContext.Schema, SampleTenantDraftsDbContext.Schema, SampleTenantShelfDbContext.Schema])
