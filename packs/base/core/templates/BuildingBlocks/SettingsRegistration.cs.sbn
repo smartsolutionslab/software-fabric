@@ -305,11 +305,17 @@ public static class SettingsRegistration
 
     // The binder fills no dictionary keyed by anything but strings, enums and whole numbers, no set it is given only
     // as an interface but of strings or enums, and no collection it adds to in place that is read-only (an immutable
-    // one among them): it leaves out what is configured for each without failing, so none needs a value.
+    // one among them): it leaves out what is configured for each without failing, so none needs a value. Nor does it
+    // fill a collection an object property holds, which it binds by the declared type, member by member.
     private static bool NeverFilled(
         Type type,
         object? bound)
     {
+        if (type == typeof(object))
+        {
+            return bound is not null && (Keyed(bound.GetType()) is not null || Sequence(bound.GetType()) is not null);
+        }
+
         if (Keyed(type) is { } dictionary && !BindsKeysOf(dictionary.GetGenericArguments()[0])) return true;
         if (Keyed(type) is null && Sequence(type) is null) return false;
         if (IsSetInterface(type) && !SetsHold(type.GetGenericArguments()[0])) return true;
