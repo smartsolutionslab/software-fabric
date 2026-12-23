@@ -384,6 +384,12 @@ internal sealed class AbsencePlan
                 return;
             }
 
+            if (argument.DescendantNodes().Any(node => node.IsKind(SyntaxKind.DefaultLiteralExpression)))
+            {
+                group.Block(call, "holds a `default`, which would become `null`");
+                return;
+            }
+
             var typed = IsTyped(model, call);
             var bare = typed ? Syntax.TakesAnyExpression(call) : Syntax.IsPrimary(argument.Expression);
             var (before, after) = (typed ? string.Empty : $"({type})", bare ? string.Empty : ")");
