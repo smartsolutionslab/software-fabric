@@ -98,6 +98,12 @@ public sealed class ChangeCommandTests : IDisposable
         run.Output.ShouldStartWith(
             "changed shop's backend.result-style from typed-outcomes to union, backend.absence from option to nullable; nothing is committed.");
         run.Output.ShouldNotContain("conflict");
+        run.Output.ShouldContain("""
+            rules report-only until a later release, which fails on their findings; dotnet test --project tests/Architecture.Tests lists them, each as a skipped test (ADR-0021) (2):
+              OldAbsenceApiIsReplaced: fails from fabric 0.14.0
+              OldResultApiIsReplaced: fails from fabric 0.14.0
+
+            """.ReplaceLineEndings());
         Read("fabric.yaml").ShouldContain("\n  backend.result-style: union\n", Case.Sensitive);
         Read("fabric.yaml").ShouldContain("\n  backend.absence: nullable\n", Case.Sensitive);
         Read("src/Kernel/Option.cs").ShouldContain("removes it");
@@ -105,6 +111,19 @@ public sealed class ChangeCommandTests : IDisposable
         var fresh = Fresh("--set", "backend.result-style=union", "--set", "backend.absence=nullable");
         fresh["README.md"] += OwnNotes;
         Tree(project).ShouldBe(fresh);
+    }
+
+    [Fact]
+    public void A_change_names_only_the_report_only_rules_it_brings()
+    {
+        Change("--set", "backend.result-style=union").ExitCode.ShouldBe(0);
+        Git.Commit(project, "the union");
+
+        var run = Change("--set", "backend.absence=nullable");
+
+        run.ExitCode.ShouldBe(0, run.Error);
+        run.Output.ShouldContain("  OldAbsenceApiIsReplaced: fails from fabric 0.14.0");
+        run.Output.ShouldNotContain("OldResultApiIsReplaced: fails");
     }
 
     [Theory]
