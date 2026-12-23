@@ -139,6 +139,11 @@ Known limits, all rare. Look for them before you run it:
   `int?` in two ways of its own, becomes `x` and takes the other conversion.
 - An `await` on an option itself, through a `GetAwaiter` extension the project
   declares, may take another extension once the option is a `T?`.
+- A `Success(x)` or `Failure(e)` is taken for fabric's also where the class
+  declares a method of that name inside an `#if` that is off here. The code
+  under the `#if` is named, the call is rewritten all the same.
+- A comment between a field's name and its `= Option<T>.None` goes with the
+  initializer.
 - Local variables whose initializers name each other, `var a = b; var b = a;`,
   which do not compile, keep the command from ending. Build before you run it.
 - How a result or an option looks at run time, to serialization or reflection,
