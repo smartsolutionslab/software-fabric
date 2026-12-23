@@ -21,13 +21,12 @@ public sealed class AgentMcpToolTests
     {
         var cancellationToken = {{ test_cancellation_token }};
         await using var server = await EchoServer.StartHttpAsync(Token, "echo", cancellationToken);
-        var declared = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Mcp:Servers:echo-server:Url"] = $"{server.Urls.Single()}/mcp",
-                ["Mcp:Servers:echo-server:BearerToken"] = Token,
-            })
-            .Build();
+        Dictionary<string, string?> settings = new()
+        {
+            ["Mcp:Servers:echo-server:Url"] = $"{server.Urls.Single()}/mcp",
+            ["Mcp:Servers:echo-server:BearerToken"] = Token,
+        };
+        var declared = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         await using var services = new ServiceCollection().AddLogging().AddMcpClients(declared).AddAgentMcpTools().BuildServiceProvider();
         using var model = new ToolCallingChatClient(
             "echo-server__echo",
