@@ -62,7 +62,13 @@ public sealed class OldApiIsReplacedTests
     [Fact]
     public void What_the_generator_writes_uses_none_of_the_old_api()
     {
-        using var project = new GeneratedProject(Profile, Union, Nullable);
+        using var project = new GeneratedProject(
+            Profile,
+            Union,
+            Nullable,
+            "backend.llm=anthropic",
+            "backend.llm.agents=agent-framework",
+            "backend.mcp=server");
         project.AddModule("billing");
         RecordGenerator(project, "0.14.0");
         project.Build();
