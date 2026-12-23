@@ -88,6 +88,29 @@ choice is merged in, and `fabric.yaml` ends up recording it. A dimension
 the catalog does not mark is refused, by name, before anything is touched;
 a project another fabric wrote is upgraded first.
 
+`fabric codemod` rewrites a project's own code from the API of
+`typed-outcomes` and `option` to `union` and `nullable`, once the project
+records those choices (ADR-0016 C5). It rewrites these shapes and no others:
+
+- `Success(x)`, `Failure(e)` and a returned `Result<T, E>.Success(x)` become
+  `x`, `e` and `x`;
+- `if (r.IsFailure) return Failure(r.Error);` becomes
+  `if (r is ApiError error) return error;`;
+- `Option<T>`, `.None` and `.Some(x)` become `T?`, `null` and `x`, and
+  `if (!o.HasValue) return ...;` with its reads of `o.Value` becomes
+  `if (o is not { } oValue) return ...;`;
+- in tests, `r.IsSuccess.ShouldBeTrue()`, its `IsFailure` and `ShouldBeFalse`
+  forms and those of AwesomeAssertions assert on the case the result holds.
+
+`Result<T, ApiError>` stays, and so does an `Option<T>` inside another type
+where a conversion, to an `object` or an `IList`, no longer names it. The
+command reads the sources under `src/` and
+`tests/` without building them, changes no file fabric or another tool wrote,
+and names each use it leaves and why: one that needs `Option<Invoice>` itself
+keeps every `Option<Invoice>` of the project, and a rewrite that would not
+compile is taken back. It needs a clean working tree and commits nothing, so
+its diff can be reviewed alone; a second run changes nothing.
+
 `fabric matrix` writes the pairwise matrix (ADR-0003): full choice sets
 without a profile, each one's `choices` ready for `fabric new --choices`,
 that together contain every pair of options with a pack that some valid
