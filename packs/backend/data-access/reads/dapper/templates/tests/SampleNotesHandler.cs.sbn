@@ -14,10 +14,11 @@ public sealed class SampleNotesHandler(IReadConnection reads) : IQueryHandler<Sa
         {{ not_null "query" }}
 
         await using var connection = await reads.OpenAsync(cancellationToken);
-        var notes = await connection.QueryAsync<SampleNote>(new CommandDefinition(
+        var command = new CommandDefinition(
             "SELECT id, title FROM reads_tests.notes WHERE id <= @Last ORDER BY id",
             new { query.Last },
-            cancellationToken: cancellationToken));
+            cancellationToken: cancellationToken);
+        var notes = await connection.QueryAsync<SampleNote>(command);
         return [.. notes];
     }
 }

@@ -1,6 +1,7 @@
 option: backend.bus.transport.azure-service-bus
 files: []
 slots:
+  - { slot: tests.architecture.host-settings, template: templates/architecture-host-settings.sbn, order: 20 }
   - { slot: dotnet.package-versions, template: templates/package-version.sbn }
   - { slot: apphost.packages, template: templates/apphost-package.sbn }
   - { slot: apphost.resources, template: templates/apphost-resources.sbn, order: 30 }

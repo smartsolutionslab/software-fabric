@@ -64,8 +64,8 @@ public abstract class MartenUnitOfWork<TContext>(
                 var insert = $"insert into \"{Schema}\".outbox_messages (id, type, payload) values (?, ?, ?)";
                 foreach (var integrationEvent in queued)
                 {
-                    var message = Outbox.Message(integrationEvent);
-                    session.QueueSqlCommand(insert, message.Id, message.Type, message.Payload);
+                    var (id, type, payload) = Outbox.Message(integrationEvent);
+                    session.QueueSqlCommand(insert, id, type, payload);
                 }
 {{~ end ~}}
 

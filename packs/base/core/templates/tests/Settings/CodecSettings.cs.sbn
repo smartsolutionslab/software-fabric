@@ -1,0 +1,14 @@
+namespace {{ namespace }}.Settings.Tests;
+
+/// <summary>
+/// Settings the binder reads in its own ways: a key from one Base64 value, and a dictionary and a list of numbers, whose
+/// elements it leaves out when it cannot read them rather than failing.
+/// </summary>
+public sealed class CodecSettings
+{
+    public byte[] Key { get; init; } = [];
+
+    public Dictionary<string, int> Quotas { get; init; } = [];
+
+    public List<int> Sizes { get; init; } = [];
+}

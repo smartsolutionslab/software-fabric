@@ -20,21 +20,23 @@ public abstract class ProblemExceptionHandler(IProblemDetailsService problemDeta
 
         if (!Recognises(exception)) return false;
 
-        var problem = Describe(exception);
-        httpContext.Response.StatusCode = problem.Status;
+        var (status, code, title, detail) = Describe(exception);
+        httpContext.Response.StatusCode = status;
 
-        // A caller that accepts no JSON still gets the status, without a body.
-        await problemDetails.TryWriteAsync(new ProblemDetailsContext
+        var answer = new ProblemDetailsContext
         {
             HttpContext = httpContext,
             ProblemDetails =
             {
-                Status = problem.Status,
-                Title = problem.Title,
-                Detail = problem.Detail,
-                Extensions = { ["code"] = problem.Code },
+                Status = status,
+                Title = title,
+                Detail = detail,
+                Extensions = { ["code"] = code },
             },
-        });
+        };
+
+        // A caller that accepts no JSON still gets the status, without a body.
+        await problemDetails.TryWriteAsync(answer);
 
         return true;
     }

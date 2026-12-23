@@ -47,7 +47,8 @@ public sealed class ReadConnectionTests({{ database_fixture }})
 
         var notes = await new SampleNotesHandler(reads).HandleAsync(new SampleNotes(2), cancellationToken);
 
-        {{ `notes` | should_be `[new SampleNote(1, "first"), new SampleNote(2, "second")]` }};
+        SampleNote[] stored = [new(1, "first"), new(2, "second")];
+        {{ `notes` | should_be `stored` }};
     }
 
     private ServiceProvider Services()

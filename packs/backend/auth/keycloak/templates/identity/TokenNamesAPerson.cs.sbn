@@ -1,0 +1,27 @@
+using Microsoft.AspNetCore.Authorization;
+
+namespace {{ namespace }}.BuildingBlocks.Identity;
+
+/// <summary>
+/// That the caller's token names a person (<see cref="SubjectClaims.SubjectId"/>). Every module's group requires it, so an
+/// endpoint can bind its caller from the token: authorization refuses a token without one before the endpoint binds its
+/// parameters, which an endpoint filter could not. It is its own handler, so every authorization service checks it.
+/// </summary>
+public sealed class TokenNamesAPerson : AuthorizationHandler<TokenNamesAPerson>, IAuthorizationRequirement
+{
+    public static TokenNamesAPerson Instance { get; } = new();
+
+    protected override Task HandleRequirementAsync(
+        AuthorizationHandlerContext context,
+        TokenNamesAPerson requirement)
+    {
+        {{ not_null "context" }}
+
+        if (context.User.SubjectId() is not null)
+        {
+            context.Succeed(requirement);
+        }
+
+        return Task.CompletedTask;
+    }
+}

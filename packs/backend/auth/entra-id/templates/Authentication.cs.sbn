@@ -73,7 +73,7 @@ public static class Authentication
                     options.MapInboundClaims = false;
                     options.TokenValidationParameters.ValidIssuers = issuers;
                 });
-            services.AddAuthorization();
+            services.AddAuthorization().AddPersonRequirement();
             return services;
         }
     }

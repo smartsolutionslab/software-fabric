@@ -1,0 +1,14 @@
+namespace {{ namespace }}.Settings.Tests;
+
+/// <summary>
+/// Settings that hold settings of their own: an object, which holds another, a list and a dictionary of objects. Each
+/// nested value has an initial value in range, so only the check for missing values can tell that one was not given.
+/// </summary>
+public sealed class ArchiveSettings
+{
+    public ArchiveLimits Limits { get; init; } = new();
+
+    public List<ArchiveTarget> Targets { get; init; } = [];
+
+    public Dictionary<string, ArchiveTarget> Mirrors { get; init; } = [];
+}

@@ -178,7 +178,7 @@ internal sealed class UseCaseFunction : AIFunction
         where T : notnull =>
         outcome switch
         {
-            ApiError error => $"Failed: {error.Code}: {error.Message}",
+            ApiError(var code, var message, _) => $"Failed: {code}: {message}",
             T value => JsonSerializer.SerializeToElement(value, Json),
         };
 {{~ else ~}}

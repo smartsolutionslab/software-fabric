@@ -10,7 +10,6 @@ using {{ namespace }}.Modules.{{ module.namespace }}.Application.Commands.Create
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.DTOs;
 {{~ end ~}}
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.Queries.GetSample;
-using {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples;
 
 namespace {{ namespace }}.Modules.{{ module.namespace }}.Tests.Samples;
 
@@ -21,7 +20,7 @@ public class GetSampleTests
     {
         var store = new InMemorySampleStore();
         var created = await new CreateSampleHandler(store, store).HandleAsync(
-            new CreateSample(SampleName.From("Ada")),
+            SampleMother.CreateSample("Ada"),
             {{ test_cancellation_token }});
 
         var sample = await new GetSampleHandler(store).HandleAsync(

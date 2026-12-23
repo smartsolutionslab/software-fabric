@@ -68,16 +68,15 @@ internal sealed class McpServerDeclaration
             environment[variable] = value;
         }
 
-        return new StdioClientTransport(
-            new StdioClientTransportOptions
-            {
-                Name = Name,
-                Command = Command ?? throw new InvalidOperationException($"The MCP server '{Name}' has neither a Url nor a Command."),
-                Arguments = [.. Arguments],
-                InheritEnvironmentVariables = false,
-                EnvironmentVariables = environment,
-            },
-            loggerFactory);
+        var options = new StdioClientTransportOptions
+        {
+            Name = Name,
+            Command = Command ?? throw new InvalidOperationException($"The MCP server '{Name}' has neither a Url nor a Command."),
+            Arguments = [.. Arguments],
+            InheritEnvironmentVariables = false,
+            EnvironmentVariables = environment,
+        };
+        return new StdioClientTransport(options, loggerFactory);
     }
 
     private static McpServerDeclaration Read(IConfigurationSection server)

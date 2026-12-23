@@ -22,9 +22,9 @@ public static class ResultGrpcExtensions
 
             return result switch
             {
-                ApiError error => throw new RpcException(
-                    new Status(StatusOf(error.Status), error.Message),
-                    new Metadata { { ErrorCodeTrailer, error.Code } }),
+                ApiError(var code, var message, var status) => throw new RpcException(
+                    new Status(StatusOf(status), message),
+                    new Metadata { { ErrorCodeTrailer, code } }),
                 TValue value => reply(value),
             };
         }

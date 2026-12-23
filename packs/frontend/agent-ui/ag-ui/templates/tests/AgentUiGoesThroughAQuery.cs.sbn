@@ -2,10 +2,6 @@
 using System.Reflection;
 using {{ namespace }}.BuildingBlocks.Modules;
 {{~ if services ~}}
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 {{~ end ~}}
 
@@ -125,42 +121,7 @@ public sealed class AgentUiGoesThroughAQuery : IArchitectureRule
         var entryPoint = edge.GetType("Program", throwOnError: true)!;
         if (edge.GetType(Conversations, throwOnError: false) is not { } conversations) return false;
 
-        using var host = (IBuiltHost)Activator.CreateInstance(typeof(BuiltEdge<>).MakeGenericType(entryPoint))!;
-        return host.Services.GetService(conversations) is not null;
-    }
-
-    private interface IBuiltHost : IDisposable
-    {
-        IServiceProvider Services { get; }
-    }
-
-    /// <summary>
-    /// The edge with its services registered but nothing started: no hosted service runs, so it reads no service's
-    /// agents and the configuration Aspire would provide only has to be present, never reachable.
-    /// </summary>
-    private sealed class BuiltEdge<TEntryPoint> : WebApplicationFactory<TEntryPoint>, IBuiltHost
-        where TEntryPoint : class
-    {
-        protected override void ConfigureWebHost(IWebHostBuilder builder)
-        {
-            builder.UseEnvironment(Environments.Development);
-{{~ if project["backend.bus.transport"] == "kafka" ~}}
-            builder.UseSetting("ConnectionStrings:messaging", "localhost:9092");
-{{~ else if project["backend.bus.transport"] != "none" ~}}
-            builder.UseSetting("ConnectionStrings:messaging", "amqp://localhost");
-{{~ end ~}}
-{{~ if project["backend.bus.transport"] == "rabbitmq" ~}}
-            builder.UseSetting("Messaging:Queue", "unused");
-{{~ else if project["backend.bus.transport"] == "azure-service-bus" ~}}
-            builder.UseSetting("Messaging:Subscription", "unused");
-{{~ else if project["backend.bus.transport"] == "kafka" ~}}
-            builder.UseSetting("Messaging:ConsumerGroup", "unused");
-{{~ end ~}}
-{{~ if project["backend.auth"] != "none" ~}}
-            {{ unstarted_host_settings }}
-{{~ end ~}}
-            builder.ConfigureServices(services => services.RemoveAll<IHostedService>());
-        }
+        return MappedHosts.Of(entryPoint, Environments.Development).GetService(conversations) is not null;
     }
 {{~ end ~}}
 }

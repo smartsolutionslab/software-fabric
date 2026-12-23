@@ -98,7 +98,7 @@ public class SmtpSettingsTests
 
     private static IConfiguration Configuration(
         string connection,
-        params (string Key, string Value)[] more)
+        params ReadOnlySpan<(string Key, string Value)> more)
     {
         Dictionary<string, string?> values = new()
         {

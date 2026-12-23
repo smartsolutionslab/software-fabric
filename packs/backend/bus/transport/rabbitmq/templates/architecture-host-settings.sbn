@@ -1,0 +1,2 @@
+        builder.UseSetting("ConnectionStrings:messaging", "amqp://localhost");{{ if project["backend.topology"] == "services" }}
+        builder.UseSetting("Messaging:Queue", "unused");{{ end }}

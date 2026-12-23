@@ -1,0 +1,496 @@
+using System.ComponentModel;
+using System.Globalization;
+using System.Reflection;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
+
+namespace Microsoft.Extensions.DependencyInjection;
+
+public static class SettingsRegistration
+{
+    private static readonly Type[] IntegerKeys =
+    [
+        typeof(sbyte),
+        typeof(byte),
+        typeof(short),
+        typeof(ushort),
+        typeof(int),
+        typeof(uint),
+        typeof(long),
+        typeof(ulong),
+    ];
+
+    private static readonly Type[] SequenceInterfaces =
+    [
+        typeof(IEnumerable<>),
+        typeof(IReadOnlyCollection<>),
+        typeof(IReadOnlyList<>),
+        typeof(ISet<>),
+        typeof(IReadOnlySet<>),
+    ];
+
+    private static readonly Type[] RebuiltInterfaces =
+    [
+        typeof(IEnumerable<>),
+        typeof(IReadOnlyCollection<>),
+        typeof(IReadOnlyList<>),
+        typeof(IReadOnlySet<>),
+        typeof(IReadOnlyDictionary<,>),
+    ];
+
+    extension(IServiceCollection services)
+    {
+        /// <summary>
+        /// Binds <typeparamref name="TSettings"/> to the configuration section and checks it against its data
+        /// annotations (<c>[Range]</c>, <c>[Required]</c>, ...) when the host starts: a host whose section is missing
+        /// or holds a value out of range does not start, and says which. Every value the binder fills must be in it, at
+        /// every depth: a nullable property or an initial value would otherwise stand in for a setting nobody made. The
+        /// check walks the bound settings together with the configuration: each constructor parameter and property the
+        /// binder filled, a value read from one string needs that value, an object each of its own, and a list or
+        /// dictionary at least one element, each complete. A node of a type that encloses it may be left out, where a
+        /// tree of settings ends. Take the settings as <c>IOptions&lt;TSettings&gt;</c>.
+        /// </summary>
+        public OptionsBuilder<TSettings> AddValidatedSettings<TSettings>(
+            IConfiguration configuration,
+            string section)
+            where TSettings : class
+        {
+            {{ not_null "services" }}
+            {{ not_null "configuration" }}
+            {{ not_blank "section" }}
+
+            var bound = configuration.GetSection(section);
+            var settings = services.AddOptions<TSettings>()
+                .Bind(bound)
+                .ValidateDataAnnotations();
+            var completeSection = new CompleteSection<TSettings>(
+                settings.Name,
+                bound,
+                section);
+            services.AddSingleton<IValidateOptions<TSettings>>(completeSection);
+            return settings.ValidateOnStart();
+        }
+    }
+
+    private static IEnumerable<string> MissingMembers(
+        IConfigurationSection value,
+        object settings,
+        object? prior,
+        string path,
+        IReadOnlyList<Type> enclosing)
+    {
+        // An object the binder had none for it builds, through its constructor when it has no parameterless one, and
+        // then binds no property a parameter names; one that was there before binding it binds property by property.
+        var constructor = prior is null ? Constructor(settings.GetType()) : null;
+        var parameters = constructor?.GetParameters() ?? [];
+        var built = prior ?? Build(settings, constructor);
+        foreach (var parameter in parameters)
+        {
+            if (parameter is not { Name: { } name }) continue;
+
+            // Keys are read without regard to case; the path names the property a user sets, where there is one.
+            var property = Named(settings, name);
+            var key = property?.Name ?? name;
+            var missing = MissingValues(
+                value.GetSection(key),
+                parameter.ParameterType,
+                property?.GetValue(settings),
+                null,
+                $"{path}:{key}",
+                enclosing);
+            foreach (var finding in missing)
+            {
+                yield return finding;
+            }
+        }
+
+        foreach (var property in BoundProperties(settings).Where(property => !Names(parameters, property.Name)))
+        {
+            var key = property.GetCustomAttribute<ConfigurationKeyNameAttribute>()?.Name ?? property.Name;
+            var missing = MissingValues(
+                value.GetSection(key),
+                property.PropertyType,
+                property.GetValue(settings),
+                property.GetValue(built),
+                $"{path}:{key}",
+                enclosing);
+            foreach (var finding in missing)
+            {
+                yield return finding;
+            }
+        }
+    }
+
+    private static IEnumerable<string> MissingValues(
+        IConfigurationSection value,
+        Type type,
+        object? bound,
+        object? prior,
+        string path,
+        IReadOnlyList<Type> enclosing)
+    {
+        if (NeverFilled(type, bound)) return [];
+
+        List<IConfigurationSection> children = [.. value.GetChildren()];
+        if (type == typeof(IConfigurationSection)) return children.Count == 0 ? Blank(value, path) : [];
+        if (ReadsOneValue(type, value)) return OneValue(value, type, path);
+
+        var dictionary = Keyed(type);
+        var element = dictionary?.GetGenericArguments()[1] ?? Sequence(type);
+
+        // A tree ends where its configuration ends: a node of a type that encloses it may be left out; and an object
+        // the binder fills nothing in (a queue, a stack) needs nothing.
+        if (children.Count == 0)
+        {
+            var node = element is null ? Effective(type, bound) : Underlying(element);
+            return enclosing.Contains(node) || FillsNothing(type, bound) ? [] : [Missing(path)];
+        }
+
+        if (dictionary is not null)
+        {
+            return MissingEntries(
+                children,
+                dictionary,
+                bound,
+                prior,
+                path,
+                enclosing);
+        }
+
+        if (element is not null) return MissingItems(children, element, path, enclosing);
+
+        // An object property holding an instance has it bound in place, as that instance's own type; one holding none
+        // the binder makes a plain object of, and drops what its children hold.
+        if (bound?.GetType() == typeof(object)) return [$"The setting {path} could not be read."];
+        if (bound is null) return [];
+
+        return MissingMembers(value, bound, prior, path, [.. enclosing, Effective(type, bound)]);
+    }
+
+    // The binder binds an instance member by member as the instance's own type, whatever the declared one.
+    private static Type Effective(
+        Type type,
+        object? bound) =>
+        bound?.GetType() ?? Underlying(type);
+
+    // The binder leaves out an entry whose key or value it cannot read rather than failing, and keeps an entry it held
+    // before binding when reading into it fails: either way the entry's value names what it could not read.
+    private static IEnumerable<string> MissingEntries(
+        List<IConfigurationSection> children,
+        Type dictionary,
+        object? bound,
+        object? prior,
+        string path,
+        IReadOnlyList<Type> enclosing)
+    {
+        var keyType = dictionary.GetGenericArguments()[0];
+        var element = dictionary.GetGenericArguments()[1];
+        return children.SelectMany(child =>
+        {
+            var key = Key(child.Key, keyType);
+            var found = TryEntry(bound, key, out var value);
+            TryEntry(prior, key, out var before);
+            var at = $"{path}:{child.Key}";
+            List<string> findings = [.. MissingValues(child, element, value, before, at, enclosing)];
+            return Contained(findings, found, at);
+        });
+    }
+
+    // The binder reads every child of a list, an array or a set into a new element of its own and leaves out one it
+    // cannot read; a set then keeps one of two equal elements, which both were read.
+    private static IEnumerable<string> MissingItems(
+        List<IConfigurationSection> children,
+        Type element,
+        string path,
+        IReadOnlyList<Type> enclosing) =>
+        children.SelectMany(child =>
+        {
+            var item = NewElement(child, element);
+            var at = $"{path}:{child.Key}";
+            List<string> findings = [.. MissingValues(child, element, item, null, at, enclosing)];
+            return Contained(findings, item is not null, at);
+        });
+
+    private static object? NewElement(
+        IConfigurationSection child,
+        Type element)
+    {
+        try
+        {
+            return child.Get(element);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or TargetInvocationException)
+        {
+            return null;
+        }
+    }
+
+    // An element the binder left out is named once: by what in it could not be read, or else as a whole.
+    private static List<string> Contained(
+        List<string> findings,
+        bool read,
+        string path) =>
+        read || findings.Count > 0 ? findings : [$"The setting {path} could not be read."];
+
+    private static IEnumerable<string> OneValue(
+        IConfigurationSection value,
+        Type type,
+        string path)
+    {
+        if (string.IsNullOrWhiteSpace(value.Value)) return [Missing(path)];
+
+        return Converts(value, type) ? [] : [$"The setting {path} could not be read."];
+    }
+
+    // One value, read as the binder reads it: it throws where it cannot, and in a collection leaves the element out.
+    private static bool Converts(
+        IConfigurationSection value,
+        Type type)
+    {
+        try
+        {
+            value.Get(type);
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    private static IEnumerable<string> Blank(
+        IConfigurationSection value,
+        string path) =>
+        string.IsNullOrWhiteSpace(value.Value) ? [Missing(path)] : [];
+
+    private static string Missing(string path) => $"The setting {path} is missing.";
+
+    // The binder builds a type through its constructor when it has no public parameterless one: its one public
+    // constructor. A parameterless constructor that is not public it never calls.
+    private static ConstructorInfo? Constructor(Type type)
+    {
+        var constructors = type.GetConstructors(BindingFlags.Public | BindingFlags.Instance);
+        var parameterless = constructors.Any(constructor => constructor.GetParameters().Length == 0);
+        if (type.IsValueType || parameterless) return null;
+
+        return constructors.Length == 1 ? constructors[0] : null;
+    }
+
+    // The object as the binder made it before binding its properties, which holds what their initialisers gave them:
+    // built again with the arguments the bound object shows, never from the configuration.
+    private static object? Build(
+        object settings,
+        ConstructorInfo? constructor)
+    {
+        if (constructor is null) return Activator.CreateInstance(settings.GetType(), nonPublic: true);
+
+        object?[] arguments = [.. constructor.GetParameters().Select(parameter => Argument(settings, parameter))];
+        return constructor.Invoke(arguments);
+    }
+
+    private static object? Argument(
+        object settings,
+        ParameterInfo parameter)
+    {
+        var value = parameter is { Name: { } name } ? Named(settings, name)?.GetValue(settings) : null;
+        if (parameter.ParameterType.IsInstanceOfType(value)) return value;
+        if (parameter.HasDefaultValue) return parameter.DefaultValue;
+
+        return parameter.ParameterType.IsValueType ? Activator.CreateInstance(parameter.ParameterType) : null;
+    }
+
+    private static bool Names(
+        ParameterInfo[] parameters,
+        string name) =>
+        parameters.Any(parameter => string.Equals(parameter.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    private static PropertyInfo? Named(
+        object settings,
+        string name) =>
+        settings.GetType()
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase)
+                && candidate.GetMethod is { IsPublic: true }
+                && candidate.GetIndexParameters().Length == 0);
+
+    // The binder fills no dictionary keyed by anything but strings, enums and whole numbers, no set it is given only
+    // as an interface but of strings or enums, and no collection it adds to in place that is read-only (an immutable
+    // one among them): it leaves out what is configured for each without failing, so none needs a value. Nor does it
+    // fill a collection an object property holds, which it binds by the declared type, member by member.
+    private static bool NeverFilled(
+        Type type,
+        object? bound)
+    {
+        if (type == typeof(object))
+        {
+            return bound is not null && (Keyed(bound.GetType()) is not null || Sequence(bound.GetType()) is not null);
+        }
+
+        if (Keyed(type) is { } dictionary && !BindsKeysOf(dictionary.GetGenericArguments()[0])) return true;
+        if (Keyed(type) is null && Sequence(type) is null) return false;
+        if (IsSetInterface(type) && !SetsHold(type.GetGenericArguments()[0])) return true;
+
+        return bound is not null && !Rebuilt(type) && IsReadOnly(bound);
+    }
+
+    private static bool FillsNothing(
+        Type type,
+        object? bound) =>
+        bound is not null
+            && bound.GetType() != typeof(object)
+            && Keyed(type) is null
+            && Sequence(type) is null
+            && Constructor(type) is null
+            && !BoundProperties(bound).Any();
+
+    private static bool SetsHold(Type element) => element == typeof(string) || element.IsEnum;
+
+    private static bool IsSetInterface(Type type) =>
+        type.IsInterface && (IsGeneric(type, typeof(ISet<>)) || IsGeneric(type, typeof(IReadOnlySet<>)));
+
+    // An array and the read-only interfaces the binder makes anew from what they held, rather than adding to them.
+    private static bool Rebuilt(Type type) =>
+        type.IsArray || (type.IsInterface && RebuiltInterfaces.Any(definition => IsGeneric(type, definition)));
+
+    private static bool IsReadOnly(object collection) =>
+        Interface(collection.GetType(), typeof(ICollection<>))
+            ?.GetProperty(nameof(ICollection<object>.IsReadOnly))
+            ?.GetValue(collection) is true;
+
+    private static bool BindsKeysOf(Type keyType) =>
+        keyType == typeof(string) || keyType.IsEnum || IntegerKeys.Contains(keyType);
+
+    // A key as the binder converts it: an enum's name or number in any case, a number as Convert reads it.
+    private static object? Key(
+        string key,
+        Type keyType)
+    {
+        if (keyType == typeof(string)) return key;
+        if (keyType.IsEnum) return Enum.TryParse(keyType, key, ignoreCase: true, out var member) ? member : null;
+
+        try
+        {
+            // The binder converts keys with Convert.ChangeType without a provider, in CurrentCulture; so does this.
+            return Convert.ChangeType(key, keyType, CultureInfo.CurrentCulture);
+        }
+        catch (Exception exception) when (exception is FormatException or OverflowException)
+        {
+            return null;
+        }
+    }
+
+    // Looked up through the generic dictionary interface the bound value implements, with its own comparer.
+    private static bool TryEntry(
+        object? dictionary,
+        object? key,
+        out object? value)
+    {
+        value = null;
+        if (key is null || dictionary is null) return false;
+
+        var type = dictionary.GetType();
+        var lookup = (Interface(type, typeof(IDictionary<,>)) ?? Interface(type, typeof(IReadOnlyDictionary<,>)))
+            ?.GetMethod(nameof(IDictionary<object, object>.TryGetValue));
+        object?[] arguments = [key, null];
+        if (lookup?.Invoke(dictionary, arguments) is not true) return false;
+
+        value = arguments[1];
+        return true;
+    }
+
+    private static Type Underlying(Type type) => Nullable.GetUnderlyingType(type) ?? type;
+
+    // The properties the configuration binder fills, by its own rules: a public getter, and a public setter (init
+    // included) or, without one, a value it fills in place: an object, or a collection it can add to.
+    private static IEnumerable<PropertyInfo> BoundProperties(object settings) =>
+        settings.GetType()
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(property => property.GetMethod is { IsPublic: true } && property.GetIndexParameters().Length == 0)
+            .Where(property => property.SetMethod is { IsPublic: true } || FilledInPlace(property, settings));
+
+    private static bool FilledInPlace(
+        PropertyInfo property,
+        object settings)
+    {
+        var type = property.PropertyType;
+        if (type.IsValueType || ReadsOneValue(type)) return false;
+
+        var value = property.GetValue(settings);
+        if (value is null) return false;
+
+        return (Keyed(type) is null && Sequence(type) is null) || AddsTo(type, value);
+    }
+
+    // The binder adds to a collection without a setter only through a mutable collection type it was declared as (a
+    // list, a set, a dictionary or their interfaces), never an array or a read-only one.
+    private static bool AddsTo(
+        Type declared,
+        object collection)
+    {
+        if (declared.IsArray || Interface(declared, typeof(ICollection<>)) is null) return false;
+
+        return Interface(collection.GetType(), typeof(ICollection<>)) is not null && !IsReadOnly(collection);
+    }
+
+    // The binder reads a section's own value into a type whose converter reads a string, and into an object or a
+    // byte[] (as Base64) when the section has one; it binds any other from its children.
+    private static bool ReadsOneValue(Type type) =>
+        TypeDescriptor.GetConverter(Nullable.GetUnderlyingType(type) ?? type).CanConvertFrom(typeof(string));
+
+    private static bool ReadsOneValue(
+        Type type,
+        IConfigurationSection value) =>
+        ReadsOneValue(type) || (value.Value is not null && (type == typeof(object) || type == typeof(byte[])));
+
+    // What the binder binds as a dictionary: the two dictionary interfaces, or a type implementing IDictionary<,>.
+    private static Type? Keyed(Type type) =>
+        IsGeneric(type, typeof(IReadOnlyDictionary<,>)) ? type : Interface(type, typeof(IDictionary<,>));
+
+    // What the binder binds as a sequence, and what each element is: an array, the read-only sequence and set
+    // interfaces, or a collection it adds to (ICollection<T>, a list or a set among them) that is no dictionary.
+    private static Type? Sequence(Type type)
+    {
+        if (type.IsArray) return type.GetElementType();
+        if (Keyed(type) is not null) return null;
+        if (type.IsInterface && SequenceInterfaces.Any(definition => IsGeneric(type, definition)))
+        {
+            return type.GetGenericArguments()[0];
+        }
+
+        return Interface(type, typeof(ICollection<>))?.GetGenericArguments()[0];
+    }
+
+    private static Type? Interface(
+        Type type,
+        Type definition)
+    {
+        Type[] candidates = [type, .. type.GetInterfaces()];
+        return candidates.FirstOrDefault(candidate => candidate.IsInterface && IsGeneric(candidate, definition));
+    }
+
+    private static bool IsGeneric(
+        Type candidate,
+        Type definition) =>
+        candidate.IsGenericType && candidate.GetGenericTypeDefinition() == definition;
+
+    private sealed class CompleteSection<TSettings>(
+        string name,
+        IConfigurationSection bound,
+        string section) : IValidateOptions<TSettings>
+        where TSettings : class
+    {
+        public ValidateOptionsResult Validate(
+            string? optionsName,
+            TSettings options)
+        {
+            if (optionsName != name) return ValidateOptionsResult.Skip;
+
+            // The options factory makes the settings with their parameterless constructor before binding them.
+            var prior = Activator.CreateInstance(options.GetType());
+            List<string> missing = [.. MissingMembers(bound, options, prior, section, [options.GetType()])];
+            if (missing.Count == 0) return ValidateOptionsResult.Success;
+
+            return ValidateOptionsResult.Fail(missing);
+        }
+    }
+}
