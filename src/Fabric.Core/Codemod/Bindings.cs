@@ -34,7 +34,7 @@ internal sealed class Bindings(SourceSet sources)
             var place = Moves.Start(token.SpanStart, moves[path]);
             var found = root.FindToken(place);
             var now = found.SpanStart == place && Bound(found) is { } node ? Meant(model, node) : null;
-            if (Identity(symbol, moves) != Identity(now, null) && !after.Kernel.IsSuccessorOfOptionMember(symbol, now) && !after.Kernel.IsSuccessorOfResultMember(symbol, now) && !IsHttpAnswer(after, symbol, now))
+            if (Identity(symbol, moves) != Identity(now, null) && !after.Kernel.IsSuccessorOfOptionMember(symbol, now))
             {
                 var line = token.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
                 return new OldUse(path, line, $"`{token.Text}` would mean another member");
@@ -43,12 +43,6 @@ internal sealed class Bindings(SourceSet sources)
 
         return null;
     }
-
-    private bool IsHttpAnswer(SourceSet after, ISymbol? before, ISymbol? now) =>
-        KernelTypes.IsSuccessorOfHttpAnswer(before, now) && IsFromFabric(sources, before!) && IsFromFabric(after, now!);
-
-    private static bool IsFromFabric(SourceSet sources, ISymbol symbol) =>
-        symbol.DeclaringSyntaxReferences is [var declared, ..] && sources.IsWrittenByFabric(declared.SyntaxTree);
 
     /// <summary>The first name of a file that means one thing in some sources and another in others with the same code.</summary>
     public static SyntaxToken? FirstDifference(SourceSet sources, SourceSet others, string path)

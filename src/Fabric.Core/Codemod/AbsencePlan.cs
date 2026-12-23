@@ -16,7 +16,7 @@ internal sealed class AbsencePlan
 
     private readonly FreeNames names = new();
 
-    private readonly Dictionary<ITypeSymbol, TypeGroup> groups = new(SymbolEqualityComparer.Default);
+    private readonly Dictionary<ITypeSymbol, OptionGroup> groups = new(SymbolEqualityComparer.Default);
 
     private readonly List<RewriteUnit> guards = [];
 
@@ -35,7 +35,7 @@ internal sealed class AbsencePlan
         }
 
         plan.Inactive();
-        TypeGroup[] ordered = [.. plan.groups.Values.OrderBy(group => group.Name, StringComparer.Ordinal)];
+        OptionGroup[] ordered = [.. plan.groups.Values.OrderBy(group => group.Name, StringComparer.Ordinal)];
         plan.left.AddRange(ordered.SelectMany(group => group.Blocks));
         return new RewritePlan(
             [.. ordered.Where(group => group.Blocks.Count == 0 && group.Edits.Count > 0).Select(group => new RewriteUnit($"`{group.Name}`", group.Edits)), .. plan.guards],
@@ -131,7 +131,7 @@ internal sealed class AbsencePlan
         }
     }
 
-    private IEnumerable<TypeGroup> MayUse(string code, HashSet<ITypeSymbol> used)
+    private IEnumerable<OptionGroup> MayUse(string code, HashSet<ITypeSymbol> used)
     {
         var words = Syntax.Words(code);
         var named = Syntax.TypesHeldBy("Option", code);
@@ -160,11 +160,11 @@ internal sealed class AbsencePlan
         }
     }
 
-    private TypeGroup Group(ITypeSymbol held)
+    private OptionGroup Group(ITypeSymbol held)
     {
         if (!groups.TryGetValue(held, out var group))
         {
-            group = new TypeGroup($"Option<{held.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}>");
+            group = new OptionGroup($"Option<{held.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}>");
             groups.Add(held, group);
         }
 
@@ -235,7 +235,7 @@ internal sealed class AbsencePlan
     }
 
     /// <summary><c>Option&lt;T&gt;.None</c> and <c>Option&lt;T&gt;.Some(x)</c>.</summary>
-    private static void Made(SemanticModel model, TypeGroup group, MemberAccessExpressionSyntax access)
+    private static void Made(SemanticModel model, OptionGroup group, MemberAccessExpressionSyntax access)
     {
         var name = access.Name.Identifier.ValueText;
         var type = access.Expression.DescendantNodesAndSelf().OfType<GenericNameSyntax>().First().TypeArgumentList.Arguments[0].ToString() + "?";
@@ -282,13 +282,18 @@ internal sealed class AbsencePlan
 
     /// <summary>Whether the call can mean no other method, whatever type its arguments have.</summary>
     private static bool IsTheOnlyOne(SemanticModel model, SyntaxNode call) =>
-        model.GetSymbolInfo(call).Symbol is IMethodSymbol { IsGenericMethod: false } && Syntax.HasOneCandidate(model, call);
+        model.GetSymbolInfo(call).Symbol is IMethodSymbol { IsGenericMethod: false } && HasOneCandidate(model, call);
+
+    /// <summary>Whether the sources show all that the call may reach; a type from a package's base may bring more.</summary>
+    private static bool HasOneCandidate(SemanticModel model, SyntaxNode call) =>
+        model.GetMemberGroup(call is InvocationExpressionSyntax invocation ? invocation.Expression : call)
+            .Where(member => !member.IsImplicitlyDeclared).ToList() is [var only] && !KernelTypes.HasUnknownBase(only.ContainingType);
 
     /// <summary>An expression that is an option may be passed on as one, or asked for its value; anything else needs the option itself.</summary>
     private void Use(SemanticModel model, ExpressionSyntax expression)
     {
         var info = model.GetTypeInfo(expression);
-        if (Syntax.IsGivenToUnread(model, expression))
+        if (IsGivenToUnread(model, expression))
         {
             foreach (var given in OptionsIn(info.Type))
             {
@@ -342,7 +347,37 @@ internal sealed class AbsencePlan
         _ => [],
     };
 
-    private void Member(SemanticModel model, TypeGroup group, ITypeSymbol held, MemberAccessExpressionSyntax access)
+    /// <summary>
+    /// Whether the expression is an argument, or what a lambda argument returns, of a call the sources do not resolve: a
+    /// package may have an overload for the rewritten type.
+    /// </summary>
+    private static bool IsGivenToUnread(SemanticModel model, SyntaxNode expression)
+    {
+        while (true)
+        {
+            switch (expression.Parent)
+            {
+                case ParenthesizedExpressionSyntax or LambdaExpressionSyntax:
+                    expression = expression.Parent;
+                    break;
+                case ConditionalExpressionSyntax conditional when conditional.Condition != expression:
+                    expression = conditional;
+                    break;
+                case SwitchExpressionArmSyntax { Parent: { } choice } arm when arm.Expression == expression:
+                    expression = choice;
+                    break;
+                case ReturnStatementSyntax returned when returned.Ancestors().First(ancestor => ancestor is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or MemberDeclarationSyntax) is AnonymousFunctionExpressionSyntax function:
+                    expression = function;
+                    break;
+                case ArgumentSyntax { Parent.Parent: { } call } when !Syntax.IsNamed(expression) && call is not TupleExpressionSyntax:
+                    return model.GetSymbolInfo(call).Symbol is null && !HasOneCandidate(model, call);
+                default:
+                    return false;
+            }
+        }
+    }
+
+    private void Member(SemanticModel model, OptionGroup group, ITypeSymbol held, MemberAccessExpressionSyntax access)
     {
         var name = access.Name.Identifier.ValueText;
         if (name is not ("HasValue" or "Value"))

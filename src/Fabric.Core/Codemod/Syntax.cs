@@ -138,40 +138,5 @@ internal static class Syntax
     public static SyntaxNode MemberOf(SyntaxNode node) =>
         node.Ancestors().FirstOrDefault(ancestor => ancestor is MemberDeclarationSyntax and not GlobalStatementSyntax) ?? node.SyntaxTree.GetRoot();
 
-    /// <summary>Whether the sources show all that the call may reach; a type from a package's base may bring more.</summary>
-    public static bool HasOneCandidate(SemanticModel model, SyntaxNode call) =>
-        model.GetMemberGroup(call is InvocationExpressionSyntax invocation ? invocation.Expression : call)
-            .Where(member => !member.IsImplicitlyDeclared).ToList() is [var only] && !KernelTypes.HasUnknownBase(only.ContainingType);
-
-    /// <summary>
-    /// Whether the expression is an argument, or what a lambda argument returns, of a call the sources do not resolve: a
-    /// package may have an overload for the rewritten type.
-    /// </summary>
-    public static bool IsGivenToUnread(SemanticModel model, SyntaxNode expression)
-    {
-        while (true)
-        {
-            switch (expression.Parent)
-            {
-                case ParenthesizedExpressionSyntax or LambdaExpressionSyntax:
-                    expression = expression.Parent;
-                    break;
-                case ConditionalExpressionSyntax conditional when conditional.Condition != expression:
-                    expression = conditional;
-                    break;
-                case SwitchExpressionArmSyntax { Parent: { } choice } arm when arm.Expression == expression:
-                    expression = choice;
-                    break;
-                case ReturnStatementSyntax returned when returned.Ancestors().First(ancestor => ancestor is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or MemberDeclarationSyntax) is AnonymousFunctionExpressionSyntax function:
-                    expression = function;
-                    break;
-                case ArgumentSyntax { Parent.Parent: { } call } when !IsNamed(expression) && call is not TupleExpressionSyntax:
-                    return model.GetSymbolInfo(call).Symbol is null && !HasOneCandidate(model, call);
-                default:
-                    return false;
-            }
-        }
-    }
-
-    public static bool IsBlank(SyntaxTrivia trivia) => trivia.IsKind(SyntaxKind.WhitespaceTrivia) || trivia.IsKind(SyntaxKind.EndOfLineTrivia);
+    private static bool IsBlank(SyntaxTrivia trivia) => trivia.IsKind(SyntaxKind.WhitespaceTrivia) || trivia.IsKind(SyntaxKind.EndOfLineTrivia);
 }

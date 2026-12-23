@@ -35,7 +35,6 @@ public static class OldApiRewriter
             if (request.Results)
             {
                 after = ApplyWhatCompiles(after, ResultPlan.Of(after), left);
-                after = ApplyWhatCompiles(after, ErrorTypePlan.Of(after), left);
             }
         }
         while (after.ChangedSince(start).Count > 0);
