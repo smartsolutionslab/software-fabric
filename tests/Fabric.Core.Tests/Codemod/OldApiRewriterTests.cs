@@ -517,6 +517,7 @@ public sealed class OldApiRewriterTests
     [InlineData("Console.WriteLine(\"open);")]
     [InlineData("/* open")]
     [InlineData("Console.WriteLine(\"\"\"open);")]
+    [InlineData("Console.WriteLine($\"{open);")]
     public void A_file_whose_switched_off_code_cannot_be_read_stays_as_a_file_that_is_not_read(string inactive)
     {
         var rewriting = Rewrite($"Result<int> A() {{ return Success(1); }} Option<int> B() => Option<int>.None;\n#if DEBUG\n{inactive}\n#endif\n");

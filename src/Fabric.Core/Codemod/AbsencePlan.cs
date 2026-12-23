@@ -39,6 +39,7 @@ internal sealed class AbsencePlan
             }
         }
 
+        plan.Undecided();
         plan.Inactive();
         OptionGroup[] ordered = [.. plan.groups.Values.OrderBy(group => group.Name, StringComparer.Ordinal)];
         plan.left.AddRange(ordered.SelectMany(group => group.Blocks));
@@ -164,7 +165,7 @@ internal sealed class AbsencePlan
     {
         var words = Syntax.Words(code);
         var named = Syntax.TypesHeldBy("Option", code);
-        var isUnclear = !named.All(name => groups.Any(group => IsCalled(group.Key, name)));
+        var isUnclear = !Syntax.IsReadable(code) || !named.All(name => groups.Any(group => IsCalled(group.Key, name)));
         return groups
             .Where(group => used.Contains(group.Key) || isUnclear || named.Any(name => IsCalled(group.Key, name)) || words.Overlaps(group.Value.Declared) || group.Value.IsReachedUnnamed)
             .Select(group => group.Value);
@@ -177,14 +178,42 @@ internal sealed class AbsencePlan
     private static bool IsCalled(ITypeSymbol held, string name) =>
         held.Name == name || held.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat) == name;
 
-    /// <summary>A file that must not change keeps the options it names. The Kernel's own declaration names none but its type parameter's.</summary>
+    /// <summary>A file that must not change keeps every option that comes into it. A type parameter of such a file is its own, as the Kernel's.</summary>
     private void ReadOnly(SemanticModel model, SyntaxNode[] nodes)
     {
-        foreach (var name in nodes.OfType<GenericNameSyntax>())
+        var consumption = new Consumption(sources.Kernel, model);
+        foreach (var node in nodes)
         {
-            if (sources.Kernel.OptionOf(model.GetSymbolInfo(name).Symbol as ITypeSymbol) is { } held && held is not ITypeParameterSymbol)
+            foreach (var held in consumption.Of(node).Where(held => !IsOfAFileThatStays(held) && !Group(held).IsBlockedAt(node)))
             {
-                Group(held).Block(name, "is in a file this command does not change");
+                Group(held).Block(node, "is in a file this command does not change");
+            }
+        }
+    }
+
+    private bool IsOfAFileThatStays(ITypeSymbol held) =>
+        held is ITypeParameterSymbol && held.DeclaringSyntaxReferences.All(reference => !sources.IsEditable(reference.SyntaxTree));
+
+    /// <summary>
+    /// What a file that must not change asks of a type of a package may be an option all the same, as a package gives back
+    /// what it was given: it keeps those of the member it names, or those that are reached without a name.
+    /// </summary>
+    private void Undecided()
+    {
+        foreach (var tree in sources.Trees.Where(tree => !sources.IsEditable(tree) && !sources.IsWrittenByFabric(tree) && !failed.ContainsKey(tree.FilePath)))
+        {
+            var consumption = new Consumption(sources.Kernel, sources.Model(tree));
+            foreach (var node in tree.GetRoot().DescendantNodes())
+            {
+                if (!consumption.IsUndecided(node, out var name))
+                {
+                    continue;
+                }
+
+                foreach (var group in groups.Values.Where(group => (name is null ? group.IsReachedUnnamed : group.Declared.Contains(name)) && !group.IsBlockedAt(node)))
+                {
+                    group.Block(node, "may be the option, in a file this command does not change");
+                }
             }
         }
     }

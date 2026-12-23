@@ -41,7 +41,7 @@ internal sealed class ResultPlan
     {
         List<RewriteUnit> units = [];
         List<OldUse> left = [];
-        left.AddRange(sources.Trees.Where(tree => sources.Unread.ContainsKey(tree.FilePath) && UsingScopes.MayUseOldApi(tree)).Select(tree => sources.Unread[tree.FilePath]));
+        left.AddRange(sources.Trees.Where(tree => sources.Unread.ContainsKey(tree.FilePath) && (UsingScopes.MayUseOldApi(tree) || SwitchedOff.Unreadable(tree) is not null)).Select(tree => sources.Unread[tree.FilePath]));
         foreach (var (path, plan, failure) in sources.Trees.Where(sources.IsEditable).AsParallel().AsOrdered().Select(tree => Read(sources, tree)))
         {
             if (failure is not null)
@@ -51,6 +51,7 @@ internal sealed class ResultPlan
             }
 
             left.AddRange(plan!.left);
+            left.AddRange(SwitchedOff.OldResults(sources.Tree(path)));
             if (plan.edits.Count > 0)
             {
                 units.Add(new RewriteUnit("this file's results", [.. plan.edits.Select(edit => (path, edit))], IsLocal: true));

@@ -40,6 +40,10 @@ internal static partial class UsingScopes
                 var line = directive.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
                 unread.Add(tree.FilePath, new OldUse(tree.FilePath, line, "a compilation symbol decides here which usings the file has, so it stays as it is."));
             }
+            else if (SwitchedOff.Unreadable(tree) is { } unreadable)
+            {
+                unread.Add(tree.FilePath, unreadable);
+            }
         }
 
         var read = sources.ReadGlobalUsings;

@@ -53,7 +53,22 @@ internal static class Syntax
         (directive.Alias is { } alias ? $"{alias.Name.Identifier.Text} = " : directive.StaticKeyword.IsKind(SyntaxKind.StaticKeyword) ? "static " : string.Empty) + directive.NamespaceOrType;
 
     public static HashSet<string> Words(string code) =>
-        [.. SyntaxFactory.ParseTokens(code).Where(token => token.IsKind(SyntaxKind.IdentifierToken)).Select(token => token.ValueText)];
+        [.. Tokens(code).Where(token => token.Token.IsKind(SyntaxKind.IdentifierToken)).Select(token => token.Token.ValueText)];
+
+    /// <summary>The tokens of code that is not read and where each starts, also those in the holes of an interpolated string.</summary>
+    public static IReadOnlyList<(SyntaxToken Token, int Start)> Tokens(string code) =>
+    [
+        .. SyntaxFactory.ParseTokens(code).SelectMany(token => IsString(token)
+            ? SyntaxFactory.ParseExpression(token.Text).DescendantTokens().Select(inner => (inner, token.SpanStart + inner.SpanStart))
+            : [(token, token.SpanStart)]),
+    ];
+
+    /// <summary>Whether no string or comment of the code stays open, which would hide what follows it.</summary>
+    public static bool IsReadable(string code) =>
+        SyntaxFactory.ParseTokens(code).All(token => !token.ContainsDiagnostics && !token.IsKind(SyntaxKind.BadToken) && (!IsString(token) || !SyntaxFactory.ParseExpression(token.Text).ContainsDiagnostics));
+
+    /// <summary>A raw or interpolated string: where one stays open the token alone does not say so, but the expression does.</summary>
+    private static bool IsString(SyntaxToken token) => token.Text is ['"' or '$' or '@', _, ..] && token.Text.Contains('"', StringComparison.Ordinal);
 
     /// <summary>
     /// The simple name of what each <paramref name="generic"/> of code that is not read holds, or an empty name for
@@ -61,7 +76,7 @@ internal static class Syntax
     /// </summary>
     public static HashSet<string> TypesHeldBy(string generic, string code)
     {
-        SyntaxToken[] tokens = [.. SyntaxFactory.ParseTokens(code)];
+        SyntaxToken[] tokens = [.. Tokens(code).Select(token => token.Token)];
         HashSet<string> held = [];
         for (var at = 0; at < tokens.Length; at++)
         {
