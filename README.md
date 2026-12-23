@@ -154,6 +154,16 @@ Known limits, all rare. Look for them before you run it:
   under the `#if` is named, the call is rewritten all the same.
 - A comment between a field's name and its `= Option<T>.None` goes with the
   initializer.
+- A `foreach` over an option itself, through a `GetEnumerator` extension the
+  project declares, may take another extension in the same way.
+- A generic method that returns an `Option<T>`, with `T : class`, is rewritten
+  even where a call's `Option<string>` goes on as an `object`. That object was
+  an option, and is a `string` or `null` afterwards.
+- `Success(1)` or `Success($"...")` as an argument of a package's method
+  becomes `1` or `$"..."`, for which the compiler may choose another overload.
+- A tuple whose elements are converted together is checked as a whole. Where one
+  element's list of options goes on as an `object` while another element
+  converts into such a list, the list is rewritten and nothing is named.
 - Local variables whose initializers name each other, `var a = b; var b = a;`,
   which do not compile, keep the command from ending. Build before you run it.
 - How a result or an option looks at run time, to serialization or reflection,
