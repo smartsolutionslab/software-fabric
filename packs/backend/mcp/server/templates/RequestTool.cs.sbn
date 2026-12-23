@@ -55,7 +55,7 @@ public sealed class RequestTool : McpServerTool
             InputSchema = AIJsonUtilities.CreateJsonSchema(definition.Request, serializerOptions: Json),
             Annotations = new ToolAnnotations { ReadOnlyHint = definition.ReadsOnly },
         };
-{{~ if policies && option ~}}
+{{~ if policies && project["backend.absence"] == "option" ~}}
         Metadata = definition.Policy.Match<IReadOnlyList<object>>(policy => [new AuthorizeAttribute(policy)], () => []);
 {{~ else if policies ~}}
         Metadata = definition.Policy is { } policy ? [new AuthorizeAttribute(policy)] : [];
