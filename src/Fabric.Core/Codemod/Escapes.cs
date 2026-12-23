@@ -15,6 +15,7 @@ internal sealed class Escapes(KernelTypes kernel, SemanticModel model)
     public IEnumerable<ITypeSymbol> From(SyntaxNode node) => node switch
     {
         ExpressionSyntax expression => OfExpression(expression),
+        PatternSyntax pattern => OfPattern(pattern),
         ForEachStatementSyntax loop when model.GetForEachStatementInfo(loop).ElementType is { } element => Lost(element, (model.GetDeclaredSymbol(loop) as ILocalSymbol)?.Type),
         ForEachVariableStatementSyntax loop when model.GetForEachStatementInfo(loop).ElementType is { } element => Lost(Taken(model.GetDeconstructionInfo(loop), element), [model.GetTypeInfo(loop.Variable).Type]),
         _ => [],
@@ -44,9 +45,6 @@ internal sealed class Escapes(KernelTypes kernel, SemanticModel model)
             CastExpressionSyntax cast => lost.Concat(Lost(type, model.GetTypeInfo(cast.Type).Type)),
             BinaryExpressionSyntax { RawKind: (int)SyntaxKind.AsExpression } cast => lost.Concat(Lost(type, model.GetTypeInfo(cast.Right).Type)),
             BinaryExpressionSyntax { RawKind: (int)SyntaxKind.IsExpression } or InterpolationSyntax => kernel.OptionsIn(type),
-            IsPatternExpressionSyntax test => lost.Concat(OfPatterns(type, [test.Pattern])),
-            SwitchExpressionSyntax choice when choice.GoverningExpression == expression => lost.Concat(OfPatterns(type, choice.Arms.Select(arm => arm.Pattern))),
-            SwitchStatementSyntax choice => lost.Concat(OfPatterns(type, choice.DescendantNodes().OfType<CasePatternSwitchLabelSyntax>().Where(label => label.Parent?.Parent == choice).Select(label => label.Pattern))),
             ExpressionElementSyntax { Parent: CollectionExpressionSyntax all } => lost.Concat(Lost(type, model.GetTypeInfo(all).ConvertedType)),
             SpreadElementSyntax { Parent: CollectionExpressionSyntax all } => lost.Concat(Lost(type, model.GetTypeInfo(all).ConvertedType)),
             MemberAccessExpressionSyntax access when access.Expression == expression => lost.Concat(OfMember(type, access.Name)),
@@ -77,16 +75,19 @@ internal sealed class Escapes(KernelTypes kernel, SemanticModel model)
 
     private static IEnumerable<ITypeSymbol> Signature(IMethodSymbol method) => method.Parameters.Select(parameter => parameter.Type).Prepend(method.ReturnType);
 
-    /// <summary>The value tested for a type that does not name its options.</summary>
-    private IEnumerable<ITypeSymbol> OfPatterns(ITypeSymbol type, IEnumerable<PatternSyntax> patterns) =>
-        patterns.SelectMany(pattern => pattern.DescendantNodesAndSelf(node => node is not SubpatternSyntax).Select(node => node switch
+    /// <summary>What a pattern tests, the value itself or a part of it, for a type that does not name its options.</summary>
+    private IEnumerable<ITypeSymbol> OfPattern(PatternSyntax pattern)
+    {
+        ExpressionSyntax? named = pattern switch
         {
             DeclarationPatternSyntax declared => declared.Type,
-            TypePatternSyntax named => named.Type,
-            RecursivePatternSyntax { Type: { } named } => named,
+            TypePatternSyntax type => type.Type,
+            RecursivePatternSyntax parts => parts.Type,
             ConstantPatternSyntax constant when model.GetSymbolInfo(constant.Expression).Symbol is ITypeSymbol => constant.Expression,
             _ => null,
-        })).OfType<ExpressionSyntax>().SelectMany(named => Lost(type, model.GetTypeInfo(named).Type));
+        };
+        return named is not null && model.GetTypeInfo(pattern).Type is { } tested ? Lost(tested, model.GetTypeInfo(named).Type) : [];
+    }
 
     /// <summary>What a deconstruction takes apart: the parts a <c>Deconstruct</c> gives, or the elements of the tuple.</summary>
     private static List<ITypeSymbol> Taken(DeconstructionInfo info, ITypeSymbol type)

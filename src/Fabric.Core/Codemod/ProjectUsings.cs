@@ -74,13 +74,10 @@ public sealed partial record ProjectUsings(IReadOnlyList<string> All, IReadOnlyL
             yield break;
         }
 
-        foreach (var build in builds.Where(build => build.Path.Split('/')[^1] == name && build.IsAbove(project.Path)).OrderByDescending(build => build.Folder.Length))
+        BuildFile[] above = [.. builds.Where(build => build.Path.Split('/')[^1] == name && build.IsAbove(project.Path)).OrderByDescending(build => build.Folder.Length)];
+        for (var index = 0; index < above.Length && (index == 0 || above[index - 1].Imports(above[index], name)); index++)
         {
-            yield return build;
-            if (!build.Imports(name))
-            {
-                yield break;
-            }
+            yield return above[index];
         }
     }
 
@@ -157,8 +154,21 @@ public sealed partial record ProjectUsings(IReadOnlyList<string> All, IReadOnlyL
 
         public IEnumerable<XElement> Properties(string name) => Elements(name).Where(element => element.Parent?.Name.LocalName == "PropertyGroup");
 
-        public bool Imports(string name) =>
-            Elements("Import").Any(import => import.Attribute("Condition") is null && import.Parent == document.Root && import.Attribute("Project")?.Value.Contains(name, StringComparison.Ordinal) == true);
+        /// <summary>Whether the file surely imports the next one of the name above it: by its path, or by asking MSBuild for that name.</summary>
+        public bool Imports(BuildFile next, string name) =>
+            Elements("Import").Any(import => import.Attribute("Condition") is null && import.Parent == document.Root && Names(import.Attribute("Project")?.Value.Trim().Replace('\\', '/') ?? string.Empty, next, name));
+
+        private bool Names(string imported, BuildFile next, string name)
+        {
+            if (AskedFor().Match(imported) is { Success: true } asked)
+            {
+                return asked.Groups[1].Value == name || (asked.Groups[2].Value == name && asked.Groups[3].Value == name);
+            }
+
+            var folders = Folder.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            var up = UpTo().Match(imported) is { Success: true } path && path.Groups[2].Value == name ? path.Groups[1].Length / 3 : 0;
+            return up > 0 && up <= folders.Length && next.Folder == string.Concat(folders[..^up].Select(folder => folder + "/"));
+        }
 
         /// <summary>Whether an element surely takes effect for the project: nothing but its name decides it.</summary>
         public static bool Applies(XElement element, string project) =>
@@ -196,6 +206,12 @@ public sealed partial record ProjectUsings(IReadOnlyList<string> All, IReadOnlyL
         private IEnumerable<XElement> Elements(string name) => document.Descendants().Where(element => element.Name.LocalName == name);
 
         private IEnumerable<string> Items(string name, string attribute) => Elements(name).Select(item => item.Attribute(attribute)?.Value).OfType<string>().SelectMany(Split);
+
+        [GeneratedRegex(@"^\$\(\[MSBuild\]::Get(?:PathOfFileAbove\(\s*'?([\w.]+)'?\s*,.*\)\)|DirectoryNameOfFileAbove\(.*,\s*'?([\w.]+)'?\s*\)\)/([\w.]+))$")]
+        private static partial Regex AskedFor();
+
+        [GeneratedRegex(@"^(?:\$\(MSBuildThisFileDirectory\))?((?:\.\./)+)([\w.]+)$")]
+        private static partial Regex UpTo();
 
         [GeneratedRegex(@"\s+and\s+", RegexOptions.IgnoreCase)]
         private static partial Regex And();

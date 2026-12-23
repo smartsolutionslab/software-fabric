@@ -121,6 +121,22 @@ true, and `r is DomainError` is false for it. The codemod cannot see such a
 result, so look for `default` and for arrays and fields of results never
 assigned before you run it.
 
+`Success(x)` or `Failure(e)` as a choice of a `?:` or `switch` stays where no
+type is stated for the whole: in `var n = b ? Success(1) : (byte)2` the call
+makes `n` an `int`, and without it `n` would be a `byte`. A source in UTF-16 or
+UTF-32 is read by its byte order mark, and stays as it is.
+
+Known limits, all rare. Look for them before you run it:
+
+- An old member in a property pattern, `r is { IsFailure: true }`, is neither
+  rewritten nor named. It fails to compile once fabric 0.14.0 has removed the
+  member.
+- `r.IsFailure` is taken for fabric's. A project that declares an extension
+  property `IsFailure` of its own, which comes first, gets its guards rewritten
+  as if it did not, and they may then answer differently.
+- How a result or an option looks at run time, to serialization or reflection,
+  is not checked, nor is a global using that a package brings.
+
 `fabric matrix` writes the pairwise matrix (ADR-0003): full choice sets
 without a profile, each one's `choices` ready for `fabric new --choices`,
 that together contain every pair of options with a pack that some valid
