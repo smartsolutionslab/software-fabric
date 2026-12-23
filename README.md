@@ -125,7 +125,8 @@ not implement the other's interface. A `Result<IReadOnlyList<Line>, DomainError>
 keeps its `IsFailure`, since a subclass of `DomainError` might implement the
 interface. One case answers differently after the rewrite: a `default` result,
 which nothing made with a value or an error, holds neither. Its `IsFailure` was
-true, and `r is DomainError` is false for it. The codemod cannot see such a
+true, and `r is DomainError` is false for it: a guard that returned goes on
+after the rewrite, for a `Result<T, ApiError>` too. The codemod cannot see such a
 result, so look for `default` and for arrays and fields of results never
 assigned before you run it.
 
@@ -144,6 +145,8 @@ Known limits, all rare. Look for them before you run it:
   as if it did not, and they may then answer differently.
 - `Option<int>.Some(x)`, where `x` is a struct that converts to `int` and to
   `int?` in two ways of its own, becomes `x` and takes the other conversion.
+- An `await` on an option itself, through a `GetAwaiter` extension the project
+  declares, may take another extension once the option is a `T?`.
 - Local variables whose initializers name each other, `var a = b; var b = a;`,
   which do not compile, keep the command from ending. Build before you run it.
 - How a result or an option looks at run time, to serialization or reflection,
