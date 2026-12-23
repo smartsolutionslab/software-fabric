@@ -149,7 +149,9 @@ public sealed class UseCasesAreLoggedOnce : IArchitectureRule
             }
         }
 
-        (string Case, Exception Exception, LogLevel Level)[] mapped =
+{{ if slots["use-cases.exception-status-probe-parts"] != "" }}{{ slots["use-cases.exception-status-probe-parts"] }}
+
+{{ end }}        (string Case, Exception Exception, LogLevel Level)[] mapped =
         [
 {{ slots["use-cases.exception-status-probes"] }}
         ];

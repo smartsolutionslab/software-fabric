@@ -53,7 +53,9 @@ handler map their exception there (the result pack `GuardException` to 400, ef-c
 marten and kurrentdb a duplicate stream to 409, postgres a write lost to a concurrent one to 409), reading the same predicate their handler reads. A second role slot,
 `use-cases.exception-status-probes`, takes from the same packs one exception per arm, built without a database, which
 the mediators' gate throws to check the arm; SQL Server's `SqlException` has no public constructor, so ef-core probes
-its arm on PostgreSQL only.
+its arm on PostgreSQL only. A third, `use-cases.exception-status-probe-parts`, holds the locals a probe builds
+before its case, since a case is a tuple with no room for one and a nested creation may not be an argument
+(`ArgumentsHoldNoLongOrNestedCreation`).
 
 ### The Activity
 
