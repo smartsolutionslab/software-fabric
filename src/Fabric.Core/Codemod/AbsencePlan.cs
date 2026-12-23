@@ -91,6 +91,15 @@ internal sealed class AbsencePlan
             }
         }
 
+        var escapes = new Escapes(sources.Kernel, model);
+        foreach (var node in nodes)
+        {
+            foreach (var held in escapes.From(node))
+            {
+                Group(held).Block(node, "goes on as a type that does not name the option");
+            }
+        }
+
         foreach (var pattern in nodes.OfType<PatternSyntax>())
         {
             if (sources.Kernel.OptionOf(model.GetTypeInfo(pattern).Type) is { } matched)
@@ -197,7 +206,7 @@ internal sealed class AbsencePlan
         if (WhyNotCertain(model, name) is { } reason)
         {
             group.Block(name, reason);
-            foreach (var inner in OptionsIn(held))
+            foreach (var inner in sources.Kernel.OptionsIn(held))
             {
                 Group(inner).Block(name, reason);
             }
@@ -298,7 +307,7 @@ internal sealed class AbsencePlan
         var own = expression is SimpleNameSyntax ? method.TypeArguments : [];
         var extended = method.ContainingType is { IsExtension: true } extension ? extension.TypeArguments : [];
         var made = method is { MethodKind: MethodKind.Constructor, ContainingType: { } type } && type.Locations.Any(location => location.IsInSource) && sources.Kernel.OptionOf(type) is null ? type.TypeArguments : [];
-        foreach (var held in own.Concat(extended).Concat(made).SelectMany(OptionsIn))
+        foreach (var held in own.Concat(extended).Concat(made).SelectMany(sources.Kernel.OptionsIn))
         {
             Group(held).Block(expression, "is generic code given the option, which may ask for its type");
         }
@@ -320,7 +329,7 @@ internal sealed class AbsencePlan
             expression.Parent is EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Type.IsVar: true } } };
         var isAsked = held is not null && expression.Parent is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "HasValue" or "Value" } access && access.Expression == expression &&
             !KernelTypes.HasUnknownBase(held) && (held.IsValueType || model.LookupSymbols(access.SpanStart, held, access.Name.Identifier.ValueText).IsEmpty);
-        foreach (var option in isPassedOn || isAsked ? [] : OptionsIn(type))
+        foreach (var option in isPassedOn || isAsked ? [] : sources.Kernel.OptionsIn(type))
         {
             Group(option).Block(expression, "is from a call this command cannot read whole");
         }
@@ -424,7 +433,7 @@ internal sealed class AbsencePlan
         var info = model.GetTypeInfo(expression);
         if (IsGivenToUnread(model, expression))
         {
-            foreach (var given in OptionsIn(info.Type))
+            foreach (var given in sources.Kernel.OptionsIn(info.Type))
             {
                 Group(given).Block(expression, "is given to code this command does not read");
             }
@@ -466,15 +475,6 @@ internal sealed class AbsencePlan
             group.Block(expression.Parent, "uses the option itself");
         }
     }
-
-    /// <summary>What the options hold that a type is, or is made of.</summary>
-    private IEnumerable<ITypeSymbol> OptionsIn(ITypeSymbol? type) => type switch
-    {
-        IArrayTypeSymbol array => OptionsIn(array.ElementType),
-        INamedTypeSymbol named when sources.Kernel.OptionOf(named) is { } held => [held, .. OptionsIn(held)],
-        INamedTypeSymbol named => named.TypeArguments.SelectMany(OptionsIn),
-        _ => [],
-    };
 
     /// <summary>
     /// Whether the expression is an argument, or what a lambda argument returns, of a call the sources do not resolve: a

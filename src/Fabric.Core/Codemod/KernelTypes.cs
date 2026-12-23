@@ -34,6 +34,16 @@ internal sealed class KernelTypes(CSharpCompilation compilation, string kernel)
             : null;
     }
 
+    /// <summary>What the options hold that a type is, or is made of.</summary>
+    public IEnumerable<ITypeSymbol> OptionsIn(ITypeSymbol? type) => type switch
+    {
+        IArrayTypeSymbol array => OptionsIn(array.ElementType),
+        INamedTypeSymbol named when OptionOf(named) is { } held => [held, .. OptionsIn(held)],
+        INamedTypeSymbol { IsAnonymousType: true } made => made.GetMembers().OfType<IPropertySymbol>().SelectMany(property => OptionsIn(property.Type)),
+        INamedTypeSymbol named => OptionsIn(named.ContainingType).Concat(named.TypeArguments.SelectMany(OptionsIn)),
+        _ => [],
+    };
+
     /// <summary>Whether the type is <c>Result&lt;T, TError&gt;</c>, not <c>Result&lt;T&gt;</c>.</summary>
     public bool NamesItsError(ITypeSymbol? type) => resultOfError is not null && SymbolEqualityComparer.Default.Equals(type?.OriginalDefinition, resultOfError);
 
