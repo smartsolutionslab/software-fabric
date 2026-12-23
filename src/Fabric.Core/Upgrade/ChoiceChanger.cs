@@ -102,8 +102,11 @@ public static class ChoiceChanger
 
         var hasOpenApiDocument = theirs.Files.Any(file => file.Path == UpgradeSummary.OpenApiDocument);
         var hasBaseApi = theirs.Files.Any(file => file.Path == UpgradeSummary.BaseApi);
+        var reportOnlyRules = theirs.ReportOnlyRules.Except(baseGeneration.ReportOnlyRules)
+            .Where(rule => Releases.IsBefore(GeneratorVersion.Current, rule.Release))
+            .ToList();
         var summary = module is null
-            ? UpgradeSummary.WriteChange(record.Name, changes, outcome, hasOpenApiDocument, hasBaseApi)
+            ? UpgradeSummary.WriteChange(record.Name, changes, outcome, hasOpenApiDocument, hasBaseApi, reportOnlyRules)
             : UpgradeSummary.WriteModuleChange(record.Name, module, changes, outcome, hasOpenApiDocument, hasBaseApi);
         return new UpgradeResult(summary, [])
         {

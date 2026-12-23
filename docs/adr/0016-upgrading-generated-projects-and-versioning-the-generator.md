@@ -562,8 +562,11 @@ become `changeable`, under two conditions.
     union;
   - `Option<T>` as a thin adapter over `T?`.
 
-  A generated rule counts the remaining old uses, and `fabric change` reports
-  them in its summary.
+  A generated rule counts the remaining old uses. `fabric change` names the
+  rule in its summary, with the release that fails on its findings and the
+  command that prints them, as `fabric upgrade` does (ADR-0021); it does not
+  count them itself. (Owner's decision, 2026-12-23, #921; before, this said
+  that `fabric change` reports the uses in its summary.)
 - **A codemod.** A Roslyn rewriter, shipped with the tool or as a test-only
   analyzer with a code fix, rewrites the mechanical cases:
   - `return Success(x)` to `return x`;
