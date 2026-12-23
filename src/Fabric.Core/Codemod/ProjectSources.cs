@@ -81,7 +81,9 @@ internal sealed class ProjectSources
         }
         catch (DecoderFallbackException)
         {
-            return new SourceFile(path, Encoding.Latin1.GetString(content), Editable: false);
+            // The mark of UTF-16 or UTF-32 is no UTF-8, so such a file ends up here, and is read by its mark.
+            using var reader = new StreamReader(new MemoryStream(content.ToArray()), Encoding.Latin1, detectEncodingFromByteOrderMarks: true);
+            return new SourceFile(path, reader.ReadToEnd(), Editable: false);
         }
 
         var byFabric = written.TryGetValue(path, out var original) && WithoutReturns(original) == WithoutReturns(text);

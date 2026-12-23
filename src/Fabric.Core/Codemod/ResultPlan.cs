@@ -202,8 +202,47 @@ internal sealed class ResultPlan
             return $"gives its value the type {stated.ToMinimalDisplayString(model, call.SpanStart)}.";
         }
 
-        return Syntax.TakesAnyExpression(call) ? null : "is not returned, passed or assigned.";
+        return !Syntax.TakesAnyExpression(call) ? "is not returned, passed or assigned."
+            : IsUntypedChoice(call, argument) ? "is a choice of a `?:` or `switch` that has no type stated for it, so its own type may count."
+            : null;
     }
+
+    /// <summary>
+    /// Whether the call is one of the choices of a <c>?:</c> or <c>switch</c> whose type the choices themselves decide:
+    /// <c>b ? Success(1) : (byte)2</c> is an <c>int</c>, <c>b ? 1 : (byte)2</c> a <c>byte</c>. An <c>object</c> shows which.
+    /// </summary>
+    private bool IsUntypedChoice(ExpressionSyntax call, ExpressionSyntax argument)
+    {
+        SyntaxNode whole = call;
+        var isChoice = false;
+        while (whole.Parent is ConditionalExpressionSyntax or ParenthesizedExpressionSyntax or SwitchExpressionArmSyntax)
+        {
+            isChoice |= whole.Parent is not ParenthesizedExpressionSyntax;
+            whole = whole.Parent is SwitchExpressionArmSyntax arm ? arm.Parent! : whole.Parent;
+        }
+
+        if (!isChoice)
+        {
+            return false;
+        }
+
+        var stated = Stated(whole);
+        return stated is null ||
+            (stated is { SpecialType: SpecialType.System_Object or SpecialType.System_ValueType } or { TypeKind: TypeKind.Dynamic or TypeKind.Interface or TypeKind.TypeParameter } && model.GetConstantValue(argument).HasValue);
+    }
+
+    /// <summary>The type written for the place an expression goes to, if one is.</summary>
+    private ITypeSymbol? Stated(SyntaxNode expression) => expression.Parent switch
+    {
+        EqualsValueClauseSyntax { Parent.Parent: VariableDeclarationSyntax declaration } => declaration.Type.IsVar ? null : model.GetTypeInfo(declaration.Type).Type,
+        EqualsValueClauseSyntax { Parent: PropertyDeclarationSyntax property } => model.GetTypeInfo(property.Type).Type,
+        AssignmentExpressionSyntax assignment => model.GetSymbolInfo(assignment.Left).Symbol is IDiscardSymbol ? null : model.GetTypeInfo(assignment.Left).Type,
+        ArgumentSyntax { Parent.Parent: { } called } when model.GetSymbolInfo(called).Symbol is IMethodSymbol method && !IsInferred(method, called) => model.GetTypeInfo(expression).ConvertedType,
+        _ => Returned(expression),
+    };
+
+    private static bool IsInferred(IMethodSymbol method, SyntaxNode called) =>
+        method.IsGenericMethod && called is InvocationExpressionSyntax { Expression: var name } && (name as MemberAccessExpressionSyntax)?.Name is not GenericNameSyntax && name is not GenericNameSyntax;
 
     /// <summary>
     /// Whether a value of its own type becomes the same case of the result a method returns as one of the type the call

@@ -47,6 +47,15 @@ public sealed class ProjectUsingsTests
     [Theory]
     [InlineData("<Project />", new string[0])]
     [InlineData("<Project>" + ImportsParent + "</Project>", new[] { "Shop.Kernel", "static Shop.Kernel.ResultTransition" })]
+    [InlineData("""<Project><Import Project="../Directory.Build.props" /></Project>""", new[] { "Shop.Kernel", "static Shop.Kernel.ResultTransition" })]
+    [InlineData("""<Project><Import Project="$(MSBuildThisFileDirectory)..\Directory.Build.props" /></Project>""", new[] { "Shop.Kernel", "static Shop.Kernel.ResultTransition" })]
+    [InlineData("""<Project><Import Project="$([MSBuild]::GetDirectoryNameOfFileAbove($(MSBuildThisFileDirectory).., Directory.Build.props))/Directory.Build.props" /></Project>""", new[] { "Shop.Kernel", "static Shop.Kernel.ResultTransition" })]
+    [InlineData("""<Project><Import Project="../CustomDirectory.Build.props" /></Project>""", new string[0])]
+    [InlineData("""<Project><Import Project="CustomDirectory.Build.props" /></Project>""", new string[0])]
+    [InlineData("""<Project><Import Project="../Our.Directory.Build.props" /></Project>""", new string[0])]
+    [InlineData("""<Project><Import Project="../Directory.Build.props.user" /></Project>""", new string[0])]
+    [InlineData("""<Project><Import Project="../build/Directory.Build.props" /></Project>""", new string[0])]
+    [InlineData("""<Project><Import Project="$([MSBuild]::GetPathOfFileAbove('CustomDirectory.Build.props', '$(MSBuildThisFileDirectory)../'))" /></Project>""", new string[0])]
     public void Only_the_nearest_folder_counts_unless_it_imports_the_one_above(string nearest, string[] expected)
     {
         var usings = Read([("Directory.Build.props", Root), ("src/Directory.Build.props", nearest), ("src/A/A.csproj", "<Project />")]);
