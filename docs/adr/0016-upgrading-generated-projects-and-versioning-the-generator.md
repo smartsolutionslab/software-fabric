@@ -603,7 +603,10 @@ them on #921.
 - **O4. The old API beyond the list.** `IsSuccess`, `Match`, `MapError`,
   `ToHttpResult()` on a `Result<T, ApiError>`, and `HasValue` and `Value` on a
   `T?` stay too. A `switch` on `SuccessOutcome<T>` and `FailureOutcome<TError>`
-  stays a compile error, which names each place.
+  stays a compile error, which names each place. Extended on 2026-12-23
+  (owner's decision, #921): `Match`, `Map` and `GetOrDefault` on a `T?` stay
+  too, so that old code on what a regenerated lookup answers with keeps
+  building.
 - **O5. The codemod is a command of its own in the tool,** so its diff can be
   reviewed alone; `fabric change` does not run it, and no generated project
   carries it (E4). It rewrites `Option<T>` signatures too: `o is not { } v`
@@ -651,8 +654,11 @@ and the version bump to 0.13.0-dev (#998).
   `T?` converts into it, and it keeps `Some`, `None`, `HasValue`, `Value`,
   `Match`, `Map` and `GetOrDefault`, but no `Some<T>` and `None` cases, so a
   `switch` on them is a compile error (O4). `AbsenceTransition.cs` gives a
-  `T?` of a reference type `HasValue` and `Value`, which code asks of what a
-  generated store answers with.
+  `T?` of a reference type `HasValue`, `Value`, `Match`, `Map` and
+  `GetOrDefault`, which code asks of what a generated store answers with (the
+  last three by the owner's decision of 2026-12-23, #921). `Map` still answers
+  with an `Option<T>`. `OldAbsenceApiIsReplaced` counts all five, and
+  `fabric codemod` rewrites a guard on `HasValue` and names the rest.
 - **`Option<T>` in a model's tools** (owner's decision, 2026-12-23, #921).
   Until 0.14.0 the `agent-framework` and MCP `server` packs write their JSON
   converters for `Option<T>` on `nullable` too, so a tool of code moved from

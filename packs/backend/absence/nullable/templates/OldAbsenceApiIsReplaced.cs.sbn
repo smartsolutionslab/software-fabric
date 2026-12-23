@@ -7,9 +7,10 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 
 /// <summary>
 /// What is left of the old <c>option</c> API, which fabric 0.14.0 removes: every <c>Option&lt;T&gt;</c> a source under
-/// <c>src/</c> names, by file and line, and every <c>HasValue</c> and <c>Value</c> a module asks of a <c>T?</c>, found in the
-/// compiled code, so named by type. The Kernel's own <c>Option&lt;T&gt;</c>, its JSON converters, EF Core migrations and
-/// generated files are exempt; tests are not read. <c>fabric codemod</c> rewrites what it is certain of.
+/// <c>src/</c> names, by file and line, and every member of the old API a module asks of a <c>T?</c>, <c>HasValue</c> or
+/// <c>Match</c> say, found in the compiled code, so named by type. The Kernel's own files of that API, its JSON
+/// converters, EF Core migrations and generated files are exempt; tests are not read. <c>fabric codemod</c> rewrites what it
+/// is certain of.
 /// </summary>
 public sealed class OldAbsenceApiIsReplaced : IArchitectureRule
 {
@@ -19,6 +20,7 @@ public sealed class OldAbsenceApiIsReplaced : IArchitectureRule
     private static readonly string[] WrittenByFabric =
     [
         "src/Kernel/Option.cs",
+        "src/Kernel/AbsenceTransition.cs",
         "src/BuildingBlocks/Agents/OptionJsonConverter.cs",
         "src/BuildingBlocks/Agents/OptionJsonConverterFactory.cs",
         "src/Host/Mcp/OptionJsonConverter.cs",
