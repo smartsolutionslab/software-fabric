@@ -639,13 +639,23 @@ and the version bump to 0.13.0-dev (#998).
   `ResultTransitionHttpExtensions.cs` of the `errors: result` pack, written
   only with `union`.
 - **Removing it in 0.14.0** is deleting these files, the test and the import,
-  and writing `Result<T, TError>` as the declaration of ADR-0022 D2 again.
+  and writing `Result<T, TError>` as the declaration of ADR-0022 D2 again. For
+  `nullable` it is deleting `Option.cs`, `AbsenceTransition.cs` and their tests,
+  and writing the converters of the `agent-framework` and MCP `server` packs,
+  and the code around them, on `option` alone again: they do not compile
+  without the type.
 - **Absence.** `src/Kernel/Option.cs` of the `nullable` pack is the adapter: a
   `T?` converts into it, and it keeps `Some`, `None`, `HasValue`, `Value`,
   `Match`, `Map` and `GetOrDefault`, but no `Some<T>` and `None` cases, so a
   `switch` on them is a compile error (O4). `AbsenceTransition.cs` gives a
   `T?` of a reference type `HasValue` and `Value`, which code asks of what a
   generated store answers with.
+- **`Option<T>` in a model's tools** (owner's decision, 2026-12-23, #921).
+  Until 0.14.0 the `agent-framework` and MCP `server` packs write their JSON
+  converters for `Option<T>` on `nullable` too, so a tool of code moved from
+  `option` keeps taking the value or `null` for such an argument and answering
+  with it. `OldAbsenceApiIsReplaced` exempts these files as it does the type,
+  and still names every request that has one.
 - **Two counting rules, one per pack,** since a pack touches only its own
   files: `OldResultApiIsReplaced` and `OldAbsenceApiIsReplaced`, both
   `enforced-from: 0.14.0`. The first reads the modules' compiled code and names

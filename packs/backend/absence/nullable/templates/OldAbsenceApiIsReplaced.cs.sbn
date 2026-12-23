@@ -8,14 +8,22 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// <summary>
 /// What is left of the old <c>option</c> API, which fabric 0.14.0 removes: every <c>Option&lt;T&gt;</c> a source under
 /// <c>src/</c> names, by file and line, and every <c>HasValue</c> and <c>Value</c> a module asks of a <c>T?</c>, found in the
-/// compiled code, so named by type. The Kernel's own <c>Option&lt;T&gt;</c>, EF Core migrations and generated files are
-/// exempt; tests are not read. <c>fabric codemod</c> rewrites what it is certain of.
+/// compiled code, so named by type. The Kernel's own <c>Option&lt;T&gt;</c>, its JSON converters, EF Core migrations and
+/// generated files are exempt; tests are not read. <c>fabric codemod</c> rewrites what it is certain of.
 /// </summary>
 public sealed class OldAbsenceApiIsReplaced : IArchitectureRule
 {
     private const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
-    private const string KernelsOption = "src/Kernel/Option.cs";
+    /// <summary>The API itself and what reads it as JSON for a model's tools, which fabric wrote and removes with it.</summary>
+    private static readonly string[] WrittenByFabric =
+    [
+        "src/Kernel/Option.cs",
+        "src/BuildingBlocks/Agents/OptionJsonConverter.cs",
+        "src/BuildingBlocks/Agents/OptionJsonConverterFactory.cs",
+        "src/Host/Mcp/OptionJsonConverter.cs",
+        "src/Host/Mcp/OptionJsonConverterFactory.cs",
+    ];
 
     private static readonly Dictionary<short, OpCode> OpCodesByValue = typeof(OpCodes)
         .GetFields(BindingFlags.Public | BindingFlags.Static)
@@ -49,7 +57,7 @@ public sealed class OldAbsenceApiIsReplaced : IArchitectureRule
 
     private static bool IsChecked(string path) =>
         path.StartsWith("src/", StringComparison.Ordinal)
-        && path != KernelsOption
+        && !WrittenByFabric.Contains(path, StringComparer.Ordinal)
         && !path.Contains("/Migrations/", StringComparison.Ordinal);
 
     private static IEnumerable<string> Asked(ArchitectureModel model) =>

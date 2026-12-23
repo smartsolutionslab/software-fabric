@@ -1,7 +1,8 @@
 {{~ if !object.has_key(project, "backend.result-style") ~}}
 #error A use case's tool answers with its handler's Result; backend.errors without one has no branch here yet (docs/adr/0006 of the generator).
 {{~ end ~}}
-{{~ option = project["backend.absence"] == "option" ~}}
+{{~ # Nullable absence too until fabric 0.14.0, for the Option<T> of code moved from option; then on option alone (ADR-0016 C5, #942).
+    option = project["backend.absence"] == "option" || project["backend.absence"] == "nullable" ~}}
 {{~ union = object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union" ~}}
 {{~ if option || union ~}}
 using System.Reflection;
@@ -234,7 +235,7 @@ internal sealed class UseCaseFunction : AIFunction
             TransformSchemaNode = (context, node) =>
             {
                 node = Paging(context, node);
-                if (context.PropertyInfo?.AttributeProvider is not PropertyInfo { PropertyType: var type } || !IsOption(type))
+                if (context.PropertyInfo?.AttributeProvider is not PropertyInfo { PropertyType: var type } || !OptionJsonConverterFactory.IsOption(type))
                 {
                     return node;
                 }
@@ -260,7 +261,7 @@ internal sealed class UseCaseFunction : AIFunction
     {
         if (typeInfo.Kind != JsonTypeInfoKind.Object) return;
 
-        foreach (var property in typeInfo.Properties.Where(property => IsOption(property.PropertyType)))
+        foreach (var property in typeInfo.Properties.Where(property => OptionJsonConverterFactory.IsOption(property.PropertyType)))
         {
             property.IsRequired = true;
         }
@@ -274,7 +275,7 @@ internal sealed class UseCaseFunction : AIFunction
         for (var index = 0; index < typeInfo.Properties.Count; index++)
         {
             var property = typeInfo.Properties[index];
-            if (!IsOption(property.PropertyType)) continue;
+            if (!OptionJsonConverterFactory.IsOption(property.PropertyType)) continue;
 
             var value = typeInfo.CreateJsonPropertyInfo(property.PropertyType.GetGenericArguments()[0], property.Name);
             value.AttributeProvider = property.AttributeProvider;
@@ -329,8 +330,6 @@ internal sealed class UseCaseFunction : AIFunction
             Rebase(child, optional);
         }
     }
-
-    private static bool IsOption(Type type) => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Option<>);
 
 {{~ end ~}}
     /// <summary><c>FindInvoice</c> becomes <c>find_invoice</c>.</summary>
