@@ -115,6 +115,22 @@ public sealed class CodemodCommandTests : IDisposable
     }
 
     [Fact]
+    public void An_assertion_of_the_library_the_project_records_asserts_on_the_case_the_result_holds()
+    {
+        const string test = "tests/Modules/Billing.Tests/FindInvoiceTests.cs";
+        const string old = "namespace Shop.Modules.Billing.Tests;\n\npublic static class FindInvoiceTests\n{\n    public static void Succeeds(Result<int> found)\n    {\n        found.IsSuccess.ShouldBeTrue(\"why\");\n    }\n}\n";
+        Generate("union", "nullable");
+        Write(Transition, "namespace Shop.Kernel;\n\npublic static class ResultTransition\n{\n    extension<TValue>(Result<TValue> result)\n        where TValue : notnull\n    {\n        public bool IsSuccess => result is not ApiError;\n    }\n}\n");
+        Write(test, old);
+        Git.Commit(project, "our code, from before the change");
+
+        var run = Codemod();
+
+        run.ExitCode.ShouldBe(0, run.Error);
+        Read(test).ShouldBe(old.Replace("found.IsSuccess.ShouldBeTrue(", "found.Value.ShouldBeOfType<int>(", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void A_second_run_rewrites_nothing_and_names_the_same_places()
     {
         Generate("union", "nullable");
