@@ -31,5 +31,12 @@ internal sealed class OptionGroup(string name)
     /// <summary>Keeps the options for the sake of a file that is not read.</summary>
     public void Block(OldUse unread) => blocks.Add(unread with { Reason = $"{unread.Reason} It may use the option, so `{name}` stays." });
 
+    /// <summary>Whether the line is already named for keeping the options.</summary>
+    public bool IsBlockedAt(SyntaxNode node)
+    {
+        var place = Syntax.Left(node, string.Empty);
+        return blocks.Any(block => block.Path == place.Path && block.Line == place.Line);
+    }
+
     public void Block(SyntaxNode node, string reason) => blocks.Add(Syntax.Left(node, $"`{Syntax.Shown(node)}` {reason}, so `{name}` stays."));
 }

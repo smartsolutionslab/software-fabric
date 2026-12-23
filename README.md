@@ -102,7 +102,9 @@ records those choices (ADR-0016 C5). It rewrites these shapes and no others:
 - in tests, `r.IsSuccess.ShouldBeTrue()`, its `IsFailure` and `ShouldBeFalse`
   forms and those of AwesomeAssertions assert on the case the result holds.
 
-`Result<T, ApiError>` stays. The command reads the sources under `src/` and
+`Result<T, ApiError>` stays, and so does an `Option<T>` inside another type
+where a conversion, to an `object` or an `IList`, no longer names it. The
+command reads the sources under `src/` and
 `tests/` without building them, changes no file fabric or another tool wrote,
 and names each use it leaves and why: one that needs `Option<Invoice>` itself
 keeps every `Option<Invoice>` of the project, and a rewrite that would not

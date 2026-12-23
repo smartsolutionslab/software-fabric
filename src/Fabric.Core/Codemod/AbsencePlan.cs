@@ -91,20 +91,20 @@ internal sealed class AbsencePlan
             }
         }
 
-        var escapes = new Escapes(sources.Kernel, model);
-        foreach (var node in nodes)
-        {
-            foreach (var held in escapes.From(node))
-            {
-                Group(held).Block(node, "goes on as a type that does not name the option");
-            }
-        }
-
         foreach (var pattern in nodes.OfType<PatternSyntax>())
         {
             if (sources.Kernel.OptionOf(model.GetTypeInfo(pattern).Type) is { } matched)
             {
                 Group(matched).Block(pattern, "matches the option itself");
+            }
+        }
+
+        var escapes = new Escapes(sources.Kernel, model);
+        foreach (var node in nodes)
+        {
+            foreach (var held in escapes.From(node).Where(held => !Group(held).IsBlockedAt(node)))
+            {
+                Group(held).Block(node, "goes on as a type that does not name the option");
             }
         }
 
