@@ -1,0 +1,13 @@
+namespace {{ namespace }}.Settings.Tests;
+
+/// <summary>The limits of an archive run, one level down, holding the retry limits a level further.</summary>
+public sealed class ArchiveLimits
+{
+    [System.ComponentModel.DataAnnotations.Range(1, 10_000)]
+    public int MaxRows { get; init; } = 100;
+
+    [System.ComponentModel.DataAnnotations.Range(typeof(TimeSpan), "00:00:01", "00:10:00")]
+    public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(30);
+
+    public RetryLimits Retry { get; init; } = new();
+}

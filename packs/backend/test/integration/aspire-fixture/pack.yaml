@@ -3,6 +3,11 @@ files:
   - { template: templates/Integration.Tests.csproj.sbn, target: tests/Integration.Tests/Integration.Tests.csproj }
   - { template: templates/AspireFixture.cs.sbn, target: tests/Integration.Tests/AspireFixture.cs }
   - { template: templates/HostTests.cs.sbn, target: tests/Integration.Tests/HostTests.cs }
+  # A loopback HTTP server for a test to stand in for a service with (#928); every module's tests compile tests/Fakes.
+  - { template: templates/fakes/LoopbackHttpServer.cs.sbn, target: tests/Fakes/LoopbackHttpServer.cs }
+  # The loopback HTTP server's own tests (#928).
+  - { template: templates/fakes/Fakes.Tests.csproj.sbn, target: tests/Fakes.Tests/Fakes.Tests.csproj }
+  - { template: templates/fakes/LoopbackHttpServerTests.cs.sbn, target: tests/Fakes.Tests/LoopbackHttpServerTests.cs }
 declares-slots:
   - { slot: integration-tests.parameters, description: "Statements on the testing builder (builder) giving AppHost parameters their values for the test run: builder.Configuration[\"Parameters:<name>\"] = \"...\";. Never a real secret." }
   - { slot: integration-tests.members, description: "Members of the application's fixture class, each line indented four spaces, for test-run helpers the fixture owns: a field it starts in its declaration (private readonly <Type> <name> = new();) and a property tests reach it by. The integration-tests.parameters (or .resources) statements may use such a field; integration-tests.teardown disposes of it." }
@@ -17,3 +22,4 @@ agents:
 adr: docs/adr.md
 gates:
   - { kind: unit-test, describes: "The running application: every resource healthy, every .NET project added with AddDotnetProject (none a legacy ProjectResource), the host healthy, and the gates of the chosen API, identity and tenancy options.", file: templates/HostTests.cs.sbn }
+  - { kind: unit-test, describes: "The loopback HTTP server answers through its handler on 127.0.0.1, servers started at once each bind a port of their own, and a handler's exception answers 500 and is thrown when the server is disposed unless the test took it, also when it throws after its client gave up, an IOException or a cancellation of its own included; only a cancellation by the request's own aborted token, or Kestrel's exception for the closed connection, goes unreported.", file: templates/fakes/LoopbackHttpServerTests.cs.sbn }

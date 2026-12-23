@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Settings bound from configuration and checked when the host starts (src/BuildingBlocks/Settings). -->
+  <PropertyGroup>
+    <RootNamespace>{{ namespace }}.Settings.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/BuildingBlocks/BuildingBlocks.csproj" />
+  </ItemGroup>
+
+</Project>
