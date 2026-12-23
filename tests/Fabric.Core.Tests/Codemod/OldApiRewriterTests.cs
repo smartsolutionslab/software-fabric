@@ -447,6 +447,84 @@ public sealed class OldApiRewriterTests
         rewriting.Left.ShouldContain(use => use.Path == generated.Path && use.Reason.Contains("Option<Invoice>", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("public static Option<Invoice> Read() => Option<Invoice>.None;", "object? A() => Payments.Read();")]
+    [InlineData("public static Option<Invoice> Read() => Option<Invoice>.None;", "bool A() { var found = Payments.Read(); return found.HasValue; }")]
+    [InlineData("public static Option<Invoice> Read() => Option<Invoice>.None;", "Func<object> A() => () => Payments.Read();")]
+    [InlineData("public static Option<Invoice> Read() => Option<Invoice>.None;", "Delegate A() => Payments.Read;")]
+    [InlineData("public static Option<Invoice> Read() => Option<Invoice>.None;", "void A() => Missing.Send(Payments.Read());")]
+    [InlineData("public static Option<Invoice> Read(object by) => Option<Invoice>.None;", "object? A() => Payments.Read(Missing.Current);")]
+    [InlineData("public static List<Option<Invoice>> All = [];", "object A() => Payments.All;")]
+    [InlineData("public static List<Option<Invoice>> All = [];", "void A() { foreach (object one in Payments.All) { Console.WriteLine(one); } }")]
+    [InlineData("public sealed class Items : List<Option<Invoice>>; public static Items All = [];", "System.Collections.IList A() => Payments.All;")]
+    [InlineData("public Option<Invoice> this[int i] => Option<Invoice>.None;", "object? A(Payments p) => p[0];")]
+    [InlineData("public static implicit operator Option<Invoice>(Payments all) => Option<Invoice>.None; public static int Take(Option<Invoice> one) => 1;", "int A(Payments p) => Payments.Take(p);")]
+    [InlineData("public void Deconstruct(out Option<Invoice> one, out int two) { one = Option<Invoice>.None; two = 1; }", "object? A(Payments p) { object? one; (one, _) = p; return one; }")]
+    [InlineData("public static Option<T> Find<T>(T one) where T : class => Option<T>.None;", "object? A() => Payments.Find(\"x\");")]
+    [InlineData("public static Option<Invoice> Read() => Option<Invoice>.None;", "object? A() => Missing.Of(new Payments(null!)).Read();")]
+    [InlineData("public Option<Invoice> this[int i] => Option<Invoice>.None;", "object? A() => Missing.Of(new Payments(null!))[0];")]
+    public void An_option_that_flows_into_a_file_that_is_not_editable_stays(string declared, string used)
+    {
+        var generated = new SourceFile("src/Generated.cs", $"using System; namespace Shop.Modules.Billing; class Generated {{ {used} }}", Editable: false);
+
+        var rewriting = OldApiRewriter.Rewrite(Request([Kernel, generated, File(declared)]));
+
+        rewriting.Changed.ShouldBeEmpty();
+        rewriting.Left.ShouldContain(use => use.Path == generated.Path && use.Reason.Contains("in a file this command does not change", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void An_option_that_a_file_that_is_not_editable_does_not_use_does_not_stay()
+    {
+        var generated = new SourceFile("src/Generated.cs", "namespace Shop.Modules.Billing; class Generated { int A() => Payments.Total(); object B() => Missing.Build(columns => columns.Total); }", Editable: false);
+
+        var rewriting = OldApiRewriter.Rewrite(Request([Kernel, generated, File("public static int Total() => 1; public Option<int> this[int i] => Option<int>.None; public Option<Invoice> Read() => Option<Invoice>.None;")]));
+
+        Member(rewriting).ShouldBe("public static int Total() => 1; public int? this[int i] => null; public Invoice? Read() => null;");
+        rewriting.Left.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("return Success(1);", "Success")]
+    [InlineData("return Result<int, ApiError>.Failure(new NotFound());", "Failure")]
+    [InlineData("if (r.IsFailure) return 0;", "IsFailure")]
+    [InlineData("Console.WriteLine(r?.Error);", "Error")]
+    [InlineData("return r.Match(x => x, _ => 0);", "Match")]
+    [InlineData("return r.MapError(x => x);", "MapError")]
+    [InlineData("return r is SuccessOutcome<int>;", "SuccessOutcome")]
+    [InlineData("return r is { IsSuccess: true };", "IsSuccess")]
+    [InlineData("Console.WriteLine($\"{r.IsSuccess}\");", "IsSuccess")]
+    [InlineData("#if TRACE\nif (r.IsFailure) return 0;\n#endif", "IsFailure")]
+    public void An_old_result_call_that_a_compilation_symbol_switches_off_is_named(string inactive, string name)
+    {
+        var rewriting = Rewrite($"void A()\n{{\n#if DEBUG\n{inactive}\n#endif\n}}");
+
+        rewriting.Changed.ShouldBeEmpty();
+        var line = Header.Count(letter => letter == '\n') + (inactive.StartsWith('#') ? 5 : 4);
+        rewriting.Left.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            use => use.Line.ShouldBe(line),
+            use => use.Reason.ShouldContain($"`{name}`"),
+            use => use.Reason.ShouldContain("switches off"));
+    }
+
+    [Fact]
+    public void Switched_off_code_without_the_old_api_is_not_named()
+    {
+        Rewrite("void A()\n{\n#if DEBUG\nConsole.WriteLine(\"r.IsFailure\"); // Success(1)\nError(2);\n#endif\n}").Left.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("Console.WriteLine(\"open);")]
+    [InlineData("/* open")]
+    [InlineData("Console.WriteLine(\"\"\"open);")]
+    public void A_file_whose_switched_off_code_cannot_be_read_stays_as_a_file_that_is_not_read(string inactive)
+    {
+        var rewriting = Rewrite($"Result<int> A() {{ return Success(1); }} Option<int> B() => Option<int>.None;\n#if DEBUG\n{inactive}\n#endif\n");
+
+        rewriting.Changed.ShouldBeEmpty();
+        rewriting.Left.ShouldContain(use => use.Reason.Contains("cannot be read", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void A_file_fabric_wrote_is_not_changed_and_keeps_no_option_of_the_projects()
     {
