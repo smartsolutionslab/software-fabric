@@ -20,7 +20,7 @@ public sealed class GlobalJsonSelectsTheTestingPlatform : IArchitectureRule
     {
         {{ not_null "model" }}
 
-        var path = Path.Combine(RepositoryRoot(), "global.json");
+        var path = Path.Combine(Repository.Root, "global.json");
         if (!File.Exists(path)) return [$"global.json is missing; it pins the SDK and sets test.runner to {Runner}."];
 
         JsonElement root;
@@ -50,17 +50,5 @@ public sealed class GlobalJsonSelectsTheTestingPlatform : IArchitectureRule
         }
 
         return [];
-    }
-
-    /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
-    private static string RepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "build.proj")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName ?? throw new InvalidOperationException("build.proj not found above the test output directory.");
     }
 }

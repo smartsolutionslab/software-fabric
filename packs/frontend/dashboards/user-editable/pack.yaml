@@ -91,6 +91,7 @@ files:
   - { template: templates/tests/Module/SignedInUser.cs.sbn, target: "tests/Modules/{{ module.namespace }}.Tests/SignedInUser.cs", per-module: true, when: 'module.name == "dashboards"' }
   - { template: templates/tests/Module/HiddenWidgets.cs.sbn, target: "tests/Modules/{{ module.namespace }}.Tests/HiddenWidgets.cs", per-module: true, when: 'module.name == "dashboards"' }
   - { template: templates/tests/Module/DashboardsModuleUnderTest.cs.sbn, target: "tests/Modules/{{ module.namespace }}.Tests/DashboardsModuleUnderTest.cs", per-module: true, when: 'module.name == "dashboards"' }
+  - { template: templates/tests/Module/DashboardMother.cs.sbn, target: "tests/Modules/{{ module.namespace }}.Tests/DashboardMother.cs", per-module: true, when: 'module.name == "dashboards"' }
   - { template: templates/tests/Module/SavedDashboards.cs.sbn, target: "tests/Modules/{{ module.namespace }}.Tests/SavedDashboards.cs", per-module: true, when: 'module.name == "dashboards"' }
   - { template: templates/tests/Module/DashboardTests.cs.sbn, target: "tests/Modules/{{ module.namespace }}.Tests/DashboardTests.cs", per-module: true, when: 'module.name == "dashboards" && module.values["module.style"] != "crud"' }
   - { template: templates/tests/Module/SaveDashboardTests.cs.sbn, target: "tests/Modules/{{ module.namespace }}.Tests/Commands/SaveDashboardTests.cs", per-module: true, when: 'module.name == "dashboards"' }

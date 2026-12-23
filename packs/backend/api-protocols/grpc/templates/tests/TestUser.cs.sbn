@@ -24,7 +24,9 @@ public sealed class TestUser(
             return Task.FromResult(AuthenticateResult.NoResult());
         }
 
-        var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, user)], SchemeName));
+        var name = new Claim(ClaimTypes.Name, user);
+        var identity = new ClaimsIdentity([name], SchemeName);
+        var principal = new ClaimsPrincipal(identity);
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, SchemeName)));
     }
 }

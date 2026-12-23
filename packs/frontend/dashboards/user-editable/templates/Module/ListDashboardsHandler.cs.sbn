@@ -51,16 +51,16 @@ public sealed class ListDashboardsHandler(
         }
 {{~ end ~}}
 
-        var page = await dashboards.ListAsync(
+        var (items, total, page, pageSize) = await dashboards.ListAsync(
             {{ if ddd }}DashboardOwner.From(owner){{ else }}owner{{ end }},
             query.Page,
             query.PageSize,
             cancellationToken);
         var result = new PagedResult<DashboardSummaryDto>(
-            [.. page.Items.Select(dashboard => dashboard.ToDashboardSummaryDto())],
-            page.TotalCount,
-            page.Page,
-            page.PageSize);
+            [.. items.Select(dashboard => dashboard.ToDashboardSummaryDto())],
+            total,
+            page,
+            pageSize);
         return {{ ok "PagedResult<DashboardSummaryDto>" "result" }};
     }
 }

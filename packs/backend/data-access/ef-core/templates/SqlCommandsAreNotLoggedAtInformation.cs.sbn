@@ -29,7 +29,7 @@ public sealed class SqlCommandsAreNotLoggedAtInformation : IArchitectureRule
     {
         {{ not_null "model" }}
 
-        var root = RepositoryRoot();
+        var root = Repository.Root;
         var files = Directory.EnumerateFiles(
             Path.Combine(root, "src"),
             "appsettings*.json",
@@ -168,18 +168,6 @@ public sealed class SqlCommandsAreNotLoggedAtInformation : IArchitectureRule
             .AddConfiguration(configuration)
             .AddProvider(new EnabledProvider()));
         return factory.CreateLogger(SqlCategory).IsEnabled(LogLevel.Information);
-    }
-
-    /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
-    private static string RepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "build.proj")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName ?? throw new InvalidOperationException("build.proj not found above the test output directory.");
     }
 
     /// <summary>

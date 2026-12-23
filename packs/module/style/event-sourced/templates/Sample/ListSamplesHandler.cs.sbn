@@ -20,19 +20,19 @@ public sealed class ListSamplesHandler({{ if physical }}I{{ module.namespace }}R
         {{ not_null "query" }}
 
 {{~ if physical ~}}
-        var page = await samples.ListAsync<SampleSummary, string>(
+        var (items, total, page, pageSize) = await samples.ListAsync<SampleSummary, string>(
             query.Page,
             query.PageSize,
             sample => sample.Name,
             cancellationToken);
 {{~ else ~}}
-        var page = await samples.ListAsync(query.Page, query.PageSize, cancellationToken);
+        var (items, total, page, pageSize) = await samples.ListAsync(query.Page, query.PageSize, cancellationToken);
 {{~ end ~}}
         var dtos = new PagedResult<{{ module.namespace }}SampleDto>(
-            [.. page.Items.Select(sample => sample.ToDto())],
-            page.TotalCount,
-            page.Page,
-            page.PageSize);
+            [.. items.Select(sample => sample.ToDto())],
+            total,
+            page,
+            pageSize);
         return {{ if union }}dtos{{ else if typed }}Success(dtos){{ else }}Result<PagedResult<{{ module.namespace }}SampleDto>, ApiError>.Success(dtos){{ end }};
     }
 }

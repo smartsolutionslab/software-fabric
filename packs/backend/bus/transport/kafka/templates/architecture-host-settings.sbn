@@ -1,0 +1,2 @@
+        builder.UseSetting("ConnectionStrings:messaging", "localhost:9092");{{ if project["backend.topology"] == "services" }}
+        builder.UseSetting("Messaging:ConsumerGroup", "unused");{{ end }}

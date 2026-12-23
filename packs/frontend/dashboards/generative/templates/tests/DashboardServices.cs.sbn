@@ -26,8 +26,9 @@ internal static class DashboardServices
             .Build();
         services.AddDispatcher();
         services.AddSingleton(model);
-        services.AddDashboardWidgets([new DashboardsModule()]);
-        new DashboardsModule().AddServices(services, configuration);
+        var module = new DashboardsModule();
+        services.AddDashboardWidgets([module]);
+        module.AddServices(services, configuration);
 {{~ if wolverine ~}}
         services.AddWolverine(options =>
         {
