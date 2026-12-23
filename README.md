@@ -91,8 +91,10 @@ a project another fabric wrote is upgraded first.
 Two choices change in one direction only, and only with fabric 0.13.0 (C5):
 `backend.result-style` from `typed-outcomes` to `union`, and
 `backend.absence` from `option` to `nullable`. The project's own code keeps
-building on the old API, except a `switch` or a pattern on the cases of a
-result or an option, which the compiler names. The architecture rules
+building on the old API, with two exceptions, which the compiler names: a
+`switch` or a pattern on the cases of a result or an option, and a method that
+returns a generated store's task as a `Task<Option<T>>` without awaiting it
+(CS0029), which needs an `await`. The architecture rules
 `OldResultApiIsReplaced` and `OldAbsenceApiIsReplaced` list what is left of
 the old API until fabric 0.14.0 removes it and fails on them.
 

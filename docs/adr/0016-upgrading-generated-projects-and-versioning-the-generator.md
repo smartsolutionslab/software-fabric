@@ -658,7 +658,10 @@ and the version bump to 0.13.0-dev (#998).
   `GetOrDefault`, which code asks of what a generated store answers with (the
   last three by the owner's decision of 2026-12-23, #921). `Map` still answers
   with an `Option<T>`. `OldAbsenceApiIsReplaced` counts all five, and
-  `fabric codemod` rewrites a guard on `HasValue` and names the rest.
+  `fabric codemod` rewrites a guard on `HasValue` and names the rest. Known
+  limit: a task does not convert as its value does, so a method that passes on
+  a store's `Task<T?>` as a `Task<Option<T>>` does not compile (CS0029) until
+  it awaits it.
 - **`Option<T>` in a model's tools** (owner's decision, 2026-12-23, #921).
   Until 0.14.0 the `agent-framework` and MCP `server` packs write their JSON
   converters for `Option<T>` on `nullable` too, so a tool of code moved from
