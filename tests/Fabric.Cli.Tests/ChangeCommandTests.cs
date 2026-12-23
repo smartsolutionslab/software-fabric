@@ -87,6 +87,46 @@ public sealed class ChangeCommandTests : IDisposable
     }
 
     [Fact]
+    public void A_project_moved_to_the_union_and_to_nullable_absence_is_what_a_fresh_one_is_and_keeps_an_edit_elsewhere()
+    {
+        Write("README.md", Read("README.md") + OwnNotes);
+        Git.Commit(project, "our notes");
+
+        var run = Change("--set", "backend.result-style=union", "--set", "backend.absence=nullable");
+
+        run.ExitCode.ShouldBe(0, run.Error);
+        run.Output.ShouldStartWith(
+            "changed shop's backend.result-style from typed-outcomes to union, backend.absence from option to nullable; nothing is committed.");
+        run.Output.ShouldNotContain("conflict");
+        Read("fabric.yaml").ShouldContain("\n  backend.result-style: union\n", Case.Sensitive);
+        Read("fabric.yaml").ShouldContain("\n  backend.absence: nullable\n", Case.Sensitive);
+        Read("src/Kernel/Option.cs").ShouldContain("removes it");
+
+        var fresh = Fresh("--set", "backend.result-style=union", "--set", "backend.absence=nullable");
+        fresh["README.md"] += OwnNotes;
+        Tree(project).ShouldBe(fresh);
+    }
+
+    [Theory]
+    [InlineData("backend.result-style", "typed-outcomes", "minimal")]
+    [InlineData("backend.result-style", "union", "typed-outcomes")]
+    [InlineData("backend.result-style", "minimal", "union")]
+    [InlineData("backend.absence", "nullable", "option")]
+    public void A_change_the_catalog_lists_no_transition_for_is_refused_and_the_project_left_untouched(string dimension, string from, string to)
+    {
+        var other = Path.Combine(root, "other");
+        New(other, "--set", $"{dimension}={from}").ExitCode.ShouldBe(0);
+        Git.Run(other, "init", "-q");
+        Git.Commit(other, "generate");
+
+        var run = CliRun.Of(["change", "--project", other, "--set", $"{dimension}={to}", "--catalog", Paths.RepositoryCatalog, "--packs", Paths.RepositoryPacks]);
+
+        run.ExitCode.ShouldBe(1);
+        run.Error.ShouldContain($"{dimension} cannot change from {from} to {to}: the catalog lists no such transition (ADR-0016 C5).");
+        Git.Run(other, "status", "--porcelain", "--untracked-files=all").ShouldBeEmpty();
+    }
+
+    [Fact]
     public void A_dimension_the_catalog_does_not_mark_changeable_is_refused_by_name_and_the_project_left_untouched()
     {
         var head = Git.Run(project, "rev-parse", "HEAD");
