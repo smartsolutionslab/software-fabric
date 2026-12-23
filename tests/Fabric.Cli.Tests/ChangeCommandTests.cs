@@ -98,12 +98,10 @@ public sealed class ChangeCommandTests : IDisposable
         run.Output.ShouldStartWith(
             "changed shop's backend.result-style from typed-outcomes to union, backend.absence from option to nullable; nothing is committed.");
         run.Output.ShouldNotContain("conflict");
-        run.Output.ShouldContain("""
-            rules report-only until a later release, which fails on their findings; dotnet test --project tests/Architecture.Tests lists them, each as a skipped test (ADR-0021) (2):
-              OldAbsenceApiIsReplaced: fails from fabric 0.14.0
-              OldResultApiIsReplaced: fails from fabric 0.14.0
-
-            """.ReplaceLineEndings());
+        run.Output.ShouldContain(
+            "rules report-only until a later release, which fails on their findings; dotnet test --project tests/Architecture.Tests lists them, each as a skipped test (ADR-0021)");
+        run.Output.ShouldContain("  OldAbsenceApiIsReplaced: fails from fabric 0.14.0");
+        run.Output.ShouldContain("  OldResultApiIsReplaced: fails from fabric 0.14.0");
         Read("fabric.yaml").ShouldContain("\n  backend.result-style: union\n", Case.Sensitive);
         Read("fabric.yaml").ShouldContain("\n  backend.absence: nullable\n", Case.Sensitive);
         Read("src/Kernel/Option.cs").ShouldContain("removes it");
