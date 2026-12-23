@@ -637,9 +637,12 @@ and the version bump to 0.13.0-dev (#998).
   cast, `(Result<TAnswer>)answer`.
 - **The HTTP answers** of a `Result<T, ApiError>` are
   `ResultTransitionHttpExtensions.cs` of the `errors: result` pack, written
-  only with `union`.
-- **Removing it in 0.14.0** is deleting these files, the test and the import,
-  and writing `Result<T, TError>` as the declaration of ADR-0022 D2 again. For
+  only with `union`. The gRPC reply, `ToGrpcReply`, is
+  `ResultTransitionGrpcExtensions.cs` of the `grpc` pack, on the same
+  condition (owner's decision, 2026-12-23, #921).
+- **Removing it in 0.14.0** is deleting these files, the HTTP and the gRPC one
+  among them, the tests and the import, and writing `Result<T, TError>` as the
+  declaration of ADR-0022 D2 again. For
   `nullable` it is deleting `Option.cs`, `AbsenceTransition.cs` and their tests,
   and writing the converters of the `agent-framework` and MCP `server` packs,
   and the code around them, on `option` alone again: they do not compile
@@ -661,7 +664,9 @@ and the version bump to 0.13.0-dev (#998).
   `enforced-from: 0.14.0`. The first reads the modules' compiled code and names
   the type and the member; the second also names each `Option<T>` in the
   sources by file and line. Neither reads tests, where the compiler names what
-  is left once the API is gone. O3's two findings are theirs now:
+  is left once the API is gone. Known limit: the first does not count a handler
+  that implements `HandleAsync` explicitly, for its interface alone, and no
+  other rule names it. O3's two findings are theirs now:
   `HandlersReturnResults` accepts a `Result<T, ApiError>`, and
   `AbsenceIsANullableReference` fails only on an `Option<T>` a project
   declares itself.

@@ -13,7 +13,7 @@ public sealed class OldResultApiIsReplaced : IArchitectureRule
 {
     private const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
-    private static readonly string[] OldTypes = ["{{ namespace }}.Kernel.ResultTransition", "Microsoft.AspNetCore.Http.ResultTransitionHttpExtensions"];
+    private static readonly string[] OldTypes = ["{{ namespace }}.Kernel.ResultTransition", "Microsoft.AspNetCore.Http.ResultTransitionHttpExtensions", "Grpc.Core.ResultTransitionGrpcExtensions"];
 
     private static readonly string[] OldMembers = ["get_IsSuccess", "get_IsFailure", "get_Value", "get_Error", "Success", "Failure", "Match", "MapError"];
 
