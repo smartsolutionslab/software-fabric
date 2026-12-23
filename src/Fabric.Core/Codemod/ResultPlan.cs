@@ -106,7 +106,8 @@ internal sealed class ResultPlan
                 continue;
             }
 
-            if (!sources.AreApart(value, error))
+            // A Result<T> asks the same question itself, so only one that names its error may know better.
+            if (sources.Kernel.NamesItsError(model.GetTypeInfo(access.Expression).Type) ? !sources.AreApart(value, error) : !sources.AreDistinct(value, error))
             {
                 left.Add(Syntax.Left(access, $"`{Syntax.Shown(access)}`: `{Syntax.Shown(name)} is {error.ToMinimalDisplayString(model, access.SpanStart)}` could be either case, since a {value.ToMinimalDisplayString(model, access.SpanStart)} may be one too."));
                 continue;
@@ -209,7 +210,7 @@ internal sealed class ResultPlan
     /// gives it. Anywhere else, the type given may choose an overload or infer a type.
     /// </summary>
     private bool IsTheSameCase(SyntaxNode call, ITypeSymbol own, ITypeSymbol given) =>
-        Returned(call) is { } returned && sources.Kernel.ResultOf(returned) is var (value, error) && sources.AreApart(value, error) &&
+        Returned(call) is { } returned && sources.Kernel.ResultOf(returned) is var (value, error) && sources.AreDistinct(value, error) &&
         sources.IsOne(own, given) && sources.IsOne(given, value) != sources.IsOne(given, error) &&
         sources.IsOne(own, value) == sources.IsOne(given, value) && sources.IsOne(own, error) == sources.IsOne(given, error);
 
@@ -228,7 +229,7 @@ internal sealed class ResultPlan
         }
 
         var (own, other) = method.Name == "Success" ? (value, error) : (error, value);
-        return sources.IsOne(type, own) && sources.AreApart(value, error) && !sources.IsOne(type, other)
+        return sources.IsOne(type, own) && sources.AreDistinct(value, error) && !sources.IsOne(type, other)
             ? null
             : "holds a value that could be either case of the result.";
     }

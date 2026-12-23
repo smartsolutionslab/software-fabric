@@ -32,6 +32,8 @@ public sealed class OldApiRewriterTests
 
         """;
 
+    private const string Shapes = "interface IShape; class Shape : IShape; sealed class Square : Shape; interface IProblem;";
+
     [Theory]
     // return Success(x), return Failure(e)
     [InlineData("Result<int> A() { return Success(1); }", "Result<int> A() { return 1; }")]
@@ -234,7 +236,8 @@ public sealed class OldApiRewriterTests
     [InlineData("shouldly", "static Task<Result<Guid, ApiError>> Get(object by) => Task.FromResult<Result<Guid, ApiError>>(Guid.Empty); async Task A() { var r = await Get(Package.Current); r.IsSuccess.ShouldBeTrue(); (await Get(Package.Current)).IsSuccess.ShouldBeTrue(); }", "static Task<Result<Guid, ApiError>> Get(object by) => Task.FromResult<Result<Guid, ApiError>>(Guid.Empty); async Task A() { var r = await Get(Package.Current); (r is Guid).ShouldBeTrue(); ((await Get(Package.Current)) is Guid).ShouldBeTrue(); }")]
     // on a result of one type, whose Value is what it holds
     [InlineData("shouldly", "void A() { Find(true).IsSuccess.ShouldBeTrue(); }", "void A() { Find(true).Value.ShouldBeOfType<Invoice>(); }")]
-    [InlineData("shouldly", "void A(Result<IReadOnlyList<int>> r) { r.IsSuccess.ShouldBeTrue(\"why\"); }", "void A(Result<IReadOnlyList<int>> r) { r.Value.ShouldBeAssignableTo<IReadOnlyList<int>>(\"why\"); }")]
+    [InlineData("shouldly", "void A(Result<List<int>> r) { r.IsSuccess.ShouldBeTrue(\"why\"); }", "void A(Result<List<int>> r) { r.Value.ShouldBeAssignableTo<List<int>>(\"why\"); }")]
+    [InlineData("shouldly", "void A(Result<IReadOnlyList<int>> r) { r.IsFailure.ShouldBeTrue(\"why\"); }", "void A(Result<IReadOnlyList<int>> r) { r.Value.ShouldBeAssignableTo<ApiError>(\"why\"); }")]
     [InlineData("shouldly", "void A(Result<int> r) { r.IsSuccess.ShouldBeFalse(\"why\"); }", "void A(Result<int> r) { r.Value.ShouldBeAssignableTo<ApiError>(\"why\"); }")]
     // AwesomeAssertions
     [InlineData("awesome-assertions", "void A(Result<Invoice, ApiError> r) { r.IsFailure.Should().BeTrue(because: \"why\"); }", "void A(Result<Invoice, ApiError> r) { (r is ApiError).Should().BeTrue(because: \"why\"); }")]
@@ -377,6 +380,102 @@ public sealed class OldApiRewriterTests
         var rewriting = OldApiRewriter.Rewrite(request with { GlobalUsings = [.. request.GlobalUsings, "Shop.Errors"] });
 
         Member(rewriting).ShouldBe("int A(Result<int, Shop.Errors.CustomError> r) { if (r is Shop.Errors.CustomError) return 0; return 1; }");
+    }
+
+    [Fact]
+    public void A_using_of_another_namespace_block_does_not_shorten_a_name()
+    {
+        var errors = new SourceFile("src/Errors.cs", "namespace Shop.Errors; public sealed class Gone { }", Editable: true);
+        const string old = "namespace Shop.One { using Shop.Errors; class A { } } namespace Shop.Two { class B { int Run(Result<int, Shop.Errors.Gone> r) { if (r.IsFailure) return 0; return 1; } } }";
+        var used = new SourceFile("src/Two.cs", old, Editable: true) { CertainUsings = ["Shop.Kernel"] };
+
+        var rewriting = OldApiRewriter.Rewrite(Request([Kernel, errors, used]) with { GlobalUsings = ["Shop.Kernel", "Shop.Errors"] });
+
+        rewriting.Changed.ShouldHaveSingleItem().Text.ShouldBe(old.Replace("r.IsFailure", "r is Shop.Errors.Gone", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_using_of_the_enclosing_namespace_block_shortens_a_name()
+    {
+        var errors = new SourceFile("src/Errors.cs", "namespace Shop.Errors; public sealed class Gone { }", Editable: true);
+        const string old = "namespace Shop.Two { using Shop.Errors; class B { int Run(Result<int, Gone> r) { if (r.IsFailure) return 0; return 1; } } }";
+        var used = new SourceFile("src/Two.cs", old, Editable: true) { CertainUsings = ["Shop.Kernel"] };
+
+        var rewriting = OldApiRewriter.Rewrite(Request([Kernel, errors, used]) with { GlobalUsings = ["Shop.Kernel"] });
+
+        rewriting.Changed.ShouldHaveSingleItem().Text.ShouldBe(old.Replace("r.IsFailure", "r is Gone", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_type_of_the_Kernel_is_named_in_full_where_the_file_does_not_import_it()
+    {
+        const string old = "namespace Shop.Two { class B { int Run(Shop.Kernel.Result<int, Shop.Kernel.DomainError> r) { if (r.IsFailure) return 0; return 1; } } }";
+        var used = new SourceFile("src/Two.cs", old, Editable: true) { CertainUsings = [] };
+        var kernel = Kernel with { Text = Kernel.Text.Replace("public T Value =>", "public bool IsFailure => held is TError; public T Value =>", StringComparison.Ordinal) };
+
+        var rewriting = OldApiRewriter.Rewrite(Request([kernel, used]));
+
+        rewriting.Changed.ShouldHaveSingleItem().Text.ShouldBe(old.Replace("r.IsFailure", "r is Shop.Kernel.DomainError", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("class Node<T> : List<Node<T[]>>;", "int? A(Node<int> n, int? o) => o;", null)]
+    [InlineData("class Node<T> : List<Option<Node<T[]>>>;", null, "never end")]
+    public async Task A_type_whose_bases_never_end_does_not_end_the_run(string node, string? expected, string? reason)
+    {
+        var file = File("Option<int> A(Node<int> n, Option<int> o) => o; " + node);
+
+        var run = Task.Run(() => OldApiRewriter.Rewrite(Request([Kernel, file])), TestContext.Current.CancellationToken);
+        var rewriting = await run.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+
+        if (expected is not null)
+        {
+            Member(rewriting).ShouldBe($"{expected} {node}");
+        }
+        else
+        {
+            rewriting.Changed.ShouldBeEmpty();
+            rewriting.Left.ShouldContain(use => use.Path == Path && use.Reason.Contains(reason!, StringComparison.Ordinal));
+        }
+    }
+
+    [Theory]
+    [InlineData("IShape", "DomainError")]
+    [InlineData("IReadOnlyList<int>", "DomainError")]
+    [InlineData("Shape", "IProblem")]
+    [InlineData("IShape", "IProblem")]
+    [InlineData("IShape[]", "IProblem[]")]
+    public void A_guard_stays_where_a_value_may_be_an_error_too(string value, string error)
+    {
+        var rewriting = Rewrite($"int A(Result<{value}, {error}> r) {{ if (r.IsFailure) return 0; return 1; }} {Shapes}");
+
+        rewriting.Changed.ShouldBeEmpty();
+        rewriting.Left.ShouldHaveSingleItem().Reason.ShouldContain("could be either case");
+    }
+
+    [Theory]
+    [InlineData("Shape", "DomainError")]
+    [InlineData("Square", "IProblem")]
+    [InlineData("int", "IProblem")]
+    [InlineData("string[]", "DomainError")]
+    public void A_guard_is_rewritten_where_no_value_can_be_an_error(string value, string error) =>
+        Member(Rewrite($"int A(Result<{value}, {error}> r) {{ if (r.IsFailure) return 0; return 1; }} {Shapes}"))
+            .ShouldBe($"int A(Result<{value}, {error}> r) {{ if (r is {error}) return 0; return 1; }} {Shapes}");
+
+    [Fact]
+    public void A_guard_on_a_union_asks_what_IsFailure_asked_whatever_the_value_may_be() =>
+        Member(Rewrite($"int A(Result<IShape> r) {{ if (r.IsFailure) return 0; return 1; }} {Shapes}"))
+            .ShouldBe($"int A(Result<IShape> r) {{ if (r is ApiError) return 0; return 1; }} {Shapes}");
+
+    [Theory]
+    [InlineData("Result<IShape>")]
+    [InlineData("Result<IShape, DomainError>")]
+    public void An_assertion_that_a_result_succeeded_stays_where_its_value_may_be_an_error_too(string result)
+    {
+        var rewriting = OldApiRewriter.Rewrite(Asserting("shouldly", $"void A({result} r) {{ r.IsSuccess.ShouldBeTrue(); }} {Shapes}"));
+
+        rewriting.Changed.ShouldBeEmpty();
+        rewriting.Left.ShouldHaveSingleItem().Reason.ShouldContain("r.IsSuccess");
     }
 
     [Theory]

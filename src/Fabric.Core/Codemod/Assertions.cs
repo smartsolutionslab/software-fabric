@@ -17,16 +17,22 @@ internal sealed class Assertions(SourceSet sources, SemanticModel model)
     public IReadOnlyList<TextChange>? On(MemberAccessExpressionSyntax asked)
     {
         if (Verb(asked) is not { } verb || HoldsComment(asked, verb) ||
-            sources.Kernel.ResultOf(KnownTypes.Of(model, asked.Expression)) is not var (value, error) || !sources.AreApart(value, error) || !IsNamed(value))
+            sources.Kernel.ResultOf(KnownTypes.Of(model, asked.Expression)) is not var (value, error) || !sources.AreDistinct(value, error) || !IsNamed(value))
         {
             return null;
         }
 
         var name = verb.Identifier.ValueText;
         var succeeded = (asked.Name.Identifier.ValueText == "IsSuccess") == name.EndsWith("True", StringComparison.Ordinal);
+        var namesItsError = sources.Kernel.NamesItsError(KnownTypes.Of(model, asked.Expression));
+        if ((succeeded || namesItsError) && !sources.AreApart(value, error))
+        {
+            return null;
+        }
+
         var held = sources.Name(model, succeeded ? value : error, asked.SpanStart);
         var prefix = name[..name.LastIndexOf("Be", StringComparison.Ordinal)];
-        if (sources.Kernel.NamesItsError(KnownTypes.Of(model, asked.Expression)))
+        if (namesItsError)
         {
             return
             [

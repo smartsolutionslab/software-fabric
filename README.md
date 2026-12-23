@@ -119,6 +119,16 @@ keeps every `Option<Invoice>` of the project, and a rewrite that would not
 compile is taken back. It needs a clean working tree and commits nothing, so
 its diff can be reviewed alone; a second run changes nothing.
 
+A guard on a `Result<T, TError>` is rewritten only where no object can be both a
+value and an error: two unrelated classes, or a struct or sealed class that does
+not implement the other's interface. A `Result<IReadOnlyList<Line>, DomainError>`
+keeps its `IsFailure`, since a subclass of `DomainError` might implement the
+interface. One case answers differently after the rewrite: a `default` result,
+which nothing made with a value or an error, holds neither. Its `IsFailure` was
+true, and `r is DomainError` is false for it. The codemod cannot see such a
+result, so look for `default` and for arrays and fields of results never
+assigned before you run it.
+
 `fabric matrix` writes the pairwise matrix (ADR-0003): full choice sets
 without a profile, each one's `choices` ready for `fabric new --choices`,
 that together contain every pair of options with a pack that some valid
