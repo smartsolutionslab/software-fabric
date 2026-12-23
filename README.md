@@ -134,6 +134,10 @@ Known limits, all rare. Look for them before you run it:
 - `r.IsFailure` is taken for fabric's. A project that declares an extension
   property `IsFailure` of its own, which comes first, gets its guards rewritten
   as if it did not, and they may then answer differently.
+- `Option<int>.Some(x)`, where `x` is a struct that converts to `int` and to
+  `int?` in two ways of its own, becomes `x` and takes the other conversion.
+- Local variables whose initializers name each other, `var a = b; var b = a;`,
+  which do not compile, keep the command from ending. Build before you run it.
 - How a result or an option looks at run time, to serialization or reflection,
   is not checked, nor is a global using that a package brings.
 
