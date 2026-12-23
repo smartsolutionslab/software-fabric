@@ -10,7 +10,7 @@ public sealed class AuthorizationCodes(TimeProvider time)
 {
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(1);
 
-    private readonly ConcurrentDictionary<string, PendingCode> pending = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, PendingCode> pending = [with(StringComparer.Ordinal)];
 
     public string Issue(
         string user,

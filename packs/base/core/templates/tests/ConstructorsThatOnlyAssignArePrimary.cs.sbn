@@ -26,7 +26,7 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
         {{ not_null "model" }}
 
         var trees = Sources.All;
-        var projects = new Dictionary<string, string>(StringComparer.Ordinal);
+        Dictionary<string, string> projects = [with(StringComparer.Ordinal)];
         var parts = trees
             .SelectMany(tree => tree.GetRoot().DescendantNodes().OfType<TypeDeclarationSyntax>())
             .ToLookup(type => Key(type, projects), StringComparer.Ordinal);

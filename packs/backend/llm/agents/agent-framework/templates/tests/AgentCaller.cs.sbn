@@ -75,7 +75,7 @@ public sealed class AgentCaller : IDisposable
     /// An endpoint that sends <typeparamref name="TRequest"/>, as <c>.Sends&lt;TRequest&gt;()</c> marks it: it requires
     /// the named policies, or a signed-in user alone when none is named.
     /// </summary>
-    public static Endpoint Sending<TRequest>(params string[] policies)
+    public static Endpoint Sending<TRequest>(params ReadOnlySpan<string> policies)
         where TRequest : class
     {
         var endpoint = Endpoint<TRequest>();

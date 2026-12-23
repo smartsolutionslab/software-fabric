@@ -113,7 +113,7 @@ public sealed class NoSentinelStandsForAbsence : IArchitectureRule
     /// <summary>Whether the expression names one of the types, written plainly (<c>Guid</c>) or qualified (<c>System.Guid</c>).</summary>
     private static bool IsNamed(
         ExpressionSyntax expression,
-        params string[] names) =>
+        params ReadOnlySpan<string> names) =>
         expression switch
         {
             PredefinedTypeSyntax predefined => names.Contains(predefined.Keyword.ValueText),

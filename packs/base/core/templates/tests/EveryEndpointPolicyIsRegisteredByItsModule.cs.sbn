@@ -74,9 +74,13 @@ public sealed class EveryEndpointPolicyIsRegisteredByItsModule : IArchitectureRu
                     violations.Add($"{Name(endpoint)} requires the policy {policy}, which the module {owner} does not register.");
                 }
 
-                violations.AddRange(policies
-                    .Where(other => other.Key != owner && other.Value.GetPolicy(policy) is not null)
-                    .Select(other => $"{Name(endpoint)} requires the policy {policy}, which the module {other.Key} registers too; name a module's policies <module>.<permission>."));
+                foreach (var (module, registered) in policies)
+                {
+                    if (module != owner && registered.GetPolicy(policy) is not null)
+                    {
+                        violations.Add($"{Name(endpoint)} requires the policy {policy}, which the module {module} registers too; name a module's policies <module>.<permission>.");
+                    }
+                }
             }
         }
 
