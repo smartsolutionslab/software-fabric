@@ -170,6 +170,30 @@ public sealed class CodemodCommandTests : IDisposable
         File.ReadAllText(outside).ShouldBe(Old.Replace("FindInvoice", "Outside", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("utf-16")]
+    [InlineData("utf-16BE")]
+    [InlineData("utf-32")]
+    public void What_a_file_in_another_encoding_declares_counts_and_the_file_stays_as_it_is(string encoding)
+    {
+        const string declares = "src/Modules/Billing/Billing.Application/FindInvoice.Own.cs";
+        const string calls = "using static Shop.Kernel.ResultTransition;\n\nnamespace Shop.Modules.Billing.Application;\n\npublic static partial class FindInvoice\n{\n    public static object Run() => Success(1);\n}\n";
+        var written = Encoding.GetEncoding(encoding);
+        byte[] bytes = [.. written.GetPreamble(), .. written.GetBytes("namespace Shop.Modules.Billing.Application;\n\npublic static partial class FindInvoice\n{\n    private static object Success(int value) => -value;\n}\n")];
+        Generate("union", "nullable");
+        Write(Transition, OldApi);
+        Write(FindInvoice, calls);
+        Write(declares, string.Empty);
+        File.WriteAllBytes(Path.Combine(project, declares), bytes);
+        Git.Commit(project, "our code, from before the change");
+
+        var run = Codemod();
+
+        run.ExitCode.ShouldBe(0, run.Error);
+        Read(FindInvoice).ShouldBe(calls);
+        File.ReadAllBytes(Path.Combine(project, declares)).ShouldBe(bytes);
+    }
+
     [Fact]
     public void A_project_nobody_edited_has_nothing_to_rewrite_and_nothing_left()
     {
