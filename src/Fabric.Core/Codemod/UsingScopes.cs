@@ -60,16 +60,20 @@ internal static partial class UsingScopes
             var alone = compile(scope.First().Usings, trees);
             foreach (var (path, _) in scope)
             {
-                if (Bindings.FirstDifference(sources, alone, path) is { } token)
+                if (SourceSet.Guarded(path, () => InDoubt(sources, alone, path)) is { } doubt)
                 {
-                    var line = token.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
-                    unread.Add(path, new OldUse(path, line, $"`{token.Text}` means something else, or may, with the global usings of the file's own project, so the file stays as it is."));
+                    unread.Add(path, doubt);
                 }
             }
         }
 
         return unread;
     }
+
+    private static OldUse? InDoubt(SourceSet sources, SourceSet alone, string path) =>
+        Bindings.FirstDifference(sources, alone, path) is { } token
+            ? new OldUse(path, token.GetLocation().GetLineSpan().StartLinePosition.Line + 1, $"`{token.Text}` means something else, or may, with the global usings of the file's own project, so the file stays as it is.")
+            : null;
 
     /// <summary>Whether the file has something of the old API, by its names alone.</summary>
     public static bool MayUseOldApi(SyntaxTree tree) => tree.GetRoot().DescendantTokens().Any(token => OldNames.Contains(token.ValueText));

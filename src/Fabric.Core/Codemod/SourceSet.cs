@@ -93,13 +93,19 @@ internal sealed class SourceSet
     public SyntaxTree Tree(string path) => Trees[Index(path)];
 
     /// <summary>Reads a file, or says why it is left where reading it fails: one file must not end the run.</summary>
-    public OldUse? Attempt(string path, Action read)
+    public OldUse? Attempt(string path, Action read) => Guarded(path, () =>
+    {
+        entering(path);
+        read();
+        return null;
+    });
+
+    /// <summary>What <paramref name="read"/> finds in a file, or that it failed there.</summary>
+    public static OldUse? Guarded(string path, Func<OldUse?> read)
     {
         try
         {
-            entering(path);
-            read();
-            return null;
+            return read();
         }
         catch (Exception failure) when (failure is not OutOfMemoryException)
         {

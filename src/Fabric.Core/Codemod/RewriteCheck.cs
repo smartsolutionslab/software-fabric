@@ -36,12 +36,12 @@ internal sealed class RewriteCheck(SourceSet sources)
         var problems = isLocal ? null : after.Problems().ToLookup(PathOf, StringComparer.Ordinal);
         return
         [
-            .. trees.AsParallel().AsOrdered().Select(tree =>
+            .. trees.AsParallel().AsOrdered().Select(tree => SourceSet.Guarded(tree.FilePath, () =>
             {
                 var path = tree.FilePath;
                 var before = isLocal ? ofFile.GetOrAdd(path, _ => sources.Problems(path)) : all.Value[path];
                 return NewProblem(before, problems?[path] ?? after.Problems(path), moves[path]) ?? bindings.FirstChanged(tree, after, moves);
-            }).OfType<OldUse>(),
+            })).OfType<OldUse>(),
         ];
     }
 
