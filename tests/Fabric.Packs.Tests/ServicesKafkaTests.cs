@@ -115,17 +115,18 @@ public sealed class ServicesKafkaTests
     }
 
     [Fact]
-    public void With_services_every_architecture_rule_that_builds_a_service_host_gives_it_a_consumer_group()
+    public void With_services_the_hosts_architecture_rules_build_get_a_consumer_group()
     {
         var files = WithModules(Services, "billing", "shipping");
 
-        var rules = files.Where(file => file.Key.StartsWith("tests/Architecture.Tests/Rules/", StringComparison.Ordinal)
-            && file.Value.Contains("UseSetting(\"ConnectionStrings:messaging\"", StringComparison.Ordinal)).ToList();
-        rules.ShouldNotBeEmpty();
-        foreach (var (path, content) in rules)
-        {
-            content.ShouldContain("builder.UseSetting(\"Messaging:ConsumerGroup\", \"unused\");", customMessage: $"{path} builds a service host, which fails without Messaging:ConsumerGroup.");
-        }
+        // Every host a rule builds is configured by MappedHosts.Configure (#926), the rules themselves set nothing.
+        var mapped = files["tests/Architecture.Tests/MappedHosts.cs"];
+        mapped.ShouldContain("builder.UseSetting(\"ConnectionStrings:messaging\", \"localhost:9092\");");
+        mapped.ShouldContain("builder.UseSetting(\"Messaging:ConsumerGroup\", \"unused\");", customMessage: "a service host fails without Messaging:ConsumerGroup.");
+        files.Where(file => file.Key.StartsWith("tests/Architecture.Tests/Rules/", StringComparison.Ordinal)
+                && file.Value.Contains("UseSetting(", StringComparison.Ordinal))
+            .Select(file => file.Key)
+            .ShouldBeEmpty("a rule's host takes its settings from MappedHosts.Configure");
     }
 
     [Fact]

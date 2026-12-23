@@ -46,7 +46,7 @@ public sealed class WidgetCatalogBuilder
         {{ not_blank "title" }}
         {{ not_null "query" }}
 
-        widgets.Add(new WidgetDefinition(
+        var widget = new WidgetDefinition(
             $"{Module}.{key}",
             title,
             WidgetKind.Chart,
@@ -69,7 +69,8 @@ public sealed class WidgetCatalogBuilder
                     chart => Result<WidgetData, ApiError>.Success(new WidgetData(WidgetKind.Chart, chart, null)),
                     Result<WidgetData, ApiError>.Failure);
 {{~ end ~}}
-            }));
+            });
+        widgets.Add(widget);
         return this;
     }
 
@@ -97,7 +98,7 @@ public sealed class WidgetCatalogBuilder
         List<string> columns = [.. JsonSerializerOptions.Web.GetTypeInfo<TRow>().Properties
             .Where(property => property.Get is not null)
             .Select(property => property.Name)];
-        widgets.Add(new WidgetDefinition(
+        var widget = new WidgetDefinition(
             $"{Module}.{key}",
             title,
             WidgetKind.Table,
@@ -115,35 +116,29 @@ public sealed class WidgetCatalogBuilder
                 return answer switch
                 {
                     ApiError error => error,
-                    PagedResult<TRow> rows => new WidgetData(
-                        WidgetKind.Table,
-                        null,
-                        new WidgetTable(
-                            columns,
-                            [.. rows.Items.Select(row => JsonSerializer.SerializeToElement(
-                                row,
-                                JsonSerializerOptions.Web))],
-                            rows.TotalCount,
-                            rows.Page,
-                            rows.PageSize)),
+                    PagedResult<TRow> rows => TableOf(columns, rows),
                 };
 {{~ else ~}}
                 return answer.Match(
-                    rows => Result<WidgetData, ApiError>.Success(new WidgetData(
-                        WidgetKind.Table,
-                        null,
-                        new WidgetTable(
-                            columns,
-                            [.. rows.Items.Select(row => JsonSerializer.SerializeToElement(
-                                row,
-                                JsonSerializerOptions.Web))],
-                            rows.TotalCount,
-                            rows.Page,
-                            rows.PageSize))),
+                    rows => Result<WidgetData, ApiError>.Success(TableOf(columns, rows)),
                     Result<WidgetData, ApiError>.Failure);
 {{~ end ~}}
-            }));
+            });
+        widgets.Add(widget);
         return this;
+    }
+
+    private static WidgetData TableOf<TRow>(
+        IReadOnlyList<string> columns,
+        PagedResult<TRow> rows)
+    {
+        var table = new WidgetTable(
+            columns,
+            [.. rows.Items.Select(row => JsonSerializer.SerializeToElement(row, JsonSerializerOptions.Web))],
+            rows.TotalCount,
+            rows.Page,
+            rows.PageSize);
+        return new WidgetData(WidgetKind.Table, null, table);
     }
 {{~ if policies && option ~}}
 

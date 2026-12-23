@@ -50,5 +50,5 @@ public sealed record BlobName
 
     public override string ToString() => Value;
 
-    private static bool IsSegment(string segment) => segment.Length > 0 && segment != "." && segment != "..";
+    private static bool IsSegment(string segment) => segment is not ("" or "." or "..");
 }

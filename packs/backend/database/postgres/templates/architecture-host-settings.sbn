@@ -1,0 +1,1 @@
+        builder.UseSetting("ConnectionStrings:database", "Host=localhost;Database=unused");
