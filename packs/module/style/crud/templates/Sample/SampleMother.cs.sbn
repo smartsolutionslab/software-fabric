@@ -1,0 +1,9 @@
+using {{ namespace }}.Modules.{{ module.namespace }}.Application.Commands.CreateSample;
+
+namespace {{ namespace }}.Modules.{{ module.namespace }}.Tests.Samples;
+
+/// <summary>The module's object mother: what its tests build more than once, each from a method named after what it makes.</summary>
+internal static class SampleMother
+{
+    public static CreateSample CreateSample(string name) => new(name);
+}

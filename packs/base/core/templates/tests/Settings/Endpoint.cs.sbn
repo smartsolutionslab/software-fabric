@@ -1,0 +1,8 @@
+namespace {{ namespace }}.Settings.Tests;
+
+/// <summary>A record the binder builds through its constructor, with a value of its own beside it.</summary>
+public sealed record Endpoint(string Name)
+{
+    [System.ComponentModel.DataAnnotations.Range(1, 100)]
+    public int Limit { get; init; } = 10;
+}

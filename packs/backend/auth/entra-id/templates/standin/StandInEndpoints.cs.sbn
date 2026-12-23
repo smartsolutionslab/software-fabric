@@ -166,12 +166,13 @@ public static class StandInEndpoints
                     return Error("invalid_request");
                 }
 
-                return Results.Json(new Dictionary<string, object>(StringComparer.Ordinal)
+                Dictionary<string, object> issued = new(StringComparer.Ordinal)
                 {
                     ["access_token"] = issuer.IssueForApplication(authority, directory, application, TokenLifetime),
                     ["token_type"] = "Bearer",
                     ["expires_in"] = (int)TokenLifetime.TotalSeconds,
-                });
+                };
+                return Results.Json(issued);
 {{~ end ~}}
             default:
                 return Error("unsupported_grant_type");

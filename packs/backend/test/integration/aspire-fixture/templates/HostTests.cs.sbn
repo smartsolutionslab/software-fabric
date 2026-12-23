@@ -183,13 +183,14 @@ public class HostTests(AspireFixture aspire)
         CancellationToken cancellationToken)
     {
         var password = aspire.App.Services.GetRequiredService<DistributedApplicationModel>().Resources.OfType<ParameterResource>().Single(parameter => parameter.Name == "keycloak-password");
-        using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        Dictionary<string, string> fields = new()
         {
             ["grant_type"] = "password",
             ["client_id"] = "admin-cli",
             ["username"] = "admin",
             ["password"] = await password.GetValueAsync(cancellationToken) ?? string.Empty,
-        });
+        };
+        using var form = new FormUrlEncodedContent(fields);
         using var response = await identity.PostAsync(
             new Uri(
                 "/realms/master/protocol/openid-connect/token",

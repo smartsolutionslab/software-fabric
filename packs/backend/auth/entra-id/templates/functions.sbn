@@ -18,13 +18,14 @@ var provider = await identity.GetFromJsonAsync<ProviderMetadata>(new Uri(` + app
     "identity",
     "http"), "/organizations/v2.0/.well-known/openid-configuration"))
     ?? throw new InvalidOperationException("The stand-in published no metadata.");
-using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+Dictionary<string, string> fields = new()
 {
     ["grant_type"] = "password",
     ["client_id"] = "` + name + `-web",
     ["username"] = ` + user + `,
     ["password"] = ` + user + `,
-});
+};
+using var form = new FormUrlEncodedContent(fields);
 using var response = await identity.PostAsync(provider.TokenEndpoint, form);
 response.EnsureSuccessStatusCode();
 var token = await response.Content.ReadFromJsonAsync<TokenResponse>()
@@ -52,14 +53,15 @@ private async Task<Token> ShortLivedTokenAsync(
         "identity",
         "http"), "/organizations/v2.0/.well-known/openid-configuration"), cancellationToken)
         ?? throw new InvalidOperationException("The stand-in published no metadata.");
-    using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+    Dictionary<string, string> fields = new()
     {
         ["grant_type"] = "password",
         ["client_id"] = "` + name + `-web",
         ["username"] = user,
         ["password"] = user,
         ["lifetime"] = lifespan.ToString(CultureInfo.InvariantCulture),
-    });
+    };
+    using var form = new FormUrlEncodedContent(fields);
     using var response = await identity.PostAsync(provider.TokenEndpoint, form, cancellationToken);
     response.EnsureSuccessStatusCode();
     return await response.Content.ReadFromJsonAsync<Token>(cancellationToken)

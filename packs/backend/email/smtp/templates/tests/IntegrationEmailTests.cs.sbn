@@ -42,14 +42,13 @@ public class EmailTests({{ integration_fixture }})
     private MailKitEmailSender Sender(bool allowUnencrypted)
     {
         var smtp = {{ running_application }}.GetEndpoint("mailpit", "smtp");
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["ConnectionStrings:mail"] = $"smtp://{smtp.Host}:{smtp.Port}",
-                ["Email:SenderAddress"] = "noreply@example.com",
-                ["Email:AllowUnencryptedSmtp"] = allowUnencrypted ? "true" : "false",
-            })
-            .Build();
+        Dictionary<string, string?> settings = new()
+        {
+            ["ConnectionStrings:mail"] = $"smtp://{smtp.Host}:{smtp.Port}",
+            ["Email:SenderAddress"] = "noreply@example.com",
+            ["Email:AllowUnencryptedSmtp"] = allowUnencrypted ? "true" : "false",
+        };
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         return new MailKitEmailSender(SmtpSettings.From(configuration));
     }
 

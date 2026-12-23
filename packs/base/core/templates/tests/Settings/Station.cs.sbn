@@ -1,0 +1,10 @@
+namespace {{ namespace }}.Settings.Tests;
+
+/// <summary>
+/// A record the binder builds through its constructor, holding a gateway its initialiser made: the binder binds into
+/// that gateway as it is, so it never reads a host for it.
+/// </summary>
+public sealed record Station(string Name)
+{
+    public Gateway Relay { get; init; } = new("relay.local");
+}

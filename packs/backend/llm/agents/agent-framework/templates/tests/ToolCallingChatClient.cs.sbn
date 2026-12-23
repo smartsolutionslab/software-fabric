@@ -34,7 +34,7 @@ public sealed class ToolCallingChatClient(
         if (!tools.Contains(toolName)) return Answer($"No tool {toolName} was offered.");
 
         var call = new FunctionCallContent("call-1", toolName, new Dictionary<string, object?>(arguments));
-        return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, [call])));
+        return Answer(new ChatMessage(ChatRole.Assistant, [call]));
     }
 
     public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
@@ -62,8 +62,9 @@ public sealed class ToolCallingChatClient(
     {
     }
 
-    private static Task<ChatResponse> Answer(string text) =>
-        Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, text)));
+    private static Task<ChatResponse> Answer(string text) => Answer(new ChatMessage(ChatRole.Assistant, text));
+
+    private static Task<ChatResponse> Answer(ChatMessage message) => Task.FromResult(new ChatResponse(message));
 
     /// <summary>A text result as the text itself, any other JSON as written, anything else as its string.</summary>
     private static string? Text(object? result) => result switch

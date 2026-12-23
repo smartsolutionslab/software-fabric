@@ -12,13 +12,14 @@ func unstarted_host_environment
 end
 func test_user_token(app, user)
   ret `using var identity = new HttpClient { BaseAddress = ` + app + `.GetEndpoint("keycloak", "http") };
-using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+Dictionary<string, string> fields = new()
 {
     ["grant_type"] = "password",
     ["client_id"] = "` + name + `-web",
     ["username"] = ` + user + `,
     ["password"] = ` + user + `,
-});
+};
+using var form = new FormUrlEncodedContent(fields);
 using var response = await identity.PostAsync(
     new Uri(
         "/realms/` + name + `/protocol/openid-connect/token",
@@ -65,13 +66,14 @@ if (created.StatusCode != HttpStatusCode.Conflict)
     created.EnsureSuccessStatusCode();
 }
 
-using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+Dictionary<string, string> fields = new()
 {
     ["grant_type"] = "password",
     ["client_id"] = ShortLivedClient,
     ["username"] = ` + user + `,
     ["password"] = ` + user + `,
-});
+};
+using var form = new FormUrlEncodedContent(fields);
 using var response = await identity.PostAsync(new Uri(
     "/realms/` + name + `/protocol/openid-connect/token",
     UriKind.Relative), form, cancellationToken);
@@ -86,13 +88,14 @@ private static async Task<string> AdminTokenAsync(
     HttpClient identity,
     CancellationToken cancellationToken)
 {
-    using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+    Dictionary<string, string> fields = new()
     {
         ["grant_type"] = "password",
         ["client_id"] = "admin-cli",
         ["username"] = "admin",
         ["password"] = "admin",
-    });
+    };
+    using var form = new FormUrlEncodedContent(fields);
     using var response = await identity.PostAsync(
         new Uri(
             "/realms/master/protocol/openid-connect/token",
@@ -110,13 +113,14 @@ private async Task<string> AdminTokenAsync(
     CancellationToken cancellationToken)
 {
     var password = ` + app + `.Services.GetRequiredService<DistributedApplicationModel>().Resources.OfType<ParameterResource>().Single(parameter => parameter.Name == "keycloak-password");
-    using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+    Dictionary<string, string> fields = new()
     {
         ["grant_type"] = "password",
         ["client_id"] = "admin-cli",
         ["username"] = "admin",
         ["password"] = await password.GetValueAsync(cancellationToken) ?? string.Empty,
-    });
+    };
+    using var form = new FormUrlEncodedContent(fields);
     using var response = await identity.PostAsync(
         new Uri(
             "/realms/master/protocol/openid-connect/token",

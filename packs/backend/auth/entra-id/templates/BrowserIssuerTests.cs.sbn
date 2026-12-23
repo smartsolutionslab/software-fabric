@@ -26,13 +26,14 @@ public class BrowserIssuerTests({{ integration_fixture }})
             new Uri(https, "/organizations/v2.0/.well-known/openid-configuration"),
             {{ test_cancellation_token }})
             ?? throw new InvalidOperationException("The stand-in published no metadata.");
-        using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        Dictionary<string, string> fields = new()
         {
             ["grant_type"] = "password",
             ["client_id"] = "{{ name }}-web",
             ["username"] = "developer",
             ["password"] = "developer",
-        });
+        };
+        using var form = new FormUrlEncodedContent(fields);
         using var issued = await identity.PostAsync(
             metadata.TokenEndpoint,
             form,

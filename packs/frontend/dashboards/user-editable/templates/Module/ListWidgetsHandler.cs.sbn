@@ -47,10 +47,11 @@ public sealed class ListWidgetsHandler(
         }
 
         List<WidgetDescriptionDto> items = [.. visible.Skip(query.Page.Skip(query.PageSize)).Take(query.PageSize.Value).Select(widget => widget.ToDto())];
-        return {{ ok "PagedResult<WidgetDescriptionDto>" "new PagedResult<WidgetDescriptionDto>(
+        var page = new PagedResult<WidgetDescriptionDto>(
             items,
             visible.Count,
             query.Page.Value,
-            query.PageSize.Value)" }};
+            query.PageSize.Value);
+        return {{ ok "PagedResult<WidgetDescriptionDto>" "page" }};
     }
 }

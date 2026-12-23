@@ -118,7 +118,8 @@ public sealed class TenantVectorIndexTests({{ database_fixture }}) : {{ test_lif
         await using (var crowd = indexed.CreateCommand($"INSERT INTO {VectorTables.Table(SampleTenantShelfDbContext.Schema)} (tenant_id, key, content, embedding) SELECT 'tenant-crowd', 'book-' || number, 'book', $1 FROM generate_series(1, 5000) number"))
         {
             var book = await generator.GenerateVectorAsync("book", cancellationToken: cancellationToken);
-            crowd.Parameters.Add(new Npgsql.NpgsqlParameter { Value = new Pgvector.Vector(book) });
+            var embedding = new Npgsql.NpgsqlParameter { Value = new Pgvector.Vector(book) };
+            crowd.Parameters.Add(embedding);
             await crowd.ExecuteNonQueryAsync(cancellationToken);
         }
 

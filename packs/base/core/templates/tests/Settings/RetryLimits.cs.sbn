@@ -1,0 +1,11 @@
+namespace {{ namespace }}.Settings.Tests;
+
+/// <summary>How often and how far apart an archive run retries, two levels below the section.</summary>
+public sealed class RetryLimits
+{
+    [System.ComponentModel.DataAnnotations.Range(1, 10)]
+    public int Attempts { get; init; } = 3;
+
+    [System.ComponentModel.DataAnnotations.Range(typeof(TimeSpan), "00:00:01", "00:01:00")]
+    public TimeSpan Delay { get; init; } = TimeSpan.FromSeconds(1);
+}

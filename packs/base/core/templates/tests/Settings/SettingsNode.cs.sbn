@@ -1,0 +1,17 @@
+namespace {{ namespace }}.Settings.Tests;
+
+/// <summary>
+/// A tree of settings: a node holds nodes of its own type, so a type repeats at every level and the configuration alone
+/// says where the tree ends.
+/// </summary>
+public sealed class SettingsNode
+{
+    public string Label { get; init; } = "node";
+
+    [System.ComponentModel.DataAnnotations.Range(1, 100)]
+    public int Limit { get; init; } = 10;
+
+    public SettingsNode? Child { get; init; }
+
+    public List<SettingsNode> Branches { get; init; } = [];
+}
