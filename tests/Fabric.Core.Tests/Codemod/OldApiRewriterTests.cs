@@ -80,6 +80,7 @@ public sealed class OldApiRewriterTests
     [InlineData("int A(List<Option<int>>? o) { if (o is null || o == null) return 0; foreach (var one in o) { if (one.HasValue) return o.Count; } return 0; }", "int A(List<int?>? o) { if (o is null || o == null) return 0; foreach (var one in o) { if (one.HasValue) return o.Count; } return 0; }")]
     [InlineData("int A((Option<int>, int) o) { var (one, two) = o; return one.HasValue ? two : 0; }", "int A((int?, int) o) { var (one, two) = o; return one.HasValue ? two : 0; }")]
     [InlineData("static List<Option<int>> Make() => []; Func<IEnumerable<Option<int>>> A() => Make;", "static List<int?> Make() => []; Func<IEnumerable<int?>> A() => Make;")]
+    [InlineData("List<Option<int>> A(Items o) => o; sealed class Items : List<Option<int>>;", "List<int?> A(Items o) => o; sealed class Items : List<int?>;")]
     [InlineData("Option<TItem> A<TItem>(List<TItem> all) where TItem : class => all.Count == 0 ? Option<TItem>.None : Option<TItem>.Some(all[0]);", "TItem? A<TItem>(List<TItem> all) where TItem : class => all.Count == 0 ? null : all[0];")]
     public void Rewrites_what_the_sources_decide(string old, string expected)
     {
@@ -173,6 +174,11 @@ public sealed class OldApiRewriterTests
     [InlineData("string? A((Option<int>, int) o) => o.ToString();", "`Option<int>` stays")]
     [InlineData("int A(List<Option<int>> o) => o.Count(); } static class Any { public static int Count(this System.Collections.IEnumerable all) => 1;", "`Option<int>` stays")]
     [InlineData("object A(Option<int> o) => new { o };", "`Option<int>` stays")]
+    [InlineData("bool A() { System.Collections.IList xs = new Items { Option<int>.None }; return xs[0] is null; } sealed class Items : List<Option<int>>;", "`Option<int>` stays")]
+    [InlineData("object A(List<Items> o) => o; sealed class Items : List<Option<int>>;", "`Option<int>` stays")]
+    [InlineData("object A<T>(T o) where T : Items => o; class Items : List<Option<int>>;", "`Option<int>` stays")]
+    [InlineData("object? A(Items o) => First(o); static object? First<T>(T o) where T : System.Collections.IList => o[0]; sealed class Items : List<Option<int>>;", "`Option<int>` stays")]
+    [InlineData("object A(Node o) => o; sealed class Node : List<Option<int>>, IEquatable<Node> { public bool Equals(Node? other) => false; }", "`Option<int>` stays")]
     // what a call gives that this command cannot read whole
     [InlineData("static Task<Option<int>> Get(object by) => Task.FromResult(Option<int>.None); async Task<int> A() { var o = await Get(Package.Current); return o.Match(some => some, () => 0); }", "a call this command cannot read whole")]
     [InlineData("static Task<Option<Name>> Get(object by) => Task.FromResult(Option<Name>.None); async Task<string> A() { var o = await Get(Package.Current); return o.Value.Value; } sealed record Name(string Value);", "a call this command cannot read whole")]
@@ -335,6 +341,37 @@ public sealed class OldApiRewriterTests
 
         rewriting.Changed.ShouldBeEmpty();
         rewriting.Left.ShouldContain(use => use.Path == other.Path && use.Reason.Contains("Option<Invoice>", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("public Option<Invoice> this[int i] => Option<Invoice>.None;", "int A() => new Payments(null!)[0].Match(some => some.Total, () => 0);")]
+    [InlineData("public static implicit operator Option<Invoice>(Payments all) => Option<Invoice>.None;", "int A(object o) => Pick(new Payments(null!));")]
+    [InlineData("public static Option<Invoice> operator !(Payments all) => Option<Invoice>.None;", "int A() => (!new Payments(null!)).Match(some => some.Total, () => 0);")]
+    [InlineData("public delegate Option<Invoice> Finder(); public Finder Found = null!;", "int A() => new Payments(null!).Found().Match(some => some.Total, () => 0);")]
+    [InlineData("public sealed class All : List<Option<Invoice>>; public All Found = null!;", "int A() => new Payments(null!).Found[0].Match(some => some.Total, () => 0);")]
+    [InlineData("public IEnumerator<Option<Invoice>> GetEnumerator() => null!;", "void A() { foreach (var one in new Payments(null!)) one.Match(some => some.Total, () => 0); }")]
+    [InlineData("public void Deconstruct(out Option<Invoice> one, out int two) { one = Option<Invoice>.None; two = 1; }", "void A() { var (found, _) = new Payments(null!); found.Match(some => some.Total, () => 0); }")]
+    [InlineData("public sealed record Pair(Option<Invoice> One, int Two); public Pair Found = null!;", "void A() { var (some, _) = new Payments(null!).Found; some.Match(one => one.Total, () => 0); }")]
+    public void Options_stay_that_switched_off_code_of_another_file_reaches_without_a_name(string declared, string inactive)
+    {
+        var other = new SourceFile("src/Third.cs", $"namespace Shop.Modules.Billing;\n#if DEBUG\nclass Third {{ {inactive} }}\n#endif\n", Editable: true);
+
+        var rewriting = OldApiRewriter.Rewrite(Request([Kernel, other, File(declared)]));
+
+        rewriting.Changed.ShouldBeEmpty();
+        rewriting.Left.ShouldContain(use => use.Path == other.Path && use.Reason.Contains("Option<Invoice>", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void An_error_type_a_using_of_another_project_imports_is_named_in_full()
+    {
+        var error = new SourceFile("src/Errors.cs", "namespace Shop.Errors; public sealed record CustomError(string Code);", Editable: true);
+        var used = File("int A(Result<int, Shop.Errors.CustomError> r) { if (r.IsFailure) return 0; return 1; }") with { CertainUsings = ["System", "System.Collections.Generic", "System.Threading.Tasks", "Shop.Kernel", "static Shop.Kernel.ResultTransition"] };
+        var request = Request([Kernel, error, used]);
+
+        var rewriting = OldApiRewriter.Rewrite(request with { GlobalUsings = [.. request.GlobalUsings, "Shop.Errors"] });
+
+        Member(rewriting).ShouldBe("int A(Result<int, Shop.Errors.CustomError> r) { if (r is Shop.Errors.CustomError) return 0; return 1; }");
     }
 
     [Theory]
