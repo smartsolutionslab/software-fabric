@@ -166,7 +166,7 @@ internal sealed class AbsencePlan
         var named = Syntax.TypesHeldBy("Option", code);
         var isUnclear = !named.All(name => groups.Any(group => IsCalled(group.Key, name)));
         return groups
-            .Where(group => used.Contains(group.Key) || isUnclear || named.Any(name => IsCalled(group.Key, name)) || words.Overlaps(group.Value.Declared))
+            .Where(group => used.Contains(group.Key) || isUnclear || named.Any(name => IsCalled(group.Key, name)) || words.Overlaps(group.Value.Declared) || group.Value.IsReachedUnnamed)
             .Select(group => group.Value);
     }
 
@@ -227,6 +227,7 @@ internal sealed class AbsencePlan
         }
 
         group.Declared.UnionWith(Syntax.DeclaredWith(whole));
+        group.IsReachedUnnamed |= Syntax.IsReachedUnnamed(whole);
         if (Syntax.IsNamed(whole))
         {
             group.Block(whole.Parent!.Parent!.Parent!, "names the type itself");

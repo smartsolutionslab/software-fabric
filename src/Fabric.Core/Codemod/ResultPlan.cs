@@ -136,7 +136,7 @@ internal sealed class ResultPlan
 
     private void MatchFailure(MemberAccessExpressionSyntax condition, IdentifierNameSyntax result, MemberAccessExpressionSyntax[] reads, ITypeSymbol error)
     {
-        var pattern = $"{result.Identifier.Text} is {error.ToMinimalDisplayString(model, condition.SpanStart)}";
+        var pattern = $"{result.Identifier.Text} is {sources.Name(model, error, condition.SpanStart)}";
         if (reads.Length > 0)
         {
             var name = names.Take(condition, "error", $"{result.Identifier.ValueText}Error");

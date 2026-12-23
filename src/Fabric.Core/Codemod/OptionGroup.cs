@@ -17,6 +17,9 @@ internal sealed class OptionGroup(string name)
     /// <summary>The names of what is declared with the option, by which code reaches it without naming it.</summary>
     public HashSet<string> Declared { get; } = [];
 
+    /// <summary>Whether code may reach one without naming a declaration, as through an indexer or a <c>foreach</c>.</summary>
+    public bool IsReachedUnnamed { get; set; }
+
     public IReadOnlyList<OldUse> Blocks => blocks;
 
     public void Add(SyntaxNode node, IReadOnlyList<TextChange> changes) => edits.AddRange(changes.Select(change => (node.SyntaxTree.FilePath, change)));

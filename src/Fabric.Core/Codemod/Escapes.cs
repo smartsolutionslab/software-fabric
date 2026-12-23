@@ -33,7 +33,7 @@ internal sealed class Escapes(KernelTypes kernel, SemanticModel model)
             return Lost(Taken(model.GetDeconstructionInfo(taken), right), [model.GetTypeInfo(taken.Left).Type]);
         }
 
-        return kernel.OptionsIn(type).Any() ? OfValue(expression, type, info.ConvertedType) : [];
+        return kernel.OptionsIn(type).Count > 0 ? OfValue(expression, type, info.ConvertedType) : [];
     }
 
     private IEnumerable<ITypeSymbol> OfValue(ExpressionSyntax expression, ITypeSymbol type, ITypeSymbol? converted)

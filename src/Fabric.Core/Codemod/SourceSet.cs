@@ -12,6 +12,8 @@ namespace Fabric.Core.Codemod;
 /// </summary>
 internal sealed class SourceSet
 {
+    private static readonly SymbolDisplayFormat Full = SymbolDisplayFormat.CSharpErrorMessageFormat.RemoveMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
+
     private static readonly CSharpParseOptions ParseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
 
     private static readonly Lazy<ImmutableArray<MetadataReference>> Runtime = new(ReadRuntime);
@@ -132,7 +134,7 @@ internal sealed class SourceSet
         !IsOne(value, error) && !IsOne(error, value);
 
     /// <summary>The namespaces whose types surely need no qualifier at a place: its own, and those of the usings that surely apply.</summary>
-    public IReadOnlySet<string> NamespacesIn(SyntaxTree tree, int position)
+    private HashSet<string> NamespacesIn(SyntaxTree tree, int position)
     {
         HashSet<string> names = [Kernel.Namespace, .. files[Index(tree.FilePath)].CertainUsings ?? compilation.SyntaxTrees[0].GetCompilationUnitRoot().Usings.Select(Syntax.Directive)];
         names.UnionWith(tree.GetRoot().DescendantNodes(node => node is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax).OfType<UsingDirectiveSyntax>().Select(Syntax.Directive));
@@ -143,6 +145,20 @@ internal sealed class SourceSet
 
         return names;
     }
+
+    /// <summary>The type as short as the usings that surely apply to the file allow.</summary>
+    public string Name(SemanticModel model, ITypeSymbol type, int position)
+    {
+        var usings = NamespacesIn(model.SyntaxTree, position);
+        return Spaces(type).All(usings.Contains) ? type.ToMinimalDisplayString(model, position) : type.ToDisplayString(Full);
+    }
+
+    private static IEnumerable<string> Spaces(ITypeSymbol type) => type switch
+    {
+        IArrayTypeSymbol array => Spaces(array.ElementType),
+        INamedTypeSymbol { SpecialType: SpecialType.None } named => named.TypeArguments.SelectMany(Spaces).Prepend(named.ContainingNamespace.ToDisplayString()),
+        _ => [],
+    };
 
     /// <summary>These sources with the units' edits made.</summary>
     public SourceSet With(IReadOnlyList<RewriteUnit> units)

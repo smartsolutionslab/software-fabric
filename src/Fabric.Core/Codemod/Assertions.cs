@@ -13,8 +13,6 @@ namespace Fabric.Core.Codemod;
 /// </summary>
 internal sealed class Assertions(SourceSet sources, SemanticModel model)
 {
-    private static readonly SymbolDisplayFormat Full = SymbolDisplayFormat.CSharpErrorMessageFormat.RemoveMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
-
     /// <summary>The edits for an assertion on <paramref name="asked"/>, the read of <c>IsSuccess</c> or <c>IsFailure</c>, or nothing for any other code.</summary>
     public IReadOnlyList<TextChange>? On(MemberAccessExpressionSyntax asked)
     {
@@ -26,7 +24,7 @@ internal sealed class Assertions(SourceSet sources, SemanticModel model)
 
         var name = verb.Identifier.ValueText;
         var succeeded = (asked.Name.Identifier.ValueText == "IsSuccess") == name.EndsWith("True", StringComparison.Ordinal);
-        var held = Name(succeeded ? value : error, asked.SpanStart);
+        var held = sources.Name(model, succeeded ? value : error, asked.SpanStart);
         var prefix = name[..name.LastIndexOf("Be", StringComparison.Ordinal)];
         if (sources.Kernel.NamesItsError(KnownTypes.Of(model, asked.Expression)))
         {
@@ -79,19 +77,5 @@ internal sealed class Assertions(SourceSet sources, SemanticModel model)
         INamedTypeSymbol { IsTupleType: false, IsAnonymousType: false, TypeKind: TypeKind.Class or TypeKind.Struct or TypeKind.Enum or TypeKind.Interface or TypeKind.Delegate } named =>
             sources.Kernel.OptionOf(named) is null && named.TypeArguments.All(IsNamed),
         _ => false,
-    };
-
-    /// <summary>The type as short as the usings that surely apply to the file allow.</summary>
-    private string Name(ITypeSymbol type, int position)
-    {
-        var usings = sources.NamespacesIn(model.SyntaxTree, position);
-        return Spaces(type).All(usings.Contains) ? type.ToMinimalDisplayString(model, position) : type.ToDisplayString(Full);
-    }
-
-    private static IEnumerable<string> Spaces(ITypeSymbol type) => type switch
-    {
-        IArrayTypeSymbol array => Spaces(array.ElementType),
-        INamedTypeSymbol { SpecialType: SpecialType.None } named => named.TypeArguments.SelectMany(Spaces).Prepend(named.ContainingNamespace.ToDisplayString()),
-        _ => [],
     };
 }

@@ -111,6 +111,29 @@ internal static class Syntax
         }
     }
 
+    /// <summary>
+    /// Whether code may come by what a declaration with the type in its signature gives without naming the declaration: an
+    /// indexer, an operator, a delegate, the elements of a type that lists the type as a base, a deconstruction, a
+    /// <c>foreach</c> or an <c>await</c>.
+    /// </summary>
+    public static bool IsReachedUnnamed(SyntaxNode type)
+    {
+        foreach (var ancestor in type.Ancestors().TakeWhile(ancestor => ancestor is not (StatementSyntax or ArrowExpressionClauseSyntax)))
+        {
+            switch (ancestor)
+            {
+                case BaseListSyntax or TypeParameterConstraintClauseSyntax or ParameterListSyntax { Parent: RecordDeclarationSyntax }:
+                    return true;
+                case MemberDeclarationSyntax member:
+                    return member is IndexerDeclarationSyntax or OperatorDeclarationSyntax or ConversionOperatorDeclarationSyntax or DelegateDeclarationSyntax
+                        or MethodDeclarationSyntax { Identifier.ValueText: "Deconstruct" or "GetEnumerator" or "GetAsyncEnumerator" or "GetAwaiter" or "GetResult" }
+                        or PropertyDeclarationSyntax { Identifier.ValueText: "Current" };
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Whether any expression may stand where <paramref name="expression"/> stands, without parentheses.</summary>
     public static bool TakesAnyExpression(SyntaxNode expression) => expression.Parent switch
     {

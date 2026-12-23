@@ -14,6 +14,8 @@ internal sealed class KernelTypes(CSharpCompilation compilation, string kernel)
 
     private readonly INamedTypeSymbol? option = compilation.GetTypeByMetadataName($"{kernel}.Option`1");
 
+    private readonly Dictionary<ITypeSymbol, IReadOnlyList<ITypeSymbol>> optionsIn = new(SymbolEqualityComparer.Default);
+
     public string Namespace => kernel;
 
     /// <summary>The value and error types of a result, or nothing for any other type.</summary>
@@ -34,15 +36,49 @@ internal sealed class KernelTypes(CSharpCompilation compilation, string kernel)
             : null;
     }
 
-    /// <summary>What the options hold that a type is, or is made of.</summary>
-    public IEnumerable<ITypeSymbol> OptionsIn(ITypeSymbol? type) => type switch
+    /// <summary>What the options hold that a type is, or is made of: its arguments, and those of the bases a type of the sources has.</summary>
+    public IReadOnlyList<ITypeSymbol> OptionsIn(ITypeSymbol? type)
     {
-        IArrayTypeSymbol array => OptionsIn(array.ElementType),
-        INamedTypeSymbol named when OptionOf(named) is { } held => [held, .. OptionsIn(held)],
-        INamedTypeSymbol { IsAnonymousType: true } made => made.GetMembers().OfType<IPropertySymbol>().SelectMany(property => OptionsIn(property.Type)),
-        INamedTypeSymbol named => OptionsIn(named.ContainingType).Concat(named.TypeArguments.SelectMany(OptionsIn)),
-        _ => [],
-    };
+        if (type is null)
+        {
+            return [];
+        }
+
+        if (!optionsIn.TryGetValue(type, out var options))
+        {
+            optionsIn[type] = options = [.. OptionsIn(type, new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default))];
+        }
+
+        return options;
+    }
+
+    /// <summary>A type may hold itself through a base, as in <c>Node : List&lt;Option&lt;Node&gt;&gt;</c>, so one that is being read holds nothing more.</summary>
+    private List<ITypeSymbol> OptionsIn(ITypeSymbol? type, HashSet<ITypeSymbol> reading)
+    {
+        if (type is null || !reading.Add(type))
+        {
+            return [];
+        }
+
+        IEnumerable<ITypeSymbol> All(IEnumerable<ITypeSymbol?> types) => types.SelectMany(one => OptionsIn(one, reading));
+        List<ITypeSymbol> options = type switch
+        {
+            IArrayTypeSymbol array => OptionsIn(array.ElementType, reading),
+            ITypeParameterSymbol parameter => [.. All(parameter.ConstraintTypes)],
+            INamedTypeSymbol named when OptionOf(named) is { } held => [held, .. OptionsIn(held, reading)],
+            INamedTypeSymbol { IsAnonymousType: true } made => [.. All(made.GetMembers().OfType<IPropertySymbol>().Select(property => property.Type))],
+            INamedTypeSymbol named => [.. All(named.TypeArguments.Prepend(named.ContainingType))],
+            _ => [],
+        };
+        if (type is INamedTypeSymbol && type.Locations.Any(location => location.IsInSource) && OptionOf(type) is null)
+        {
+            var inherited = All(type.AllInterfaces.Append(type.BaseType)).Where(held => !options.Contains(held, SymbolEqualityComparer.Default));
+            options.AddRange(inherited.ToHashSet<ITypeSymbol>(SymbolEqualityComparer.Default));
+        }
+
+        reading.Remove(type);
+        return options;
+    }
 
     /// <summary>Whether the type is <c>Result&lt;T, TError&gt;</c>, not <c>Result&lt;T&gt;</c>.</summary>
     public bool NamesItsError(ITypeSymbol? type) => resultOfError is not null && SymbolEqualityComparer.Default.Equals(type?.OriginalDefinition, resultOfError);
