@@ -128,16 +128,40 @@ internal sealed class SourceSet
         return conversion.IsImplicit && (conversion.IsIdentity || conversion.IsReference || conversion.IsBoxing);
     }
 
-    /// <summary>Whether a value can never be matched as the error, nor an error as the value: both known, neither the other's base.</summary>
+    /// <summary>
+    /// Whether no object can be both a value and an error, so that <c>is</c> tells the two apart as the result does. Two
+    /// types that a third may derive from, an interface and another type that is not sealed, do not count, nor does what a
+    /// package's base may bring.
+    /// </summary>
     public bool AreApart(ITypeSymbol value, ITypeSymbol error) =>
+        AreDistinct(value, error) && !MayMeet(value, error) && !MayMeet(error, value) && !MayInherit(value, error) && !MayInherit(error, value);
+
+    /// <summary>Whether an expression of either type converts to that case of a result alone: both known, neither the other's base.</summary>
+    public bool AreDistinct(ITypeSymbol value, ITypeSymbol error) =>
         value.TypeKind is not (TypeKind.Error or TypeKind.TypeParameter) && error.TypeKind is not (TypeKind.Error or TypeKind.TypeParameter) &&
         !IsOne(value, error) && !IsOne(error, value);
 
-    /// <summary>The namespaces whose types surely need no qualifier at a place: its own, and those of the usings that surely apply.</summary>
+    /// <summary>Whether two distinct types may have an object in common: arrays and delegates of one kind may through their variance.</summary>
+    private static bool MayMeet(ITypeSymbol type, ITypeSymbol other) => type.TypeKind switch
+    {
+        TypeKind.Interface => other is IArrayTypeSymbol || !(other.IsValueType || other.IsSealed),
+        TypeKind.Array => other is IArrayTypeSymbol,
+        TypeKind.Delegate => SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, other.OriginalDefinition),
+        _ => false,
+    };
+
+    /// <summary>Whether a base that is not read may make the type one of the other, which a package cannot do with a type of the sources.</summary>
+    private static bool MayInherit(ITypeSymbol type, ITypeSymbol other) =>
+        !other.Locations.Any(location => location.IsInSource) &&
+        (KernelTypes.HasUnknownBase(type) || type.AllInterfaces.Any(contract => contract.TypeKind == TypeKind.Error));
+
+    /// <summary>The namespaces whose types surely need no qualifier at a place: its own, and those of the usings that surely apply there.</summary>
     private HashSet<string> NamespacesIn(SyntaxTree tree, int position)
     {
-        HashSet<string> names = [Kernel.Namespace, .. files[Index(tree.FilePath)].CertainUsings ?? compilation.SyntaxTrees[0].GetCompilationUnitRoot().Usings.Select(Syntax.Directive)];
-        names.UnionWith(tree.GetRoot().DescendantNodes(node => node is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax).OfType<UsingDirectiveSyntax>().Select(Syntax.Directive));
+        HashSet<string> names = [.. files[Index(tree.FilePath)].CertainUsings ?? compilation.SyntaxTrees[0].GetCompilationUnitRoot().Usings.Select(Syntax.Directive)];
+        var root = tree.GetCompilationUnitRoot();
+        var blocks = root.FindToken(position).Parent!.AncestorsAndSelf().OfType<BaseNamespaceDeclarationSyntax>();
+        names.UnionWith(root.Usings.Concat(blocks.SelectMany(block => block.Usings)).Select(Syntax.Directive));
         for (var space = Model(tree).GetEnclosingSymbol(position)?.ContainingNamespace; space is { IsGlobalNamespace: false }; space = space.ContainingNamespace)
         {
             names.Add(space.ToDisplayString());
