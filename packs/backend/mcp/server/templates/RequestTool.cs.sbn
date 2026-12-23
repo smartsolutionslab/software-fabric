@@ -113,6 +113,7 @@ public sealed class RequestTool : McpServerTool
     private static CallToolResult Answer(object result)
     {
         var type = result.GetType();
+        if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Result<,>)) return OldAnswer(result);
         if (!type.IsGenericType || type.GetGenericTypeDefinition() != typeof(Result<>)) return Succeeded(result);
 
         var unwrapped = typeof(RequestTool).GetMethod(
@@ -131,6 +132,21 @@ public sealed class RequestTool : McpServerTool
             ApiError(var code, var message, _) => Failed($"{code}: {message}"),
             T value => Succeeded(value),
         };
+
+    /// <summary>The answer of a handler that still returns the old <c>Result&lt;T, ApiError&gt;</c>, until fabric 0.14.0 removes it.</summary>
+    private static CallToolResult OldAnswer(object result)
+    {
+        if ((bool)Read(result, nameof(Result<object, object>.IsSuccess)))
+        {
+            return Succeeded(Read(result, nameof(Result<object, object>.Value)));
+        }
+
+        var error = Read(result, nameof(Result<object, object>.Error));
+        return Failed(error is ApiError(var code, var message, _) ? $"{code}: {message}" : JsonSerializer.Serialize(
+            error,
+            error.GetType(),
+            Json));
+    }
 {{~ else ~}}
     /// <summary>A Result's value as JSON, or its ApiError as a tool error starting with the error's code.</summary>
     private static CallToolResult Answer(object result)

@@ -160,6 +160,7 @@ internal sealed class UseCaseFunction : AIFunction
     private static object Answer(object outcome)
     {
         var type = outcome.GetType();
+        if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Result<,>)) return OldAnswer(outcome);
         if (!type.IsGenericType || type.GetGenericTypeDefinition() != typeof(Result<>))
         {
             return JsonSerializer.SerializeToElement(outcome, type, Json);
@@ -181,6 +182,21 @@ internal sealed class UseCaseFunction : AIFunction
             ApiError(var code, var message, _) => $"Failed: {code}: {message}",
             T value => JsonSerializer.SerializeToElement(value, Json),
         };
+
+    /// <summary>The answer of a handler that still returns the old <c>Result&lt;T, ApiError&gt;</c>, until fabric 0.14.0 removes it.</summary>
+    private static object OldAnswer(object outcome)
+    {
+        if ((bool)Read(outcome, nameof(Result<object, object>.IsSuccess)))
+        {
+            var value = Read(outcome, nameof(Result<object, object>.Value));
+            return JsonSerializer.SerializeToElement(value, outcome.GetType().GetGenericArguments()[0], Json);
+        }
+
+        var error = Read(outcome, nameof(Result<object, object>.Error));
+        return error is ApiError(var code, var message, _)
+            ? $"Failed: {code}: {message}"
+            : $"Failed: {JsonSerializer.Serialize(error, error.GetType(), Json)}";
+    }
 {{~ else ~}}
     /// <summary>A Result's value as JSON, or its ApiError as text starting with the error's code.</summary>
     private static object Answer(object outcome)
