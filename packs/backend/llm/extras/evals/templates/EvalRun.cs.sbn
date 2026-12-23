@@ -66,9 +66,10 @@ public static class EvalRun
 
                 await using var scenario = await (groundingContext is null ? withoutContext : withContext)
                     .CreateScenarioRunAsync(useCase.Name, example, cancellationToken: cancellationToken);
+                var question = new ChatMessage(ChatRole.User, input);
                 var response = await useCase.Answer(model, current, cancellationToken);
                 var result = await scenario.EvaluateAsync(
-                    [new ChatMessage(ChatRole.User, input)],
+                    [question],
                     response,
                     context,
                     cancellationToken);

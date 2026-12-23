@@ -6,9 +6,8 @@
 
   <ItemGroup>
     <ProjectReference Include="../../../src/Modules/{{ module.namespace }}/{{ module.namespace }}.Api/{{ module.namespace }}.Api.csproj" />
-{{~ if project["backend.llm"] != "none" || project["backend.email"] != "none" ~}}
+    <!-- The shared test doubles: the loopback HTTP server always, a model's or e-mail's fake with them. -->
     <Compile Include="../../Fakes/*.cs" Link="Fakes/%(Filename)%(Extension)" />
-{{~ end ~}}
   </ItemGroup>
 
 </Project>

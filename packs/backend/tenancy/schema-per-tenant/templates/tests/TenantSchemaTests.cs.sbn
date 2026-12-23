@@ -27,14 +27,13 @@ public sealed class TenantSchemaTests({{ database_fixture }}) : {{ test_lifetime
 
     {{ test_setup }}
     {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["ConnectionStrings:database"] = {{ database_connection_string }},
-                [$"{TenantSchemas.Tenants}:0"] = TenantA,
-                [$"{TenantSchemas.Tenants}:1"] = TenantB,
-            })
-            .Build();
+        Dictionary<string, string?> settings = new()
+        {
+            ["ConnectionStrings:database"] = {{ database_connection_string }},
+            [$"{TenantSchemas.Tenants}:0"] = TenantA,
+            [$"{TenantSchemas.Tenants}:1"] = TenantB,
+        };
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         var collection = new ServiceCollection().AddSingleton<IConfiguration>(configuration);
         foreach (var context in ModuleContexts().Append(typeof(LedgerDbContext)))
         {

@@ -62,14 +62,13 @@ public sealed class OpenAIGeneratesTheProjectsEmbeddings : IArchitectureRule
         }
 
 {{~ if project["backend.llm"] == "openai" ~}}
-        using (var both = Services(
-            new()
-            {
-                ["OpenAI:ApiKey"] = "not-a-real-key",
-                ["OpenAI:EmbeddingModel"] = Model,
-                ["OpenAI:Model"] = "gpt-5-mini",
-            },
-            withChat: true))
+        Dictionary<string, string?> bothModels = new()
+        {
+            ["OpenAI:ApiKey"] = "not-a-real-key",
+            ["OpenAI:EmbeddingModel"] = Model,
+            ["OpenAI:Model"] = "gpt-5-mini",
+        };
+        using (var both = Services(bothModels, withChat: true))
         {
             var chat = both.GetRequiredService<IChatClient>().GetService<OpenAI.Chat.ChatClient>();
             var embeddings = both.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>()

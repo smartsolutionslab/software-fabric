@@ -17,7 +17,8 @@ internal sealed class RecordingChatClient : IChatClient
         CancellationToken cancellationToken = default)
     {
         requests.Add([.. messages]);
-        return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "Noted.")));
+        var answer = new ChatMessage(ChatRole.Assistant, "Noted.");
+        return Task.FromResult(new ChatResponse(answer));
     }
 
     public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(

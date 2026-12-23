@@ -15,10 +15,12 @@ internal sealed class RunFixtures
 {
     private static readonly Dictionary<Type, ITestLifetime> Instances = [];
 
+    private static readonly Lock OneAtATime = new();
+
     /// <summary>The run's one instance of the fixture; NUnit asks for it while it builds the tests, before the run starts it.</summary>
     public static ITestLifetime Of(Type fixture)
     {
-        lock (Instances)
+        lock (OneAtATime)
         {
             if (!Instances.TryGetValue(fixture, out var instance))
             {

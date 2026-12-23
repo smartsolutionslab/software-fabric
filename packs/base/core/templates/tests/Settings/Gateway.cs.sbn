@@ -1,0 +1,10 @@
+namespace {{ namespace }}.Settings.Tests;
+
+/// <summary>A class whose host the binder can give only through its constructor, the property having no setter.</summary>
+public sealed class Gateway(string host)
+{
+    public string Host { get; } = host;
+
+    [System.ComponentModel.DataAnnotations.Range(1, 65535)]
+    public int Port { get; init; } = 80;
+}

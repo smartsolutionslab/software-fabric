@@ -54,7 +54,7 @@ public sealed class AcrossTenantsRequiresTheCrossTenantRole : IArchitectureRule
             endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>(),
             endpoint.Metadata.GetOrderedMetadata<AuthorizationPolicy>()).GetAwaiter().GetResult();
 
-        return policy is not null && policy.Requirements
+        return policy is { Requirements: var requirements } && requirements
             .OfType<RolesAuthorizationRequirement>()
             .Any(requirement => requirement.AllowedRoles.All(role => role == CrossTenantRole.Name));
     }

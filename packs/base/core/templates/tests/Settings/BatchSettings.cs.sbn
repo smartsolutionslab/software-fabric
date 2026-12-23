@@ -1,0 +1,33 @@
+namespace {{ namespace }}.Settings.Tests;
+
+/// <summary>
+/// Settings without setters: the configuration binder fills an object and a mutable collection in place, so their
+/// values are settings like any other, and leaves alone what it cannot fill (a null object, a value, an array, a
+/// read-only collection), so those are no settings at all.
+/// </summary>
+public sealed class BatchSettings
+{
+    public RetryLimits Retry { get; } = new();
+
+    public RetryLimits Backoff { get; private set; } = new();
+
+    public List<ArchiveTarget> Targets { get; } = [];
+
+    public Dictionary<string, ArchiveTarget> Mirrors { get; } = [];
+
+    public IList<ArchiveTarget> Replicas { get; } = [];
+
+    public RetryLimits? Fallback { get; }
+
+    public TimeSpan Window { get; } = TimeSpan.FromMinutes(1);
+
+    public int Attempts { get; private set; } = 3;
+
+    public ArchiveTarget[] Archived { get; } = [];
+
+    public IReadOnlyList<ArchiveTarget> Recent { get; } = new List<ArchiveTarget>();
+
+    public IReadOnlyDictionary<string, ArchiveTarget> Regions { get; } = new Dictionary<string, ArchiveTarget>();
+
+    public IEnumerable<ArchiveTarget> Pending { get; } = new List<ArchiveTarget>();
+}

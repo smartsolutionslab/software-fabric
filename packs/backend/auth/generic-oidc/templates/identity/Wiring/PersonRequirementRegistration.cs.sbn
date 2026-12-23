@@ -1,0 +1,21 @@
+using Microsoft.AspNetCore.Authorization;
+using {{ namespace }}.BuildingBlocks.Identity;
+
+namespace Microsoft.Extensions.DependencyInjection;
+
+public static class PersonRequirementRegistration
+{
+    extension(IServiceCollection services)
+    {
+        /// <summary>
+        /// Answers a token that names no person, where an endpoint requires one (<c>RequireAPerson()</c>), with 403 and the
+        /// module's code <c>&lt;module&gt;.identity-incomplete</c>.
+        /// </summary>
+        public IServiceCollection AddPersonRequirement()
+        {
+            {{ not_null "services" }}
+
+            return services.AddSingleton<IAuthorizationMiddlewareResultHandler, IdentityIncompleteResponses>();
+        }
+    }
+}

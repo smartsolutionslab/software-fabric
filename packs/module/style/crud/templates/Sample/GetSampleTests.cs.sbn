@@ -20,7 +20,7 @@ public class GetSampleTests
     {
         var store = new InMemorySampleStore();
         var created = await new CreateSampleHandler(store, store).HandleAsync(
-            new CreateSample("Ada"),
+            SampleMother.CreateSample("Ada"),
             {{ test_cancellation_token }});
 
         var sample = await new GetSampleHandler(store).HandleAsync(

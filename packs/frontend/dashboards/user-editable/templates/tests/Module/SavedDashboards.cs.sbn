@@ -14,14 +14,7 @@ internal static class SavedDashboards
         CancellationToken cancellationToken)
     {
         var id = Guid.CreateVersion7();
-        WidgetPlacement[] placements = [.. Enumerable.Range(0, widgets).Select(index => new WidgetPlacement(
-            $"w-{index}",
-            "dashboards.widget-counts",
-            "bar",
-            0,
-            index,
-            1,
-            1))];
+        var placements = DashboardMother.Charts(widgets);
         var saved = await module.SendAsync(new SaveDashboard(id, name, placements), cancellationToken);
         return {{ if union }}{{ "saved.Value" | should_be_of_type "Guid" }}{{ else }}saved.Value{{ end }};
     }
@@ -42,14 +35,7 @@ internal static class SavedDashboards
         CancellationToken cancellationToken)
     {
         var id = Guid.CreateVersion7();
-        WidgetPlacement[] placements = [.. Enumerable.Range(0, widgets).Select(index => new WidgetPlacement(
-            $"w-{index}",
-            "dashboards.widget-counts",
-            "bar",
-            0,
-            index,
-            1,
-            1))];
+        var placements = DashboardMother.Charts(widgets);
         var saved = await module.SendAsync(
             new SaveDashboardRequest(name, placements).ToSaveDashboard(id),
             cancellationToken);
