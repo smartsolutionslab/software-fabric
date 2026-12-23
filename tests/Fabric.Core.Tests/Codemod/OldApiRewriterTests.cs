@@ -62,6 +62,9 @@ public sealed class OldApiRewriterTests
     [InlineData("string A() { var r = Find(true); if (r.IsFailure) return nameof(r.Error); return \"\"; }", "string A() { var r = Find(true); if (r is ApiError) return nameof(r.Error); return \"\"; }")]
     [InlineData("int A(Option<int> o) { if (!/* why */o.HasValue) return 0; return o.Value; }", "int A(int? o) { if (!/* why */o.HasValue) return 0; return o.Value; }")]
     [InlineData("interface INumbered { } sealed record Numbered : INumbered; Result<INumbered, DomainError> A() { return Success<INumbered>(new Numbered()); }", "interface INumbered { } sealed record Numbered : INumbered; Result<INumbered, DomainError> A() { return new Numbered(); }")]
+    [InlineData("int A(Option<Holder> o) { if (!o.HasValue) return 0; o.Value.Counter.Next(); return o.Value.Counter.Next(); } struct Holder { public Counter Counter; } struct Counter { private int at; public int Next() => ++at; }", "int A(Holder? o) { if (!o.HasValue) return 0; o.Value.Counter.Next(); return o.Value.Counter.Next(); } struct Holder { public Counter Counter; } struct Counter { private int at; public int Next() => ++at; }")]
+    [InlineData("int A(Option<Pair> o) { if (!o.HasValue) return 0; return o.Value.One; } struct Pair { public int One; }", "int A(Pair? o) { if (!o.HasValue) return 0; return o.Value.One; } struct Pair { public int One; }")]
+    [InlineData("static Task<Option<Invoice>> Get(object by) => Task.FromResult(Option<Invoice>.None); async Task<bool> A() { var o = await Get(Package.Current); return o.HasValue; }", "static Task<Invoice?> Get(object by) => Task.FromResult((Invoice?)null); async Task<bool> A() { var o = await Get(Package.Current); return o.HasValue; }")]
     // Option<T> signatures
     [InlineData("Option<Invoice> A(bool any) { if (any) return Option<Invoice>.Some(new Invoice(\"1\", 1)); return Option<Invoice>.None; }", "Invoice? A(bool any) { if (any) return new Invoice(\"1\", 1); return null; }")]
     [InlineData("async Task<Option<int>> A() { await Task.Yield(); return Option<int>.None; }", "async Task<int?> A() { await Task.Yield(); return null; }")]
@@ -127,6 +130,23 @@ public sealed class OldApiRewriterTests
     [InlineData("ApiError? A(Result<int> r) { if (r.IsFailure) return Other(r.Refill(), r.Error); return null; } static ApiError? Other(int x, ApiError e) => e; } public static class Refills { public static int Refill(this ref Result<int> r) { r = 1; return 0; }", "assigned again")]
     // a call or name that a package's code may answer
     [InlineData("sealed class Late : PackageBase { public object A() => Success(1); }", "may be a member of a type of a package")]
+    // shapes that are not certain, whatever they hold
+    [InlineData("Option<List<Option<int>>> A() => Option<List<Option<int>>>.Some(new List<Option<int>>());", "holds an option in an option")]
+    [InlineData("Option<Invoice> A(Option<int> o) => Option<Invoice>.Some(Pick(Option<int>.Some(1))); static Invoice Pick(Option<int> o) => new(\"1\", 1);", "makes one option inside another")]
+    [InlineData("Option<string> A() => Option<string>.Some(null!);", "may be given a null")]
+    [InlineData("Option<string> A(string? x) => Option<string>.Some(x!);", "may be given a null")]
+    [InlineData("Option<Invoice> A() => Option<Invoice>.Some(default!);", "may be given a null")]
+    [InlineData("Type A() => typeof(Option<int>[]);", "typeof(Option<int>[])")]
+    [InlineData("Type A() => typeof(Dictionary<string, List<Option<int>>>);", "typeof(")]
+    [InlineData("string A(Option<Invoice> o) => Describe(o); static string Describe<T>(T value) => typeof(T).Name;", "generic code")]
+    [InlineData("string A(List<Option<int>> o) => Describe(o); static string Describe<T>(T value) => typeof(T).Name;", "generic code")]
+    [InlineData("string A() => Describe<Option<int>>(); static string Describe<T>() => typeof(T).Name;", "generic code")]
+    [InlineData("object A() => new Registry<Option<int>>(); sealed class Registry<T> { public string Name => typeof(T).Name; }", "generic code")]
+    [InlineData("string A(Registry<Option<int>> r) => r.Name; sealed class Registry<T> { public string Name => typeof(T).Name; }", "generic code")]
+    // what a call gives that this command cannot read whole
+    [InlineData("static Task<Option<int>> Get(object by) => Task.FromResult(Option<int>.None); async Task<int> A() { var o = await Get(Package.Current); return o.Match(some => some, () => 0); }", "a call this command cannot read whole")]
+    [InlineData("static Task<Option<Name>> Get(object by) => Task.FromResult(Option<Name>.None); async Task<string> A() { var o = await Get(Package.Current); return o.Value.Value; } sealed record Name(string Value);", "a call this command cannot read whole")]
+    [InlineData("static Task<Result<int, ApiError>> Get(object by) => Task.FromResult<Result<int, ApiError>>(1); async Task<int> A() { var r = await Get(Package.Current); return r.Value; }", "`r.Value` is the old API")]
     // what the build refuses
     [InlineData("private Option<int> last = Option<int>.None; public bool Has() => last.HasValue;", "CS0649")]
     [InlineData("void A() { Option<int> last = Option<int>.None; }", "CS0219")]
@@ -154,6 +174,60 @@ public sealed class OldApiRewriterTests
 
         rewriting.Changed.ShouldBeEmpty();
         rewriting.Left.ShouldContain(use => use.Path == Path && use.Line == Lines(Header) + 1 && use.Reason.Contains(reason, StringComparison.Ordinal), string.Join('\n', rewriting.Left));
+    }
+
+    [Theory]
+    // Shouldly, on a result of the Domain's or one that names its error: its Value is the success's until 0.14.0
+    [InlineData("shouldly", "void A(Result<Invoice, ApiError> r) { r.IsSuccess.ShouldBeTrue(); }", "void A(Result<Invoice, ApiError> r) { (r is Invoice).ShouldBeTrue(); }")]
+    [InlineData("shouldly", "void A(Result<Invoice, ApiError> r) { r.IsFailure.ShouldBeFalse(\"why\"); }", "void A(Result<Invoice, ApiError> r) { (r is Invoice).ShouldBeTrue(\"why\"); }")]
+    [InlineData("shouldly", "void A() { Pay(true).IsFailure.ShouldBeTrue(); }", "void A() { (Pay(true) is DomainError).ShouldBeTrue(); }")]
+    [InlineData("shouldly", "void A(Result<Invoice, ApiError> r, int n) { r.IsSuccess.ShouldBeFalse(customMessage: $\"step {n}\"); }", "void A(Result<Invoice, ApiError> r, int n) { (r is ApiError).ShouldBeTrue(customMessage: $\"step {n}\"); }")]
+    [InlineData("shouldly", "static Task<Result<Guid, ApiError>> Get(object by) => Task.FromResult<Result<Guid, ApiError>>(Guid.Empty); async Task A() { var r = await Get(Package.Current); r.IsSuccess.ShouldBeTrue(); (await Get(Package.Current)).IsSuccess.ShouldBeTrue(); }", "static Task<Result<Guid, ApiError>> Get(object by) => Task.FromResult<Result<Guid, ApiError>>(Guid.Empty); async Task A() { var r = await Get(Package.Current); (r is Guid).ShouldBeTrue(); ((await Get(Package.Current)) is Guid).ShouldBeTrue(); }")]
+    // on a result of one type, whose Value is what it holds
+    [InlineData("shouldly", "void A() { Find(true).IsSuccess.ShouldBeTrue(); }", "void A() { Find(true).Value.ShouldBeOfType<Invoice>(); }")]
+    [InlineData("shouldly", "void A(Result<IReadOnlyList<int>> r) { r.IsSuccess.ShouldBeTrue(\"why\"); }", "void A(Result<IReadOnlyList<int>> r) { r.Value.ShouldBeAssignableTo<IReadOnlyList<int>>(\"why\"); }")]
+    [InlineData("shouldly", "void A(Result<int> r) { r.IsSuccess.ShouldBeFalse(\"why\"); }", "void A(Result<int> r) { r.Value.ShouldBeAssignableTo<ApiError>(\"why\"); }")]
+    // AwesomeAssertions
+    [InlineData("awesome-assertions", "void A(Result<Invoice, ApiError> r) { r.IsFailure.Should().BeTrue(because: \"why\"); }", "void A(Result<Invoice, ApiError> r) { (r is ApiError).Should().BeTrue(because: \"why\"); }")]
+    [InlineData("awesome-assertions", "void A(Result<int> r) { r.IsSuccess.Should().BeTrue(); }", "void A(Result<int> r) { r.Value.Should().BeOfType<int>(); }")]
+    [InlineData("awesome-assertions", "void A(Result<int> r) { r.IsSuccess.Should().BeFalse(\"why\"); }", "void A(Result<int> r) { r.Value.Should().BeAssignableTo<ApiError>(\"why\"); }")]
+    public void An_assertion_on_whether_a_result_succeeded_asserts_on_the_case_it_holds(string assertions, string old, string expected)
+    {
+        var rewriting = OldApiRewriter.Rewrite(Request([Kernel, File(old)]) with { Assertions = assertions });
+
+        Member(rewriting).ShouldBe(expected);
+        rewriting.Left.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("shouldly", "void A(Result<object, ApiError> r) { r.IsSuccess.ShouldBeTrue(); }")]
+    [InlineData("shouldly", "void A<T>(Result<T, ApiError> r) where T : notnull { r.IsSuccess.ShouldBeTrue(); }")]
+    [InlineData("shouldly", "void A(Result<PackageRow, ApiError> r) { r.IsSuccess.ShouldBeTrue(); }")]
+    [InlineData("shouldly", "Action A(Result<int> r) => () => r.IsSuccess.ShouldBeTrue();")]
+    [InlineData("shouldly", "void A(Result<int>? r) { r?.IsSuccess.ShouldBeTrue(); }")]
+    [InlineData("shouldly", "void A(Result<int> r) { r.IsSuccess.ShouldBeTrue(); } } static class Own { public static void ShouldBeTrue(this bool x) { }")]
+    [InlineData("shouldly", "void A(Result<int> r) { r.IsSuccess/* why */.ShouldBeTrue(); }")]
+    [InlineData("shouldly", "void A(Result<int> r) { r.IsSuccess.ShouldBe(true); }")]
+    [InlineData("shouldly", "void A(Result<int> r) { r.IsSuccess.Should().BeTrue(); }")]
+    [InlineData("awesome-assertions", "void A(Result<int> r) { r.IsSuccess.Should().BeTrue().And.Subject.ToString(); }")]
+    public void An_assertion_it_does_not_know_stays_and_is_named(string assertions, string old)
+    {
+        var rewriting = OldApiRewriter.Rewrite(Request([Kernel, File(old)]) with { Assertions = assertions });
+
+        rewriting.Changed.ShouldBeEmpty();
+        rewriting.Left.ShouldContain(use => use.Reason.Contains("IsSuccess", StringComparison.Ordinal), string.Join('\n', rewriting.Left));
+    }
+
+    [Fact]
+    public void A_file_the_compiler_gives_up_on_is_left_and_named_and_the_others_are_rewritten()
+    {
+        var deep = string.Concat(Enumerable.Repeat("F(", 3000)) + "1" + new string(')', 3000);
+        var other = new SourceFile("src/Deep.cs", $"namespace Shop.Other; class Deep {{ static int F(int x) => x; Result<int> A() {{ return Success({deep}); }} Option<int> B() => Option<int>.None; }}", Editable: true);
+
+        var rewriting = OldApiRewriter.Rewrite(Request([Kernel, other, File("Result<int> A() { return Success(1); } Option<Invoice> B() => Option<Invoice>.None;")]));
+
+        Member(rewriting).ShouldBe("Result<int> A() { return 1; } Invoice? B() => null;");
+        rewriting.Left.ShouldContain(use => use.Path == "src/Deep.cs");
     }
 
     [Fact]

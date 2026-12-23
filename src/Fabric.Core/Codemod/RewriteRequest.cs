@@ -10,4 +10,8 @@ public sealed record RewriteRequest(
     IReadOnlyList<string> GlobalUsings,
     IReadOnlyList<SourceFile> Files,
     bool Results,
-    bool Absence);
+    bool Absence)
+{
+    /// <summary>The option of <c>backend.test.assertions</c> the project's tests assert with, or nothing to leave them.</summary>
+    public string? Assertions { get; init; }
+}
