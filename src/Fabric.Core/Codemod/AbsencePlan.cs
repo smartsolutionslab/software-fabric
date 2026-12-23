@@ -24,6 +24,8 @@ internal sealed class AbsencePlan
 
     private readonly HashSet<SyntaxNode> settled = [];
 
+    private readonly Dictionary<string, OldUse> failed = new(StringComparer.Ordinal);
+
     private AbsencePlan(SourceSet sources) => this.sources = sources;
 
     public static RewritePlan Of(SourceSet sources)
@@ -31,15 +33,30 @@ internal sealed class AbsencePlan
         var plan = new AbsencePlan(sources);
         foreach (var tree in sources.Trees.Where(tree => !sources.IsWrittenByFabric(tree)))
         {
-            plan.Read(tree);
+            if (sources.Attempt(tree.FilePath, () => plan.Read(tree)) is { } failure)
+            {
+                plan.Forget(failure);
+            }
         }
 
         plan.Inactive();
         OptionGroup[] ordered = [.. plan.groups.Values.OrderBy(group => group.Name, StringComparer.Ordinal)];
         plan.left.AddRange(ordered.SelectMany(group => group.Blocks));
         return new RewritePlan(
-            [.. ordered.Where(group => group.Blocks.Count == 0 && group.Edits.Count > 0).Select(group => new RewriteUnit($"`{group.Name}`", group.Edits)), .. plan.guards],
+            [.. ordered.Where(group => group.Blocks.Count == 0 && group.Edits.Count > 0).Select(group => new RewriteUnit($"`{group.Name}`", group.Edits, IsLocal: false)), .. plan.guards],
             plan.left);
+    }
+
+    /// <summary>A file that could not be read to its end keeps what it may use, like one that is not read.</summary>
+    private void Forget(OldUse failure)
+    {
+        failed.Add(failure.Path, failure);
+        left.Add(failure);
+        guards.RemoveAll(guard => guard.Edits[0].Path == failure.Path);
+        foreach (var group in groups.Values.Where(group => group.Edits.Any(edit => edit.Path == failure.Path)))
+        {
+            group.Block(failure);
+        }
     }
 
     private void Read(SyntaxTree tree)
@@ -69,6 +86,8 @@ internal sealed class AbsencePlan
             else
             {
                 Use(model, expression);
+                Called(model, expression);
+                Hidden(model, expression);
             }
         }
 
@@ -105,14 +124,15 @@ internal sealed class AbsencePlan
         foreach (var tree in sources.Trees.Where(tree => !sources.IsWrittenByFabric(tree)))
         {
             var inactive = Syntax.Inactive(tree);
-            var isUnread = sources.Unread.TryGetValue(tree.FilePath, out var unread);
+            var hasFailed = failed.TryGetValue(tree.FilePath, out var unread);
+            var isUnread = hasFailed || sources.Unread.TryGetValue(tree.FilePath, out unread);
             if (inactive.Count == 0 && !isUnread)
             {
                 continue;
             }
 
             var model = sources.Model(tree);
-            var used = tree.GetRoot().DescendantNodes().OfType<ExpressionSyntax>()
+            var used = hasFailed ? [] : tree.GetRoot().DescendantNodes().OfType<ExpressionSyntax>()
                 .Select(expression => sources.Kernel.OptionOf(model.GetTypeInfo(expression).Type ?? model.GetSymbolInfo(expression).Symbol as ITypeSymbol))
                 .OfType<ITypeSymbol>()
                 .ToHashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
@@ -174,6 +194,17 @@ internal sealed class AbsencePlan
     private void Signature(SemanticModel model, GenericNameSyntax name, ITypeSymbol held)
     {
         var group = Group(held);
+        if (WhyNotCertain(model, name) is { } reason)
+        {
+            group.Block(name, reason);
+            foreach (var inner in OptionsIn(held))
+            {
+                Group(inner).Block(name, reason);
+            }
+
+            return;
+        }
+
         SyntaxNode whole = name;
         while (whole.Parent is QualifiedNameSyntax qualified && qualified.Right == whole || whole.Parent is AliasQualifiedNameSyntax alias && alias.Name == whole || whole.Parent is MemberAccessExpressionSyntax member && member.Name == whole)
         {
@@ -182,7 +213,7 @@ internal sealed class AbsencePlan
 
         if (whole.Parent is MemberAccessExpressionSyntax access && access.Expression == whole)
         {
-            Made(model, group, access);
+            Made(model, group, held, access);
             return;
         }
 
@@ -199,8 +230,7 @@ internal sealed class AbsencePlan
         {
             group.Block(whole, "holds a type of a package, which this command does not read");
         }
-        else if (whole.Parent is TypeOfExpressionSyntax or ObjectCreationExpressionSyntax or BaseTypeSyntax or UsingDirectiveSyntax or NullableTypeSyntax or DeclarationPatternSyntax or RecursivePatternSyntax or TypePatternSyntax or BinaryExpressionSyntax or TypeConstraintSyntax
-            || sources.Kernel.OptionOf(held) is not null || IsInOption(model, whole))
+        else if (whole.Parent is TypeOfExpressionSyntax or ObjectCreationExpressionSyntax or BaseTypeSyntax or UsingDirectiveSyntax or NullableTypeSyntax or DeclarationPatternSyntax or RecursivePatternSyntax or TypePatternSyntax or BinaryExpressionSyntax or TypeConstraintSyntax)
         {
             group.Block(whole.Parent!, "needs the type itself");
         }
@@ -214,8 +244,87 @@ internal sealed class AbsencePlan
         }
     }
 
-    private bool IsInOption(SemanticModel model, SyntaxNode whole) =>
-        whole.Parent is TypeArgumentListSyntax { Parent: GenericNameSyntax outer } && sources.Kernel.OptionOf(model.GetSymbolInfo(outer).Symbol as ITypeSymbol) is not null;
+    /// <summary>
+    /// Why an option that stands in another type may not be a <c>T?</c> there, at any depth: in another option, in a
+    /// <c>typeof</c> or a type pattern, or in a generic type or method that is not the runtime's and may ask what it holds.
+    /// </summary>
+    private string? WhyNotCertain(SemanticModel model, GenericNameSyntax name)
+    {
+        if (name.TypeArgumentList.DescendantNodes().OfType<GenericNameSyntax>().Any(inner => IsOption(model, inner)))
+        {
+            return "holds an option in an option";
+        }
+
+        foreach (var outer in name.Ancestors().TakeWhile(ancestor => ancestor is TypeSyntax or TypeArgumentListSyntax or TupleElementSyntax or TypeOfExpressionSyntax or TypePatternSyntax or DeclarationPatternSyntax or RecursivePatternSyntax))
+        {
+            switch (outer)
+            {
+                case TypeOfExpressionSyntax or PatternSyntax:
+                    return $"is in `{Syntax.Shown(outer)}`, which needs the type itself";
+                case GenericNameSyntax generic when IsOption(model, generic):
+                    return "holds an option in an option";
+                case GenericNameSyntax generic when generic.TypeArgumentList.Span.Contains(name.Span) && !IsOfRuntime(model, generic):
+                    return $"is given to the generic code of `{Syntax.Shown(generic)}`, which may ask for its type";
+                default:
+                    break;
+            }
+        }
+
+        return null;
+    }
+
+    private bool IsOption(SemanticModel model, GenericNameSyntax name) => sources.Kernel.OptionOf(model.GetSymbolInfo(name).Symbol as ITypeSymbol) is not null;
+
+    private static bool IsOfRuntime(SemanticModel model, GenericNameSyntax name) =>
+        model.GetSymbolInfo(name).Symbol switch
+        {
+            INamedTypeSymbol type => type.TypeKind != TypeKind.Error && !type.Locations.Any(location => location.IsInSource),
+            IMethodSymbol method => IsFromResult(method),
+            _ => false,
+        };
+
+    /// <summary><c>Task.FromResult</c> and <c>ValueTask.FromResult</c>, which only pass on what they are given.</summary>
+    private static bool IsFromResult(IMethodSymbol method) =>
+        method is { Name: "FromResult", ContainingType: { Name: "Task" or "ValueTask", Arity: 0 } type } && type.ContainingNamespace.ToDisplayString() == "System.Threading.Tasks";
+
+    /// <summary>A generic method that takes an option, in whatever it is given, may ask for its type.</summary>
+    private void Called(SemanticModel model, ExpressionSyntax expression)
+    {
+        if (expression is not (SimpleNameSyntax or BaseObjectCreationExpressionSyntax) || model.GetSymbolInfo(expression).Symbol is not IMethodSymbol method || IsFromResult(method))
+        {
+            return;
+        }
+
+        var own = expression is SimpleNameSyntax ? method.TypeArguments : [];
+        var extended = method.ContainingType is { IsExtension: true } extension ? extension.TypeArguments : [];
+        var made = method is { MethodKind: MethodKind.Constructor, ContainingType: { } type } && type.Locations.Any(location => location.IsInSource) && sources.Kernel.OptionOf(type) is null ? type.TypeArguments : [];
+        foreach (var held in own.Concat(extended).Concat(made).SelectMany(OptionsIn))
+        {
+            Group(held).Block(expression, "is generic code given the option, which may ask for its type");
+        }
+    }
+
+    /// <summary>
+    /// What a call gives that holds an argument of a package has no type for the compiler here, so its uses are not checked:
+    /// an option may then only be asked for <c>HasValue</c> or <c>Value</c>, which a <c>T?</c> answers too.
+    /// </summary>
+    private void Hidden(SemanticModel model, ExpressionSyntax expression)
+    {
+        if (!KnownTypes.IsHidden(model, expression) || KnownTypes.Of(model, expression) is not { } type)
+        {
+            return;
+        }
+
+        var held = sources.Kernel.OptionOf(type);
+        var isPassedOn = expression.Parent is AwaitExpressionSyntax or ParenthesizedExpressionSyntax or ExpressionStatementSyntax ||
+            expression.Parent is EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Type.IsVar: true } } };
+        var isAsked = held is not null && expression.Parent is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "HasValue" or "Value" } access && access.Expression == expression &&
+            !KernelTypes.HasUnknownBase(held) && (held.IsValueType || model.LookupSymbols(access.SpanStart, held, access.Name.Identifier.ValueText).IsEmpty);
+        foreach (var option in isPassedOn || isAsked ? [] : OptionsIn(type))
+        {
+            Group(option).Block(expression, "is from a call this command cannot read whole");
+        }
+    }
 
     /// <summary>A field or property that starts as null needs no initializer, and CA1805 refuses one.</summary>
     private static TextChange? Initializer(MemberAccessExpressionSyntax none)
@@ -229,13 +338,13 @@ internal sealed class AbsencePlan
         return declared switch
         {
             VariableDeclaratorSyntax { Parent.Parent: FieldDeclarationSyntax } => new TextChange(TextSpan.FromBounds(start, initializer.Span.End), string.Empty),
-            PropertyDeclarationSyntax property => new TextChange(TextSpan.FromBounds(start, property.SemicolonToken.Span.End), string.Empty),
+            PropertyDeclarationSyntax property when initializer.GetTrailingTrivia().Concat(property.SemicolonToken.LeadingTrivia).All(Syntax.IsBlank) => new TextChange(TextSpan.FromBounds(start, property.SemicolonToken.Span.End), string.Empty),
             _ => null,
         };
     }
 
     /// <summary><c>Option&lt;T&gt;.None</c> and <c>Option&lt;T&gt;.Some(x)</c>.</summary>
-    private static void Made(SemanticModel model, OptionGroup group, MemberAccessExpressionSyntax access)
+    private void Made(SemanticModel model, OptionGroup group, ITypeSymbol held, MemberAccessExpressionSyntax access)
     {
         var name = access.Name.Identifier.ValueText;
         var type = access.Expression.DescendantNodesAndSelf().OfType<GenericNameSyntax>().First().TypeArgumentList.Arguments[0].ToString() + "?";
@@ -249,6 +358,22 @@ internal sealed class AbsencePlan
         }
         else if (name == "Some" && access.Parent is InvocationExpressionSyntax { ArgumentList.Arguments: [var argument] } call)
         {
+            if (argument.DescendantNodes().OfType<GenericNameSyntax>().Where(inner => IsOption(model, inner)).ToArray() is { Length: > 0 } inside)
+            {
+                foreach (var option in inside.Select(inner => sources.Kernel.OptionOf(model.GetSymbolInfo(inner).Symbol as ITypeSymbol)!).Append(held))
+                {
+                    Group(option).Block(call, "makes one option inside another");
+                }
+
+                return;
+            }
+
+            if (!held.IsValueType && MayBeNull(model, argument.Expression))
+            {
+                group.Block(call, "may be given a null, which an option refuses");
+                return;
+            }
+
             var typed = IsTyped(model, call);
             var bare = typed ? Syntax.TakesAnyExpression(call) : Syntax.IsPrimary(argument.Expression);
             var (before, after) = (typed ? string.Empty : $"({type})", bare ? string.Empty : ")");
@@ -266,6 +391,10 @@ internal sealed class AbsencePlan
             group.Block(access, "uses the option itself");
         }
     }
+
+    private static bool MayBeNull(SemanticModel model, ExpressionSyntax value) =>
+        model.GetTypeInfo(value).Nullability.FlowState != NullableFlowState.NotNull ||
+        value.DescendantNodesAndSelf().Any(node => node.IsKind(SyntaxKind.SuppressNullableWarningExpression) || node.IsKind(SyntaxKind.DefaultLiteralExpression) || node.IsKind(SyntaxKind.DefaultExpression));
 
     /// <summary>Whether where the option stands states its type, so that <c>null</c> and the bare value need none.</summary>
     private static bool IsTyped(SemanticModel model, SyntaxNode made) => made.Parent switch
@@ -457,7 +586,7 @@ internal sealed class AbsencePlan
         settled.UnionWith(reads);
         if (held is null)
         {
-            guards.Add(new RewriteUnit("this guard", [.. edits.Select(edit => (guard.SyntaxTree.FilePath, edit))]));
+            guards.Add(new RewriteUnit("this guard", [.. edits.Select(edit => (guard.SyntaxTree.FilePath, edit))], IsLocal: true));
         }
         else
         {
@@ -477,6 +606,6 @@ internal sealed class AbsencePlan
             return $"the guard's body does not leave, so `{symbol.Name}` may still be absent behind it.";
         }
 
-        return Certainty.WhyItMayChange(model, guard, symbol, readOnlyInGuard: false) ?? Certainty.WhyItsReadsDiffer(model, held, reads);
+        return Certainty.WhyItMayChange(model, guard, symbol, readOnlyInGuard: false) ?? Certainty.WhyItsReadsDiffer(held, reads);
     }
 }

@@ -111,7 +111,7 @@ public sealed class OldApiRewriterTests
     [InlineData("Option<int> A() => Option<int>/* reason */.None;", "comment")]
     [InlineData("bool A(Found? o) { if (!o.HasValue) return false; return true; } sealed class Found : PackageOptional;", "derives from a type of a package")]
     // what would mean something else rewritten, or may
-    [InlineData("string A(Option<int> o) => Pick(o); string Pick<T>(T x) => \"generic\"; string Pick(int? x) => \"nullable\";", "`Pick` would mean another member")]
+    [InlineData("string A(Option<int> o) => Pick(o); string Pick<T>(T x) => \"generic\"; string Pick(int? x) => \"nullable\";", "generic code given the option")]
     [InlineData("void A(Option<int> o) => Missing.Send(o);", "code this command does not read")]
     [InlineData("void A(Option<Invoice> o) => Missing.Send(Task.FromResult(o));", "code this command does not read")]
     [InlineData("int A(Taker t, Option<int> o) => t.Take(o); public sealed class Taker : PackageTaker { public int Take(int? x) => 1; }", "code this command does not read")]
@@ -193,7 +193,7 @@ public sealed class OldApiRewriterTests
     [InlineData("awesome-assertions", "void A(Result<int> r) { r.IsSuccess.Should().BeFalse(\"why\"); }", "void A(Result<int> r) { r.Value.Should().BeAssignableTo<ApiError>(\"why\"); }")]
     public void An_assertion_on_whether_a_result_succeeded_asserts_on_the_case_it_holds(string assertions, string old, string expected)
     {
-        var rewriting = OldApiRewriter.Rewrite(Request([Kernel, File(old)]) with { Assertions = assertions });
+        var rewriting = OldApiRewriter.Rewrite(Asserting(assertions, old));
 
         Member(rewriting).ShouldBe(expected);
         rewriting.Left.ShouldBeEmpty();
@@ -212,22 +212,22 @@ public sealed class OldApiRewriterTests
     [InlineData("awesome-assertions", "void A(Result<int> r) { r.IsSuccess.Should().BeTrue().And.Subject.ToString(); }")]
     public void An_assertion_it_does_not_know_stays_and_is_named(string assertions, string old)
     {
-        var rewriting = OldApiRewriter.Rewrite(Request([Kernel, File(old)]) with { Assertions = assertions });
+        var rewriting = OldApiRewriter.Rewrite(Asserting(assertions, old));
 
         rewriting.Changed.ShouldBeEmpty();
         rewriting.Left.ShouldContain(use => use.Reason.Contains("IsSuccess", StringComparison.Ordinal), string.Join('\n', rewriting.Left));
     }
 
     [Fact]
-    public void A_file_the_compiler_gives_up_on_is_left_and_named_and_the_others_are_rewritten()
+    public void A_file_this_command_fails_on_is_left_and_named_and_the_others_are_rewritten()
     {
-        var deep = string.Concat(Enumerable.Repeat("F(", 3000)) + "1" + new string(')', 3000);
-        var other = new SourceFile("src/Deep.cs", $"namespace Shop.Other; class Deep {{ static int F(int x) => x; Result<int> A() {{ return Success({deep}); }} Option<int> B() => Option<int>.None; }}", Editable: true);
+        var other = new SourceFile("src/Other.cs", "namespace Shop.Other; class Other { Result<int> A() { return Success(1); } Option<int> B() => Option<int>.None; }", Editable: true);
+        var request = Request([Kernel, other, File("Result<int> A() { return Success(1); } Option<int> B() => Option<int>.None; Option<string> C() => Option<string>.None;")]);
 
-        var rewriting = OldApiRewriter.Rewrite(Request([Kernel, other, File("Result<int> A() { return Success(1); } Option<Invoice> B() => Option<Invoice>.None;")]));
+        var rewriting = OldApiRewriter.Rewrite(request, path => _ = path == other.Path ? throw new InvalidOperationException("no such node") : path);
 
-        Member(rewriting).ShouldBe("Result<int> A() { return 1; } Invoice? B() => null;");
-        rewriting.Left.ShouldContain(use => use.Path == "src/Deep.cs");
+        Member(rewriting).ShouldBe("Result<int> A() { return 1; } Option<int> B() => Option<int>.None; string? C() => null;");
+        rewriting.Left.ShouldContain(use => use.Path == other.Path && use.Reason.Contains("failed on this file", StringComparison.Ordinal) && use.Reason.Contains("no such node", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -472,6 +472,12 @@ public sealed class OldApiRewriterTests
     private static SourceFile Kernel => new(MovedKernel.Path, MovedKernel.Text, Editable: false);
 
     private static SourceFile File(string member) => new(Path, Header + member + "\n}\n", Editable: true);
+
+    private static RewriteRequest Asserting(string assertions, string member)
+    {
+        var request = Request([Kernel, File(member)]);
+        return request with { Assertions = assertions, GlobalUsings = [.. request.GlobalUsings, assertions == "shouldly" ? "Shouldly" : "AwesomeAssertions"] };
+    }
 
     private static Rewriting Rewrite(string member) => OldApiRewriter.Rewrite(Request([Kernel, File(member)]));
 

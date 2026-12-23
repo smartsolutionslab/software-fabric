@@ -34,6 +34,9 @@ internal sealed class KernelTypes(CSharpCompilation compilation, string kernel)
             : null;
     }
 
+    /// <summary>Whether the type is <c>Result&lt;T, TError&gt;</c>, not <c>Result&lt;T&gt;</c>.</summary>
+    public bool NamesItsError(ITypeSymbol? type) => resultOfError is not null && SymbolEqualityComparer.Default.Equals(type?.OriginalDefinition, resultOfError);
+
     /// <summary>The type an <c>Option&lt;T&gt;</c> holds, or nothing for any other type.</summary>
     public ITypeSymbol? OptionOf(ITypeSymbol? type) =>
         option is not null && type is INamedTypeSymbol named && SymbolEqualityComparer.Default.Equals(named.OriginalDefinition, option)

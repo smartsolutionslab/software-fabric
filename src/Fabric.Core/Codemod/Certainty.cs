@@ -31,20 +31,12 @@ internal static class Certainty
 
     /// <summary>
     /// Why one copy of the value may not stand for every read of it, or nothing if it may: each read of a struct gives a new
-    /// copy, which a member that is not <c>readonly</c> may change.
+    /// copy, which code may change unless the struct is <c>readonly</c>.
     /// </summary>
-    public static string? WhyItsReadsDiffer(SemanticModel model, ITypeSymbol? type, MemberAccessExpressionSyntax[] reads) =>
-        type is { IsValueType: true, IsReadOnly: false } && reads.Any(read => read.Parent is MemberAccessExpressionSyntax access && access.Expression == read && !IsReadOnly(model.GetSymbolInfo(access).Symbol))
-            ? $"a {type.Name} changes itself in what is called on it, so one copy may not stand for every read."
+    public static string? WhyItsReadsDiffer(ITypeSymbol? type, MemberAccessExpressionSyntax[] reads) =>
+        reads.Length > 0 && type is { IsValueType: true, IsReadOnly: false, TypeKind: not TypeKind.Enum }
+            ? $"{type.Name} is a struct that may be changed, so one copy may not stand for every read."
             : null;
-
-    private static bool IsReadOnly(ISymbol? member) => member switch
-    {
-        IFieldSymbol => true,
-        IPropertySymbol property => property.GetMethod is null or { IsReadOnly: true },
-        IMethodSymbol method => method.IsReadOnly || method.IsExtensionMethod || method.ContainingType.SpecialType is SpecialType.System_Object or SpecialType.System_ValueType,
-        _ => false,
-    };
 
     private static bool IsInFunction(SyntaxNode node, SyntaxNode member) =>
         node.Ancestors().TakeWhile(ancestor => ancestor != member).Any(ancestor => ancestor is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax);

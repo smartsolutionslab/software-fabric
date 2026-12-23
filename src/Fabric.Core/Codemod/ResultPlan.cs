@@ -42,25 +42,54 @@ internal sealed class ResultPlan
         List<RewriteUnit> units = [];
         List<OldUse> left = [];
         left.AddRange(sources.Trees.Where(tree => sources.Unread.ContainsKey(tree.FilePath) && UsingScopes.MayUseOldApi(tree)).Select(tree => sources.Unread[tree.FilePath]));
-        foreach (var tree in sources.Trees.Where(sources.IsEditable))
+        foreach (var (path, plan, failure) in sources.Trees.Where(sources.IsEditable).AsParallel().AsOrdered().Select(tree => Read(sources, tree)))
         {
-            var plan = new ResultPlan(sources, tree);
-            plan.Failures();
-            plan.Outcomes();
-            plan.Members();
-            left.AddRange(plan.left);
+            if (failure is not null)
+            {
+                left.Add(failure);
+                continue;
+            }
+
+            left.AddRange(plan!.left);
             if (plan.edits.Count > 0)
             {
-                units.Add(new RewriteUnit("this file's results", [.. plan.edits.Select(edit => (tree.FilePath, edit))]));
+                units.Add(new RewriteUnit("this file's results", [.. plan.edits.Select(edit => (path, edit))], IsLocal: true));
             }
         }
 
         return new RewritePlan(units, left);
     }
 
+    private static (string Path, ResultPlan? Plan, OldUse? Failure) Read(SourceSet sources, SyntaxTree tree)
+    {
+        ResultPlan? plan = null;
+        var failure = sources.Attempt(tree.FilePath, () =>
+        {
+            plan = new ResultPlan(sources, tree);
+            plan.Asserted();
+            plan.Failures();
+            plan.Outcomes();
+            plan.Members();
+        });
+        return (tree.FilePath, plan, failure);
+    }
+
+    private void Asserted()
+    {
+        var assertions = new Assertions(sources, model);
+        foreach (var access in root.DescendantNodes().OfType<MemberAccessExpressionSyntax>().Where(access => access.Name.Identifier.ValueText is "IsSuccess" or "IsFailure"))
+        {
+            if (assertions.On(access) is { } changes)
+            {
+                settled.Add(access);
+                edits.AddRange(changes);
+            }
+        }
+    }
+
     private void Failures()
     {
-        foreach (var access in root.DescendantNodes().OfType<MemberAccessExpressionSyntax>().Where(access => access.Name.Identifier.ValueText == "IsFailure"))
+        foreach (var access in root.DescendantNodes().OfType<MemberAccessExpressionSyntax>().Where(access => access.Name.Identifier.ValueText == "IsFailure" && !settled.Contains(access)))
         {
             if (sources.Kernel.ResultOf(model.GetTypeInfo(access.Expression).Type) is not var (value, error))
             {
@@ -76,7 +105,7 @@ internal sealed class ResultPlan
                 continue;
             }
 
-            if (!AreApart(value, error))
+            if (!sources.AreApart(value, error))
             {
                 left.Add(Syntax.Left(access, $"`{Syntax.Shown(access)}`: `{Syntax.Shown(name)} is {error.ToMinimalDisplayString(model, access.SpanStart)}` could be either case, since a {value.ToMinimalDisplayString(model, access.SpanStart)} may be one too."));
                 continue;
@@ -95,7 +124,7 @@ internal sealed class ResultPlan
                 continue;
             }
 
-            if (reads.Length > 0 && (Certainty.WhyItMayChange(model, guard, symbol, readOnlyInGuard: true) ?? Certainty.WhyItsReadsDiffer(model, error, reads)) is { } reason)
+            if (reads.Length > 0 && (Certainty.WhyItMayChange(model, guard, symbol, readOnlyInGuard: true) ?? Certainty.WhyItsReadsDiffer(error, reads)) is { } reason)
             {
                 left.Add(Syntax.Left(access, $"`{Syntax.Shown(access)}`: {reason}"));
                 continue;
@@ -179,7 +208,7 @@ internal sealed class ResultPlan
     /// gives it. Anywhere else, the type given may choose an overload or infer a type.
     /// </summary>
     private bool IsTheSameCase(SyntaxNode call, ITypeSymbol own, ITypeSymbol given) =>
-        Returned(call) is { } returned && sources.Kernel.ResultOf(returned) is var (value, error) && AreApart(value, error) &&
+        Returned(call) is { } returned && sources.Kernel.ResultOf(returned) is var (value, error) && sources.AreApart(value, error) &&
         sources.IsOne(own, given) && sources.IsOne(given, value) != sources.IsOne(given, error) &&
         sources.IsOne(own, value) == sources.IsOne(given, value) && sources.IsOne(own, error) == sources.IsOne(given, error);
 
@@ -198,7 +227,7 @@ internal sealed class ResultPlan
         }
 
         var (own, other) = method.Name == "Success" ? (value, error) : (error, value);
-        return sources.IsOne(type, own) && AreApart(value, error) && !sources.IsOne(type, other)
+        return sources.IsOne(type, own) && sources.AreApart(value, error) && !sources.IsOne(type, other)
             ? null
             : "holds a value that could be either case of the result.";
     }
@@ -224,11 +253,6 @@ internal sealed class ResultPlan
             _ => null,
         };
     }
-
-    /// <summary>Whether a value can never be matched as the error, nor an error as the value: both known, neither the other's base.</summary>
-    private bool AreApart(ITypeSymbol value, ITypeSymbol error) =>
-        value.TypeKind is not (TypeKind.Error or TypeKind.TypeParameter) && error.TypeKind is not (TypeKind.Error or TypeKind.TypeParameter) &&
-        !sources.IsOne(value, error) && !sources.IsOne(error, value);
 
     /// <summary>What else of the old API is used of a result, called or not: named, never rewritten.</summary>
     private void Members()
@@ -266,7 +290,7 @@ internal sealed class ResultPlan
     private bool IsMemberOfResult(ExpressionSyntax use, string name) => use switch
     {
         MemberAccessExpressionSyntax access =>
-            (OldMembers.Contains(name) || (name == "Value" && ReadsTypedValue(access))) && sources.Kernel.ResultOf(model.GetTypeInfo(access.Expression).Type) is not null,
+            (OldMembers.Contains(name) || (name == "Value" && (ReadsTypedValue(access) || (KnownTypes.IsHidden(model, access.Expression) && sources.Kernel.NamesItsError(KnownTypes.Of(model, access.Expression)))))) && sources.Kernel.ResultOf(KnownTypes.Of(model, access.Expression)) is not null,
         MemberBindingExpressionSyntax binding =>
             OldMembers.Append("Value").Contains(name) && model.GetSymbolInfo(binding).Symbol is { } member && sources.Kernel.IsOldMemberOfResult(member) && ReadsTypedValue(binding),
         _ => false,

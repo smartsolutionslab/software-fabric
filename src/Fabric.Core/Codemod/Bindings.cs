@@ -1,6 +1,8 @@
+using System.Collections.Concurrent;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 
 namespace Fabric.Core.Codemod;
 
@@ -11,27 +13,22 @@ namespace Fabric.Core.Codemod;
 /// </summary>
 internal sealed class Bindings(SourceSet sources)
 {
-    private readonly Lazy<IReadOnlyList<(string Path, SyntaxToken Token, ISymbol? Symbol)>> all = new(() => Read(sources));
+    private readonly ConcurrentDictionary<string, List<(SyntaxToken Token, ISymbol? Symbol)>> read = new(StringComparer.Ordinal);
 
-    /// <summary>The first name the units' edits leave as it is but give another meaning, as the rewritten sources hold it.</summary>
-    public OldUse? FirstChanged(IReadOnlyList<RewriteUnit> units, SourceSet after)
+    /// <summary>The first name of a file that the edits leave as it is but give another meaning.</summary>
+    public OldUse? FirstChanged(SyntaxTree tree, SourceSet after, ILookup<string, TextChange> moves)
     {
-        var moves = units.SelectMany(unit => unit.Edits).ToLookup(edit => edit.Path, edit => edit.Change, StringComparer.Ordinal);
-        Dictionary<string, (SyntaxNode Root, SemanticModel Model)> rewritten = new(StringComparer.Ordinal);
-        foreach (var tree in after.Trees)
+        var path = tree.FilePath;
+        TextChange[] edits = [.. moves[path]];
+        var (root, model) = (tree.GetRoot(), after.Model(tree));
+        foreach (var (token, symbol) in read.GetOrAdd(path, Read))
         {
-            rewritten.Add(tree.FilePath, (tree.GetRoot(), after.Model(tree)));
-        }
-
-        foreach (var (path, token, symbol) in all.Value)
-        {
-            if (moves[path].Any(edit => edit.Span.OverlapsWith(token.Span)))
+            if (edits.Any(edit => edit.Span.OverlapsWith(token.Span)))
             {
                 continue;
             }
 
-            var (root, model) = rewritten[path];
-            var place = Moves.Start(token.SpanStart, moves[path]);
+            var place = Moves.Start(token.SpanStart, edits);
             var found = root.FindToken(place);
             var now = found.SpanStart == place && Bound(found) is { } node ? Meant(model, node) : null;
             if (Identity(symbol, moves) != Identity(now, null) && !after.Kernel.IsSuccessorOfOptionMember(symbol, now))
@@ -47,7 +44,7 @@ internal sealed class Bindings(SourceSet sources)
     /// <summary>The first name of a file that means one thing in some sources and another in others with the same code.</summary>
     public static SyntaxToken? FirstDifference(SourceSet sources, SourceSet others, string path)
     {
-        var (tree, other) = (sources.Trees.Single(tree => tree.FilePath == path), others.Trees.Single(tree => tree.FilePath == path));
+        var (tree, other) = (sources.Tree(path), others.Tree(path));
         var (model, otherModel) = (sources.Model(tree), others.Model(other));
         var otherRoot = other.GetRoot();
         foreach (var token in tree.GetCompilationUnitRoot().DescendantTokens(node => node is not UsingDirectiveSyntax))
@@ -61,22 +58,11 @@ internal sealed class Bindings(SourceSet sources)
         return null;
     }
 
-    private static List<(string Path, SyntaxToken Token, ISymbol? Symbol)> Read(SourceSet sources)
+    private List<(SyntaxToken Token, ISymbol? Symbol)> Read(string path)
     {
-        List<(string Path, SyntaxToken Token, ISymbol? Symbol)> read = [];
-        foreach (var tree in sources.Trees)
-        {
-            var model = sources.Model(tree);
-            foreach (var token in tree.GetRoot().DescendantTokens())
-            {
-                if (Bound(token) is { } node)
-                {
-                    read.Add((tree.FilePath, token, Meant(model, node)));
-                }
-            }
-        }
-
-        return read;
+        var tree = sources.Tree(path);
+        var model = sources.Model(tree);
+        return [.. tree.GetRoot().DescendantTokens().Select(token => (Token: token, Node: Bound(token))).Where(bound => bound.Node is not null).Select(bound => (bound.Token, Meant(model, bound.Node!)))];
     }
 
     /// <summary>
@@ -104,11 +90,17 @@ internal sealed class Bindings(SourceSet sources)
     };
 
     /// <summary>The declaration a symbol comes from: its place, moved by the edits, or its name in the runtime.</summary>
-    private static string? Identity(ISymbol? symbol, ILookup<string, Microsoft.CodeAnalysis.Text.TextChange>? moves)
+    private static string? Identity(ISymbol? symbol, ILookup<string, TextChange>? moves)
     {
         if (symbol is null)
         {
             return null;
+        }
+
+        // An assertion's message goes by the same name to the method that takes its place.
+        if (symbol is IParameterSymbol && AssertionLibrary.Declares(symbol.ContainingSymbol))
+        {
+            return symbol.Name;
         }
 
         var declared = ((symbol as IMethodSymbol)?.ReducedFrom ?? symbol).OriginalDefinition;

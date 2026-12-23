@@ -25,6 +25,8 @@ internal sealed class SourceSet
 
     private readonly IReadOnlyList<SourceFile> files;
 
+    private Action<string> entering = _ => { };
+
     private SourceSet(CSharpCompilation compilation, IReadOnlyList<SourceFile> files, string kernel)
     {
         this.compilation = compilation;
@@ -35,10 +37,13 @@ internal sealed class SourceSet
 
     public KernelTypes Kernel { get; }
 
+    /// <summary>The library the tests assert with, as the catalog names it.</summary>
+    public string? Assertions { get; private init; }
+
     /// <summary>The sources' trees, ordered by path.</summary>
     public IReadOnlyList<SyntaxTree> Trees { get; }
 
-    public static SourceSet Compile(RewriteRequest request)
+    public static SourceSet Compile(RewriteRequest request, Action<string> entering)
     {
         SourceFile[] files = [.. request.Files.OrderBy(file => file.Path, StringComparer.Ordinal)];
         SyntaxTree[] trees = [.. files.Select(file => Parse(file.Text, file.Path))];
@@ -51,14 +56,14 @@ internal sealed class SourceSet
         }
 
         var packageTypes = computed.Where(name => name.StartsWith("static ", StringComparison.Ordinal)).ToArray();
-        return new SourceSet(sources.compilation, files, sources.Kernel.Namespace) { Unread = UsingScopes.Unread(sources, files, Compile), computedStatics = packageTypes };
+        return new SourceSet(sources.compilation, files, sources.Kernel.Namespace) { Unread = UsingScopes.Unread(sources, files, Compile), computedStatics = packageTypes, Assertions = request.Assertions, entering = entering };
 
         SourceSet Compile(IEnumerable<string> names, IEnumerable<SyntaxTree> parsed)
         {
             var directives = string.Concat(names.Distinct(StringComparer.Ordinal).Select(name => $"global using {name};\n"));
             var compilation = CSharpCompilation.Create(
                 "Sources",
-                [Parse(directives, "GlobalUsings"), .. parsed],
+                [Parse(directives + AssertionLibrary.Source(request.Assertions), "GlobalUsings"), .. parsed],
                 Runtime.Value,
                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable, allowUnsafe: true, warningLevel: AllWarnings));
             return new SourceSet(compilation, files, request.RootNamespace + ".Kernel");
@@ -85,6 +90,23 @@ internal sealed class SourceSet
 
     private bool IsRead(UsingDirectiveSyntax directive) => Model(directive.SyntaxTree).GetSymbolInfo(directive.NamespaceOrType).Symbol is not null;
 
+    public SyntaxTree Tree(string path) => Trees[Index(path)];
+
+    /// <summary>Reads a file, or says why it is left where reading it fails: one file must not end the run.</summary>
+    public OldUse? Attempt(string path, Action read)
+    {
+        try
+        {
+            entering(path);
+            read();
+            return null;
+        }
+        catch (Exception failure) when (failure is not OutOfMemoryException)
+        {
+            return new OldUse(path, 1, $"this command failed on this file ({failure.GetType().Name}: {failure.Message}), so it stays as it is.");
+        }
+    }
+
     public SemanticModel Model(SyntaxTree tree) => compilation.GetSemanticModel(tree);
 
     public bool IsEditable(SyntaxTree tree) => files[Index(tree.FilePath)].Editable && !Unread.ContainsKey(tree.FilePath);
@@ -96,6 +118,24 @@ internal sealed class SourceSet
     {
         var conversion = compilation.ClassifyConversion(type, of);
         return conversion.IsImplicit && (conversion.IsIdentity || conversion.IsReference || conversion.IsBoxing);
+    }
+
+    /// <summary>Whether a value can never be matched as the error, nor an error as the value: both known, neither the other's base.</summary>
+    public bool AreApart(ITypeSymbol value, ITypeSymbol error) =>
+        value.TypeKind is not (TypeKind.Error or TypeKind.TypeParameter) && error.TypeKind is not (TypeKind.Error or TypeKind.TypeParameter) &&
+        !IsOne(value, error) && !IsOne(error, value);
+
+    /// <summary>The namespaces whose types surely need no qualifier at a place: its own, and those of the usings that surely apply.</summary>
+    public IReadOnlySet<string> NamespacesIn(SyntaxTree tree, int position)
+    {
+        HashSet<string> names = [Kernel.Namespace, .. files[Index(tree.FilePath)].CertainUsings ?? compilation.SyntaxTrees[0].GetCompilationUnitRoot().Usings.Select(Syntax.Directive)];
+        names.UnionWith(tree.GetRoot().DescendantNodes(node => node is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax).OfType<UsingDirectiveSyntax>().Select(Syntax.Directive));
+        for (var space = Model(tree).GetEnclosingSymbol(position)?.ContainingNamespace; space is { IsGlobalNamespace: false }; space = space.ContainingNamespace)
+        {
+            names.Add(space.ToDisplayString());
+        }
+
+        return names;
     }
 
     /// <summary>These sources with the units' edits made.</summary>
@@ -111,7 +151,7 @@ internal sealed class SourceSet
             edited = edited.ReplaceSyntaxTree(Trees[index], Parse(text, edits.Key));
         }
 
-        return new SourceSet(edited, changed, Kernel.Namespace) { Unread = Unread, computedStatics = computedStatics };
+        return new SourceSet(edited, changed, Kernel.Namespace) { Unread = Unread, computedStatics = computedStatics, Assertions = Assertions, entering = entering };
     }
 
     public IReadOnlyList<SourceFile> ChangedSince(SourceSet before) =>
@@ -120,9 +160,14 @@ internal sealed class SourceSet
     /// <summary>
     /// The compiler's errors and warnings, which a project's build fails on alike, in the order of the files.
     /// </summary>
-    public IReadOnlyList<Diagnostic> Problems() =>
+    public IReadOnlyList<Diagnostic> Problems() => Problems(compilation.GetDiagnostics());
+
+    /// <summary>Those of one file's own code.</summary>
+    public IReadOnlyList<Diagnostic> Problems(string path) => Problems(Model(Tree(path)).GetDiagnostics());
+
+    private static IReadOnlyList<Diagnostic> Problems(IEnumerable<Diagnostic> diagnostics) =>
     [
-        .. compilation.GetDiagnostics()
+        .. diagnostics
             .Where(diagnostic => diagnostic.Location.SourceTree is not null &&
                 diagnostic.Severity >= DiagnosticSeverity.Warning)
             .OrderBy(diagnostic => diagnostic.Location.SourceTree!.FilePath, StringComparer.Ordinal)

@@ -59,7 +59,7 @@ public static class ProjectCodemod
         }
 
         var sources = ProjectSources.Read(repository, projectDirectory, generated.Files);
-        var rewriting = OldApiRewriter.Rewrite(new RewriteRequest(record.RootNamespace, sources.GlobalUsings, sources.Files, results, absence));
+        var rewriting = OldApiRewriter.Rewrite(new RewriteRequest(record.RootNamespace, sources.GlobalUsings, sources.Files, results, absence) { Assertions = Assertions(record) });
         foreach (var file in rewriting.Changed)
         {
             sources.Write(file);
@@ -70,6 +70,9 @@ public static class ProjectCodemod
 
     private static bool Records(FabricRecord record, string dimension, string option) =>
         record.Choices.Project.TryGetValue(dimension, out var values) && values is [var value] && value == option;
+
+    private static string? Assertions(FabricRecord record) =>
+        record.Choices.Project.TryGetValue("backend.test.assertions", out var values) && values is [var library] ? library : null;
 
     private static UpgradeResult Failure(string error) => new(null, [error]);
 }
