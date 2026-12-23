@@ -54,6 +54,26 @@ internal static class OldApiCode
             public static string Describe(string name) =>
                 Find(name).Match(number => $"receipt {number}", () => "no receipt");
         }
+
+        public sealed class SampleNames(ISampleStore samples)
+        {
+            private static readonly Domain.Samples.Sample Unknown = new() { Id = Guid.Empty, Name = "Unknown" };
+
+            public async Task<string> TitleAsync(
+                Guid id,
+                CancellationToken cancellationToken) =>
+                (await samples.FindAsync(id, cancellationToken)).Match(sample => $"sample {sample.Name}", () => "no sample");
+
+            public async Task<int> LengthAsync(
+                Guid id,
+                CancellationToken cancellationToken) =>
+                (await samples.FindAsync(id, cancellationToken)).Map(sample => sample.Name.Length).GetOrDefault(-1);
+
+            public async Task<string> NameAsync(
+                Guid id,
+                CancellationToken cancellationToken) =>
+                (await samples.FindAsync(id, cancellationToken)).GetOrDefault(Unknown).Name;
+        }
         """;
 
     private const string Tests = """
@@ -84,6 +104,24 @@ internal static class OldApiCode
             {
                 ReceiptBook.Describe("Rent").ShouldBe("receipt R-1");
                 ReceiptBook.Describe("Other").ShouldBe("no receipt");
+            }
+
+            [Fact]
+            public async Task A_sample_that_is_found_answers_and_one_that_is_not_gives_way_to_the_fallback()
+            {
+                var rent = new Sample { Id = Guid.CreateVersion7(), Name = "Rent" };
+                var store = new InMemorySampleStore();
+                store.Stored.Add(rent);
+                var names = new SampleNames(store);
+                var missing = Guid.CreateVersion7();
+                var cancellationToken = TestContext.Current.CancellationToken;
+
+                (await names.TitleAsync(rent.Id, cancellationToken)).ShouldBe("sample Rent");
+                (await names.TitleAsync(missing, cancellationToken)).ShouldBe("no sample");
+                (await names.LengthAsync(rent.Id, cancellationToken)).ShouldBe(4);
+                (await names.LengthAsync(missing, cancellationToken)).ShouldBe(-1);
+                (await names.NameAsync(rent.Id, cancellationToken)).ShouldBe("Rent");
+                (await names.NameAsync(missing, cancellationToken)).ShouldBe("Unknown");
             }
 
             private static Task<Result<string, ApiError>> Find(

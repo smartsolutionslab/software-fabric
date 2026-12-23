@@ -43,6 +43,9 @@ public sealed class OldApiIsReplacedTests
             "Shop.Modules.Billing.Application.FindReceiptHandler uses IsFailure of Result.",
             "Shop.Modules.Billing.Application.FindReceiptHandler uses HasValue of a T?.",
             "Shop.Modules.Billing.Application.FindReceiptHandler uses Value of a T?.",
+            "Shop.Modules.Billing.Application.SampleNames uses Match of a T?.",
+            "Shop.Modules.Billing.Application.SampleNames uses Map of a T?.",
+            "Shop.Modules.Billing.Application.SampleNames uses GetOrDefault of a T?.",
             "src/Modules/Billing/Billing.Application/ReceiptBook.cs:8: an Option<T> stands for absence here.",
             "src/Modules/Billing/Billing.Application/ReceiptBook.cs:9: an Option<T> stands for absence here.",
         ];

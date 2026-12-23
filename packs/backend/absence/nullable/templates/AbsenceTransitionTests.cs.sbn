@@ -39,5 +39,16 @@ public class AbsenceTransitionTests
         {{ should_throw `InvalidOperationException` `() => Find(any: false).Value` }};
     }
 
+    {{ test_attribute }}
+    public void A_nullable_reference_is_matched_mapped_and_replaced_as_an_option_was()
+    {
+        {{ `Find(any: true).Match(number => number.Length, () => 0)` | should_be `5` }};
+        {{ `Find(any: false).Match(number => number.Length, () => 0)` | should_be `0` }};
+        {{ `Find(any: true).Map(number => number.Length)` | should_be `Option<int>.Some(5)` }};
+        {{ `Find(any: false).Map(number => number.Length)` | should_be `Option<int>.None` }};
+        {{ `Find(any: true).GetOrDefault("INV-0")` | should_be `"INV-1"` }};
+        {{ `Find(any: false).GetOrDefault("INV-0")` | should_be `"INV-0"` }};
+    }
+
     private static string? Find(bool any) => any ? "INV-1" : null;
 }
