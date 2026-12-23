@@ -13,6 +13,7 @@ files:
   - { template: templates/Results.Tests.csproj.sbn, target: tests/Kernel/Results.Tests/Results.Tests.csproj }
   - { template: templates/ResultTests.cs.sbn, target: tests/Kernel/Results.Tests/ResultTests.cs }
   - { template: templates/ResultTransitionTests.cs.sbn, target: tests/Kernel/Results.Tests/ResultTransitionTests.cs }
+  - { template: templates/OldResultApiIsReplaced.cs.sbn, target: tests/Architecture.Tests/Rules/OldResultApiIsReplaced.cs }
 slots:
   - { slot: dotnet.build-items, template: templates/static-using.sbn }
   - { slot: solution.projects, template: templates/solution-project.sbn }
@@ -21,3 +22,5 @@ agents:
 adr: docs/adr.md
 gates:
   - { kind: architecture-test, describes: "Every error in a module derives from ApiError and is a sealed record.", file: templates/ErrorsAreSealedRecords.cs.sbn }
+  # O3 of ADR-0016 C5: a handler's Result<T, ApiError> and the other old uses, for a project moved from typed-outcomes; the rule goes with the API.
+  - { kind: architecture-test, describes: "No module uses the old typed-outcomes API: no handler returns a Result<T, ApiError>, and no method calls Success, Failure, IsSuccess, IsFailure, Value, Error, Match or MapError of the transition or its HTTP answers. It reads each type's compiled code, nested lambdas and state machines included, and names the type; tests are not read. Report-only until 0.14.0 (ADR-0021), which removes the API.", file: templates/OldResultApiIsReplaced.cs.sbn, enforced-from: 0.14.0 }
