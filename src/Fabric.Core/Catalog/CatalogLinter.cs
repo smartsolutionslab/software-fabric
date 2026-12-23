@@ -19,7 +19,7 @@ public static class CatalogLinter
             CheckDimension(catalog, dimension, problems);
         }
 
-        foreach (var dimension in catalog.Dimensions.Values.Where(dimension => dimension.Changeable))
+        foreach (var dimension in catalog.Dimensions.Values.Where(dimension => dimension.Changeable || dimension is { Scope: DimensionScope.Project, HasTransitions: true }))
         {
             CheckChangeable(catalog, dimension, problems);
         }
@@ -91,9 +91,10 @@ public static class CatalogLinter
     }
 
     /// <summary>
-    /// <c>changeable-from</c> lists a module's transitions to this option (ADR-0016 C4). C2's check that no other dimension
-    /// names the dimension does not apply: a transition such as crud to ddd is meant to activate another module dimension,
-    /// and the changed module's choices are validated by the catalog's rules as any generation is.
+    /// <c>changeable-from</c> lists the transitions to this option: a module's (ADR-0016 C4), or the project's where only some
+    /// are possible (C5, O6). C2's check that no other dimension names the dimension applies to the project's only: a
+    /// module's, such as crud to ddd, is meant to activate another module dimension, and the changed module's choices are
+    /// validated by the catalog's rules as any generation is.
     /// </summary>
     private static void CheckChangeableFrom(Dimension dimension, CatalogOption option, List<string> problems)
     {
@@ -103,9 +104,9 @@ public static class CatalogLinter
         }
 
         var subject = $"{dimension.Id}={option.Id}";
-        if (dimension.Scope != DimensionScope.Module)
+        if (dimension.Changeable)
         {
-            problems.Add($"{subject}: changeable-from is on a project-scoped dimension; a project's dimension is changeable with changeable: true (ADR-0016 C2, C4).");
+            problems.Add($"{subject}: changeable-from beside changeable: true, which allows every change of {dimension.Id} already; keep one of the two (ADR-0016 C2, C5).");
             return;
         }
 
@@ -113,7 +114,7 @@ public static class CatalogLinter
         {
             if (from == option.Id)
             {
-                problems.Add($"{subject}: changeable-from names {from} itself; a module changes from one option to another (ADR-0016 C4).");
+                problems.Add($"{subject}: changeable-from names {from} itself; a change is from one option to another (ADR-0016 C4).");
             }
             else if (!dimension.Options.ContainsKey(from))
             {

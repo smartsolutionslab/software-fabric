@@ -94,6 +94,11 @@ public static class CatalogReference
             text.Append(CultureInfo.InvariantCulture, $"- Changeable after generation: {Code($"fabric change --set {dimension.Id}=<option>")} (ADR-0016 C1)\n");
         }
 
+        foreach (var option in dimension.Options.Values.Where(option => dimension.Scope == DimensionScope.Project && option.ChangeableFrom.Count > 0))
+        {
+            text.Append(CultureInfo.InvariantCulture, $"- Changeable after generation: {Code($"fabric change --set {dimension.Id}={option.Id}")}, from {Codes(option.ChangeableFrom)} only (ADR-0016 C5)\n");
+        }
+
         if (dimension.Requires.Count > 0)
         {
             text.Append(CultureInfo.InvariantCulture, $"- Requires: {Conditions(dimension.Requires)}\n");

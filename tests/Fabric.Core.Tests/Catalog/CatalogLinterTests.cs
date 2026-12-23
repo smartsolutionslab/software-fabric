@@ -88,7 +88,7 @@ public class CatalogLinterTests
     {
         Lint("""
               x.y: { scope: module, default: o, options: { o: { tier: supported }, p: { tier: supported, changeable-from: [p] } } }
-            """).ShouldBe(["x.y=p: changeable-from names p itself; a module changes from one option to another (ADR-0016 C4)."]);
+            """).ShouldBe(["x.y=p: changeable-from names p itself; a change is from one option to another (ADR-0016 C4)."]);
     }
 
     [Fact]
