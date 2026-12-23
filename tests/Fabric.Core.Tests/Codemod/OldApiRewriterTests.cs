@@ -179,6 +179,11 @@ public sealed class OldApiRewriterTests
     [InlineData("object A<T>(T o) where T : Items => o; class Items : List<Option<int>>;", "`Option<int>` stays")]
     [InlineData("object? A(Items o) => First(o); static object? First<T>(T o) where T : System.Collections.IList => o[0]; sealed class Items : List<Option<int>>;", "`Option<int>` stays")]
     [InlineData("object A(Node o) => o; sealed class Node : List<Option<int>>, IEquatable<Node> { public bool Equals(Node? other) => false; }", "`Option<int>` stays")]
+    [InlineData("Option<int> A() => Option<int>.Some(default);", "`Option<int>` stays")]
+    [InlineData("Option<int> A() => Option<int>.Some((default));", "`Option<int>` stays")]
+    [InlineData("Option<int> A(bool b) => Option<int>.Some(b switch { true => default, false => default });", "`Option<int>` stays")]
+    [InlineData("Result<int> A() { return Success<int>(default); }", "has no type of its own")]
+    [InlineData("Result<int, ApiError> A() { return Result<int, ApiError>.Success(default); }", "Result<int, ApiError>.Success(default)")]
     // what a call gives that this command cannot read whole
     [InlineData("static Task<Option<int>> Get(object by) => Task.FromResult(Option<int>.None); async Task<int> A() { var o = await Get(Package.Current); return o.Match(some => some, () => 0); }", "a call this command cannot read whole")]
     [InlineData("static Task<Option<Name>> Get(object by) => Task.FromResult(Option<Name>.None); async Task<string> A() { var o = await Get(Package.Current); return o.Value.Value; } sealed record Name(string Value);", "a call this command cannot read whole")]
