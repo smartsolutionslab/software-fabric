@@ -206,6 +206,14 @@ public sealed class OldApiRewriterTests
         rewriting.Left.ShouldContain(use => use.Path == Path && use.Line == Lines(Header) + 1 && use.Reason.Contains(reason, StringComparison.Ordinal), string.Join('\n', rewriting.Left));
     }
 
+    [Fact]
+    public void Names_a_place_that_keeps_an_option_for_two_reasons_once()
+    {
+        var rewriting = Rewrite("string? A(Option<int> o) => o.ToString();");
+
+        rewriting.Left.Where(use => use.Reason.Contains("`Option<int>` stays", StringComparison.Ordinal)).ShouldHaveSingleItem();
+    }
+
     [Theory]
     // Shouldly, on a result of the Domain's or one that names its error: its Value is the success's until 0.14.0
     [InlineData("shouldly", "void A(Result<Invoice, ApiError> r) { r.IsSuccess.ShouldBeTrue(); }", "void A(Result<Invoice, ApiError> r) { (r is Invoice).ShouldBeTrue(); }")]
