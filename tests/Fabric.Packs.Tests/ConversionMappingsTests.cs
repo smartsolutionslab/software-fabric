@@ -672,6 +672,7 @@ public sealed class ConversionMappingsTests
         project.WriteTypes("src/Modules/Billing/Billing.Application/Consumers", ConsumerProbes);
         project.Build();
 
+        RecordGenerator(project, "0.12.0");
         var (reportedExitCode, reported) = project.Test(ArchitectureTests);
 
         reportedExitCode.ShouldBe(0, reported);
@@ -700,6 +701,7 @@ public sealed class ConversionMappingsTests
         project.Write("src/Modules/Billing/Billing.Application/Consumers/SampleRenamedConsumer.cs", DtoConsumer);
         project.Build();
 
+        RecordGenerator(project, "0.12.0");
         var (reportedExitCode, reported) = project.Test(ArchitectureTests);
 
         reportedExitCode.ShouldBe(0, reported);
@@ -724,6 +726,7 @@ public sealed class ConversionMappingsTests
         project.WriteTypes("src/Modules/Billing/Billing.Application/DTOs", SelfBuildingDtos);
         project.Build();
 
+        RecordGenerator(project, "0.12.0");
         var (exitCode, reported) = project.Test(ArchitectureTests);
 
         exitCode.ShouldBe(0, reported);
@@ -754,6 +757,7 @@ public sealed class ConversionMappingsTests
         project.WriteTypes("src/Modules/Billing/Billing.Application", HiddenConsumers);
         project.Build();
 
+        RecordGenerator(project, "0.12.0");
         var (exitCode, reported) = project.Test(ArchitectureTests);
 
         exitCode.ShouldBe(0, reported);

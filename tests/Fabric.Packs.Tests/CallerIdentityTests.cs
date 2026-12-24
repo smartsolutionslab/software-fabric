@@ -88,7 +88,9 @@ public sealed class CallerIdentityTests
                 {
                     if (!Request.Headers.ContainsKey("X-Signed-In")) return Task.FromResult(AuthenticateResult.NoResult());
 
-                    var user = new ClaimsPrincipal(new ClaimsIdentity([new Claim("name", "developer")], "test"));
+                    var name = new Claim("name", "developer");
+                    var identity = new ClaimsIdentity([name], "test");
+                    var user = new ClaimsPrincipal(identity);
                     return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(user, "test")));
                 }
             }

@@ -25,8 +25,12 @@ public sealed partial class UnionDashboardsTests
         {
             public Task<Result<ChartSeries>> HandleAsync(
                 Revenue query,
-                CancellationToken cancellationToken) =>
-                Task.FromResult<Result<ChartSeries>>(new ChartSeries(["January"], [new ChartValues("Revenue", [42m])]));
+                CancellationToken cancellationToken)
+            {
+                var values = new ChartValues("Revenue", [42m]);
+                var revenue = new ChartSeries(["January"], [values]);
+                return Task.FromResult<Result<ChartSeries>>(revenue);
+            }
         }
 
         public sealed record OpenInvoiceRow(string Number);
@@ -39,12 +43,16 @@ public sealed partial class UnionDashboardsTests
         {
             public Task<Result<PagedResult<OpenInvoiceRow>>> HandleAsync(
                 OpenInvoices query,
-                CancellationToken cancellationToken) =>
-                Task.FromResult<Result<PagedResult<OpenInvoiceRow>>>(new PagedResult<OpenInvoiceRow>(
-                    [new OpenInvoiceRow("INV-1")],
+                CancellationToken cancellationToken)
+            {
+                var row = new OpenInvoiceRow("INV-1");
+                var invoices = new PagedResult<OpenInvoiceRow>(
+                    [row],
                     1,
                     query.Page.Value,
-                    query.PageSize.Value));
+                    query.PageSize.Value);
+                return Task.FromResult<Result<PagedResult<OpenInvoiceRow>>>(invoices);
+            }
         }
 
         public sealed class BillingWidgets : IModuleWidgets
