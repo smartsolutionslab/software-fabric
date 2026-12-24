@@ -137,14 +137,14 @@ files:
   - { template: templates/Modules/CanManageHandler.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Application/Queries/CanManage/CanManageHandler.cs", per-module: true, when: 'object.has_key(project, "backend.authorization") && array.size(project["backend.authorization"]) > 0' }
   - { template: templates/Modules/CanManageTests.cs.sbn, target: "tests/Modules/{{ module.namespace }}.Tests/Queries/CanManageTests.cs", per-module: true, when: 'object.has_key(project, "backend.authorization") && array.size(project["backend.authorization"]) > 0' }
   # The module's sample through the running application (#734); the style packs build it, every style answers the same.
-  - { template: templates/Modules/SamplesTests.cs.sbn, target: "tests/Integration.Tests/{{ module.namespace }}SamplesTests.cs", per-module: true, when: 'module.name != "dashboards" && module.name != "assistant"' }
+  - { template: templates/Modules/SamplesTests.cs.sbn, target: "tests/Integration.Tests/{{ module.namespace }}SamplesTests.cs", per-module: true, sample: module-sample, when: 'module.name != "dashboards" && module.name != "assistant"' }
   - { template: templates/Modules/Tests.csproj.sbn, target: "tests/Modules/{{ module.namespace }}.Tests/{{ module.namespace }}.Tests.csproj", per-module: true }
   - { template: templates/Llm/ChatClientRegistration.cs.sbn, target: src/BuildingBlocks/Llm/Wiring/ChatClientRegistration.cs, when: 'project["backend.llm"] != "none"' }
   - { template: templates/Llm/FakeChatClient.cs.sbn, target: tests/Fakes/FakeChatClient.cs, when: 'project["backend.llm"] != "none"' }
   - { template: templates/Llm/ProviderSdksStayOutOfDomainAndApplication.cs.sbn, target: tests/Architecture.Tests/Rules/ProviderSdksStayOutOfDomainAndApplication.cs, when: 'project["backend.llm"] != "none"' }
-  - { template: templates/Llm/Modules/AskTheModel.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Application/Queries/AskTheModel/AskTheModel.cs", per-module: true, when: 'project["backend.llm"] != "none"' }
-  - { template: templates/Llm/Modules/AskTheModelHandler.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Application/Queries/AskTheModel/AskTheModelHandler.cs", per-module: true, when: 'project["backend.llm"] != "none"' }
-  - { template: templates/Llm/Modules/AskTheModelTests.cs.sbn, target: "tests/Modules/{{ module.namespace }}.Tests/Queries/AskTheModelTests.cs", per-module: true, when: 'project["backend.llm"] != "none"' }
+  - { template: templates/Llm/Modules/AskTheModel.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Application/Queries/AskTheModel/AskTheModel.cs", per-module: true, sample: ask-the-model, when: 'project["backend.llm"] != "none"' }
+  - { template: templates/Llm/Modules/AskTheModelHandler.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Application/Queries/AskTheModel/AskTheModelHandler.cs", per-module: true, sample: ask-the-model, when: 'project["backend.llm"] != "none"' }
+  - { template: templates/Llm/Modules/AskTheModelTests.cs.sbn, target: "tests/Modules/{{ module.namespace }}.Tests/Queries/AskTheModelTests.cs", per-module: true, sample: ask-the-model, when: 'project["backend.llm"] != "none"' }
 declares-slots:
   - { slot: agents.sections, description: "Every pack's agents-md; filled by the generator." }
   - { slot: agents.brief.architect, description: "Every pack's brief for the architect; filled by the generator." }

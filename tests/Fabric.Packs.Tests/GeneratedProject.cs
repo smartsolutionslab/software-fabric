@@ -88,6 +88,25 @@ internal sealed partial class GeneratedProject : IDisposable
         ProjectWriter.Write(ProjectDirectory, regenerated.Files).ShouldBeNull();
     }
 
+    /// <summary>
+    /// Writes the project again from its <c>fabric.yaml</c> with these samples recorded as removed from the module
+    /// (ADR-0029), which is what <c>fabric remove-sample</c> leaves in a project nobody edited.
+    /// </summary>
+    public void RemoveSamples(string module, params string[] samples)
+    {
+        var fabricYaml = File.ReadAllText(Path.Combine(ProjectDirectory, FabricFile.FileName));
+        var recorded = FabricFile.Read(
+            new StringReader(RemovedSamples.Recorded(fabricYaml, module, samples)),
+            FabricFile.FileName);
+        var regenerated = Generator.Regenerate(
+            Repository.Catalog,
+            packs,
+            recorded);
+        regenerated.Errors.ShouldBeEmpty();
+        Directory.Delete(ProjectDirectory, recursive: true);
+        ProjectWriter.Write(ProjectDirectory, regenerated.Files).ShouldBeNull();
+    }
+
     /// <summary>Commits the project as it is, in a git repository of its own.</summary>
     public void Commit(string message)
     {

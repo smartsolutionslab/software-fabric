@@ -21,7 +21,7 @@
     schemas = schemas | array.add (permission | string.rstrip)
   end
   for chosen in modules
-    if chosen.name != "dashboards" && chosen.name != "assistant"
+    if chosen.name != "dashboards" && chosen.name != "assistant" && !(chosen.removed_samples | array.contains "module-sample")
       capture sample
 ~}}
       "{{ chosen.namespace }}SampleDto": {
