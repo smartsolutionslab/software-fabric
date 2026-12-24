@@ -182,6 +182,22 @@ public class CatalogReferenceTests
     }
 
     [Fact]
+    public void A_project_dimension_changeable_along_one_transition_names_the_option_and_what_it_changes_from()
+    {
+        var catalog = CatalogReader.Read(
+            new StringReader("""
+                version: 1
+                dimensions:
+                  backend.absence: { scope: project, default: option, options: { option: { tier: supported }, nullable: { tier: supported, changeable-from: [option] } } }
+                """),
+            "catalog.yaml");
+
+        CatalogReference.Write(catalog).ShouldContain(
+            "- Default: `option`\n- Changeable after generation: `fabric change --set backend.absence=nullable`, from `option` only (ADR-0016 C5)\n",
+            Case.Sensitive);
+    }
+
+    [Fact]
     public void A_profile_the_catalog_cannot_resolve_is_reported_by_name_instead_of_listed_as_using_nothing()
     {
         var broken = CatalogReader.Read(

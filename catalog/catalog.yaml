@@ -147,6 +147,7 @@ dimensions:
       minimal:        { tier: supported, note: "a sealed class with Success, Failure and Match" }
       union:
         tier: experimental
+        changeable-from: [typed-outcomes]
         note: "Result<T> is a C# 15 union declaration of the value and an ApiError; either case converts into it (ADR-0022)"
 
   backend.guards:
@@ -161,7 +162,7 @@ dimensions:
     default: option
     options:
       option:   { tier: supported, note: "Option<T> for domain absences and repository lookups" }
-      nullable: { tier: supported, note: "recommended (ADR-0026): nullable references the compiler checks, with no ! under src/ and no sentinel standing for absence" }
+      nullable: { tier: supported, changeable-from: [option], note: "recommended (ADR-0026): nullable references the compiler checks, with no ! under src/ and no sentinel standing for absence" }
 
   backend.auth:
     scope: project

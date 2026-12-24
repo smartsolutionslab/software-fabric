@@ -116,7 +116,7 @@ internal sealed class AbsencePlan
 
         foreach (var access in nodes.OfType<MemberAccessExpressionSyntax>().Where(access => !settled.Contains(access)))
         {
-            if (access.Name.Identifier.ValueText is "HasValue" or "Value" &&
+            if (access.Name.Identifier.ValueText is "HasValue" or "Value" or "Match" or "Map" or "GetOrDefault" &&
                 sources.Kernel.IsOldMemberOfReference(model.GetTypeInfo(access.Expression).Type, model.GetSymbolInfo(access).Symbol))
             {
                 left.Add(Syntax.Left(access, $"`{Syntax.Shown(access)}` is the old API; match the value with `is {{ }} value` or `is null`."));

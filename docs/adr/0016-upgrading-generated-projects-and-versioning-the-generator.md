@@ -562,8 +562,11 @@ become `changeable`, under two conditions.
     union;
   - `Option<T>` as a thin adapter over `T?`.
 
-  A generated rule counts the remaining old uses, and `fabric change` reports
-  them in its summary.
+  A generated rule counts the remaining old uses. `fabric change` names the
+  rule in its summary, with the release that fails on its findings and the
+  command that prints them, as `fabric upgrade` does (ADR-0021); it does not
+  count them itself. (Owner's decision, 2026-12-23, #921; before, this said
+  that `fabric change` reports the uses in its summary.)
 - **A codemod.** A Roslyn rewriter, shipped with the tool or as a test-only
   analyzer with a code fix, rewrites the mechanical cases:
   - `return Success(x)` to `return x`;
@@ -600,7 +603,10 @@ them on #921.
 - **O4. The old API beyond the list.** `IsSuccess`, `Match`, `MapError`,
   `ToHttpResult()` on a `Result<T, ApiError>`, and `HasValue` and `Value` on a
   `T?` stay too. A `switch` on `SuccessOutcome<T>` and `FailureOutcome<TError>`
-  stays a compile error, which names each place.
+  stays a compile error, which names each place. Extended on 2026-12-23
+  (owner's decision, #921): `Match`, `Map` and `GetOrDefault` on a `T?` stay
+  too, so that old code on what a regenerated lookup answers with keeps
+  building.
 - **O5. The codemod is a command of its own in the tool,** so its diff can be
   reviewed alone; `fabric change` does not run it, and no generated project
   carries it (E4). It rewrites `Option<T>` signatures too: `o is not { } v`
@@ -634,12 +640,53 @@ and the version bump to 0.13.0-dev (#998).
   cast, `(Result<TAnswer>)answer`.
 - **The HTTP answers** of a `Result<T, ApiError>` are
   `ResultTransitionHttpExtensions.cs` of the `errors: result` pack, written
-  only with `union`.
-- **Removing it in 0.14.0** is deleting these files, the test and the import,
-  and writing `Result<T, TError>` as the declaration of ADR-0022 D2 again.
-- **Still to come, with 0.13.0-dev (#998):** `Option<T>` over `T?`, and the
-  counting rule with O3's findings. A report-only gate may name the next minor
-  release at most (ADR-0021), so none can name 0.14.0 before.
+  only with `union`. The gRPC reply, `ToGrpcReply`, is
+  `ResultTransitionGrpcExtensions.cs` of the `grpc` pack, on the same
+  condition (owner's decision, 2026-12-23, #921).
+- **Removing it in 0.14.0** is deleting these files, the HTTP and the gRPC one
+  among them, the tests and the import, and writing `Result<T, TError>` as the
+  declaration of ADR-0022 D2 again. For
+  `nullable` it is deleting `Option.cs`, `AbsenceTransition.cs` and their tests,
+  and writing the converters of the `agent-framework` and MCP `server` packs,
+  and the code around them, on `option` alone again: they do not compile
+  without the type.
+- **Absence.** `src/Kernel/Option.cs` of the `nullable` pack is the adapter: a
+  `T?` converts into it, and it keeps `Some`, `None`, `HasValue`, `Value`,
+  `Match`, `Map` and `GetOrDefault`, but no `Some<T>` and `None` cases, so a
+  `switch` on them is a compile error (O4). `AbsenceTransition.cs` gives a
+  `T?` of a reference type `HasValue`, `Value`, `Match`, `Map` and
+  `GetOrDefault`, which code asks of what a generated store answers with (the
+  last three by the owner's decision of 2026-12-23, #921). `Map` still answers
+  with an `Option<T>`. `OldAbsenceApiIsReplaced` counts all five, and
+  `fabric codemod` rewrites a guard on `HasValue` and names the rest. Known
+  limit: a task does not convert as its value does, so a method that passes on
+  a store's `Task<T?>` as a `Task<Option<T>>` does not compile (CS0029) until
+  it awaits it.
+- **`Option<T>` in a model's tools** (owner's decision, 2026-12-23, #921).
+  Until 0.14.0 the `agent-framework` and MCP `server` packs write their JSON
+  converters for `Option<T>` on `nullable` too, so a tool of code moved from
+  `option` keeps taking the value or `null` for such an argument and answering
+  with it. `OldAbsenceApiIsReplaced` exempts these files as it does the type,
+  and still names every request that has one.
+- **Two counting rules, one per pack,** since a pack touches only its own
+  files: `OldResultApiIsReplaced` and `OldAbsenceApiIsReplaced`, both
+  `enforced-from: 0.14.0`. The first reads the modules' compiled code and names
+  the type and the member; the second also names each `Option<T>` in the
+  sources by file and line. Neither reads tests, where the compiler names what
+  is left once the API is gone. Known limit: the first does not count a handler
+  that implements `HandleAsync` explicitly, for its interface alone, and no
+  other rule names it. O3's two findings are theirs now:
+  `HandlersReturnResults` accepts a `Result<T, ApiError>`, and
+  `AbsenceIsANullableReference` fails only on an `Option<T>` a project
+  declares itself.
+- **The mark (O6).** `union` lists `changeable-from: [typed-outcomes]` and
+  `nullable` lists `changeable-from: [option]`; `fabric change` refuses every
+  other change of the two. The lint allows `changeable-from` on a project
+  dimension, not beside `changeable: true`, and holds such a dimension to C2's
+  check that no other one names it.
+- **The upgrade test (D6)** is `ChangedToUnionAndNullableTests`: a project with
+  code of its own on the old API builds and passes its tests after
+  `fabric change`, and again after `fabric codemod`.
 - Every `union` project has them, a new one too: C3 promises that a changed
   project equals a fresh one.
 

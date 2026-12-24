@@ -88,6 +88,16 @@ choice is merged in, and `fabric.yaml` ends up recording it. A dimension
 the catalog does not mark is refused, by name, before anything is touched;
 a project another fabric wrote is upgraded first.
 
+Two choices change in one direction only, and only with fabric 0.13.0 (C5):
+`backend.result-style` from `typed-outcomes` to `union`, and
+`backend.absence` from `option` to `nullable`. The project's own code keeps
+building on the old API, with two exceptions, which the compiler names: a
+`switch` or a pattern on the cases of a result or an option, and a method that
+returns a generated store's task as a `Task<Option<T>>` without awaiting it
+(CS0029), which needs an `await`. The architecture rules
+`OldResultApiIsReplaced` and `OldAbsenceApiIsReplaced` list what is left of
+the old API until fabric 0.14.0 removes it and fails on them.
+
 `fabric codemod` rewrites a project's own code from the API of
 `typed-outcomes` and `option` to `union` and `nullable`, once the project
 records those choices (ADR-0016 C5). It rewrites these shapes and no others:

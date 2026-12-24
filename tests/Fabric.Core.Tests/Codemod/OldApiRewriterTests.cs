@@ -120,6 +120,9 @@ public sealed class OldApiRewriterTests
     [InlineData("int A() { var r = Pay(true); return r.Value; }", "r.Value")]
     // Absence
     [InlineData("async Task<int> A() { var o = await invoices.FindAsync(1); if (o.HasValue) return o.Value.Total; return 0; }", "o.HasValue")]
+    [InlineData("async Task<int> A() => (await invoices.FindAsync(1)).Match(some => some.Total, () => 0);", "(await invoices.FindAsync(1)).Match")]
+    [InlineData("async Task<int> A() => (await invoices.FindAsync(1)).Map(some => some.Total).GetOrDefault(0);", "`(await invoices.FindAsync(1)).Map` is the old API")]
+    [InlineData("async Task<int> A() => (await invoices.FindAsync(1)).GetOrDefault(new Invoice(\"\", 0)).Total;", "(await invoices.FindAsync(1)).GetOrDefault")]
     [InlineData("async Task<int> A() { var o = await invoices.FindAsync(1); if (!o.HasValue) return 0; o = null; return o.Value.Total; }", "assigned again")]
     [InlineData("async Task<int> A() { var o = await invoices.FindAsync(1); if (!o.HasValue) o = new Invoice(\"\", 1); return o.Value.Total; }", "does not leave")]
     [InlineData("async Task<int> A() { var o = await invoices.FindAsync(1); if (!o/* why */.HasValue) return 0; return o.Value.Total; }", "comment")]

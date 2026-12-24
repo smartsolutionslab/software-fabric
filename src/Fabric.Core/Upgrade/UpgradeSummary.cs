@@ -58,12 +58,18 @@ public static class UpgradeSummary
                 $"- that {path} is added: the project's page beside it differs from what fabric {oldVersion} wrote, and the test asserts " +
                 "the generated page; generate it with fabric and add it by hand if the page keeps a Manage section."),
                 .. LegacyAspireNotes(legacyAspireCode)]);
+        return WithReportOnlyRules(summary, reportOnlyRules);
+    }
+
+    /// <summary>The summary, then the rules that only report yet and the command that lists what they find; it counts nothing itself.</summary>
+    private static string WithReportOnlyRules(string summary, IReadOnlyList<ReportOnlyRule> rules)
+    {
         var text = new StringBuilder(summary);
         Section(
             text,
             "rules report-only until a later release, which fails on their findings; dotnet test --project tests/Architecture.Tests " +
             "lists them, each as a skipped test (ADR-0021)",
-            [.. reportOnlyRules.Select(rule => $"{rule.Name}: fails from fabric {rule.Release}")]);
+            [.. rules.Select(rule => $"{rule.Name}: fails from fabric {rule.Release}")]);
         return text.ToString();
     }
 
@@ -91,25 +97,29 @@ public static class UpgradeSummary
     /// <summary>
     /// Writes the summary of <c>fabric change</c> (ADR-0016 C1): the same sections as an upgrade's, with the changed
     /// choices, <c>dimension=option</c>, standing where an upgrade names the new generator.
+    /// <paramref name="reportOnlyRules"/> are the rules the change brings that only report yet (C5, ADR-0021).
     /// </summary>
     public static string WriteChange(
         string name,
         IReadOnlyList<ChoiceChange> changes,
         UpgradeOutcome outcome,
         bool hasOpenApiDocument,
-        bool hasBaseApi)
+        bool hasBaseApi,
+        IReadOnlyList<ReportOnlyRule> reportOnlyRules)
     {
         ArgumentNullException.ThrowIfNull(changes);
         ArgumentNullException.ThrowIfNull(outcome);
+        ArgumentNullException.ThrowIfNull(reportOnlyRules);
 
         var described = string.Join(", ", changes.Select(change => $"{change.Dimension} from {change.From} to {change.To}"));
-        return Write(
+        var summary = Write(
             $"changed {name}'s {described}; nothing is committed.",
             string.Join(' ', changes.Select(change => $"{change.Dimension}={change.To}")),
             outcome,
             hasOpenApiDocument,
             hasBaseApi,
             []);
+        return WithReportOnlyRules(summary, reportOnlyRules);
     }
 
     /// <summary>

@@ -1,6 +1,7 @@
 ## Absence: nullable references
 
-- A value that may be absent is a `T?`, and the compiler makes its readers check: `if (await store.FindAsync(id, cancellationToken) is not { } invoice) return ...;`. There is no `Option<T>`; the architecture rule `AbsenceIsANullableReference` fails the build on one under `src/`.
+- A value that may be absent is a `T?`, and the compiler makes its readers check: `if (await store.FindAsync(id, cancellationToken) is not { } invoice) return ...;`. The architecture rule `AbsenceIsANullableReference` fails the build on an `Option<T>` declared under `src/`.
+- `Option<T>` (`src/Kernel/Option.cs`), and `HasValue`, `Value`, `Match`, `Map` and `GetOrDefault` on a `T?` of a reference type (`AbsenceTransition.cs`), keep the old `option` API for code moved from it, and are removed in fabric 0.14.0. Never use them in new code, and rewrite a use of them in the code you change: write `T?` and read it with `is not { } x`. The architecture rule `OldAbsenceApiIsReplaced` lists what is left under `src/`, as a skipped test until fabric 0.14.0 fails on it; `fabric codemod` rewrites what it is certain of.
 - Say what the absence means before you write it:
 
   | What "absent" means | How it is written |

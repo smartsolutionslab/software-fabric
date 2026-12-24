@@ -2,7 +2,9 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.RegularExpressions;
+using Fabric.Core.Codemod;
 using Fabric.Core.Generation;
+using Fabric.Core.Upgrade;
 
 namespace Fabric.Packs.Tests;
 
@@ -84,6 +86,29 @@ internal sealed partial class GeneratedProject : IDisposable
         regenerated.Errors.ShouldBeEmpty();
         Directory.Delete(ProjectDirectory, recursive: true);
         ProjectWriter.Write(ProjectDirectory, regenerated.Files).ShouldBeNull();
+    }
+
+    /// <summary>Commits the project as it is, in a git repository of its own.</summary>
+    public void Commit(string message)
+    {
+        foreach (var arguments in new string[][] { ["init", "--quiet"], ["add", "--all"], ["-c", "user.name=fabric", "-c", "user.email=fabric@example.com", "commit", "--quiet", "-m", message] })
+        {
+            var (exitCode, output) = Shell.Run(ProjectDirectory, "git", arguments);
+            exitCode.ShouldBe(0, output);
+        }
+    }
+
+    /// <summary>Changes the committed project's choices as <c>fabric change</c> does, and answers with its summary.</summary>
+    public string Change(params string[] assignments) =>
+        Summary(ChoiceChanger.Change(ProjectDirectory, assignments, Repository.Catalog, packs));
+
+    /// <summary>Rewrites the committed project's own code as <c>fabric codemod</c> does, and answers with its summary.</summary>
+    public string Codemod() => Summary(ProjectCodemod.Run(ProjectDirectory, Repository.Catalog, packs));
+
+    private static string Summary(UpgradeResult result)
+    {
+        result.Errors.ShouldBeEmpty();
+        return result.Summary.ShouldNotBeNull();
     }
 
     /// <summary>

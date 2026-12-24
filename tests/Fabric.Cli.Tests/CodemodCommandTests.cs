@@ -100,6 +100,9 @@ public sealed class CodemodCommandTests : IDisposable
         Generate("union", "nullable");
         Write(Transition, OldApi);
         Write("src/Kernel/Log.cs", "namespace Shop.Kernel;\n\npublic static class Log\n{\n    public static object Success(object value) => value;\n}\n");
+        const string imported = "<Using Include=\"Shop.Kernel.ResultTransition\" Static=\"true\" />";
+        Read("Directory.Build.props").ShouldContain(imported);
+        Write("Directory.Build.props", Read("Directory.Build.props").Replace(imported, string.Empty, StringComparison.Ordinal));
         Using("src/Modules/Billing/Billing.Application/Billing.Application.csproj", "Shop.Kernel.ResultTransition");
         Using("src/Modules/Billing/Billing.Api/Billing.Api.csproj", "Shop.Kernel.Log");
         Write(FindInvoice, Old.Replace("using static Shop.Kernel.ResultTransition;\n\n", string.Empty, StringComparison.Ordinal));
