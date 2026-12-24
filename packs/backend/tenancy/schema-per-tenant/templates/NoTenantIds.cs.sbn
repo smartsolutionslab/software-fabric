@@ -4,11 +4,11 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 
 public sealed class NoTenantIds : IArchitectureRule
 {
-    private const string TenantId = "TenantId";
-
     private const BindingFlags Members = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
-    public string Description => "No type in a module has a TenantId: each tenant's rows are kept apart by its schema.";
+    private static readonly string[] Names = ["TenantId", "TenantIdentifier"];
+
+    public string Description => "No type in a module has a TenantId or TenantIdentifier: each tenant's rows are kept apart by its schema.";
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
@@ -16,9 +16,10 @@ public sealed class NoTenantIds : IArchitectureRule
 
         foreach (var type in model.ModuleAssemblies.SelectMany(assembly => assembly.GetTypes()))
         {
-            if (type.GetProperties(Members).Any(property => property.Name == TenantId) || type.GetFields(Members).Any(field => field.Name == TenantId))
+            string[] members = [.. type.GetProperties(Members).Select(property => property.Name), .. type.GetFields(Members).Select(field => field.Name)];
+            foreach (var name in Names.Intersect(members))
             {
-                yield return $"{type.FullName} has a TenantId, but each tenant's rows are kept apart by its schema.";
+                yield return $"{type.FullName} has a {name}, but each tenant's rows are kept apart by its schema.";
             }
         }
     }

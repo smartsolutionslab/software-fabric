@@ -9,7 +9,7 @@ namespace {{ namespace }}.BuildingBlocks.EventSourcing;
 /// own <c>Apply(TheEvent)</c> method; loading the aggregate replays its stored events through the same methods.
 /// </summary>
 public abstract class EventSourcedAggregate<TId> : IEventSourced
-    where TId : IAggregateId
+    where TId : IAggregateIdentifier
 {
     private static readonly ConcurrentDictionary<(Type Aggregate, Type Event), MethodInfo?> ApplyMethods = new();
 
@@ -29,7 +29,7 @@ public abstract class EventSourcedAggregate<TId> : IEventSourced
     /// <summary>How many of the aggregate's events are stored; 0 for an aggregate that was never saved.</summary>
     public long Version { get; private set; }
 
-    IAggregateId IEventSourced.Id => Id;
+    IAggregateIdentifier IEventSourced.Id => Id;
 
     IReadOnlyList<IDomainEvent> IEventSourced.PendingEvents => pendingEvents;
 

@@ -86,6 +86,7 @@ public static class Upgrader
             var legacyAspireCode = LegacyAspireCode.Find(repository, projectDirectory);
             var servesOpenApiDocument = theirs.Files.Any(file => file.Path == UpgradeSummary.OpenApiDocument);
             var hasBaseApi = theirs.Files.Any(file => file.Path == UpgradeSummary.BaseApi);
+            var hasIdentities = theirs.Files.Any(file => UpgradeSummary.AggregateRoots.Contains(file.Path, StringComparer.Ordinal));
             var reportOnlyRules = theirs.ReportOnlyRules
                 .Where(rule => Releases.IsBefore(GeneratorVersion.Current, rule.Release))
                 .ToList();
@@ -98,7 +99,8 @@ public static class Upgrader
                 hasBaseApi,
                 skipped,
                 legacyAspireCode,
-                reportOnlyRules);
+                reportOnlyRules,
+                hasIdentities);
             return new UpgradeResult(summary, [])
             {
                 Experimental = theirs.Experimental,

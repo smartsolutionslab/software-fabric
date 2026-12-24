@@ -167,8 +167,10 @@ Aspire 17's API for .NET projects, when it uses `AddProject`,
 in its code, not in a comment, a string or a namespace or using directive
 (the summary names each such file and what it uses; add
 projects with `AddDotnetProject(name, path)`, use `DotnetProjectResource`
-for builders and model queries, and assert such a query is not empty); and
-that the project's own ADRs and code agree with a changed pack ADR.
+for builders and model queries, and assert such a query is not empty); that,
+upgrading from before 0.14.0, the project's own code uses the new names of
+fabric's identity types and its own identity types are renamed (ADR-0031);
+and that the project's own ADRs and code agree with a changed pack ADR.
 
 The OpenAPI line is not a further choice: it is the same "may not build" that
 (b) leaves to the project, named because the pilot's first upgrade (0.1.0 to

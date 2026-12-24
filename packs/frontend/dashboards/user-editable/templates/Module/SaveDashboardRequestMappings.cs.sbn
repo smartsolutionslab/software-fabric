@@ -19,7 +19,7 @@ public static class SaveDashboardRequestMappings
             {{ not_null "request" }}
 
             return new(
-                DashboardId.From(id),
+                DashboardIdentifier.From(id),
                 request.Name is { } name ? DashboardName.From(name) : null,
 {{~ if strict_events ~}}
                 request.Widgets is null ? null : [.. request.Widgets.Select(placement => placement is null

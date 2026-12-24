@@ -28,7 +28,7 @@ namespace {{ namespace }}.Modules.Dashboards.Application.Commands.SaveDashboard;
 /// no list of them, which is refused rather than taken for an empty one.
 /// </summary>
 public sealed record SaveDashboard(
-    DashboardId Id,
+    DashboardIdentifier Id,
     DashboardName? Name,
     IReadOnlyList<{{ widget }}>? Widgets) : ICommand<Result<Guid{{ api_error }}>>;
 {{ end ~}}

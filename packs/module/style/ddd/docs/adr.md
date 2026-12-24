@@ -6,6 +6,8 @@
 
 Modules model their business with aggregates, entities and domain events. Aggregates derive from `AggregateRoot<TId>`, entities from `Entity<TId>`; both live in the module's Domain project, which depends on nothing but the BCL and `src/BuildingBlocks.Domain`. Invariants are enforced inside the aggregate; nothing outside changes its state except through its methods.
 
+Identities are strongly typed records named after what they identify, followed by `Identifier` (`InvoiceIdentifier`), which reads as a type rather than as the raw value. Only the type is named so: properties, the members of DTOs and events, and columns keep their names.
+
 **Domain events are dispatched in-process, after the commit.** An aggregate records what happened with `Raise(...)`. Every module DbContext has a `DomainEventDispatch` interceptor (`src/BuildingBlocks/DomainEvents/`) that collects the events of its tracked aggregates when they are saved and hands each to the module's `IDomainEventReaction<TEvent>` implementations, discovered in its Application project like command handlers. They are reactions, not handlers: a handler answers a command or query (and, with result values, returns a `Result`), while a reaction follows something that already happened and has nothing to return:
 
 - **When.** Right after `SaveChangesAsync` succeeds. Inside a transaction the context began (`Database.BeginTransactionAsync`, which is what the unit of work does), the events wait for that transaction's `CommitAsync`. A rollback, a failed commit, or a transaction disposed without a commit delivers none of them: an event is delivered only for changes that are in the database.

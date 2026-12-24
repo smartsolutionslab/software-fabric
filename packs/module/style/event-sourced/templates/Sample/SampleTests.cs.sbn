@@ -10,7 +10,7 @@ public class SampleTests
     {{ test_attribute }}
     public void A_new_sample_raises_that_it_was_created_and_has_its_id_and_name()
     {
-        var id = SampleId.New();
+        var id = SampleIdentifier.New();
 
         var sample = Sample.Create(
             id,
@@ -28,7 +28,7 @@ public class SampleTests
     {{ test_attribute }}
     public void A_sample_loaded_from_its_events_is_the_sample_that_raised_them()
     {
-        var created = Sample.Create(SampleId.New(), SampleName.From("Ada"));
+        var created = Sample.Create(SampleIdentifier.New(), SampleName.From("Ada"));
         var loaded = (IEventSourced)Activator.CreateInstance(typeof(Sample), nonPublic: true)!;
 
         loaded.Replay(((IEventSourced)created).PendingEvents);

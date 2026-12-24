@@ -5,4 +5,4 @@ agents:
   agents-md: docs/agents.md
 adr: docs/adr.md
 gates:
-  - { kind: architecture-test, describes: "No type in a module has a TenantId: the project has one tenant.", file: templates/NoTenantIds.cs.sbn }
+  - { kind: architecture-test, describes: "No type in a module has a TenantId or TenantIdentifier: the project has one tenant.", file: templates/NoTenantIds.cs.sbn }

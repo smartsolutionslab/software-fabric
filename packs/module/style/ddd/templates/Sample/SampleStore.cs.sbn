@@ -13,7 +13,7 @@ public sealed class SampleStore({{ module.namespace }}DbContext context) : ISamp
 
 {{~ if option ~}}
     public async Task<Option<Sample>> FindAsync(
-        SampleId id,
+        SampleIdentifier id,
         CancellationToken cancellationToken) =>
         await context.Set<Sample>().AsNoTracking().SingleOrDefaultAsync(
             sample => sample.Id == id,
@@ -22,7 +22,7 @@ public sealed class SampleStore({{ module.namespace }}DbContext context) : ISamp
             : Option<Sample>.None;
 {{~ else ~}}
     public Task<Sample?> FindAsync(
-        SampleId id,
+        SampleIdentifier id,
         CancellationToken cancellationToken) =>
         context.Set<Sample>().AsNoTracking().SingleOrDefaultAsync(sample => sample.Id == id, cancellationToken);
 {{~ end ~}}

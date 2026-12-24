@@ -85,7 +85,7 @@ public sealed class ModuleEventStore
     }
 
     /// <summary>The aggregate's stream: &lt;category&gt;-&lt;id&gt;.</summary>
-    public string StreamOf(IAggregateId id)
+    public string StreamOf(IAggregateIdentifier id)
     {
         {{ not_null "id" }}
 

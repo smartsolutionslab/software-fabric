@@ -105,25 +105,25 @@ internal sealed class InMemoryDashboardStore : IDashboardStore, IDashboardsUnitO
 
 {{~ if option ~}}
     public Task<Option<Dashboard>> FindAsync(
-        DashboardId id,
+        DashboardIdentifier id,
         DashboardOwner owner,
         CancellationToken cancellationToken) =>
         Task.FromResult(Owned(owner).Where(dashboard => dashboard.Id == id).Select(Option<Dashboard>.Some).SingleOrDefault());
 
     public Task<Option<Dashboard>> ReadAsync(
-        DashboardId id,
+        DashboardIdentifier id,
         DashboardOwner owner,
         CancellationToken cancellationToken) =>
         FindAsync(id, owner, cancellationToken);
 {{~ else ~}}
     public Task<Dashboard?> FindAsync(
-        DashboardId id,
+        DashboardIdentifier id,
         DashboardOwner owner,
         CancellationToken cancellationToken) =>
         Task.FromResult(Owned(owner).SingleOrDefault(dashboard => dashboard.Id == id));
 
     public Task<Dashboard?> ReadAsync(
-        DashboardId id,
+        DashboardIdentifier id,
         DashboardOwner owner,
         CancellationToken cancellationToken) =>
         FindAsync(id, owner, cancellationToken);
@@ -196,11 +196,11 @@ internal sealed class InMemoryDashboardStore : IDashboardStore, IDashboardsUnitO
 
 {{~ if option ~}}
     public Task<Option<TAggregate>> LoadAsync<TAggregate>(
-        IAggregateId id,
+        IAggregateIdentifier id,
         CancellationToken cancellationToken)
 {{~ else ~}}
     public Task<TAggregate?> LoadAsync<TAggregate>(
-        IAggregateId id,
+        IAggregateIdentifier id,
         CancellationToken cancellationToken)
 {{~ end ~}}
         where TAggregate : class, IEventSourced

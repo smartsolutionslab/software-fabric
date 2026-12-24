@@ -6,7 +6,12 @@
 
 No primitives on the domain model. Every value with meaning is a value object: a sealed record implementing
 `IValueObject<T>` (`src/Kernel`), created only through `public static T From(T value)`, which guards it. Identities are
-strongly typed identifiers over a Guid v7 (`InvoiceId.New()`), and an empty Guid is never one.
+strongly typed identifiers over a Guid v7 (`InvoiceIdentifier.New()`), and an empty Guid is never one.
+
+**Identities are named after what they identify, followed by `Identifier`.** `InvoiceIdentifier` reads as a type, where
+`InvoiceId` reads as the raw value a property or a DTO's member holds. Only the type carries the name: a property stays
+`Id` or `Invoice`, and members of DTOs and events, columns and stored events keep theirs, so renaming an identity changes
+no contract and needs no migration.
 
 **What the rule covers.** A module that chose strict keeps primitives out of:
 
@@ -51,16 +56,16 @@ which reads as neither; `notnull`, `struct` and `unmanaged` hold there too. A me
 
 **Persistence.** EF Core maps every `IValueObject<T>` of a module's Domain to its backing value by convention
 (`ConfigureConventions` in `ModuleDbContext`) and reads it back through `From`, so entity configurations never convert
-one by hand. A generic value object (`TypedId<TTag>`) is mapped as each closed type the Domain's properties and fields
-use (`TypedId<Customer>`). A value object with more than one value (`Money`) is mapped in its configuration as a complex
-property.
+one by hand. A generic value object (`TypedIdentifier<TTag>`) is mapped as each closed type the Domain's properties and
+fields use (`TypedIdentifier<Customer>`). A value object with more than one value (`Money`) is mapped in its
+configuration as a complex property.
 
 {{~ if object.has_key(slots, "event-store.json-converters") ~}}
 **Event store.** An event-sourced module may be strict too. The event store (Marten or KurrentDB) serialises its
 events, and Marten its documents, with System.Text.Json, and a converter registered with every module's store writes a
 value object as its backing value and reads it back through `From`, so no value object carries a `[JsonConverter]`
 attribute and a value read from the store passes the same guards as one a caller sends. An event-sourced aggregate's identity is a value object over a `Guid` that
-is also its `IAggregateId`. A JSON `null` for a value object that is not declared nullable fails to read
+is also its `IAggregateIdentifier`. A JSON `null` for a value object that is not declared nullable fails to read
 (`RespectNullableAnnotations`), so it never skips `From`; one declared nullable (`InvoiceNumber?`) may be null. A
 constructor member missing from the JSON fails to read too (`RespectRequiredConstructorParameters`). So that this covers
 every value object an event carries, an architecture rule per strict event-sourced module requires each one to be a
@@ -78,8 +83,8 @@ its `InvoiceNumber` by constructor as well, and a property holding a domain type
 concrete type of the module's Domain that is not a value object, an enum or a collection. The walk follows only what
 System.Text.Json reads: public properties that are neither indexers nor `[JsonIgnore]`d, and of an array or a collection
 (a domain one too, `InvoiceNumberCollection : Collection<InvoiceNumber>`) its elements, not its members. It stops at a
-value object, which is stored as its backing value, so `TypedId<Invoice>` never makes it look into `Invoice`, and it
-reads a generic domain type through its members only, so `Reference<TTag>(InvoiceId Id)` used as `Reference<Invoice>`
+value object, which is stored as its backing value, so `TypedIdentifier<Invoice>` never makes it look into `Invoice`, and it
+reads a generic domain type through its members only, so `Reference<TTag>(InvoiceIdentifier Id)` used as `Reference<Invoice>`
 does not either; the arguments of a generic type from outside the Domain (`Nullable<T>`, `Option<T>`) are walked. It
 walks each closed type once, so a type that holds itself (`InvoiceChain? Next`) or a collection of itself
 (`RecursiveCollection : Collection<RecursiveCollection>`) ends it, and `Envelope<Marker>` and `Envelope<InvoiceNumber>`
@@ -119,7 +124,8 @@ An architecture rule per strict module walks from its aggregates, commands and d
 properties and public fields, and fails on each primitive it reaches, naming the type and member. A second rule per
 strict module fails on each public setter of an aggregate root: strict is light and more. A third fails on each type parameter of a generic
 type in the Domain that is not constrained to exclude null, naming the definition and the parameter
-(``Node`1 does not constrain its type parameter T``).
+(``Node`1 does not constrain its type parameter T``). One rule for the whole project fails on each `IValueObject<Guid>`
+of a module whose name ends in `Id`, nested and generic types included.
 
 The walk visits each closed type once. Before it starts, it decides from the module's generic definitions which ones can
 recur forever: a definition that passes one of its type parameters on, inside a larger type, to a type that leads back

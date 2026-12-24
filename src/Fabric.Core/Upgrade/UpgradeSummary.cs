@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Fabric.Core.Generation;
 using Fabric.Core.Packs;
 
 namespace Fabric.Core.Upgrade;
@@ -17,9 +18,16 @@ public static class UpgradeSummary
     /// <summary>The module the client code a frontend api-client pack generates imports, written by every one of them.</summary>
     public const string BaseApi = "web/app/src/api/baseApi.ts";
 
+    /// <summary>The base types whose identities are strongly typed: the ddd style's aggregate root and the event-sourced one.</summary>
+    public static readonly IReadOnlyList<string> AggregateRoots =
+        ["src/BuildingBlocks.Domain/AggregateRoot.cs", "src/BuildingBlocks.EventSourcing/EventSourcedAggregate.cs"];
+
     private const string WebSource = "web/app/src/";
 
     private const string AdrDirectory = "docs/adr/";
+
+    /// <summary>The release whose packs name a strongly typed identity <c>…Identifier</c> (ADR-0031).</summary>
+    private const string IdentifierNames = "0.14.0";
 
     /// <summary>The ef-core pack's rule that fails on a store registered by hand and by AddModuleAdapters (#845).</summary>
     private const string RegisteredOnceRule = "tests/Architecture.Tests/Rules/EveryModuleServiceIsRegisteredOnce.cs";
@@ -31,6 +39,7 @@ public static class UpgradeSummary
     /// page the project rewrote (#676). <paramref name="legacyAspireCode"/> are the project's own AppHost and test files
     /// that use the API for .NET projects Aspire 17 drops (#900), each named with what it uses. <paramref name="reportOnlyRules"/>
     /// are the rules the upgraded project's packs ship report-only at the new version (ADR-0021).
+    /// <paramref name="hasIdentities"/> says whether the project's choices write strongly typed identities (ADR-0031).
     /// </summary>
     public static string Write(
         string name,
@@ -58,7 +67,8 @@ public static class UpgradeSummary
             [.. skippedProbeTests.Select(path =>
                 $"- that {path} is added: the project's page beside it differs from what fabric {oldVersion} wrote, and the test asserts " +
                 "the generated page; generate it with fabric and add it by hand if the page keeps a Manage section."),
-                .. LegacyAspireNotes(legacyAspireCode)]);
+                .. LegacyAspireNotes(legacyAspireCode),
+                .. hasIdentities && Releases.IsBefore(oldVersion, IdentifierNames) ? IdentityNotes(outcome) : []]);
         return WithReportOnlyRules(summary, reportOnlyRules);
     }
 
@@ -93,6 +103,33 @@ public static class UpgradeSummary
         {
             yield return $"    {file.Path}: {string.Join(", ", file.Usages)}";
         }
+    }
+
+    /// <summary>
+    /// The notes on the identities fabric renamed from <c>…Id</c> to <c>…Identifier</c> (ADR-0031): what the project's
+    /// code now calls fabric's own, when the upgrade renamed any, and that the project's are its own to rename.
+    /// </summary>
+    private static IEnumerable<string> IdentityNotes(UpgradeOutcome outcome)
+    {
+        var added = outcome.Taken.Where(file => file.Status == 'A').Select(file => file.Path).ToHashSet(StringComparer.Ordinal);
+        List<string> renamed =
+        [
+            .. outcome.Taken.Where(file => file.Status == 'D').Select(file => file.Path)
+                .Concat(outcome.Conflicts.Where(conflict => conflict.Kind == ConflictKind.DeletedByGenerator).Select(conflict => conflict.Path))
+                .Where(path => path.EndsWith("Id.cs", StringComparison.Ordinal) && added.Contains(path[..^"Id.cs".Length] + "Identifier.cs"))
+                .Select(path => System.IO.Path.GetFileNameWithoutExtension(path))
+                .Distinct()
+                .Order(StringComparer.Ordinal),
+        ];
+        if (renamed.Count > 0)
+        {
+            yield return "- that the project's own code names fabric's identity types as they are called now: " +
+                $"{string.Join(", ", renamed.Select(name => $"{name} is {name[..^2]}Identifier"))}; the compiler names each place that uses an old name.";
+        }
+
+        yield return "- that the project's own identity types are renamed: fabric renames none of them, whether and when to call InvoiceId " +
+            "InvoiceIdentifier is up to the project (ADR-0031). In a project with strict depth the rule IdentitiesAreNamedIdentifier lists those " +
+            "left, report-only at first. Rename the type only: members of DTOs and events, columns and stored events keep their names.";
     }
 
     /// <summary>
