@@ -1,0 +1,42 @@
+using System.Net;
+
+namespace {{ namespace }}.Kernel.Tests;
+
+/// <summary>The old API kept for moved code; removed with <see cref="ResultTransition"/>.</summary>
+public class ResultTransitionTests
+{
+    private static readonly ApiError NotFound = new InvoiceNotFound();
+    private static readonly DomainError Overdue = new InvoiceOverdue();
+
+    {{ test_attribute }}
+    public void Success_makes_a_result_that_holds_the_value()
+    {
+        Result<int> result = Success(42);
+        Result<int, DomainError> domain = Success(42);
+
+        {{ (`result.Value` | should_be_of_type `int`) | should_be `42` }};
+        {{ `result.IsFailure` | should_be_false }};
+        {{ should_throw `InvalidOperationException` `() => result.Error` }};
+        {{ `domain.IsFailure` | should_be_false }};
+        {{ should_throw `InvalidOperationException` `() => domain.Error` }};
+    }
+
+    {{ test_attribute }}
+    public void Failure_makes_a_result_that_holds_the_error()
+    {
+        Result<int> result = Failure(NotFound);
+        Result<int, DomainError> domain = Failure(Overdue);
+
+        {{ `result.IsFailure` | should_be_true }};
+        {{ `result.Error` | should_be `NotFound` }};
+        {{ `domain.IsFailure` | should_be_true }};
+        {{ `domain.Error` | should_be `Overdue` }};
+    }
+
+    private sealed record InvoiceNotFound() : ApiError(
+        "billing.invoice-not-found",
+        "No such invoice.",
+        HttpStatusCode.NotFound);
+
+    private sealed record InvoiceOverdue() : DomainError("billing.invoice-overdue", "The invoice is overdue.");
+}

@@ -1,0 +1,40 @@
+namespace {{ namespace }}.Kernel;
+
+/// <summary>
+/// The old API of <c>typed-outcomes</c> code, kept so that a project moved to the union builds and can be rewritten step
+/// by step; fabric 0.14.0 removes it. New code uses none of it: return the value or the error as it is, and match a
+/// result's cases.
+/// </summary>
+public static class ResultTransition
+{
+    /// <summary>The value itself, which converts into the result: write <c>return value;</c>.</summary>
+    public static TValue Success<TValue>(TValue value)
+        where TValue : notnull => value;
+
+    /// <summary>The error itself, which converts into the result: write <c>return error;</c>.</summary>
+    public static TError Failure<TError>(TError error)
+        where TError : notnull => error;
+
+    extension<TValue>(Result<TValue> result)
+        where TValue : notnull
+    {
+        /// <summary>Whether the result holds its error: write <c>result is ApiError error</c>.</summary>
+        public bool IsFailure => result is ApiError;
+
+        /// <summary>The error of a failure; reading it from a success throws. Write <c>result is ApiError error</c>.</summary>
+        public ApiError Error => result is ApiError error ? error : throw NoError();
+    }
+
+    extension<TValue, TError>(Result<TValue, TError> result)
+        where TValue : notnull
+        where TError : notnull
+    {
+        /// <summary>Whether the result holds its error: write <c>result is DomainError error</c>.</summary>
+        public bool IsFailure => result is TError;
+
+        /// <summary>The error of a failure; reading it from a success throws. Write <c>result is DomainError error</c>.</summary>
+        public TError Error => result is TError error ? error : throw NoError();
+    }
+
+    private static InvalidOperationException NoError() => new("Result is a success; no error.");
+}
