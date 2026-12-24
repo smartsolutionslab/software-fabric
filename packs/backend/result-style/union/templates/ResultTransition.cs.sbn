@@ -18,23 +18,42 @@ public static class ResultTransition
     extension<TValue>(Result<TValue> result)
         where TValue : notnull
     {
+        /// <summary>Whether the result holds its value: write <c>result is ApiError error</c>, or <c>switch</c> on it.</summary>
+        public bool IsSuccess => result is not ApiError;
+
         /// <summary>Whether the result holds its error: write <c>result is ApiError error</c>.</summary>
         public bool IsFailure => result is ApiError;
 
         /// <summary>The error of a failure; reading it from a success throws. Write <c>result is ApiError error</c>.</summary>
-        public ApiError Error => result is ApiError error ? error : throw NoError();
+        public ApiError Error =>
+            result is ApiError error ? error : throw new InvalidOperationException("Result is a success; no error.");
+
+        /// <summary>What the case the result holds becomes: write a <c>switch</c> on the result.</summary>
+        public TOut Match<TOut>(
+            Func<TValue, TOut> onSuccess,
+            Func<ApiError, TOut> onFailure)
+        {
+            {{ not_null "onSuccess" }}
+            {{ not_null "onFailure" }}
+
+            return result switch
+            {
+                ApiError error => onFailure(error),
+                TValue value => onSuccess(value),
+            };
+        }
+
+        /// <summary>The same outcome with the error translated: write a <c>switch</c> on the result.</summary>
+        public Result<TValue, TOut> MapError<TOut>(Func<ApiError, TOut> map)
+            where TOut : notnull
+        {
+            {{ not_null "map" }}
+
+            return result switch
+            {
+                ApiError error => Result<TValue, TOut>.Failure(map(error)),
+                TValue value => Result<TValue, TOut>.Success(value),
+            };
+        }
     }
-
-    extension<TValue, TError>(Result<TValue, TError> result)
-        where TValue : notnull
-        where TError : notnull
-    {
-        /// <summary>Whether the result holds its error: write <c>result is DomainError error</c>.</summary>
-        public bool IsFailure => result is TError;
-
-        /// <summary>The error of a failure; reading it from a success throws. Write <c>result is DomainError error</c>.</summary>
-        public TError Error => result is TError error ? error : throw NoError();
-    }
-
-    private static InvalidOperationException NoError() => new("Result is a success; no error.");
 }

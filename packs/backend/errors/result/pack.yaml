@@ -1,6 +1,8 @@
 option: backend.errors.result
 files:
   - { template: templates/ResultHttpExtensions.cs.sbn, target: src/BuildingBlocks/Http/Wiring/ResultHttpExtensions.cs }
+  # The answers of a Result<T, ApiError>, for code moved from typed-outcomes; removed in 0.14.0 (ADR-0016 C5 O4, #942).
+  - { template: templates/ResultTransitionHttpExtensions.cs.sbn, target: src/BuildingBlocks/Http/Wiring/ResultTransitionHttpExtensions.cs, when: 'project["backend.result-style"] == "union"' }
   - { template: templates/ErrorResponses.cs.sbn, target: src/BuildingBlocks/Http/Wiring/ErrorResponses.cs }
   - { template: templates/HandlersReturnResults.cs.sbn, target: tests/Architecture.Tests/Rules/HandlersReturnResults.cs }
 slots:

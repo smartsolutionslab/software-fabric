@@ -2,8 +2,8 @@ namespace Fabric.Packs.Tests;
 
 /// <summary>
 /// The transition API of ADR-0016 C5 (#921): for one minor release the union's results keep what typed-outcomes code
-/// calls, <c>Success(...)</c>, <c>Failure(...)</c>, <c>IsFailure</c> and <c>Error</c>, so that code builds on the union
-/// unchanged. The typed <c>Value</c> of <c>Result&lt;T, TError&gt;</c> comes with a part of its own (C5, O1).
+/// calls, so that code builds on the union unchanged: <c>Success(...)</c>, <c>Failure(...)</c>, the factories, the typed
+/// <c>Value</c> and the members of <c>Result&lt;T, TError&gt;</c> (C5, O1 and O4), and its HTTP answers.
 /// </summary>
 public sealed class ResultTransitionTests
 {
@@ -76,6 +76,128 @@ public sealed class ResultTransitionTests
             }
         }
         """;
+
+    /// <summary>What else typed-outcomes code uses: every other member of the result, and an endpoint of its own.</summary>
+    private const string Receipts = """
+        using System.Net;
+
+        namespace Shop.Modules.Billing.Application;
+
+        public interface IReceipt
+        {
+            string Number { get; }
+        }
+
+        public sealed record PaperReceipt(string Number) : IReceipt;
+
+        public sealed record ReceiptMissing()
+            : ApiError("billing.receipt-missing", "No such receipt.", HttpStatusCode.NotFound);
+
+        public static class Receipts
+        {
+            public static Result<IReceipt, DomainError> Print(bool paid)
+            {
+                IReceipt receipt = new PaperReceipt("R-1");
+                if (!paid) return Failure<DomainError>(new InvoiceAlreadyPaid());
+
+                return Success(receipt);
+            }
+
+            public static Result<string, ApiError> Find(bool any) =>
+                any ? Result<string, ApiError>.Success("R-1") : Result<string, ApiError>.Failure(new ReceiptMissing());
+
+            public static Result<int, ApiError> Length(bool any)
+            {
+                var found = Find(any);
+                if (!found.IsSuccess) return Failure(found.Error);
+
+                return Success(found.Value.Trim().Length);
+            }
+
+            public static string Describe(bool paid) =>
+                Print(paid).MapError(error => ApiError.From(error, HttpStatusCode.Conflict)).Match(
+                    receipt => receipt.Number,
+                    error => $"{error.Code} {(int)error.Status}");
+        }
+        """;
+
+    private const string ReceiptEndpoints = """
+        using Microsoft.AspNetCore.Builder;
+        using Microsoft.AspNetCore.Http;
+        using Microsoft.AspNetCore.Routing;
+        using Shop.BuildingBlocks.Api;
+        using Shop.Modules.Billing.Application;
+
+        namespace Shop.Modules.Billing.Api;
+
+        public sealed class ReceiptEndpoints : IEndpoint
+        {
+            public void Map(IEndpointRouteBuilder endpoints)
+            {
+                endpoints.MapGet("/receipts", (bool any) => Receipts.Find(any).ToHttpResult()).RequireAuthorization();
+                endpoints.MapPost("/receipts", (bool any) =>
+                    Receipts.Find(any).ToCreatedHttpResult(number => $"/billing/receipts/{number}")).RequireAuthorization();
+            }
+        }
+        """;
+
+    private const string ReceiptsTests = """
+        using Microsoft.AspNetCore.Http;
+        using Microsoft.AspNetCore.Http.HttpResults;
+        using Shop.Modules.Billing.Application;
+
+        namespace Shop.Modules.Billing.Tests;
+
+        public class ReceiptsTests
+        {
+            [Fact]
+            public void The_value_is_read_with_its_type_and_reading_it_from_a_failure_throws()
+            {
+                Receipts.Length(any: true).Value.ShouldBe(3);
+                Receipts.Print(paid: true).Value.Number.ShouldBe("R-1");
+                Should.Throw<InvalidOperationException>(() => Receipts.Find(any: false).Value);
+                Receipts.Length(any: false).IsSuccess.ShouldBeFalse();
+            }
+
+            [Fact]
+            public void A_result_is_matched_and_its_error_mapped()
+            {
+                Receipts.Describe(paid: true).ShouldBe("R-1");
+                Receipts.Describe(paid: false).ShouldBe("billing.invoice-already-paid 409");
+            }
+
+            [Fact]
+            public void A_result_that_names_api_error_answers_as_before()
+            {
+                Receipts.Find(any: true).ToHttpResult().Result.ShouldBeOfType<Ok<string>>().Value.ShouldBe("R-1");
+                Receipts.Find(any: true).ToCreatedHttpResult(number => $"/receipts/{number}").Result.ShouldBeOfType<Created<string>>().Location.ShouldBe("/receipts/R-1");
+                var problem = Receipts.Find(any: false).ToHttpResult().Result.ShouldBeOfType<ProblemHttpResult>();
+                problem.StatusCode.ShouldBe(StatusCodes.Status404NotFound);
+                problem.ProblemDetails.Extensions["code"].ShouldBe("billing.receipt-missing");
+            }
+        }
+        """;
+
+    [Theory]
+    [InlineData("backend.result-style=typed-outcomes")]
+    [InlineData(Union)]
+    public void Code_that_uses_everything_else_a_typed_outcome_offers_builds_and_behaves_the_same_on_the_union(string resultStyle)
+    {
+        using var project = new GeneratedProject(Profile, resultStyle);
+        project.AddModule("billing");
+        project.WriteTypes("src/Modules/Billing/Billing.Application", Payments);
+        project.WriteTypes("src/Modules/Billing/Billing.Application", Receipts);
+        project.Write("src/Modules/Billing/Billing.Api/ReceiptEndpoints.cs", ReceiptEndpoints);
+        project.Write("tests/Modules/Billing.Tests/ReceiptsTests.cs", ReceiptsTests);
+        project.Build();
+
+        var (exitCode, output) = project.DotNetCommand(
+            new Dictionary<string, string>(),
+            "test", "--project", "tests/Modules/Billing.Tests/Billing.Tests.csproj", "-c", "Release", "--no-build", "--no-ansi", "--filter-class", "Shop.Modules.Billing.Tests.ReceiptsTests");
+
+        exitCode.ShouldBe(0, output);
+        output.ShouldContain("total: 3");
+    }
 
     [Theory]
     [InlineData("backend.result-style=typed-outcomes")]
