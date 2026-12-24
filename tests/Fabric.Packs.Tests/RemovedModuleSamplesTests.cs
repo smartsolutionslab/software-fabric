@@ -195,15 +195,22 @@ public sealed partial class RemovedModuleSamplesTests
     {
         var files = WithoutSamples(profile, overrides, "module-sample", "ask-the-model");
         return [
-            .. files.Keys.Where(path => OfBilling().IsMatch(path) && NamedAfterASample().IsMatch(path)),
+            .. files.Keys.Where(path => IsBillings(path) && NamedAfterASample().IsMatch(path)),
             .. files
                 .Where(file => !file.Key.EndsWith(".md", StringComparison.Ordinal))
                 .SelectMany(file => Reference().Matches(file.Value).Select(match => $"{file.Key}: {match.Value}")),
             .. files
-                .Where(file => OfBilling().IsMatch(file.Key))
+                .Where(file => IsBillings(file.Key))
                 .SelectMany(file => NamedInBilling().Matches(file.Value).Select(match => $"{file.Key}: {match.Value}")),
         ];
     }
+
+    /// <summary>
+    /// A file that would name the module's sample if it used it. The MCP server's own tests have stand-ins they call
+    /// samples (<c>SamplePolicies</c>, the tool <c>samples_shout</c>), which are there whatever the module has.
+    /// </summary>
+    private static bool IsBillings(string path) =>
+        OfBilling().IsMatch(path) && !path.StartsWith("tests/Services/Billing/Mcp.Server.Tests/", StringComparison.Ordinal);
 
     [GeneratedRegex("[Bb]illing")]
     private static partial Regex OfBilling();
