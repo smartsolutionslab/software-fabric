@@ -1,4 +1,6 @@
 {{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
+using System.Diagnostics.CodeAnalysis;
+
 namespace {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples;
 
 /// <summary>
@@ -22,6 +24,21 @@ public sealed record SampleId{{ if strict }} : IValueObject<Guid>{{ end }}
 {{~ end ~}}
         return new SampleId(value);
     }
+
+    public static bool TryFrom(
+        Guid value,
+        [NotNullWhen(true)] out SampleId? id)
+    {
+        id = value == Guid.Empty ? null : new SampleId(value);
+        return id is not null;
+    }
+
+    /// <summary>Binds a route or query value; the host answers 400 when it returns <see langword="false"/>.</summary>
+    public static bool TryParse(
+        string? value,
+        IFormatProvider? provider,
+        [NotNullWhen(true)] out SampleId? result) =>
+        ValueParsing.TryParse<Guid, SampleId>(value, provider, TryFrom, out result);
 
     public override string ToString() => Value.ToString();
 }

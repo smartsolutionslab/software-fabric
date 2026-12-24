@@ -39,7 +39,7 @@ public sealed class ModuleSampleTests
         files[Application + "DTOs/SampleMappings.cs"].ShouldContain("public BillingSampleDto ToDto()");
         files[Endpoints].ShouldContain("endpoints.MapPost(\n            \"/samples\",\n");
         files[Endpoints].ShouldContain("endpoints.MapGet(\n            \"/samples\",\n            async (Page? page, PageSize? pageSize, ");
-        files[Endpoints].ShouldContain("endpoints.MapGet(\n            \"/samples/{id:guid}\",\n");
+        files[Endpoints].ShouldContain($"endpoints.MapGet(\n            \"/samples/{(profile == "lean-crud" ? "{id:guid}" : "{id}")}\",\n");
         files[Endpoints].ShouldContain(".ToCreatedHttpResult(Location)");
         files.Keys.ShouldContain("tests/Modules/Billing.Tests/Samples/CreateSampleTests.cs");
         files.Keys.ShouldContain("tests/Modules/Billing.Tests/Samples/ListSamplesTests.cs");

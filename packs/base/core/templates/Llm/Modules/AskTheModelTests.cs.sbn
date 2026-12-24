@@ -1,3 +1,4 @@
+{{~ strict = object.has_key(module.values, "module.ddd-depth") && module.values["module.ddd-depth"] == "strict" ~}}
 {{~ union = object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union" ~}}
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.Queries.AskTheModel;
 using {{ namespace }}.Tests.Fakes;
@@ -13,7 +14,7 @@ public class AskTheModelTests
         var handler = new AskTheModelHandler(model);
 
         var result = await handler.HandleAsync(
-            new AskTheModel("When was invoice 7 paid?"),
+            new AskTheModel({{ if strict }}Question.From("When was invoice 7 paid?"){{ else }}"When was invoice 7 paid?"{{ end }}),
             {{ test_cancellation_token }});
 
 {{~ if union ~}}

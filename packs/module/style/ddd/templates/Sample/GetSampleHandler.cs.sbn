@@ -4,7 +4,6 @@
 {{~ option = project["backend.absence"] == "option" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.DTOs;
-using {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples;
 
 namespace {{ namespace }}.Modules.{{ module.namespace }}.Application.Queries.GetSample;
 
@@ -17,21 +16,8 @@ public sealed class GetSampleHandler(ISampleStore samples)
     {
         {{ not_null "query" }}
 
-{{~ if typed ~}}
-        if (query.Id == Guid.Empty) return Failure(SampleFailures.NotFound(query.Id));
-{{~ else if union ~}}
-        if (query.Id == Guid.Empty) return SampleFailures.NotFound(query.Id);
-{{~ else if (string.size module.namespace) <= 6 ~}}
-        if (query.Id == Guid.Empty) return Result<{{ module.namespace }}SampleDto, ApiError>.Failure(SampleFailures.NotFound(query.Id));
-{{~ else ~}}
-        if (query.Id == Guid.Empty)
-        {
-            return Result<{{ module.namespace }}SampleDto, ApiError>.Failure(SampleFailures.NotFound(query.Id));
-        }
-{{~ end ~}}
-
 {{~ if option ~}}
-        var sample = await samples.FindAsync(SampleId.From(query.Id), cancellationToken);
+        var sample = await samples.FindAsync(query.Id, cancellationToken);
 {{~ if typed ~}}
         if (!sample.HasValue) return Failure(SampleFailures.NotFound(query.Id));
 {{~ else if union ~}}
@@ -47,7 +33,7 @@ public sealed class GetSampleHandler(ISampleStore samples)
 
         return {{ if union }}sample.Value.ToDto(){{ else if typed }}Success(sample.Value.ToDto()){{ else }}Result<{{ module.namespace }}SampleDto, ApiError>.Success(sample.Value.ToDto()){{ end }};
 {{~ else ~}}
-        if (await samples.FindAsync(SampleId.From(query.Id), cancellationToken) is not { } sample)
+        if (await samples.FindAsync(query.Id, cancellationToken) is not { } sample)
         {
             return {{ if union }}SampleFailures.NotFound(query.Id){{ else if typed }}Failure(SampleFailures.NotFound(query.Id)){{ else }}Result<{{ module.namespace }}SampleDto, ApiError>.Failure(SampleFailures.NotFound(query.Id)){{ end }};
         }
