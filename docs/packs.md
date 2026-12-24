@@ -169,6 +169,45 @@ project that serves more than one protocol,
 `when: '(project["backend.api-protocols"] | array.size) > 1'`
 (`MinimalFixtureTests.A_conditional_file_is_written_only_for_the_choices_its_condition_holds_for`).
 
+## Samples a module can remove
+
+A file that is only there to be copied is part of a **sample**, and says so
+(ADR-0029):
+
+```yaml
+files:
+  - { template: templates/Sample/Sample.cs.sbn, target: "src/Modules/{{ module.namespace }}/Sample.cs", per-module: true, sample: module-sample }
+```
+
+`fabric remove-sample <module> <sample>` records the sample under the
+module's `removed-samples` in `fabric.yaml`, and the module is generated
+without its files from then on, upgrades included
+(`RemovedSamplesTests.A_module_that_removed_a_sample_is_generated_without_that_samples_files_and_with_every_other`,
+`RemovedSampleUpgradeTests.A_removed_sample_whose_templates_changed_upgrades_without_a_conflict_and_does_not_return`).
+
+- The samples are `module-sample` (the general `Sample`, its tests, page
+  parts and migration) and `ask-the-model`. Several packs may write files of
+  one sample; every file of it carries the field, or a module that removed the
+  sample keeps an orphan
+  (`RemovedModuleSamplesTests.No_combination_of_the_matrix_leaves_a_trace_of_a_removed_sample`).
+- Only a per-module file may be part of a sample
+  (`RemovedSamplesTests.A_pack_whose_sample_declaration_makes_no_sense_is_rejected`).
+- A file that stays but refers to the sample branches on
+  `module.removed_samples`, or on `removed_samples` of an entry of `modules`
+  in a project file: `{{ if !(module.removed_samples | array.contains "module-sample") }}`
+  (`RemovedSamplesTests.A_template_sees_which_samples_its_module_and_every_module_removed`,
+  `RemovedSamplesTests.A_project_wide_template_sees_every_modules_removed_samples`).
+  What it writes instead must build
+  (`RemovedModuleSamplesTests.A_project_whose_module_removed_its_samples_builds_and_passes_its_tests`,
+  `RemovedModuleSamplesTests.The_web_app_of_a_project_whose_module_removed_its_samples_builds_and_passes_its_tests`).
+- `sample-migration: true` marks the files that create the sample's table, in
+  the module's migrations directory. `remove-sample` keeps them with
+  `--keep-migration` and when the module has migrations of its own
+  (`RemoveSampleCommandTests.A_module_with_migrations_of_its_own_keeps_the_samples_without_being_asked`).
+- A sample's name is part of `fabric.yaml` once a project removed it: never
+  rename one. A name no pack has is an error
+  (`RemovedSamplesTests.A_removed_sample_no_pack_has_is_an_error_naming_the_module_and_the_samples_there_are`).
+
 ## Branching on another choice
 
 A template may read another dimension
@@ -268,8 +307,8 @@ Templates are [Scriban](https://github.com/scriban/scriban).
 | `project["<dimension>"]` | The project's choice: a string, or a list for multi-valued dimensions |
 | `module_defaults["<dimension>"]` | What new modules start from |
 | `settings["<dimension>.<option>.<setting>"]` | A chosen option's setting, a number: the value `fabric.yaml` records, the declared default unless set (`settings["backend.llm.extras.evals.threshold"]` is `4`). Only chosen options' settings are present (ADR-0014) |
-| `modules` | List of `{ name, namespace, values }` |
-| `module` | `{ name, namespace, values }`, per-module files only |
+| `modules` | List of `{ name, namespace, values, removed_samples }` |
+| `module` | `{ name, namespace, values, removed_samples }`, per-module files only; `removed_samples` lists the samples the module removed (above) |
 | `slots["<slot>"]` | The slot's contributions in order, joined by its separator; files only, a slot contribution does not see it |
 | `report_only_rules` | List of `{ name, release }`: the rules of the project's own files that are report-only until `release` (below), ordered by name; `module.report_only_rules` holds a module's |
 

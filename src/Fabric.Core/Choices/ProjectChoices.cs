@@ -11,4 +11,10 @@ public sealed record ProjectChoices(
 {
     /// <summary>The chosen options' settings, keyed <c>&lt;dimension&gt;.&lt;option&gt;.&lt;setting&gt;</c>; empty when no chosen option declares one.</summary>
     public IReadOnlyDictionary<string, decimal> Settings { get; init; } = new Dictionary<string, decimal>();
+
+    /// <summary>The samples each module removed, by module name, in the order they were removed (ADR-0029); a module with every sample has no entry.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> RemovedSamples { get; init; } = new Dictionary<string, IReadOnlyList<string>>();
+
+    /// <summary>The samples <paramref name="module"/> removed; empty for one that has them all.</summary>
+    public IReadOnlyList<string> SamplesRemovedFrom(string module) => RemovedSamples.TryGetValue(module, out var removed) ? removed : [];
 }

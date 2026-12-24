@@ -80,6 +80,16 @@
         "template": { "description": "Path inside the pack, rendered with Scriban.", "type": "string" },
         "target": { "description": "Path in the generated project; may use {{ module.name }} for per-module files.", "type": "string" },
         "per-module": { "description": "Render once per module that chose this option.", "type": "boolean", "default": false },
+        "sample": {
+          "description": "ADR-0029: the module sample the file is part of; a module whose fabric.yaml entry names it under removed-samples is generated without the file. Per-module files only; a name of lower-case letters, digits and hyphens.",
+          "type": "string",
+          "minLength": 1
+        },
+        "sample-migration": {
+          "description": "ADR-0029: the file creates the sample's table, so fabric remove-sample keeps it when the project has to drop that table itself. Only with sample; the directory it goes to holds the module's migrations and nothing else.",
+          "type": "boolean",
+          "default": false
+        },
         "when": {
           "description": "Scriban condition, evaluated against the model templates see; the file is written only when it is true. Anything but true or false is a generation error.",
           "type": "string",

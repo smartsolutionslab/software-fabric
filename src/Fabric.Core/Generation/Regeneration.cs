@@ -8,7 +8,8 @@ namespace Fabric.Core.Generation;
 /// (ADR-0016 E4): its profile, every recorded choice and setting spelled out as an override, so the result does not
 /// depend on the profile's or the catalog's defaults, and then each module with all its values, in the order recorded.
 /// Only flags every released fabric understands, so an old generator can run it too, except <c>--namespace</c>, which
-/// only a project that records a root namespace needs: the fabric that recorded it understands it. A module a pack brings is
+/// only a project that records a root namespace needs, and <c>remove-sample</c>, which only one that records a removed
+/// sample does (ADR-0029): the fabric that recorded it understands it. A module a pack brings is
 /// written by <c>new</c> and must be skipped when it is already there.
 /// </summary>
 public sealed record Regeneration(string Name, string? Profile, IReadOnlyList<string> Overrides, IReadOnlyList<RegeneratedModule> Modules)
@@ -31,7 +32,10 @@ public sealed record Regeneration(string Name, string? Profile, IReadOnlyList<st
             record.Name,
             record.Profile,
             overrides,
-            [.. choices.Modules.Select(module => new RegeneratedModule(module.Key, Assignments(module.Value)))])
+            [.. choices.Modules.Select(module => new RegeneratedModule(module.Key, Assignments(module.Value))
+            {
+                RemovedSamples = choices.SamplesRemovedFrom(module.Key),
+            })])
         {
             Namespace = record.Namespace,
         };
