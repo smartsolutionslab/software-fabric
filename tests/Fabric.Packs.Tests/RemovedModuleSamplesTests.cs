@@ -21,9 +21,7 @@ public sealed partial class RemovedModuleSamplesTests
     [MemberData(nameof(Profiles))]
     public void Without_its_samples_a_module_has_no_file_of_them_and_no_file_refers_to_them(string profile)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, []);
-
-        LeftOf(generated).ShouldBeEmpty();
+        LeftOf(profile, []).ShouldBeEmpty();
     }
 
     /// <summary>The same for each choice set of build/matrix.json, so a pack that adds a file to a sample must say so.</summary>
@@ -37,8 +35,7 @@ public sealed partial class RemovedModuleSamplesTests
             var name = combination.GetProperty("name").GetString();
             var choices = ChoiceSetFile.Read(combination.GetProperty("choices").GetRawText(), "matrix.json");
             choices.Errors.ShouldBeEmpty();
-            var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", null, choices.Overrides);
-            left.AddRange(LeftOf(generated).Select(trace => $"{name}: {trace}"));
+            left.AddRange(LeftOf(profile: null, choices.Overrides).Select(trace => $"{name}: {trace}"));
         }
 
         left.ShouldBeEmpty();
@@ -48,9 +45,7 @@ public sealed partial class RemovedModuleSamplesTests
     [Fact]
     public void Without_its_sample_the_openapi_document_keeps_the_modules_permission_probe_only()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", "saas-ai-react", []);
-
-        var document = WithoutSamples(generated, "module-sample")["web/app/openapi.json"];
+        var document = WithoutSamples("saas-ai-react", ["backend.authorization=roles"], "module-sample")["web/app/openapi.json"];
 
         document.ShouldContain("\"/billing/permissions/manage\"");
         document.ShouldNotContain("samples");
@@ -63,7 +58,7 @@ public sealed partial class RemovedModuleSamplesTests
     {
         var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", "saas-ai-react", []);
 
-        var useCases = WithoutSamples(generated, "ask-the-model")["tests/Evals/UseCases.cs"];
+        var useCases = WithoutSamples("saas-ai-react", [], "ask-the-model")["tests/Evals/UseCases.cs"];
 
         useCases.ShouldBe(generated.Files.Single(file => file.Path == "tests/Evals/UseCases.cs").Content);
         useCases.ShouldContain("\"ask-the-model\"");
@@ -168,19 +163,26 @@ public sealed partial class RemovedModuleSamplesTests
     private static string[] SamplesOf(string profile) =>
         profile == "saas-ai-react" ? ["module-sample", "ask-the-model"] : ["module-sample"];
 
-    private static Dictionary<string, string> WithoutSamples(GenerationResult generated, params string[] samples)
+    /// <summary>The project with a module billing that removed these samples, written from the record it would have.</summary>
+    private static Dictionary<string, string> WithoutSamples(string? profile, IReadOnlyList<string> overrides, params string[] samples)
     {
-        generated.Errors.ShouldBeEmpty();
-        var record = FabricFile.Read(new StringReader(generated.Files.Single(file => file.Path == FabricFile.FileName).Content), FabricFile.FileName);
-        var addition = Generator.AddModule(Repository.Catalog, Repository.GeneratorPacks, record, Module, []);
-        addition.Errors.ShouldBeEmpty();
-        var recorded = FabricFile.Read(
-            new StringReader(RemovedSamples.Recorded(addition.FabricYaml!, Module, samples)),
-            FabricFile.FileName);
+        var resolution = ChoiceResolver.Resolve(Repository.Catalog, profile, overrides);
+        resolution.Errors.ShouldBeEmpty();
+        var resolved = resolution.Choices.ShouldNotBeNull();
+        var choices = new ProjectChoices(resolved.Project, resolved.ModuleDefaults, new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string>>>())
+        {
+            Settings = resolved.Settings,
+        };
+        var module = ChoiceResolver.ResolveModule(Repository.Catalog, choices, Array.Empty<string>());
+        module.Errors.ShouldBeEmpty();
         var regenerated = Generator.Regenerate(
             Repository.Catalog,
             Repository.GeneratorPacks,
-            recorded);
+            new FabricRecord("shop", profile, choices with
+            {
+                Modules = new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string>>> { [Module] = module.Values! },
+                RemovedSamples = new Dictionary<string, IReadOnlyList<string>> { [Module] = samples },
+            }));
         regenerated.Errors.ShouldBeEmpty();
         return regenerated.Files.ToDictionary(file => file.Path, file => file.Content);
     }
@@ -189,9 +191,9 @@ public sealed partial class RemovedModuleSamplesTests
     /// What is left of the billing module's samples once both are removed: its files named after one, and any file that
     /// names one of their types or routes. AGENTS.md and the ADRs describe the samples for the modules that have them.
     /// </summary>
-    private static List<string> LeftOf(GenerationResult generated)
+    private static List<string> LeftOf(string? profile, IReadOnlyList<string> overrides)
     {
-        var files = WithoutSamples(generated, "module-sample", "ask-the-model");
+        var files = WithoutSamples(profile, overrides, "module-sample", "ask-the-model");
         return [
             .. files.Keys.Where(path => OfBilling().IsMatch(path) && NamedAfterASample().IsMatch(path)),
             .. files
