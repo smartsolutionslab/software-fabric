@@ -38,6 +38,9 @@ property's name, and a value object is stored and serialised as its value, so no
 - **The upgrade.** Where the project did not touch the files, `fabric upgrade` replaces them without a conflict. It
   renames no type of the project's own. An upgrade from before 0.14.0 of a project with typed identities says so in its
   summary (ADR-0016 D1), and names the types of fabric's it renamed.
+- **The sample stays removable.** The renamed sample files keep their `sample:` mark (ADR-0029): `fabric remove-sample`
+  removes them from a project an older fabric generated once that is upgraded, and a sample removed under the old names
+  does not return under the new ones.
 
 ## Consequences
 

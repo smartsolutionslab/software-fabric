@@ -99,6 +99,80 @@ public sealed class IdentityNamesUpgradeTests : IDisposable
         run.Output.ShouldNotContain("identity types");
     }
 
+    /// <summary>
+    /// ADR-0029: a sample file under its new name is still the sample's, so <c>remove-sample</c> takes it out of a project
+    /// an older fabric generated once it is upgraded; before that the command refuses and names the upgrade.
+    /// </summary>
+    [Theory]
+    [InlineData("saas-strict-react")]
+    [InlineData("industrial-event-driven-mfe")]
+    public void A_project_generated_under_the_old_names_loses_the_whole_sample_with_remove_sample_once_it_is_upgraded(string profile)
+    {
+        Generate(["--profile", profile]);
+        var early = RemoveSample();
+        early.ExitCode.ShouldBe(1);
+        early.Error.ShouldContain("run fabric upgrade first");
+        SampleFiles().ShouldContain("src/Modules/Billing/Billing.Domain/Samples/SampleId.cs");
+        Upgrade().ExitCode.ShouldBe(0);
+        Git.Commit(project, "upgrade");
+        SampleFiles().ShouldContain("src/Modules/Billing/Billing.Domain/Samples/SampleIdentifier.cs");
+
+        var run = RemoveSample();
+
+        run.ExitCode.ShouldBe(0, run.Error);
+        run.Output.ShouldNotContain("conflict");
+        SampleFiles().ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("saas-strict-react")]
+    [InlineData("industrial-event-driven-mfe")]
+    public void A_sample_removed_under_the_old_names_does_not_return_under_the_new_ones(string profile)
+    {
+        Generate(["--profile", profile]);
+        Run(["remove-sample", "billing", "module-sample", "--project", project]);
+        Git.Commit(project, "remove the sample");
+
+        var run = Upgrade();
+
+        run.ExitCode.ShouldBe(0, run.Error);
+        run.Output.ShouldNotContain("conflict");
+        SampleFiles().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_sample_deleted_by_hand_under_the_old_names_is_recorded_after_the_upgrade_and_leaves_no_file()
+    {
+        Generate(["--profile", "saas-strict-react"]);
+        DeleteSampleFiles("delete the sample by hand");
+        Upgrade();
+        DeleteSampleFiles("upgrade, the sample still deleted");
+
+        var run = RemoveSample();
+
+        run.ExitCode.ShouldBe(0, run.Error);
+        SampleFiles().ShouldBeEmpty();
+        File.ReadAllText(Path.Combine(project, "fabric.yaml")).ShouldContain("removed-samples: [module-sample]");
+    }
+
+    private void DeleteSampleFiles(string message)
+    {
+        foreach (var file in SampleFiles())
+        {
+            File.Delete(Path.Combine(project, file));
+        }
+
+        Git.Commit(project, message);
+    }
+
+    private CliRun RemoveSample() =>
+        CliRun.Of("remove-sample", "billing", "module-sample", "--project", project, "--catalog", Paths.RepositoryCatalog, "--packs", Paths.RepositoryPacks);
+
+    /// <summary>Billing's C# files with Sample in their name: the sample's own.</summary>
+    private List<string> SampleFiles() =>
+        [.. Files(project).Keys.Where(path => path.Contains("Billing", StringComparison.Ordinal)
+            && path.EndsWith(".cs", StringComparison.Ordinal) && Path.GetFileName(path).Contains("Sample", StringComparison.Ordinal))];
+
     private void Generate(string[] choices)
     {
         Run(["new", project, .. choices]);
