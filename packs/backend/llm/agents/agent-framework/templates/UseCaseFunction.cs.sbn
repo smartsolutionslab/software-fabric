@@ -183,15 +183,13 @@ internal sealed class UseCaseFunction : AIFunction
         };
 
     /// <summary>The answer of a handler that still returns the old <c>Result&lt;T, ApiError&gt;</c>, until fabric 0.14.0 removes it.</summary>
-    /// <remarks>The error is matched first, as in <see cref="Unwrapped"/>.</remarks>
+    /// <remarks>Read by the result's own flag, not its cases: its value may be an <see cref="ApiError"/>, or of the error's type.</remarks>
     private static object OldUnwrapped<T, TError>(Result<T, TError> outcome)
         where T : notnull
         where TError : notnull =>
-        outcome switch
-        {
-            TError error => $"Failed: {OldError(error)}",
-            T value => JsonSerializer.SerializeToElement(value, Json),
-        };
+        outcome.Match<object>(
+            value => JsonSerializer.SerializeToElement(value, Json),
+            error => $"Failed: {OldError(error)}");
 
     private static string OldError(object error) =>
         error is ApiError(var code, var message, _)
