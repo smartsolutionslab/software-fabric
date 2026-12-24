@@ -1,8 +1,13 @@
+{{~ # Under ddd and event-sourced an id is a value object, which binds itself from the route. ~}}
+{{~ ddd = module.values["module.style"] != "crud" ~}}
 {{~ union = project["backend.result-style"] == "union" ~}}
 {{~ api_error = union ? "" : ", ApiError" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
 using {{ namespace }}.Modules.Dashboards.Application.DTOs;
+{{~ if ddd ~}}
+using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
+{{~ end ~}}
 
 namespace {{ namespace }}.Modules.Dashboards.Application.Queries.GetDashboard;
 
-public sealed record GetDashboard(Guid Id) : IQuery<Result<DashboardDto{{ api_error }}>>;
+public sealed record GetDashboard({{ if ddd }}DashboardId{{ else }}Guid{{ end }} Id) : IQuery<Result<DashboardDto{{ api_error }}>>;

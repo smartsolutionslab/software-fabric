@@ -11,15 +11,14 @@ public static class SaveDashboardRequestMappings
         /// <summary>
         /// The command, its values made from the body's. No value object is made of a value the body left out: a
         /// missing name, widget or widget's field is passed on as none, for the dashboard or the use case to refuse
-        /// with its own code, and so is a missing list of widgets. The id must not be the empty Guid; the endpoint
-        /// refuses that before it calls this.
+        /// with its own code, and so is a missing list of widgets.
         /// </summary>
-        public SaveDashboard ToSaveDashboard(Guid id)
+        public SaveDashboard ToSaveDashboard(DashboardId id)
         {
             {{ not_null "request" }}
 
             return new(
-                DashboardId.From(id),
+                id,
                 request.Name is { } name ? DashboardName.From(name) : null,
 {{~ if strict_events ~}}
                 request.Widgets is null ? null : [.. request.Widgets.Select(placement => placement is null

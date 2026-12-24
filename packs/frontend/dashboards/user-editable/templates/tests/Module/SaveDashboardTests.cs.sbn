@@ -49,7 +49,9 @@ public class SaveDashboardTests
                 new WidgetPlacement("w-1", "dashboards.widget-counts", "pie", 2, 3, 4, 5),
                 new WidgetPlacement("w-2", "dashboards.my-dashboards", "table", 0, 8, 12, 6)),
             {{ test_cancellation_token }});
-        var read = await module.QueryAsync(new GetDashboard(Id), {{ test_cancellation_token }});
+        var read = await module.QueryAsync(
+            new GetDashboard({{ if ddd }}DashboardId.From(Id){{ else }}Id{{ end }}),
+            {{ test_cancellation_token }});
 
         {{ value_of("saved", "Guid") | should_be `Id` }};
         {{ (value_of("read", "DashboardDto") + `.Id`) | should_be `Id` }};
@@ -90,7 +92,9 @@ public class SaveDashboardTests
         var saved = await module.SendAsync(
             Save("After", new WidgetPlacement("w-2", "dashboards.widget-counts", "pie", 6, 0, 6, 4)),
             {{ test_cancellation_token }});
-        var read = await module.QueryAsync(new GetDashboard(Id), {{ test_cancellation_token }});
+        var read = await module.QueryAsync(
+            new GetDashboard({{ if ddd }}DashboardId.From(Id){{ else }}Id{{ end }}),
+            {{ test_cancellation_token }});
 
         {{ value_of("saved", "Guid") | should_be `Id` }};
         {{ (value_of("read", "DashboardDto") + `.Name`) | should_be `"After"` }};
@@ -152,24 +156,33 @@ public class SaveDashboardTests
         {{ `module.Store.Saves` | should_be `0` }};
     }
 
+{{~ if ddd ~}}
+    {{ test_attribute }}
+    public void An_empty_guid_is_no_dashboards_id() =>
+        {{ should_throw (project["backend.guards"] == "ensure-that" ? "GuardException" : "ArgumentException") `() => DashboardId.From(Guid.Empty)` }};
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `"not-a-guid"` }}
+    {{ test_case_attribute `"00000000-0000-0000-0000-000000000000"` }}
+    public void A_callers_malformed_or_empty_id_is_no_dashboards_id_and_no_exception(string id)
+    {
+        {{ `DashboardId.TryParse(id, null, out var parsed)` | should_be_false }};
+        {{ `parsed` | should_be_null }};
+    }
+{{~ else ~}}
     {{ test_attribute }}
     public async Task The_empty_id_is_refused()
     {
         await using var module = new DashboardsModuleUnderTest();
 
-{{~ if ddd ~}}
-        {{ should_throw (project["backend.guards"] == "ensure-that" ? "GuardException" : "ArgumentException") `() => new SaveDashboardRequest(
-            "Sales",
-            []).ToSaveDashboard(Guid.Empty)` }};
-{{~ else ~}}
         var result = await module.SendAsync(
             new SaveDashboard(Guid.Empty, "Sales", []),
             {{ test_cancellation_token }});
 
         {{ (error_of("result") + `.Code`) | should_be `"dashboards.invalid-id"` }};
-{{~ end ~}}
         {{ `module.Store.Saves` | should_be `0` }};
     }
+{{~ end ~}}
 
     {{ test_cases_attribute }}
     {{ test_case_attribute `""` }}
@@ -244,7 +257,7 @@ public class SaveDashboardTests
             {{ test_cancellation_token }});
 
         var result = await module.SendAsync(
-            new SaveDashboardRequest("Sales", null!).ToSaveDashboard(Id),
+            new SaveDashboardRequest("Sales", null!).ToSaveDashboard(DashboardId.From(Id)),
             {{ test_cancellation_token }});
 
         {{ (error_of("result") + `.Code`) | should_be `"dashboards.too-many-widgets"` }};
@@ -352,7 +365,8 @@ public class SaveDashboardTests
 {{~ if ddd ~}}
     private static SaveDashboard Save(
         string name,
-        params WidgetPlacement[] widgets) => new SaveDashboardRequest(name, widgets).ToSaveDashboard(Id);
+        params WidgetPlacement[] widgets) =>
+        new SaveDashboardRequest(name, widgets).ToSaveDashboard(DashboardId.From(Id));
 {{~ else ~}}
     private static SaveDashboard Save(
         string name,

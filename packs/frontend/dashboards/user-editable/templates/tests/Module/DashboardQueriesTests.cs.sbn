@@ -1,3 +1,4 @@
+{{~ ddd = module.values["module.style"] != "crud" ~}}
 {{~ union = project["backend.result-style"] == "union" ~}}
 {{~ func value_of(result, type)
   if union
@@ -18,6 +19,9 @@ using {{ namespace }}.Modules.Dashboards.Application.DTOs;
 using {{ namespace }}.Modules.Dashboards.Application.Queries.CountWidgets;
 using {{ namespace }}.Modules.Dashboards.Application.Queries.GetDashboard;
 using {{ namespace }}.Modules.Dashboards.Application.Queries.ListDashboards;
+{{~ if ddd ~}}
+using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
+{{~ end ~}}
 
 namespace {{ namespace }}.Modules.Dashboards.Tests.Queries;
 
@@ -31,7 +35,9 @@ public class DashboardQueriesTests
         await using var other = module.SignedInAs(DashboardsModuleUnderTest.OtherOwner);
         var id = await SavedDashboards.SaveAsync(other, "Sales", 1, {{ test_cancellation_token }});
 
-        var result = await module.QueryAsync(new GetDashboard(id), {{ test_cancellation_token }});
+        var result = await module.QueryAsync(
+            new GetDashboard({{ if ddd }}DashboardId.From(id){{ else }}id{{ end }}),
+            {{ test_cancellation_token }});
 
         {{ (error_of("result") + `.Code`) | should_be `"dashboards.dashboard-not-found"` }};
     }
@@ -70,27 +76,13 @@ public class DashboardQueriesTests
         {{ (value_of("result", "ChartSeries") + `.Series.Single().Values`) | should_be `[1m, 3m]` }};
     }
 
-{{~ if module.values["module.style"] != "crud" ~}}
-    {{ test_attribute }}
-    public async Task The_empty_id_is_no_ones_dashboard()
-    {
-        await using var module = new DashboardsModuleUnderTest();
-
-        var result = await module.QueryAsync(
-            new GetDashboard(Guid.Empty),
-            {{ test_cancellation_token }});
-
-        {{ (error_of("result") + `.Code`) | should_be `"dashboards.dashboard-not-found"` }};
-    }
-
-{{~ end ~}}
     {{ test_attribute }}
     public async Task Without_a_signed_in_user_nothing_is_read()
     {
         await using var module = new DashboardsModuleUnderTest(null);
 
         var dashboard = await module.QueryAsync(
-            new GetDashboard(Guid.CreateVersion7()),
+            new GetDashboard({{ if ddd }}DashboardId.New(){{ else }}Guid.CreateVersion7(){{ end }}),
             {{ test_cancellation_token }});
         var page = await module.QueryAsync(
             new ListDashboards(Page.First, PageSize.Default),
