@@ -88,6 +88,25 @@ choice is merged in, and `fabric.yaml` ends up recording it. A dimension
 the catalog does not mark is refused, by name, before anything is touched;
 a project another fabric wrote is upgraded first.
 
+`fabric remove-sample billing module-sample` removes a sample from a module,
+in the same kind of merge, and records it in `fabric.yaml` (ADR-0029), so an
+upgrade does not bring it back:
+
+```yaml
+modules:
+  billing:
+    module.style: ddd
+    removed-samples: [module-sample]
+```
+
+The samples are `module-sample`, the `Sample` every added module starts with,
+and `ask-the-model`, the use case of a project with a model provider. A
+sample file the project edited is left as a git conflict, never deleted
+silently. The sample's migration is deleted with it, unless the module has
+migrations of its own; pass `--keep-migration` when a database outside your
+machine has the sample's table, and add the migration that drops it. A
+project that deleted a sample by hand runs the command once to record it.
+
 Two choices change in one direction only, and only with fabric 0.13.0 (C5):
 `backend.result-style` from `typed-outcomes` to `union`, and
 `backend.absence` from `option` to `nullable`. The project's own code keeps
