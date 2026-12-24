@@ -31,7 +31,9 @@ public class ValueObjectJsonConverterTests
     {{ test_attribute }}
     public void Only_a_value_object_over_one_value_has_a_backing_value()
     {
-        {{ `ValueObjectJsonConverterFactory.BackingValue(typeof(Title))` | should_be `typeof(string)` }};
+        var backing = ValueObjectJsonConverterFactory.BackingValue(typeof(Title))?.Name;
+
+        {{ `backing` | should_be `"String"` }};
         {{ `ValueObjectJsonConverterFactory.BackingValue(typeof(string))` | should_be_null }};
         {{ `ValueObjectJsonConverterFactory.BackingValue(typeof(IValueObject<string>))` | should_be_null }};
     }

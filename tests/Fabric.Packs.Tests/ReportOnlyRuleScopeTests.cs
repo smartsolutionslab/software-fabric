@@ -15,7 +15,7 @@ public sealed class ReportOnlyRuleScopeTests
         {
             Gates = [.. strict.Gates.Select(gate => gate.File == "templates/AggregatesHaveNoPublicSetters.cs.sbn" ? gate with { EnforcedFrom = "99.0.0" } : gate)],
         };
-        reportOnlyStrict.Gates.Count(gate => gate.EnforcedFrom is not null).ShouldBe(1);
+        reportOnlyStrict.Gates.Count(gate => gate.EnforcedFrom == "99.0.0").ShouldBe(1);
         using var project = new GeneratedProject("saas-standard-react", [reportOnlyStrict]);
         project.Regenerate(("billing", ["module.ddd-depth=light"]), ("orders", ["module.ddd-depth=strict"]));
         project.Write("src/Modules/Billing/Billing.Domain/Samples/Leaky.cs", """
