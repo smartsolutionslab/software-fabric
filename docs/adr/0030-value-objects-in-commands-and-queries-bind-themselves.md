@@ -1,0 +1,81 @@
+# ADR-0030: Value objects in commands and queries bind themselves, and share one JSON converter
+
+**Status:** Accepted (owner, 2026-12-23, on #930: the proposal accepted as written). D1 to D4 record the proposal; "As
+built" records how this generator implements it. The caller's binding is accepted in principle and not built: the type
+it holds is open (below).
+**Date:** 2026-12-24
+
+## Context
+
+A strict module keeps primitives out of its aggregates, commands and domain events, and its commands get their value
+objects from the request's mapping (ADR-0027). Three gaps were left.
+
+A query could hold anything, so `GetInvoice(Guid Id)` reached a handler that had to make the identifier itself and
+decide what the empty Guid answers. Each endpoint repeated the conversion of its route value, or had an extension for
+nothing else (`id.ToRemoveDashboard()`, ADR-0027 D9). And only the event store could read a value object from JSON: an
+agent's tool whose request holds one was refused at every call, because its factory is not a constructor JSON can call.
+
+## Decision
+
+- **D1. Queries take value objects too.** The strict primitives rule covers query records. DTOs stay primitive: they are
+  the wire contract and what the OpenAPI document describes.
+- **D2. A value object binds itself.** Each identifier and value object declares
+  `public static bool TryParse(string? value, IFormatProvider? provider, out T result)`, one line that delegates to a
+  Kernel helper over the type's own `TryFrom`. An endpoint takes `InvoiceId id`; a malformed value, or one the factory
+  refuses, answers 400 `invalid-argument` without any code in the endpoint. Minimal APIs look for a public static
+  `TryParse` on the type itself and do not find an interface's default, so the line stays on each type.
+- **D3. One JSON converter for every `IValueObject<T>`,** in the Kernel. The host's JSON options, the event store and
+  `DispatcherTool` use it. A tool's schema shows the primitive, and a value the factory refuses is a tool error the
+  model sees.
+- **D4. The caller binds too, in the Api layer, after authorization:** `<Module>Caller` with `BindAsync`. **Open:** which
+  type it holds, the token's subject as a `Guid` or an identifier of the module's Domain. The owner decides that on
+  #930; nothing here builds it.
+
+## As built
+
+- **`ValueParsing.TryParse<TValue, TResult>`** (`src/Kernel`, with its delegate `TryFrom<TValue, TResult>`) parses the
+  backing value (any `IParsable<TValue>`) and hands it to `TryFrom`. Every project gets it, at light depth too: the
+  ddd and event-sourced samples' `SampleId` and `SampleName` declare `TryFrom` and `TryParse` at both depths, and so
+  does the dashboards module's `DashboardId`. A CRUD module has no value objects and keeps `Guid id` with its `:guid`
+  route constraint.
+- **What changes for a caller.** The route constraint `:guid` goes where an identifier binds, so a malformed id answers
+  400 where no route used to match (404), and the empty Guid answers 400 where the sample's handler answered 404 and
+  the dashboards' endpoints 404 or 400 `dashboards.invalid-id`. ADR-0027 D9's `DashboardRouteMappings` is gone, and
+  with it the endpoints' own checks for the empty Guid.
+- **Both guard styles answer 400.** `TryParse` returns `false` and throws nothing, so ADR-0027 D7 (a value refused in a
+  mapping answers 500 with the BCL guards) does not apply to a bound value. A value object read from a JSON
+  body is made by `From`, so there D7 stands: 400 with `Ensure.That`, 500 with the BCL guards.
+- **The code of a binding's 400.** `AddErrorResponses()` gives every 400 problem without a `code` of its own
+  `invalid-argument`; an `ApiError` or a guard keeps its own. Minimal APIs throw for a failed binding in Development
+  only, and elsewhere answer a 400 without a body, so `UseBadRequestResponses()`, after the exception handler, writes
+  the problem details there. It touches no other status.
+- **The OpenAPI document does not change.** The generator describes any parameter it binds with `TryParse` as a plain
+  string. `DescribeValueObjects()` describes one by the type behind its `Value` (`"format": "uuid"` for an identifier),
+  so the frontend's client is the same as for the `Guid` before.
+- **The converter moved** from `src/BuildingBlocks/EventStore` to `src/Kernel`, unchanged in what it writes: events and
+  documents stored before are read as before. Strict depth brings it, as it brings `IValueObject<T>`; a project without
+  a strict module has neither. A light module's identifiers are not `IValueObject<T>`, so JSON does not read them.
+- **Tools.** `UseCaseFunction` (agents) and `RequestTool` (the MCP server) add the converter and describe a value object
+  by its backing type's schema (`ValueObjectJsonSchema`, `src/Kernel`), alone and in a list or dictionary, keeping its
+  description, wherever a strict module is chosen or is the default for new
+  ones. The MCP server is a consequence the proposal does not name: without it a strict module's query could not be an
+  MCP tool, since no arguments could build it. It also reports a refused value as a tool error now, where an
+  `ArgumentException` escaped the call. A test calls both kinds of tool with a value object.
+- **The rule** is `<Module>QueriesHoldNoPrimitives`, one per strict module, beside `<Module>HoldsNoPrimitives`. It is a
+  rule of its own so that queries alone are report-only until 0.15.0 (ADR-0021) and aggregates, commands and events
+  stay enforced. It walks from every `IQuery<TResult>` with the same walk. `Page` and `PageSize` are the Kernel's types,
+  not primitives.
+- **What fabric generates meets it:** `GetSample(SampleId Id)`; `AskTheModel(Question Question)` in a strict module with
+  a model; and in a strict dashboards module `GetDashboard`, `DescribeWidget`, `RunWidget` and `ProposeWidget`, over
+  `DashboardId`, `WidgetSource`, `WidgetVisual` and `WidgetKey`. At light depth only the queries behind a bound
+  identifier change (`GetSample`, `GetDashboard`).
+- **Tests.** The base's integration test of the sample asks for a malformed, an empty and an unknown id. A token without
+  a person is refused by authorization with `<module>.identity-incomplete` before anything binds (#928), a malformed id
+  included.
+
+## Consequences
+
+- An existing strict project sees its queries' primitives listed when it upgrades to 0.14.0 and has until 0.15.0 to
+  give them value objects. Its own identifiers need `TryFrom` and `TryParse` to bind; `fabric upgrade` writes neither.
+- A request body stays primitive and becomes value objects in its mapping (ADR-0027). The host's converter reads a value
+  object in a body, but the OpenAPI document cannot describe one, so a DTO never holds one.
