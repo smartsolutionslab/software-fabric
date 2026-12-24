@@ -70,8 +70,9 @@ public static partial class FabricFile
             text.Append("modules:\n");
             foreach (var (moduleName, values) in choices.Modules)
             {
-                AppendValues(text, catalog, moduleName, values, indent: "  ");
-                if (choices.SamplesRemovedFrom(moduleName) is { Count: > 0 } removed)
+                var removed = choices.SamplesRemovedFrom(moduleName);
+                AppendValues(text, catalog, moduleName, values, indent: "  ", moreFollows: removed.Count > 0);
+                if (removed.Count > 0)
                 {
                     text.Append("    ").Append(RemovedSamples).Append(": [").AppendJoin(", ", removed).Append("]\n");
                 }
@@ -164,14 +165,16 @@ public static partial class FabricFile
         };
     }
 
+    /// <param name="moreFollows">Whether the caller adds keys of its own under this one, which an inline <c>{}</c> cannot take.</param>
     private static void AppendValues(
         StringBuilder text,
         CatalogModel catalog,
         string key,
         IReadOnlyDictionary<string, IReadOnlyList<string>> values,
-        string indent)
+        string indent,
+        bool moreFollows = false)
     {
-        if (values.Count == 0)
+        if (values.Count == 0 && !moreFollows)
         {
             text.Append(indent).Append(key).Append(": {}\n");
             return;

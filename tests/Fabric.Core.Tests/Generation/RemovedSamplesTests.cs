@@ -1,3 +1,4 @@
+using Fabric.Core.Catalog;
 using Fabric.Core.Generation;
 using Fabric.Core.Packs;
 
@@ -77,6 +78,30 @@ public sealed class RemovedSamplesTests : IDisposable
 
         files[FabricFile.FileName].ShouldEndWith(
             "modules:\n  billing:\n    module.style: crud\n    removed-samples: [greeting, farewell]\n  shipping:\n    module.style: crud\n");
+    }
+
+    /// <summary>A catalog without a module-scoped dimension leaves a module nothing to record but its removed samples (#1041).</summary>
+    [Theory]
+    [InlineData("{ removed-samples: [greeting] }", "  billing:\n    removed-samples: [greeting]\n")]
+    [InlineData("{}", "  billing: {}\n")]
+    public void A_module_without_choices_is_recorded_so_that_it_reads_back(string recorded, string written)
+    {
+        var catalog = ProjectScopedCatalog();
+        var packs = ProjectScopedPacks(catalog);
+        var generated = Generator.New(catalog, packs, "shop", null, []);
+        generated.Errors.ShouldBeEmpty();
+        var fabricYaml = generated.Files.Single(file => file.Path == FabricFile.FileName).Content;
+        var record = Read(fabricYaml.Replace("modules: {}\n", $"modules:\n  billing: {recorded}\n", StringComparison.Ordinal));
+
+        var regenerated = Generator.Regenerate(catalog, packs, record);
+
+        regenerated.Errors.ShouldBeEmpty();
+        var rewritten = regenerated.Files.Single(file => file.Path == FabricFile.FileName).Content;
+        rewritten.ShouldEndWith($"modules:\n{written}");
+        var readBack = Read(rewritten).Choices;
+        readBack.Modules["billing"].ShouldBeEmpty();
+        readBack.SamplesRemovedFrom("billing").ShouldBe(record.Choices.SamplesRemovedFrom("billing"));
+        regenerated.Files.Any(file => file.Path == Greeting).ShouldBe(record.Choices.RemovedSamples.Count == 0);
     }
 
     [Fact]
@@ -169,6 +194,22 @@ public sealed class RemovedSamplesTests : IDisposable
         var generated = Generator.New(Fixtures.MinimalCatalog, Fixtures.MinimalPacks, "shop", "minimal", []);
         var fabricYaml = generated.Files.Single(file => file.Path == FabricFile.FileName).Content;
         return fabricYaml.Replace("modules: {}\n", $"modules:\n{string.Concat(modules.Select(module => $"  {module}\n"))}", StringComparison.Ordinal);
+    }
+
+    /// <summary>The minimal catalog's project-scoped dimensions alone.</summary>
+    private static CatalogModel ProjectScopedCatalog()
+    {
+        var catalog = File.ReadAllText(Path.Combine(Fixtures.MinimalRoot, "catalog.yaml")).Replace("\r\n", "\n", StringComparison.Ordinal);
+        var withoutStyle = catalog[..catalog.IndexOf("  module.style:\n    scope: module", StringComparison.Ordinal)];
+        return CatalogReader.Read(new StringReader(withoutStyle.Replace("    module.style: crud\n", string.Empty, StringComparison.Ordinal)), "catalog.yaml");
+    }
+
+    private IReadOnlyDictionary<string, PackManifest> ProjectScopedPacks(CatalogModel catalog)
+    {
+        Directory.Delete(Path.Combine(packsRoot, "module"), recursive: true);
+        var loaded = PackLoader.Load(packsRoot, catalog);
+        loaded.Errors.ShouldBeEmpty();
+        return loaded.Packs;
     }
 
     private static FabricRecord Read(string fabricYaml) => FabricFile.Read(new StringReader(fabricYaml), FabricFile.FileName);
