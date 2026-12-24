@@ -12,10 +12,22 @@ strongly typed identifiers over a Guid v7 (`InvoiceId.New()`), and an empty Guid
 
 - its aggregates, and the entities and value objects reachable from them;
 - its commands;
-- its domain events.
+- its domain events;
+- its queries: a caller's values become value objects before a handler sees them. This has a rule of its own, which
+  reports until fabric 0.15.0 and fails the build from then on.
 
-Queries and DTOs are not covered: DTOs are the JSON boundary, where primitives belong, and a query carries the values a
-caller sends.
+DTOs, request bodies included, are not covered: they are the JSON boundary, where primitives belong.
+
+**A value object binds itself.** One an endpoint takes from the route or the query declares a public static `TryParse`,
+one line over its `TryFrom` (`ValueParsing`, `src/Kernel`); minimal APIs look for the method on the type itself. A
+malformed value, or one the factory refuses, answers `400` with the code `invalid-argument` before the endpoint runs.
+
+**One JSON converter for all of them.** `ValueObjectJsonConverterFactory` (`src/Kernel`) writes every `IValueObject<T>` as
+its backing value and reads it back through `From`. The host's JSON options, the event store and the tools of an agent
+or an MCP server use it, so no value object carries a `[JsonConverter]` attribute, a tool's schema shows the primitive,
+and a value `From` refuses is a tool error. In a request body a value `From` refuses throws the factory's guard, which
+the host answers as any failed guard. The OpenAPI document does not describe a value object in a body: a request body
+holds primitives and becomes value objects in its mapping.
 
 Private fields are not covered either. Strict guards the state a model exposes, through public properties and public
 fields; a private field is implementation.
@@ -57,9 +69,8 @@ property.
 
 {{~ if object.has_key(slots, "event-store.json-converters") ~}}
 **Event store.** An event-sourced module may be strict too. The event store (Marten or KurrentDB) serialises its
-events, and Marten its documents, with System.Text.Json, and a converter registered with every module's store writes a
-value object as its backing value and reads it back through `From`, so no value object carries a `[JsonConverter]`
-attribute and a value read from the store passes the same guards as one a caller sends. An event-sourced aggregate's identity is a value object over a `Guid` that
+events, and Marten its documents, with System.Text.Json and the converter above, registered with every module's store,
+so a value read from the store passes the same guards as one a caller sends. An event-sourced aggregate's identity is a value object over a `Guid` that
 is also its `IAggregateId`. A JSON `null` for a value object that is not declared nullable fails to read
 (`RespectNullableAnnotations`), so it never skips `From`; one declared nullable (`InvoiceNumber?`) may be null. A
 constructor member missing from the JSON fails to read too (`RespectRequiredConstructorParameters`). So that this covers
@@ -116,7 +127,8 @@ several values is decided; then the rule can be lifted.
 ## Enforced
 
 An architecture rule per strict module walks from its aggregates, commands and domain events, through public
-properties and public fields, and fails on each primitive it reaches, naming the type and member. A second rule per
+properties and public fields, and fails on each primitive it reaches, naming the type and member. Another walks from
+the module's queries the same way. A second rule per
 strict module fails on each public setter of an aggregate root: strict is light and more. A third fails on each type parameter of a generic
 type in the Domain that is not constrained to exclude null, naming the definition and the parameter
 (``Node`1 does not constrain its type parameter T``).
@@ -153,5 +165,5 @@ answer in `Answer<bool>` but state in `Answer<List<bool>>`; a field that hides i
 
 ## Consequences
 
-- More types, and an endpoint converts a request's primitives into value objects before it builds a command.
+- More types, and a request's mapping converts its primitives into value objects before a command is built.
 - A value read from the database passes the same guards as one a caller sends.

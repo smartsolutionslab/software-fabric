@@ -4,17 +4,26 @@ files:
   - { template: templates/IValueObjectOfValue.cs.sbn, target: "src/Kernel/IValueObject{TValue}.cs" }
   - { template: templates/ValueObjectConverter.cs.sbn, target: src/BuildingBlocks/Persistence/ValueObjectConverter.cs }
   - { template: templates/ValueObjectConventions.cs.sbn, target: src/BuildingBlocks/Persistence/ValueObjectConventions.cs }
-  # Only beside an event store: the converter is registered through module.event-store's role slot (ADR-0008).
-  - { template: templates/ValueObjectJsonConverterFactory.cs.sbn, target: src/BuildingBlocks/EventStore/ValueObjectJsonConverterFactory.cs, when: 'object.has_key(slots, "event-store.json-converters")' }
-  - { template: templates/ValueObjectJsonConverter.cs.sbn, target: src/BuildingBlocks/EventStore/ValueObjectJsonConverter.cs, when: 'object.has_key(slots, "event-store.json-converters")' }
+  # One converter for the host, the event store (through module.event-store's role slot, ADR-0008) and every tool (ADR-0030).
+  - { template: templates/ValueObjectJsonConverterFactory.cs.sbn, target: src/Kernel/ValueObjectJsonConverterFactory.cs }
+  - { template: templates/ValueObjectJsonConverter.cs.sbn, target: src/Kernel/ValueObjectJsonConverter.cs }
+  - { template: templates/ValueObjectJsonSchema.cs.sbn, target: src/Kernel/ValueObjectJsonSchema.cs }
+  - { template: templates/tests/ValueObjects.Tests.csproj.sbn, target: tests/Kernel/ValueObjects.Tests/ValueObjects.Tests.csproj }
+  - { template: templates/tests/Title.cs.sbn, target: tests/Kernel/ValueObjects.Tests/Title.cs }
+  - { template: templates/tests/Factoryless.cs.sbn, target: tests/Kernel/ValueObjects.Tests/Factoryless.cs }
+  - { template: templates/tests/ValueObjectJsonConverterTests.cs.sbn, target: tests/Kernel/ValueObjects.Tests/ValueObjectJsonConverterTests.cs }
+  - { template: templates/tests/ValueObjectJsonSchemaTests.cs.sbn, target: tests/Kernel/ValueObjects.Tests/ValueObjectJsonSchemaTests.cs }
   - { template: templates/PrimitiveBoundary.cs.sbn, target: tests/Architecture.Tests/PrimitiveBoundary.cs }
   # Per module: the rule checks only the modules that chose strict, so another module may stay light.
   - { template: templates/HoldsNoPrimitives.cs.sbn, target: "tests/Architecture.Tests/Rules/{{ module.namespace }}HoldsNoPrimitives.cs", per-module: true }
+  - { template: templates/QueriesHoldNoPrimitives.cs.sbn, target: "tests/Architecture.Tests/Rules/{{ module.namespace }}QueriesHoldNoPrimitives.cs", per-module: true }
   - { template: templates/AggregatesHaveNoPublicSetters.cs.sbn, target: "tests/Architecture.Tests/Rules/{{ module.namespace }}AggregatesHaveNoPublicSetters.cs", per-module: true }
   - { template: templates/TypeParametersExcludeNull.cs.sbn, target: "tests/Architecture.Tests/Rules/{{ module.namespace }}TypeParametersExcludeNull.cs", per-module: true }
   - { template: templates/ValueObjectsHaveOneValue.cs.sbn, target: "tests/Architecture.Tests/Rules/{{ module.namespace }}ValueObjectsHaveOneValue.cs", per-module: true, when: 'module.values["module.style"] == "event-sourced"' }
   - { template: templates/EventsTakeValueObjectsByConstructor.cs.sbn, target: "tests/Architecture.Tests/Rules/{{ module.namespace }}EventsTakeValueObjectsByConstructor.cs", per-module: true, when: 'module.values["module.style"] == "event-sourced"' }
 slots:
+  - { slot: solution.projects, template: templates/solution-project.sbn }
+  - { slot: host.services, template: templates/host-services.sbn }
   - { slot: persistence.context-members, template: templates/context-members.sbn }
   # An event store is chosen only with event-sourced modules; a project of ddd modules has no event store to register with.
   - { slot: event-store.json-converters, template: templates/json-converters.sbn, optional: true }
@@ -23,6 +32,9 @@ agents:
 adr: docs/adr.md
 gates:
   - { kind: architecture-test, describes: "No aggregate of a strict module, nor an entity or value object reachable from it, nor a command or domain event, holds state, in a public property or a public field, typed as a keyword type (string, int, bool, decimal, object, ...) or as Guid, DateTime, DateTimeOffset, DateOnly, TimeOnly, TimeSpan or Uri, collections and arrays included; a value object (IValueObject) that is not itself an aggregate, command or domain event is exempt for its own backing values, and a generic one (Positive<int>) is not looked into for them; private fields are out of scope, and a computed bool whose getter does more than return a field is not state.", file: templates/HoldsNoPrimitives.cs.sbn }
+  - { kind: architecture-test, describes: "No query of a strict module, nor an entity reachable from one, holds a primitive, by the same walk and with the same exemptions as its aggregates, commands and domain events.", file: templates/QueriesHoldNoPrimitives.cs.sbn, enforced-from: 0.15.0 }
+  - { kind: unit-test, describes: "The JSON converter of value objects writes one as its backing value, alone and as a dictionary key, reads it back through From, and lets a value From refuses fail; a value object without a From is named.", file: templates/tests/ValueObjectJsonConverterTests.cs.sbn }
+  - { kind: unit-test, describes: "A tool's schema describes a value object as its backing value, alone and as the element of a list or a dictionary, keeps the member's description and says where it may be null.", file: templates/tests/ValueObjectJsonSchemaTests.cs.sbn }
   - { kind: architecture-test, describes: "No aggregate root of a strict module exposes a public setter (light's rule, so strict is a superset of light).", file: templates/AggregatesHaveNoPublicSetters.cs.sbn }
   - { kind: architecture-test, describes: "Every type parameter of every generic type (class, record, struct, interface or delegate, nested ones included, compiler-generated ones excepted) in the Domain of a strict module, whether or not anything reaches it, is constrained to exclude null: notnull, class or a base type or interface that is not nullable where nullability is enabled, struct, or unmanaged; class?, a nullable base type or interface, no constraint, and class where nullability is disabled are named, each with its definition and type parameter.", file: templates/TypeParametersExcludeNull.cs.sbn }
   - { kind: architecture-test, describes: "Every value object in the Domain of a strict event-sourced module implements IValueObject<T> for exactly one T: the event store writes a value object as its one backing value, so a value object over several values (Money) is refused for now.", file: templates/ValueObjectsHaveOneValue.cs.sbn }

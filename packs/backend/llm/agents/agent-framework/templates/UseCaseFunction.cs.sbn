@@ -4,6 +4,13 @@
 {{~ # Nullable absence too until fabric 0.14.0, for the Option<T> of code moved from option; then on option alone (ADR-0016 C5, #942).
     option = project["backend.absence"] == "option" || project["backend.absence"] == "nullable" ~}}
 {{~ union = object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union" ~}}
+{{~ ## Value objects reach JSON only where a strict module may hold them: IValueObject<T> comes with that depth (ADR-0030). ##
+    strict = object.has_key(module_defaults, "module.ddd-depth") && module_defaults["module.ddd-depth"] == "strict"
+    for chosen in modules
+      if object.has_key(chosen.values, "module.ddd-depth") && chosen.values["module.ddd-depth"] == "strict"
+        strict = true
+      end
+    end ~}}
 {{~ if option || union ~}}
 using System.Reflection;
 {{~ end ~}}
@@ -26,17 +33,17 @@ internal sealed class UseCaseFunction : AIFunction
     /// <summary>
     /// Web defaults, but a missing argument or a null where the record allows none is refused, not defaulted; a
     /// <see cref="Page"/> and a <see cref="PageSize"/> are whole numbers within their bounds{{ if option }}; an absent
-    /// <see cref="Option{T}"/> is <c>null</c>, in the arguments and in the answer{{ end }}.
+    /// <see cref="Option{T}"/> is <c>null</c>, in the arguments and in the answer{{ end }}.{{ if strict }} A value object is its backing value.{{ end }}
     /// </summary>
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         RespectRequiredConstructorParameters = true,
         RespectNullableAnnotations = true,
 {{~ if option ~}}
-        Converters = { new PageJsonConverter(), new PageSizeJsonConverter(), new OptionJsonConverterFactory() },
+        Converters = { new PageJsonConverter(), new PageSizeJsonConverter(){{ if strict }}, new ValueObjectJsonConverterFactory(){{ end }}, new OptionJsonConverterFactory() },
         TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { OptionsAreRequired } },
 {{~ else ~}}
-        Converters = { new PageJsonConverter(), new PageSizeJsonConverter() },
+        Converters = { new PageJsonConverter(), new PageSizeJsonConverter(){{ if strict }}, new ValueObjectJsonConverterFactory(){{ end }} },
         // Named here, not left to the first schema or call: AIJsonUtilities would otherwise set it on the shared
         // instance while a tool built on another thread may already have made it read-only.
         TypeInfoResolver = new DefaultJsonTypeInfoResolver(),
@@ -78,7 +85,7 @@ internal sealed class UseCaseFunction : AIFunction
         JsonSchema = AIJsonUtilities.CreateJsonSchema(
             request,
             serializerOptions: Json,
-            inferenceOptions: new AIJsonSchemaCreateOptions { TransformSchemaNode = Paging });
+            inferenceOptions: new AIJsonSchemaCreateOptions { TransformSchemaNode = Primitives });
 {{~ end ~}}
     }
 
@@ -143,12 +150,20 @@ internal sealed class UseCaseFunction : AIFunction
     /// <summary>
     /// A <see cref="Page"/> or a <see cref="PageSize"/> as the whole number within its bounds that the converters read, or
     /// null where the property may be null; the converters are opaque to schema generation, which would otherwise describe
-    /// the record behind them.
+    /// the record behind them.{{ if strict }} A value object, as opaque, is described by its backing value's schema.{{ end }}
     /// </summary>
-    private static JsonNode Paging(
+    private static JsonNode Primitives(
         AIJsonSchemaCreateContext context,
         JsonNode node)
     {
+{{~ if strict ~}}
+        node = ValueObjectJsonSchema.Describe(
+            context.TypeInfo,
+            context.PropertyInfo is { IsSetNullable: true },
+            node,
+            backing => AIJsonUtilities.CreateJsonSchema(backing, serializerOptions: Json));
+
+{{~ end ~}}
         var maximum = context.TypeInfo.Type == typeof(Page) ? Page.Maximum : context.TypeInfo.Type == typeof(PageSize) ? PageSize.Maximum : 0;
         if (maximum == 0) return node;
 
@@ -231,7 +246,7 @@ internal sealed class UseCaseFunction : AIFunction
         {
             TransformSchemaNode = (context, node) =>
             {
-                node = Paging(context, node);
+                node = Primitives(context, node);
                 if (context.PropertyInfo?.AttributeProvider is not PropertyInfo { PropertyType: var type } || !OptionJsonConverterFactory.IsOption(type))
                 {
                     return node;

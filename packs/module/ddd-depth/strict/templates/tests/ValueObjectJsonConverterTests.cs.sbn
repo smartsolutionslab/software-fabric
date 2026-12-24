@@ -1,0 +1,42 @@
+using System.Text.Json;
+
+namespace {{ namespace }}.Kernel.Tests;
+
+public class ValueObjectJsonConverterTests
+{
+    private static readonly JsonSerializerOptions Json = new() { Converters = { new ValueObjectJsonConverterFactory() } };
+
+    {{ test_attribute }}
+    public void A_value_object_is_its_backing_value_in_json()
+    {
+        var title = Title.From("Ada");
+
+        {{ `JsonSerializer.Serialize(title, Json)` | should_be `"\"Ada\""` }};
+        {{ `JsonSerializer.Deserialize<Title>("\"Ada\"", Json)` | should_be `title` }};
+    }
+
+    {{ test_attribute }}
+    public void A_dictionarys_key_is_its_backing_value_too()
+    {
+        var json = JsonSerializer.Serialize(new Dictionary<Title, int> { [Title.From("Ada")] = 1 }, Json);
+
+        {{ `json` | should_be `"{\"Ada\":1}"` }};
+        {{ `JsonSerializer.Deserialize<Dictionary<Title, int>>(json, Json)!.Keys.Single()` | should_be `Title.From("Ada")` }};
+    }
+
+    {{ test_attribute }}
+    public void A_value_the_factory_refuses_fails_with_the_factorys_error() =>
+        {{ should_throw (project["backend.guards"] == "ensure-that" ? "GuardException" : "ArgumentException") `() => JsonSerializer.Deserialize<Title>("\" \"", Json)` }};
+
+    {{ test_attribute }}
+    public void Only_a_value_object_over_one_value_has_a_backing_value()
+    {
+        {{ `ValueObjectJsonConverterFactory.BackingValue(typeof(Title))` | should_be `typeof(string)` }};
+        {{ `ValueObjectJsonConverterFactory.BackingValue(typeof(string))` | should_be_null }};
+        {{ `ValueObjectJsonConverterFactory.BackingValue(typeof(IValueObject<string>))` | should_be_null }};
+    }
+
+    {{ test_attribute }}
+    public void A_value_object_without_a_factory_is_an_error_that_does_not_pass_silently() =>
+        {{ should_throw "Exception" `() => JsonSerializer.Deserialize<Factoryless>("1", Json)` }};
+}

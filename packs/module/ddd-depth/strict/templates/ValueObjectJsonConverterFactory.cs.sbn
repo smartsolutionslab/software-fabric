@@ -1,12 +1,12 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace {{ namespace }}.BuildingBlocks.EventStore;
+namespace {{ namespace }}.Kernel;
 
 /// <summary>
 /// Writes every value object (<see cref="IValueObject{TValue}"/>) as its backing value and reads it back through its own
-/// <c>From(TValue)</c>, so the events and documents of every module's event store need no converter per value object,
-/// and a value read from the store passes the same guards as one a caller sends.
+/// <c>From(TValue)</c>, wherever JSON becomes the project's types: a request's body, an event store's events, a tool's
+/// arguments. No value object needs a converter of its own, and a value read this way passes the factory's guards.
 /// </summary>
 public sealed class ValueObjectJsonConverterFactory : JsonConverterFactory
 {
@@ -26,8 +26,10 @@ public sealed class ValueObjectJsonConverterFactory : JsonConverterFactory
     }
 
     /// <summary>The <c>TValue</c> of a value object (a sealed record, so a class) over exactly one value; null for anything else.</summary>
-    private static Type? BackingValue(Type type)
+    public static Type? BackingValue(Type type)
     {
+        {{ not_null "type" }}
+
         if (!type.IsClass) return null;
 
         List<Type> backing = [.. type.GetInterfaces()
