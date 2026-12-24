@@ -13,11 +13,14 @@ namespace Fabric.Core.Generation;
 /// version and the hash of the catalog that wrote it last; files from before they were recorded have neither.
 /// <c>namespace</c>, the root namespace, appears only when one was chosen; without it the project's name in PascalCase is.
 /// Multi-valued dimensions are always lists. <c>settings</c>, the numbers chosen options declare (ADR-0014), appears
-/// only when there are any.
+/// only when there are any, and so does a module's <c>removed-samples</c>, the samples it is generated without (ADR-0029).
 /// </summary>
 public static partial class FabricFile
 {
     public const string FileName = "fabric.yaml";
+
+    /// <summary>The key under a module that names the samples it removed; a dimension's id always has a dot, so it is never one.</summary>
+    private const string RemovedSamples = "removed-samples";
 
     private const int Version = 1;
 
@@ -68,6 +71,10 @@ public static partial class FabricFile
             foreach (var (moduleName, values) in choices.Modules)
             {
                 AppendValues(text, catalog, moduleName, values, indent: "  ");
+                if (choices.SamplesRemovedFrom(moduleName) is { Count: > 0 } removed)
+                {
+                    text.Append("    ").Append(RemovedSamples).Append(": [").AppendJoin(", ", removed).Append("]\n");
+                }
             }
         }
 
@@ -106,10 +113,17 @@ public static partial class FabricFile
         }
 
         Dictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string>>> modules = [];
+        Dictionary<string, IReadOnlyList<string>> removedSamples = [];
         foreach (var (key, value) in source.Mapping(fields.Required("modules"), "'modules'").Children)
         {
             var moduleName = source.Scalar(key, "a module name");
-            modules.Add(moduleName, ReadValues(source, value, $"module '{moduleName}'"));
+            var values = ReadValues(source, value, $"module '{moduleName}'");
+            if (values.Remove(RemovedSamples))
+            {
+                removedSamples.Add(moduleName, ReadRemovedSamples(source, source.Mapping(value, moduleName).Children[RemovedSamples], moduleName));
+            }
+
+            modules.Add(moduleName, values);
         }
 
         string? rootNamespace = null;
@@ -141,6 +155,7 @@ public static partial class FabricFile
                 modules)
             {
                 Settings = settings,
+                RemovedSamples = removedSamples,
             })
         {
             Generator = fields.Optional("generator") is { } generator ? source.Scalar(generator, FileName) : null,
@@ -175,6 +190,20 @@ public static partial class FabricFile
         source.Mapping(node, owner).Children.ToDictionary(
             entry => source.Scalar(entry.Key, owner),
             entry => source.ScalarOrList(entry.Value, owner));
+
+    private static IReadOnlyList<string> ReadRemovedSamples(YamlSource source, YamlNode node, string module)
+    {
+        var entry = $"'{RemovedSamples}' of module '{module}'";
+        var samples = source.List(node, entry);
+        if (samples.Count == 0)
+        {
+            throw source.Error(node, $"{entry} is empty; leave it out.");
+        }
+
+        return samples.GroupBy(sample => sample, StringComparer.Ordinal).FirstOrDefault(named => named.Count() > 1) is { } repeated
+            ? throw source.Error(node, $"{entry} names {repeated.Key} twice.")
+            : samples;
+    }
 
     /// <summary>Quotes what a YAML 1.1 reader would take for a boolean, null or number.</summary>
     private static string Scalar(string value) => AmbiguousScalar().IsMatch(value) ? $"\"{value}\"" : value;

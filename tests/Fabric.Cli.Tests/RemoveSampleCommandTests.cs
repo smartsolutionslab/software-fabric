@@ -158,6 +158,25 @@ public sealed class RemoveSampleCommandTests : IDisposable
         run.Output.ShouldContain("the module has migrations of its own");
     }
 
+    /// <summary>Renaming the sample to a record of one's own leaves none of its migration, only the snapshot at the same path.</summary>
+    [Fact]
+    public void A_module_whose_own_migrations_replaced_the_samples_keeps_them_and_is_not_asked_to_drop_a_table()
+    {
+        File.Delete(Path.Combine(project, Migration));
+        Write("src/billing/Migrations/2_CreateInvoices.txt", "create table invoices\n");
+        Write(Snapshot, "table invoices\n");
+        Commit("our own migrations");
+
+        var run = Remove("billing", "record");
+
+        run.ExitCode.ShouldBe(0, run.Error);
+        run.Output.ShouldNotContain("conflict");
+        run.Output.ShouldNotContain("migration that drops");
+        Read(Snapshot).ShouldBe("table invoices\n");
+        Exists("src/billing/Migrations/2_CreateInvoices.txt").ShouldBeTrue();
+        Exists(Migration).ShouldBeFalse();
+    }
+
     [Theory]
     [InlineData("orders", "record", "fabric.yaml records no module orders")]
     [InlineData("billing", "recrod", "module billing has no sample recrod; it has note, record.")]

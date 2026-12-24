@@ -8,6 +8,8 @@ namespace Fabric.Core.Generation;
 
 public static class Generator
 {
+    private static readonly Dictionary<string, IReadOnlyList<string>> NothingRemoved = [];
+
     /// <summary>
     /// Adds a module to a generated project. A module whose packs the project already has only creates files; one that
     /// selects a pack new to the project, another style or event store, gives the whole project with the module instead,
@@ -200,7 +202,7 @@ public static class Generator
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(overrides);
 
-        return New(catalog, packs, name, profile, profile, overrides, rootNamespace: null);
+        return New(catalog, packs, name, profile, profile, overrides, rootNamespace: null, NothingRemoved);
     }
 
     /// <param name="rootNamespace">The namespace the project's code is in, recorded in <c>fabric.yaml</c>; <c>null</c> for the
@@ -218,12 +220,13 @@ public static class Generator
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(overrides);
 
-        return New(catalog, packs, name, profile, profile, overrides, rootNamespace);
+        return New(catalog, packs, name, profile, profile, overrides, rootNamespace, NothingRemoved);
     }
 
     /// <param name="profile">The profile the choices are resolved from, if any.</param>
     /// <param name="recordedProfile">The profile <c>fabric.yaml</c> names, which a regeneration keeps even when the
     /// catalog no longer has it.</param>
+    /// <param name="removedSamples">The samples the modules a pack brings are written without (ADR-0029).</param>
     private static GenerationResult New(
         CatalogModel catalog,
         IReadOnlyDictionary<string, PackManifest> packs,
@@ -231,7 +234,8 @@ public static class Generator
         string? profile,
         string? recordedProfile,
         IReadOnlyList<string> overrides,
-        string? rootNamespace)
+        string? rootNamespace,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> removedSamples)
     {
 
         if (!Names.IsValid(name))
@@ -256,6 +260,7 @@ public static class Generator
             new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string>>>())
         {
             Settings = resolved.Settings,
+            RemovedSamples = removedSamples,
         };
 
         // Only base and project-scoped packs bring modules (PackLoader), so the modules cannot change which packs bring them.
@@ -326,7 +331,16 @@ public static class Generator
         // Every recorded choice is an override, so the profile only fills what fabric.yaml does not record. A profile the
         // catalog no longer has cannot do that, and the record still names it.
         var profile = regeneration.Profile is { } named && catalog.Profiles.ContainsKey(named) ? named : null;
-        var generated = New(catalog, packs, regeneration.Name, profile, regeneration.Profile, regeneration.Overrides, regeneration.Namespace);
+        var removedSamples = project.Choices.RemovedSamples;
+        var generated = New(
+            catalog,
+            packs,
+            regeneration.Name,
+            profile,
+            regeneration.Profile,
+            regeneration.Overrides,
+            regeneration.Namespace,
+            removedSamples);
         if (generated.Errors.Count > 0)
         {
             return generated;
@@ -352,7 +366,9 @@ public static class Generator
                 continue;
             }
 
-            var addition = AddModule(catalog, packs, current, module.Name, module.Overrides);
+            // What the project wrote so far records only its own modules' removed samples; this one's come from the record.
+            var withRemovedSamples = current with { Choices = current.Choices with { RemovedSamples = removedSamples } };
+            var addition = AddModule(catalog, packs, withRemovedSamples, module.Name, module.Overrides);
             if (addition.FabricYaml is not { } fabricYaml)
             {
                 return Failure([.. addition.Errors.Select(error => $"add-module {module.Name}: {error}")]);
