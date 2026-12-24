@@ -9,9 +9,9 @@ No primitives on the domain model. Every value with meaning is a value object: a
 strongly typed identifiers over a Guid v7 (`InvoiceIdentifier.New()`), and an empty Guid is never one.
 
 **Identities are named after what they identify, followed by `Identifier`.** `InvoiceIdentifier` reads as a type, where
-`InvoiceId` reads as the raw value a property or a DTO's member holds. Only the type carries the name: a property stays
-`Id` or `Invoice`, and members of DTOs and events, columns and stored events keep theirs, so renaming an identity changes
-no contract and needs no migration.
+a name ending in `Id` reads as the raw value a property or a DTO's member holds. Only the type carries the name: a
+property stays `Id` or `Invoice`, and members of DTOs and events, columns and stored events keep theirs, so renaming an
+identity changes no contract and needs no migration.
 
 **What the rule covers.** A module that chose strict keeps primitives out of:
 

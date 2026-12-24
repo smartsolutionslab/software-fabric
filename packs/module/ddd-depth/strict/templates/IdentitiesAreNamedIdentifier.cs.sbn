@@ -23,6 +23,6 @@ public sealed class IdentitiesAreNamedIdentifier : IArchitectureRule
                 "Rename the type only; members, columns and stored events keep their names.");
     }
 
-    /// <summary>A generic type's name without its arity: TypedId for TypedId`1.</summary>
+    /// <summary>A generic type's name without its arity, the part from ` on.</summary>
     private static string Name(Type type) => type.Name.Split('`')[0];
 }
