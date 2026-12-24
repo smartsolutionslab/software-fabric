@@ -17,8 +17,10 @@ public sealed class IdentitiesAreNamedIdentifier : IArchitectureRule
 
         return model.ModuleAssemblies
             .SelectMany(assembly => assembly.GetTypes())
-            .Where(type => typeof(IValueObject<Guid>).IsAssignableFrom(type) && Name(type).EndsWith(OldSuffix, StringComparison.Ordinal))
-            .Select(type => $"{type.FullName} is an identity: name it {Name(type)[..^OldSuffix.Length]}Identifier. Rename the type only; members, columns and stored events keep their names.");
+            .Where(type => typeof(IValueObject<Guid>).IsAssignableFrom(type))
+            .Where(type => Name(type).EndsWith(OldSuffix, StringComparison.Ordinal))
+            .Select(type => $"{type.FullName} is an identity: name it {Name(type)[..^OldSuffix.Length]}Identifier. " +
+                "Rename the type only; members, columns and stored events keep their names.");
     }
 
     /// <summary>A generic type's name without its arity: TypedId for TypedId`1.</summary>
