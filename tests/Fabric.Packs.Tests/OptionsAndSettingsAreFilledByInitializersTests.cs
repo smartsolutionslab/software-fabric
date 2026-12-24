@@ -236,6 +236,7 @@ public sealed class OptionsAndSettingsAreFilledByInitializersTests
             """);
         project.Build();
 
+        RecordGenerator(project, "generator: 0.12.0");
         var (exitCode, output) = project.Test(ArchitectureTests);
 
         exitCode.ShouldBe(0, output);

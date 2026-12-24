@@ -13,7 +13,7 @@ public sealed class ReportOnlyRuleScopeTests
         var strict = Repository.Packs.Packs["module.ddd-depth.strict"];
         var reportOnlyStrict = strict with
         {
-            Gates = [.. strict.Gates.Select(gate => gate.File == "templates/AggregatesHaveNoPublicSetters.cs.sbn" ? gate with { EnforcedFrom = "0.13.0" } : gate)],
+            Gates = [.. strict.Gates.Select(gate => gate.File == "templates/AggregatesHaveNoPublicSetters.cs.sbn" ? gate with { EnforcedFrom = "99.0.0" } : gate)],
         };
         reportOnlyStrict.Gates.Count(gate => gate.EnforcedFrom is not null).ShouldBe(1);
         using var project = new GeneratedProject("saas-standard-react", [reportOnlyStrict]);
