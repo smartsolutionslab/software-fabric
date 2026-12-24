@@ -25,7 +25,7 @@ public sealed class PiniaTests
             [Pinia, "backend.auth=none", "backend.tenancy=none"],
         })
         {
-            Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, overrides).Errors.ShouldBeEmpty(string.Join(' ', overrides));
+            Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, overrides).Errors.ShouldBeEmpty(string.Join(' ', overrides));
         }
     }
 
@@ -171,7 +171,7 @@ public sealed class PiniaTests
 
     private static Dictionary<string, string> Files(params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

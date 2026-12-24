@@ -2,7 +2,9 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.RegularExpressions;
+using Fabric.Core.Codemod;
 using Fabric.Core.Generation;
+using Fabric.Core.Upgrade;
 
 namespace Fabric.Packs.Tests;
 
@@ -20,24 +22,40 @@ internal sealed partial class GeneratedProject : IDisposable
 
     /// <param name="replacements">Packs that take the place of the real pack or stand-in for their option.</param>
     public GeneratedProject(string profile, IReadOnlyList<Core.Packs.PackManifest> replacements, params string[] overrides)
+        : this(profile, replacements, "shop", null, overrides)
     {
-        var completed = standIns.Complete(Repository.Catalog, Repository.Packs.Packs, profile, overrides).ToDictionary();
+    }
+
+    /// <summary>A project generated under a name and root namespace of its own, as <c>fabric new --name --namespace</c> does.</summary>
+    public static GeneratedProject Named(string profile, string name, string rootNamespace, params string[] overrides) =>
+        new(profile, [], name, rootNamespace, overrides);
+
+    private GeneratedProject(
+        string profile,
+        IReadOnlyList<Core.Packs.PackManifest> replacements,
+        string name,
+        string? rootNamespace,
+        string[] overrides)
+    {
+        // What a generated project uses is what the generator asks of its packs by key; finding the options that need a
+        // stand-in reads all of them and is no use of every pack (#987).
+        var completed = standIns.Complete(Repository.Catalog, Repository.UnrecordedPacks, profile, overrides).ToDictionary();
         foreach (var replacement in replacements)
         {
             completed[replacement.Option] = replacement;
         }
 
-        packs = completed;
-        ProjectDirectory = Path.Combine(root, "shop");
+        packs = new RecordedPacks(completed, PackUse.Log, enumerationIsUse: false);
+        ProjectDirectory = Path.Combine(root, name);
 
-        var generated = Generator.New(Repository.Catalog, packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, packs, name, profile, overrides, rootNamespace);
         generated.Errors.ShouldBeEmpty();
         ProjectWriter.Write(ProjectDirectory, generated.Files).ShouldBeNull();
     }
 
     /// <summary>The target framework a generated project builds for, as the core pack's Directory.Build.props sets it.</summary>
     public static string TargetFramework { get; } = TargetFrameworkElement().Match(
-        File.ReadAllText(Path.Combine(Repository.Root, "packs", "base", "core", "templates", "Directory.Build.props.sbn"))).Groups[1].Value;
+        File.ReadAllText(Path.Combine(Repository.UnrecordedRoot, "packs", "base", "core", "templates", "Directory.Build.props.sbn"))).Groups[1].Value;
 
     public string ProjectDirectory { get; }
 
@@ -68,6 +86,29 @@ internal sealed partial class GeneratedProject : IDisposable
         regenerated.Errors.ShouldBeEmpty();
         Directory.Delete(ProjectDirectory, recursive: true);
         ProjectWriter.Write(ProjectDirectory, regenerated.Files).ShouldBeNull();
+    }
+
+    /// <summary>Commits the project as it is, in a git repository of its own.</summary>
+    public void Commit(string message)
+    {
+        foreach (var arguments in new string[][] { ["init", "--quiet"], ["add", "--all"], ["-c", "user.name=fabric", "-c", "user.email=fabric@example.com", "commit", "--quiet", "-m", message] })
+        {
+            var (exitCode, output) = Shell.Run(ProjectDirectory, "git", arguments);
+            exitCode.ShouldBe(0, output);
+        }
+    }
+
+    /// <summary>Changes the committed project's choices as <c>fabric change</c> does, and answers with its summary.</summary>
+    public string Change(params string[] assignments) =>
+        Summary(ChoiceChanger.Change(ProjectDirectory, assignments, Repository.Catalog, packs));
+
+    /// <summary>Rewrites the committed project's own code as <c>fabric codemod</c> does, and answers with its summary.</summary>
+    public string Codemod() => Summary(ProjectCodemod.Run(ProjectDirectory, Repository.Catalog, packs));
+
+    private static string Summary(UpgradeResult result)
+    {
+        result.Errors.ShouldBeEmpty();
+        return result.Summary.ShouldNotBeNull();
     }
 
     /// <summary>
@@ -182,12 +223,13 @@ internal sealed partial class GeneratedProject : IDisposable
         DotNet.Run(ProjectDirectory, environment ?? new Dictionary<string, string>(), "test", "--project", project, "-c", "Release", "--no-build", "--no-ansi");
 
     /// <summary>Starts the built host on a free port, outside Aspire, with the given configuration.</summary>
-    public RunningHost StartHost(IReadOnlyDictionary<string, string> environment)
+    /// <param name="project">The host's project directory: src/Host, or src/Edge (whose assembly is named Host too).</param>
+    public RunningHost StartHost(IReadOnlyDictionary<string, string> environment, string project = "src/Host")
     {
         var port = FreePort();
         var start = new ProcessStartInfo("dotnet")
         {
-            WorkingDirectory = Path.Combine(ProjectDirectory, "src", "Host", "bin", "Release", TargetFramework),
+            WorkingDirectory = Path.Combine(ProjectDirectory, project, "bin", "Release", TargetFramework),
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };

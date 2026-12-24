@@ -4,12 +4,14 @@ import {
   type EventMessage,
   EventType,
   InteractionStatus,
+  InteractionType,
 } from '@azure/msal-browser';
 import { useMsal } from '@azure/msal-react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import { rememberAccessToken } from './accessToken';
+import { reauthorize } from './reauthorize';
 import { SignedIn } from './SignedIn';
 
 vi.mock('@azure/msal-react', () => ({ useMsal: vi.fn() }));
@@ -17,6 +19,7 @@ vi.mock('@azure/msal-react', () => ({ useMsal: vi.fn() }));
 afterEach(() => {
   cleanup();
   sessionStorage.clear();
+  vi.useRealTimers();
 });
 
 const developer = {
@@ -144,12 +147,15 @@ test('a redirect to the identity provider that fails is shown', async () => {
 });
 
 test('a session whose access token expires sends the user back to the identity provider', async () => {
+  // Only the test moves the clock, so the token cannot expire before the signed-in user is shown.
+  vi.useFakeTimers();
   signedIn(50);
   const { instance } = msal([developer]);
 
   render(app());
   expect(screen.getByText('Signed in as developer')).toBeInTheDocument();
 
+  await vi.advanceTimersByTimeAsync(100);
   await vi.waitFor(() => expect(instance.loginRedirect).toHaveBeenCalledOnce());
   expect(screen.queryByRole('heading', { name: '{{ name }}' })).not.toBeInTheDocument();
 });
@@ -166,4 +172,81 @@ test('signing out does not start a sign-in while the identity provider signs the
   expect(instance.logoutRedirect).toHaveBeenCalledOnce();
   expect(screen.getByText('Signing out…')).toBeInTheDocument();
   expect(instance.loginRedirect).not.toHaveBeenCalled();
+});
+
+test('a renewed token keeps the user signed in past the expiry of the token it replaced', () => {
+  vi.useFakeTimers();
+  signedIn(50);
+  const { instance, emit } = msal([developer]);
+  render(app());
+
+  signedIn(300_000);
+  act(() => emit({ eventType: EventType.ACQUIRE_TOKEN_SUCCESS, interactionType: InteractionType.Silent }));
+  act(() => vi.advanceTimersByTime(100));
+
+  expect(screen.getByRole('heading', { name: '{{ name }}' })).toBeInTheDocument();
+  expect(instance.loginRedirect).not.toHaveBeenCalled();
+});
+
+test('a renewal that fails is not shown as a failed sign-in', () => {
+  signedIn();
+  const { emit } = msal([developer]);
+  render(app());
+
+  act(() =>
+    emit({
+      eventType: EventType.ACQUIRE_TOKEN_FAILURE,
+      interactionType: InteractionType.Silent,
+      error: new Error('invalid_grant'),
+    }),
+  );
+
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: '{{ name }}' })).toBeInTheDocument();
+});
+
+test('however many requests the renewal could not cure, one sign-in starts', async () => {
+  signedIn();
+  const { instance } = msal([developer]);
+  render(app());
+
+  act(() => {
+    expect([reauthorize.signIn(), reauthorize.signIn()]).toEqual([true, true]);
+  });
+
+  await vi.waitFor(() => expect(instance.loginRedirect).toHaveBeenCalledOnce());
+  expect(screen.queryByRole('heading', { name: '{{ name }}' })).not.toBeInTheDocument();
+});
+
+test('a sign-in the API client asked for whose redirect fails is shown', async () => {
+  signedIn();
+  const { instance } = msal([developer]);
+  instance.loginRedirect.mockImplementation(() => Promise.reject(new Error('endpoints_resolution_error')));
+  render(app());
+
+  act(() => {
+    reauthorize.signIn();
+  });
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Sign-in failed: endpoints_resolution_error');
+});
+
+test('a 401 while the user signs out starts no sign-in', async () => {
+  signedIn();
+  const { instance, answer } = msal([developer]);
+  const { rerender } = render(app());
+  await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+  answer(InteractionStatus.Logout, []);
+  rerender(app());
+
+  act(() => {
+    reauthorize.signIn();
+  });
+
+  expect(screen.getByText('Signing out…')).toBeInTheDocument();
+  expect(instance.loginRedirect).not.toHaveBeenCalled();
+});
+
+test('without the sign-in on the page, a 401 is not taken over', () => {
+  expect(reauthorize.signIn()).toBe(false);
 });

@@ -21,18 +21,21 @@ public sealed class AgentMcpToolTests
     {
         var cancellationToken = {{ test_cancellation_token }};
         await using var server = await EchoServer.StartHttpAsync(Token, "echo", cancellationToken);
-        var declared = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Mcp:Servers:echo-server:Url"] = $"{server.Urls.Single()}/mcp",
-                ["Mcp:Servers:echo-server:BearerToken"] = Token,
-            })
-            .Build();
+        Dictionary<string, string?> settings = new()
+        {
+            ["Mcp:Servers:echo-server:Url"] = $"{server.Urls.Single()}/mcp",
+            ["Mcp:Servers:echo-server:BearerToken"] = Token,
+        };
+        var declared = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         await using var services = new ServiceCollection().AddLogging().AddMcpClients(declared).AddAgentMcpTools().BuildServiceProvider();
-        using var model = new ToolCallingChatClient("echo-server__echo", new Dictionary<string, object?> { ["text"] = "hello" });
+        using var model = new ToolCallingChatClient(
+            "echo-server__echo",
+            new Dictionary<string, object?> { ["text"] = "hello" });
         var tools = await services.GetRequiredService<IAgentMcpTools>().ToolsAsync(AllowEveryCall, cancellationToken);
 
-        var response = await model.AsAIAgent(instructions: "Echo what you are asked to.", tools: [.. tools]).RunAsync("Say hello through the echo tool.", cancellationToken: cancellationToken);
+        var response = await model.AsAIAgent(instructions: "Echo what you are asked to.", tools: [.. tools]).RunAsync(
+            "Say hello through the echo tool.",
+            cancellationToken: cancellationToken);
 
         {{ `model.Offered[0]` | should_contain `"echo-server__echo"` }};
         {{ `response.Text` | should_start_with `"The tool said:"` }};

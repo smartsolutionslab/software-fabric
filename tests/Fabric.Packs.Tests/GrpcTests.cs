@@ -51,7 +51,9 @@ public sealed class GrpcTests
 
         public sealed class CountInvoicesHandler : IQueryHandler<CountInvoices, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(CountInvoices query, CancellationToken cancellationToken)
+            public Task<Result<int, ApiError>> HandleAsync(
+                CountInvoices query,
+                CancellationToken cancellationToken)
             {
                 Ensure.That(query).IsNotNull();
 
@@ -64,7 +66,37 @@ public sealed class GrpcTests
             }
         }
 
-        public sealed record NoCustomer() : ApiError("billing.no-customer", "Name a customer.", System.Net.HttpStatusCode.BadRequest);
+        public sealed record NoCustomer() : ApiError(
+            "billing.no-customer",
+            "Name a customer.",
+            System.Net.HttpStatusCode.BadRequest);
+        """;
+
+    private const string UnionCountInvoices = """
+        using Shop.BuildingBlocks.Messaging;
+
+        namespace Shop.Modules.Billing.Application.Queries.CountInvoices;
+
+        public sealed record CountInvoices(string Customer) : IQuery<Result<int>>;
+
+        public sealed class CountInvoicesHandler : IQueryHandler<CountInvoices, Result<int>>
+        {
+            public Task<Result<int>> HandleAsync(
+                CountInvoices query,
+                CancellationToken cancellationToken)
+            {
+                Ensure.That(query).IsNotNull();
+
+                if (query.Customer.Length == 0) return Task.FromResult<Result<int>>(new NoCustomer());
+
+                return Task.FromResult<Result<int>>(query.Customer.Length);
+            }
+        }
+
+        public sealed record NoCustomer() : ApiError(
+            "billing.no-customer",
+            "Name a customer.",
+            System.Net.HttpStatusCode.BadRequest);
         """;
 
     private const string InvoicesService = """
@@ -76,7 +108,9 @@ public sealed class GrpcTests
 
         public sealed class InvoicesService(IDispatcher dispatcher) : Invoices.InvoicesBase
         {
-            public override async Task<CountReply> Count(CountRequest request, ServerCallContext context)
+            public override async Task<CountReply> Count(
+                CountRequest request,
+                ServerCallContext context)
             {
                 Ensure.That(request).IsNotNull();
                 Ensure.That(context).IsNotNull();
@@ -94,11 +128,15 @@ public sealed class GrpcTests
 
         namespace Shop.Modules.Billing.Api.GrpcServices;
 
-        public sealed class InvoicesService(IDispatcher dispatcher, IServiceProvider services) : Invoices.InvoicesBase
+        public sealed class InvoicesService(
+            IDispatcher dispatcher,
+            IServiceProvider services) : Invoices.InvoicesBase
         {
             public IServiceProvider Services { get; } = services;
 
-            public override async Task<CountReply> Count(CountRequest request, ServerCallContext context)
+            public override async Task<CountReply> Count(
+                CountRequest request,
+                ServerCallContext context)
             {
                 Ensure.That(request).IsNotNull();
                 Ensure.That(context).IsNotNull();
@@ -125,7 +163,10 @@ public sealed class GrpcTests
                 using var channel = host.CreateChannel();
                 var client = new Invoices.InvoicesClient(channel);
 
-                var reply = await client.CountAsync(new CountRequest { Customer = "acme" }, GrpcHost.SignedInAs("alice"), cancellationToken: TestContext.Current.CancellationToken);
+                var reply = await client.CountAsync(
+                    new CountRequest { Customer = "acme" },
+                    GrpcHost.SignedInAs("alice"),
+                    cancellationToken: TestContext.Current.CancellationToken);
 
                 reply.Count.ShouldBe(4);
             }
@@ -136,7 +177,10 @@ public sealed class GrpcTests
                 using var channel = host.CreateChannel();
                 var client = new Invoices.InvoicesClient(channel);
 
-                var error = await Should.ThrowAsync<RpcException>(async () => await client.CountAsync(new CountRequest(), GrpcHost.SignedInAs("alice"), cancellationToken: TestContext.Current.CancellationToken));
+                var error = await Should.ThrowAsync<RpcException>(async () => await client.CountAsync(
+                    new CountRequest(),
+                    GrpcHost.SignedInAs("alice"),
+                    cancellationToken: TestContext.Current.CancellationToken));
 
                 error.StatusCode.ShouldBe(StatusCode.InvalidArgument);
                 error.Status.Detail.ShouldBe("Name a customer.");
@@ -165,7 +209,10 @@ public sealed class GrpcTests
                 using var channel = GrpcChannel.ForAddress(aspire.App.GetEndpoint("host", "grpc"));
                 var client = new Invoices.InvoicesClient(channel);
 
-                var reply = await client.CountAsync(new CountRequest { Customer = "acme" }, headers, cancellationToken: TestContext.Current.CancellationToken);
+                var reply = await client.CountAsync(
+                    new CountRequest { Customer = "acme" },
+                    headers,
+                    cancellationToken: TestContext.Current.CancellationToken);
 
                 reply.Count.ShouldBe(4);
             }
@@ -176,7 +223,9 @@ public sealed class GrpcTests
                 using var channel = GrpcChannel.ForAddress(aspire.App.GetEndpoint("host", "grpc"));
                 var client = new Invoices.InvoicesClient(channel);
 
-                var error = await Should.ThrowAsync<RpcException>(async () => await client.CountAsync(new CountRequest { Customer = "acme" }, cancellationToken: TestContext.Current.CancellationToken));
+                var error = await Should.ThrowAsync<RpcException>(async () => await client.CountAsync(
+                    new CountRequest { Customer = "acme" },
+                    cancellationToken: TestContext.Current.CancellationToken));
 
                 error.StatusCode.ShouldBe(StatusCode.Unauthenticated);
             }
@@ -186,7 +235,7 @@ public sealed class GrpcTests
     [Fact]
     public void A_project_serving_grpc_generates_from_the_real_packs_alone()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [Grpc]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [Grpc]);
 
         generated.Errors.ShouldBeEmpty();
         generated.Files.Where(file => file.Path.StartsWith("docs/adr/", StringComparison.Ordinal))
@@ -266,6 +315,59 @@ public sealed class GrpcTests
     }
 
     [Fact]
+    public void With_union_results_a_modules_query_answers_over_grpc_its_error_keeps_its_status_and_code_and_the_architecture_rules_pass()
+    {
+        using var project = NewProject(Grpc, "backend.result-style=union");
+        project.AddModule("billing");
+        project.Write("src/Modules/Billing/Billing.Api/Protos/billing.proto", BillingProto + "\n");
+        project.WriteTypes("src/Modules/Billing/Billing.Application/Queries/CountInvoices", UnionCountInvoices);
+        project.WriteTypes("src/Modules/Billing/Billing.Api/GrpcServices", InvoicesService);
+        project.WriteTypes("tests/GrpcServices.Tests", BillingInProcessTests);
+        project.Build();
+
+        var (grpcExitCode, grpcOutput) = project.Test(GrpcServicesTests);
+        grpcExitCode.ShouldBe(0, grpcOutput);
+        grpcOutput.ShouldContain("failed: 0");
+        grpcOutput.ShouldContain("succeeded: 5");
+
+        var (architectureExitCode, architectureOutput) = project.Test(ArchitectureTests);
+        architectureExitCode.ShouldBe(0, architectureOutput);
+        architectureOutput.ShouldContain("failed: 0");
+
+        var sources = Directory.EnumerateFiles(Path.Combine(project.ProjectDirectory, "tests", "GrpcServices.Tests"), "*.cs")
+            .Append(Path.Combine(project.ProjectDirectory, "src", "BuildingBlocks", "Grpc", "Wiring", "ResultGrpcExtensions.cs"))
+            .Append(Path.Combine(project.ProjectDirectory, "AGENTS.md"));
+        foreach (var source in sources)
+        {
+            // The test user's AuthenticateResult.Success is ASP.NET Core's, not a result style's.
+            var text = File.ReadAllText(source).Replace("AuthenticateResult.Success(", "AuthenticateResult.", StringComparison.Ordinal);
+            foreach (var wrapper in new[] { "Success(", "Failure(", "IsSuccess", "result.Match", ", ApiError>", "Result<TValue, TError>" })
+            {
+                text.ShouldNotContain(wrapper, Case.Sensitive, $"{Path.GetFileName(source)} shows {wrapper}, which the union style does not have.");
+            }
+        }
+    }
+
+    /// <summary>Until fabric 0.14.0, for a service moved from <c>typed-outcomes</c>, whose <c>Result&lt;T, ApiError&gt;</c> stays (ADR-0016 C5).</summary>
+    [Fact]
+    public void With_union_results_a_service_whose_query_still_names_its_error_answers_as_before_and_is_counted()
+    {
+        using var project = NewProject(Grpc, "backend.result-style=union");
+        WriteBilling(project, InvoicesService);
+        project.WriteTypes("tests/GrpcServices.Tests", BillingInProcessTests);
+        project.Build();
+
+        var (grpcExitCode, grpcOutput) = project.Test(GrpcServicesTests);
+        grpcExitCode.ShouldBe(0, grpcOutput);
+        grpcOutput.ShouldContain("failed: 0");
+        grpcOutput.ShouldContain("succeeded: 5");
+
+        var (architectureExitCode, architectureOutput) = project.Test(ArchitectureTests);
+        architectureExitCode.ShouldBe(0, architectureOutput);
+        architectureOutput.ShouldContain("Shop.Modules.Billing.Api.GrpcServices.InvoicesService uses ToGrpcReply of ResultTransitionGrpcExtensions");
+    }
+
+    [Fact]
     public void Without_authentication_and_with_minimal_results_the_generated_grpc_tests_pass()
     {
         // The BCL's guards: minimal's own Result does not compile with Ensure.That's (on main too), which is not this pack's.
@@ -325,7 +427,7 @@ public sealed class GrpcTests
 
     private static Dictionary<string, string> Files(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

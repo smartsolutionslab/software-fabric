@@ -7,8 +7,9 @@ files:
   - { template: templates/SendsConventions.cs.sbn, target: src/BuildingBlocks/Agents/Wiring/SendsConventions.cs }
   - { template: templates/PageJsonConverter.cs.sbn, target: src/BuildingBlocks/Agents/PageJsonConverter.cs }
   - { template: templates/PageSizeJsonConverter.cs.sbn, target: src/BuildingBlocks/Agents/PageSizeJsonConverter.cs }
-  - { template: templates/OptionJsonConverter.cs.sbn, target: src/BuildingBlocks/Agents/OptionJsonConverter.cs, when: 'project["backend.absence"] == "option"' }
-  - { template: templates/OptionJsonConverterFactory.cs.sbn, target: src/BuildingBlocks/Agents/OptionJsonConverterFactory.cs, when: 'project["backend.absence"] == "option"' }
+  # On nullable absence too until 0.14.0, for the Option<T> of code moved from option: then on option alone again, here and in the templates (ADR-0016 C5, #942).
+  - { template: templates/OptionJsonConverter.cs.sbn, target: src/BuildingBlocks/Agents/OptionJsonConverter.cs }
+  - { template: templates/OptionJsonConverterFactory.cs.sbn, target: src/BuildingBlocks/Agents/OptionJsonConverterFactory.cs }
   - { template: templates/IAgentMcpTools.cs.sbn, target: src/BuildingBlocks/Agents/IAgentMcpTools.cs, when: 'array.contains project["backend.mcp"] "client"' }
   - { template: templates/AgentMcpTools.cs.sbn, target: src/BuildingBlocks/Agents/AgentMcpTools.cs, when: 'array.contains project["backend.mcp"] "client"' }
   - { template: templates/AgentMcpToolsRegistration.cs.sbn, target: src/BuildingBlocks/Agents/Wiring/AgentMcpToolsRegistration.cs, when: 'array.contains project["backend.mcp"] "client"' }

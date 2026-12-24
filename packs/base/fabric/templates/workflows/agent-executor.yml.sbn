@@ -10,6 +10,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# The token can read the repository and nothing else: the scripts this runs are the pull request's own.
+permissions:
+  contents: read
+
 jobs:
   trailers:
     runs-on: ubuntu-latest

@@ -1,4 +1,4 @@
-using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace {{ namespace }}.Architecture.Tests.Rules;
@@ -33,44 +33,32 @@ public sealed class OnlyTheEmailWiringNamesMailKit : IArchitectureRule
             }
         }
 
-        var root = RepositoryRoot();
-        foreach (var path in Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories)
-            .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
-            .Where(path => !path.Contains("/bin/", StringComparison.Ordinal) && !path.Contains("/obj/", StringComparison.Ordinal))
-            .Where(path => !path.StartsWith(EmailBuildingBlock, StringComparison.Ordinal))
-            .Order(StringComparer.Ordinal))
+        foreach (var tree in Sources.All.Where(tree => IsChecked(tree.FilePath)))
         {
-            foreach (var (line, library) in Mentions(File.ReadAllText(Path.Combine(root, path))))
+            foreach (var (line, library) in Mentions(tree.GetRoot()))
             {
-                violations.Add($"{path}:{line}: names {library}; only {EmailBuildingBlock} uses it, and everything else takes IEmailSender.");
+                violations.Add($"{tree.FilePath}:{line}: names {library}; only {EmailBuildingBlock} uses it, and everything else takes IEmailSender.");
             }
         }
 
         return violations;
     }
 
+    private static bool IsChecked(string path) =>
+        path.StartsWith("src/", StringComparison.Ordinal)
+        && !path.StartsWith(EmailBuildingBlock, StringComparison.Ordinal);
+
     /// <summary>The library an assembly belongs to (MimeKit for MimeKit.Core); null for any other assembly.</summary>
     private static string? Library(string assembly) =>
-        Libraries.FirstOrDefault(library => assembly == library || assembly.StartsWith(library + ".", StringComparison.Ordinal));
+        Libraries.FirstOrDefault(library => assembly == library || assembly.StartsWith(
+            library + ".",
+            StringComparison.Ordinal));
 
     /// <summary>Each line naming either library, once per line and library.</summary>
-    private static IEnumerable<(int Line, string Library)> Mentions(string source) =>
-        CSharpSyntaxTree.ParseText(source).GetRoot()
-            .DescendantNodes()
+    private static IEnumerable<(int Line, string Library)> Mentions(SyntaxNode source) =>
+        source.DescendantNodes()
             .OfType<IdentifierNameSyntax>()
             .Where(name => Libraries.Contains(name.Identifier.ValueText, StringComparer.Ordinal))
             .Select(name => (name.GetLocation().GetLineSpan().StartLinePosition.Line + 1, name.Identifier.ValueText))
             .Distinct();
-
-    /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
-    private static string RepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "build.proj")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName ?? throw new InvalidOperationException("build.proj not found above the test output directory.");
-    }
 }

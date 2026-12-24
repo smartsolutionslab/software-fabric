@@ -1,0 +1,2 @@
+            Tenants: {{ namespace }}.BuildingBlocks.Tenancy.HttpTenantContext.WithoutRequest(),
+            Configuration: new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()

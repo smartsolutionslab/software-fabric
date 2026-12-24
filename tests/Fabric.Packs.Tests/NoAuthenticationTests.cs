@@ -32,7 +32,7 @@ public sealed class NoAuthenticationTests
     [Fact]
     public void A_project_without_authentication_generates_from_the_real_packs_alone()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [NoAuthentication]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [NoAuthentication]);
 
         generated.Errors.ShouldBeEmpty();
     }
@@ -40,7 +40,7 @@ public sealed class NoAuthenticationTests
     [Fact]
     public void The_project_has_no_identity_provider_no_me_endpoint_and_no_sign_in()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [NoAuthentication]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [NoAuthentication]);
         generated.Errors.ShouldBeEmpty();
         var files = generated.Files.ToDictionary(file => file.Path, file => file.Content);
 
@@ -95,7 +95,7 @@ public sealed class NoAuthenticationTests
         using var project = NewProject();
         project.AddModule("billing");
         project.Write("src/Modules/Billing/Billing.Api/BillingModule.cs", BillingModule(
-            services: "services.AddModuleInfrastructure<BillingModule>(configuration);",
+            services: "services.AddBillingApplication().AddBillingInfrastructure(configuration).AddBillingApi();",
             extraMapping: "endpoints.MapGet(\"/billing-closed\", () => \"closed\").RequireAuthorization();"));
         project.Build();
 
@@ -111,7 +111,7 @@ public sealed class NoAuthenticationTests
         using var project = NewProject();
         project.AddModule("billing");
         project.Write("src/Modules/Billing/Billing.Api/BillingModule.cs", BillingModule(
-            services: "services.AddModuleInfrastructure<BillingModule>(configuration).AddAuthentication().AddCookie();",
+            services: "services.AddBillingApplication().AddBillingInfrastructure(configuration).AddBillingApi().AddAuthentication().AddCookie();",
             extraMapping: "endpoints.MapGet(\"/billing-open\", () => \"open\");"));
         project.Build();
 
@@ -127,7 +127,7 @@ public sealed class NoAuthenticationTests
         using var project = NewProject();
         project.AddModule("billing");
         project.Write("src/Modules/Billing/Billing.Api/BillingModule.cs", BillingModule(
-            services: "services.AddModuleInfrastructure<BillingModule>(configuration).AddAuthorization(options => options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());",
+            services: "services.AddBillingApplication().AddBillingInfrastructure(configuration).AddBillingApi().AddAuthorization(options => options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());",
             extraMapping: "endpoints.MapGet(\"/billing-open\", () => \"open\");"));
         project.Build();
 
@@ -204,7 +204,7 @@ public sealed class NoAuthenticationTests
     [Fact]
     public void Column_tenancy_without_authentication_is_refused_by_the_catalog()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", "saas-standard-react", [NoAuthentication]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", "saas-standard-react", [NoAuthentication]);
 
         generated.Errors.ShouldBe(["backend.tenancy=column requires backend.auth != none, but backend.auth is none."]);
     }
@@ -245,6 +245,8 @@ public sealed class NoAuthenticationTests
 
     private static string BillingModule(string services, string extraMapping) => $$"""
         using Shop.BuildingBlocks.Modules;
+        using Shop.Modules.Billing.Application;
+        using Shop.Modules.Billing.Infrastructure;
         using Microsoft.AspNetCore.Builder;
         using Microsoft.AspNetCore.Routing;
         using Microsoft.Extensions.Configuration;

@@ -39,7 +39,7 @@ public sealed class DashboardsVueTests
     {
         foreach (var overrides in new[] { new[] { Dashboards }, [Dashboards, "frontend.test.extras="] })
         {
-            Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, overrides).Errors.ShouldBeEmpty(string.Join(' ', overrides));
+            Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, overrides).Errors.ShouldBeEmpty(string.Join(' ', overrides));
         }
     }
 
@@ -172,7 +172,7 @@ public sealed class DashboardsVueTests
 
     private static Dictionary<string, string> Generated(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

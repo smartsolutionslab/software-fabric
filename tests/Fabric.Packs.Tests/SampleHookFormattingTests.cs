@@ -45,7 +45,7 @@ public sealed class SampleHookFormattingTests
         List<string> files = [];
         foreach (var name in ModuleNames())
         {
-            var addition = Generator.AddModule(Repository.Catalog, Repository.Packs.Packs, record, name, []);
+            var addition = Generator.AddModule(Repository.Catalog, Repository.GeneratorPacks, record, name, []);
             addition.Errors.ShouldBeEmpty();
             foreach (var file in addition.Created.Where(file => file.Path.StartsWith("web/", StringComparison.Ordinal)))
             {

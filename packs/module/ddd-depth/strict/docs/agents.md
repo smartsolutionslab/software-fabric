@@ -4,7 +4,7 @@
 - A value object is a sealed record implementing `IValueObject<T>` with a private constructor and `public static T From(T value)` that guards the value; copy `Domain/Samples/SampleName.cs`.
 - An identity is a sealed record implementing `IValueObject<Guid>`, created with `New()` (a Guid v7) or `From(Guid)`, which refuses an empty Guid; copy `Domain/Samples/SampleId.cs`. The samples are there to be renamed or deleted.
 - Never write `HasConversion` for a value object or identifier: EF Core maps them by convention. Map a value object with more than one value as a complex property.
-- An endpoint turns the request's primitives into value objects with `From` before it builds the command.
+- A request's primitives become the command's value objects in the request's mapping, `<Request>Mappings` in the Api project (`request.ToPayInvoice(id)`), which calls `From`; an endpoint never calls a factory itself.
 - Aggregate roots expose no public setters; state changes go through methods named after what happens. An architecture rule checks this.
 - Every generic type in the Domain constrains each type parameter to exclude null, even one nothing uses yet: `where T : notnull`, or `class`, `struct`, `unmanaged`, or a base type or interface that is not nullable; never `class?` or `IFoo?`. A member that may be absent is `T?` in the definition, not `Node<InvoiceNumber?>` at the use. An architecture rule names each type parameter that does not.
 {{~ if object.has_key(module_defaults, "module.event-store") && module_defaults["module.event-store"] == "marten" ~}}

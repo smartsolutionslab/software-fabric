@@ -1,0 +1,79 @@
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// On Marten an aggregate store's <c>SaveAsync</c> and the unit of work's <c>PublishAsync</c> only stage: nothing is stored
+/// or sent until <c>I&lt;Module&gt;UnitOfWork.CommitAsync</c> commits both in one transaction. A use case that stages and
+/// never commits stores nothing in production, while an in-memory store in its tests keeps the save. Sources of the
+/// Application and Api projects of every module on Marten are parsed, not grepped: a comment that spells a call is prose.
+/// The declarations of a partial type are one type.
+/// </summary>
+public sealed class MartenWritesAreCommitted : IArchitectureRule
+{
+    private static readonly string[] Staging = ["SaveAsync", "PublishAsync"];
+
+    public string Description => "On Marten, a type that calls SaveAsync or PublishAsync also calls CommitAsync.";
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        List<string> violations = [];
+        var modules = Path.Combine(Repository.Root, "src", "Modules");
+        foreach (var module in Directory.EnumerateDirectories(modules).Order(StringComparer.Ordinal))
+        {
+            var name = Path.GetFileName(module);
+            string[] projects = [$"src/Modules/{name}/{name}.Application/", $"src/Modules/{name}/{name}.Api/"];
+            var eventStore = Path.Combine(module, $"{name}.Infrastructure", "EventStore", $"I{name}EventStore.cs");
+            if (!File.Exists(eventStore)) continue;
+
+            var declarations = Sources.All
+                .Where(tree => projects.Any(project => tree.FilePath.StartsWith(project, StringComparison.Ordinal)))
+                .SelectMany(tree => tree.GetRoot()
+                    .DescendantNodes()
+                    .OfType<TypeDeclarationSyntax>()
+                    .Select(type => (Path: tree.FilePath, Type: type)));
+
+            // The declarations of a partial type are one type: it may stage in one and commit in another.
+            var types = declarations.GroupBy(declaration => FullName(declaration.Type), StringComparer.Ordinal);
+            foreach (var type in types)
+            {
+                HashSet<string> called = [.. type.SelectMany(declaration => Called(declaration.Type))];
+                var staged = Staging.Where(called.Contains).ToList();
+                if (staged.Count > 0 && !called.Contains("CommitAsync"))
+                {
+                    var (path, declaration) = type.First();
+                    violations.Add($"{path}: {declaration.Identifier.ValueText} calls {string.Join(" and ", staged)} but never CommitAsync. On Marten both only stage; end the use case with I{name}UnitOfWork.CommitAsync, which stores the events and sends the messages in one transaction.");
+                }
+            }
+        }
+
+        return violations;
+    }
+
+    /// <summary>The type's name with its namespace, the types it is nested in and its arity: its partial declarations share it.</summary>
+    private static string FullName(TypeDeclarationSyntax type) =>
+        string.Join(
+            ".",
+            type.AncestorsAndSelf()
+                .Reverse()
+                .Select(node => node switch
+                {
+                    BaseNamespaceDeclarationSyntax space => space.Name.ToString(),
+                    TypeDeclarationSyntax declared => $"{declared.Identifier.ValueText}`{declared.Arity}",
+                    _ => null,
+                })
+                .OfType<string>());
+
+    /// <summary>
+    /// The names a type uses in its own members, not in the types nested in it: a call however it is written (awaited,
+    /// null-conditional, in a local function or a lambda) and a method group passed on are all a name in the code.
+    /// </summary>
+    private static HashSet<string> Called(TypeDeclarationSyntax type) =>
+        type.DescendantNodes()
+            .OfType<SimpleNameSyntax>()
+            .Where(name => name.Ancestors().OfType<TypeDeclarationSyntax>().First() == type)
+            .Select(name => name.Identifier.ValueText)
+            .ToHashSet(StringComparer.Ordinal);
+}

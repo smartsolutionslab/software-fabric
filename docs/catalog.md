@@ -27,10 +27,11 @@ resolved choices contain it: set by the profile or one it extends, or taken as a
 
 - Scope: project
 - Default: `option`
+- Changeable after generation: `fabric change --set backend.absence=nullable`, from `option` only (ADR-0016 C5)
 
 | Option | Tier | Requires | Conflicts | Profiles | Note |
 |---|---|---|---|---|---|
-| `nullable` | supported | — | — | — | nullable references only |
+| `nullable` | supported | — | — | — | recommended (ADR-0026): nullable references the compiler checks, with no ! under src/ and no sentinel standing for absence |
 | `option` | supported | — | — | `industrial-event-driven-mfe`, `lean-crud`, `saas-ai-react`, `saas-services-vue`, `saas-standard-react`, `saas-standard-vue`, `saas-strict-react` | Option&lt;T> for domain absences and repository lookups |
 
 ### `backend.api-protocols`
@@ -255,11 +256,13 @@ Settings:
 - Scope: project
 - Active when: `backend.errors == result`
 - Default: `typed-outcomes`
+- Changeable after generation: `fabric change --set backend.result-style=union`, from `typed-outcomes` only (ADR-0016 C5)
 
 | Option | Tier | Requires | Conflicts | Profiles | Note |
 |---|---|---|---|---|---|
 | `minimal` | supported | — | — | — | a sealed class with Success, Failure and Match |
 | `typed-outcomes` | supported | — | — | `industrial-event-driven-mfe`, `lean-crud`, `saas-ai-react`, `saas-services-vue`, `saas-standard-react`, `saas-standard-vue`, `saas-strict-react` | readonly struct; handlers return Success(value) / Failure(error) without repeating type arguments |
+| `union` | experimental | — | — | — | Result&lt;T> is a C# 15 union declaration of the value and an ApiError; either case converts into it (ADR-0022) |
 
 ### `backend.tenancy`
 

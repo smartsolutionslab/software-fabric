@@ -54,7 +54,9 @@ public sealed class EmailTests
 
         public sealed class InvoiceMailer(IEmailSender sender)
         {
-            public Task SendAsync(string to, CancellationToken cancellationToken) =>
+            public Task SendAsync(
+                string to,
+                CancellationToken cancellationToken) =>
                 sender.SendAsync(new EmailMessage(to, "Your invoice", "It is attached."), cancellationToken);
         }
         """;
@@ -75,7 +77,7 @@ public sealed class EmailTests
     [Fact]
     public void A_project_sending_email_generates_from_the_real_packs_alone()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [Smtp]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [Smtp]);
 
         generated.Errors.ShouldBeEmpty();
     }
@@ -106,8 +108,8 @@ public sealed class EmailTests
         files["Directory.Packages.props"].ShouldContain("<PackageVersion Include=\"MailKit\" Version=\"5.0.0\" />");
         files["src/BuildingBlocks/BuildingBlocks.csproj"].ShouldContain("<PackageReference Include=\"MailKit\" />");
         files["src/Host/Program.cs"].ShouldContain("builder.Services.AddEmail(builder.Configuration);");
-        files["src/BuildingBlocks/Email/Wiring/EmailRegistration.cs"].ShouldContain("public static IServiceCollection AddEmail(this IServiceCollection services, IConfiguration configuration)");
-        files["src/BuildingBlocks/Email/IEmailSender.cs"].ShouldContain("Task SendAsync(EmailMessage message, CancellationToken cancellationToken);");
+        files["src/BuildingBlocks/Email/Wiring/EmailRegistration.cs"].ShouldContain("public IServiceCollection AddEmail(IConfiguration configuration)");
+        files["src/BuildingBlocks/Email/IEmailSender.cs"].ShouldContain("Task SendAsync(\n        EmailMessage message,\n        CancellationToken cancellationToken);");
         files["docs/adr/fabric/backend-email-smtp.md"].ShouldContain("MailKit");
         files["AGENTS.md"].ShouldContain("## E-mail: SMTP");
     }
@@ -279,7 +281,7 @@ public sealed class EmailTests
 
     private static Dictionary<string, string> Files(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty(profile);
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

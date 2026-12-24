@@ -4,12 +4,9 @@
 using System.Reflection;
 using {{ namespace }}.BuildingBlocks.Modules;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
@@ -44,19 +41,26 @@ public sealed class EveryEndpointPolicyIsRegisteredByItsModule : IArchitectureRu
     }
 
 {{~ if project["backend.topology"] == "services" ~}}
-    private static List<string> Unregistered(string environment, Dictionary<string, AuthorizationOptions> policies) =>
+    private static List<string> Unregistered(
+        string environment,
+        Dictionary<string, AuthorizationOptions> policies) =>
         [.. ServiceHostEntryPoints.All.SelectMany(entryPoint => Unregistered(entryPoint, environment, policies))];
 
-    private static List<string> Unregistered(Type entryPoint, string environment, Dictionary<string, AuthorizationOptions> policies)
+    private static List<string> Unregistered(
+        Type entryPoint,
+        string environment,
+        Dictionary<string, AuthorizationOptions> policies)
     {
-        using var host = (IMappedHost)Activator.CreateInstance(typeof(MappedHost<>).MakeGenericType(entryPoint), environment)!;
+        var services = MappedHosts.Of(entryPoint, environment);
 {{~ else ~}}
-    private static List<string> Unregistered(string environment, Dictionary<string, AuthorizationOptions> policies)
+    private static List<string> Unregistered(
+        string environment,
+        Dictionary<string, AuthorizationOptions> policies)
     {
-        using var host = new MappedHost(environment);
+        var services = MappedHosts.Of(typeof(Program), environment);
 {{~ end ~}}
         List<string> violations = [];
-        foreach (var endpoint in host.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>())
+        foreach (var endpoint in services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>())
         {
             if (endpoint.Metadata.GetMetadata<MethodInfo>()?.DeclaringType?.Assembly is not { } assembly || Module(assembly) is not { } owner)
             {
@@ -70,9 +74,13 @@ public sealed class EveryEndpointPolicyIsRegisteredByItsModule : IArchitectureRu
                     violations.Add($"{Name(endpoint)} requires the policy {policy}, which the module {owner} does not register.");
                 }
 
-                violations.AddRange(policies
-                    .Where(other => other.Key != owner && other.Value.GetPolicy(policy) is not null)
-                    .Select(other => $"{Name(endpoint)} requires the policy {policy}, which the module {other.Key} registers too; name a module's policies <module>.<permission>."));
+                foreach (var (module, registered) in policies)
+                {
+                    if (module != owner && registered.GetPolicy(policy) is not null)
+                    {
+                        violations.Add($"{Name(endpoint)} requires the policy {policy}, which the module {module} registers too; name a module's policies <module>.<permission>.");
+                    }
+                }
             }
         }
 
@@ -83,7 +91,9 @@ public sealed class EveryEndpointPolicyIsRegisteredByItsModule : IArchitectureRu
     private static string? Module(Assembly assembly)
     {
         var name = assembly.GetName().Name!;
-        return name.StartsWith(ModulePrefix, StringComparison.Ordinal) && name.EndsWith(ApiSuffix, StringComparison.Ordinal)
+        return name.StartsWith(
+            ModulePrefix,
+            StringComparison.Ordinal) && name.EndsWith(ApiSuffix, StringComparison.Ordinal)
             ? name[ModulePrefix.Length..^ApiSuffix.Length]
             : null;
     }
@@ -109,44 +119,5 @@ public sealed class EveryEndpointPolicyIsRegisteredByItsModule : IArchitectureRu
         var methods = endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? [];
         var route = "/" + endpoint.RoutePattern.RawText?.TrimStart('/');
         return methods.Count == 0 ? route : $"{string.Join(',', methods)} {route}";
-    }
-
-{{~ if project["backend.topology"] == "services" ~}}
-    private interface IMappedHost : IDisposable
-    {
-        IServiceProvider Services { get; }
-    }
-
-{{~ end ~}}
-    /// <summary>
-    /// The host with every endpoint mapped but nothing started: no hosted service runs, so the configuration Aspire
-    /// would provide only has to be present, never reachable.
-    /// </summary>
-{{~ if project["backend.topology"] == "services" ~}}
-    private sealed class MappedHost<TEntryPoint>(string environment) : WebApplicationFactory<TEntryPoint>, IMappedHost
-        where TEntryPoint : class
-{{~ else ~}}
-    private sealed class MappedHost(string environment) : WebApplicationFactory<Program>
-{{~ end ~}}
-    {
-        protected override void ConfigureWebHost(IWebHostBuilder builder)
-        {
-            builder.UseEnvironment(environment);
-            builder.UseSetting("ConnectionStrings:database", "Host=localhost;Database=unused");
-{{~ if project["backend.bus.transport"] == "kafka" ~}}
-            builder.UseSetting("ConnectionStrings:messaging", "localhost:9092");
-{{~ else if project["backend.bus.transport"] != "none" ~}}
-            builder.UseSetting("ConnectionStrings:messaging", "amqp://localhost");
-{{~ end ~}}
-{{~ if project["backend.topology"] == "services" && project["backend.bus.transport"] == "rabbitmq" ~}}
-            builder.UseSetting("Messaging:Queue", "unused");
-{{~ else if project["backend.topology"] == "services" && project["backend.bus.transport"] == "azure-service-bus" ~}}
-            builder.UseSetting("Messaging:Subscription", "unused");
-{{~ else if project["backend.topology"] == "services" && project["backend.bus.transport"] == "kafka" ~}}
-            builder.UseSetting("Messaging:ConsumerGroup", "unused");
-{{~ end ~}}
-            {{ unstarted_host_settings }}
-            builder.ConfigureServices(services => services.RemoveAll<IHostedService>());
-        }
     }
 }

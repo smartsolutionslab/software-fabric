@@ -37,7 +37,7 @@ public sealed class EndToEndAfterTestsSlotTests
     [MemberData(nameof(Profiles))]
     public void Without_a_contribution_the_script_ends_with_the_end_to_end_tests(string profile)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, []);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, []);
         generated.Errors.ShouldBeEmpty();
 
         generated.Files.Single(file => file.Path == Script).Content.ShouldEndWith($"{EndToEndTests}\n");

@@ -29,8 +29,14 @@ public sealed class DashboardsTests
 
         public sealed class RevenueHandler : IQueryHandler<Revenue, Result<ChartSeries, ApiError>>
         {
-            public Task<Result<ChartSeries, ApiError>> HandleAsync(Revenue query, CancellationToken cancellationToken) =>
-                Task.FromResult<Result<ChartSeries, ApiError>>(Success(new ChartSeries(["January"], [new ChartValues("Revenue", [42m])])));
+            public Task<Result<ChartSeries, ApiError>> HandleAsync(
+                Revenue query,
+                CancellationToken cancellationToken)
+            {
+                var values = new ChartValues("Revenue", [42m]);
+                var revenue = new ChartSeries(["January"], [values]);
+                return Task.FromResult<Result<ChartSeries, ApiError>>(Success(revenue));
+            }
         }
 
         public sealed class BillingWidgets : IModuleWidgets
@@ -63,8 +69,14 @@ public sealed class DashboardsTests
 
         public sealed class RevenueHandler : IQueryHandler<Revenue, Result<ChartSeries, ApiError>>
         {
-            public Task<Result<ChartSeries, ApiError>> HandleAsync(Revenue query, CancellationToken cancellationToken) =>
-                Task.FromResult<Result<ChartSeries, ApiError>>(Success(new ChartSeries(["January"], [new ChartValues("Revenue", [42m])])));
+            public Task<Result<ChartSeries, ApiError>> HandleAsync(
+                Revenue query,
+                CancellationToken cancellationToken)
+            {
+                var values = new ChartValues("Revenue", [42m]);
+                var revenue = new ChartSeries(["January"], [values]);
+                return Task.FromResult<Result<ChartSeries, ApiError>>(Success(revenue));
+            }
         }
 
         public sealed class BillingWidgets : IModuleWidgets
@@ -94,13 +106,23 @@ public sealed class DashboardsTests
 
         public sealed class RevenueHandler : IQueryHandler<Revenue, Result<ChartSeries, ApiError>>
         {
-            public Task<Result<ChartSeries, ApiError>> HandleAsync(Revenue query, CancellationToken cancellationToken) =>
-                Task.FromResult(Result<ChartSeries, ApiError>.Success(new ChartSeries(["January"], [new ChartValues("Revenue", [42m])])));
+            public Task<Result<ChartSeries, ApiError>> HandleAsync(
+                Revenue query,
+                CancellationToken cancellationToken)
+            {
+                var values = new ChartValues("Revenue", [42m]);
+                var revenue = new ChartSeries(["January"], [values]);
+                return Task.FromResult(Result<ChartSeries, ApiError>.Success(revenue));
+            }
         }
 
         public sealed class BillingWidgets : IModuleWidgets
         {
-            public void Declare(WidgetCatalogBuilder widgets) => widgets.Chart("revenue", "Revenue", () => new Revenue(), BillingPolicyNames.Manage);
+            public void Declare(WidgetCatalogBuilder widgets) => widgets.Chart(
+                "revenue",
+                "Revenue",
+                () => new Revenue(),
+                BillingPolicyNames.Manage);
         }
         """;
 
@@ -114,13 +136,23 @@ public sealed class DashboardsTests
 
         public sealed class RevenueHandler : IQueryHandler<Revenue, Result<ChartSeries, ApiError>>
         {
-            public Task<Result<ChartSeries, ApiError>> HandleAsync(Revenue query, CancellationToken cancellationToken) =>
-                Task.FromResult(Result<ChartSeries, ApiError>.Success(new ChartSeries(["January"], [new ChartValues("Revenue", [42m])])));
+            public Task<Result<ChartSeries, ApiError>> HandleAsync(
+                Revenue query,
+                CancellationToken cancellationToken)
+            {
+                var values = new ChartValues("Revenue", [42m]);
+                var revenue = new ChartSeries(["January"], [values]);
+                return Task.FromResult(Result<ChartSeries, ApiError>.Success(revenue));
+            }
         }
 
         public sealed class BillingWidgets : IModuleWidgets
         {
-            public void Declare(WidgetCatalogBuilder widgets) => widgets.Chart("revenue", "Revenue", () => new Revenue(), "dashboards.manage");
+            public void Declare(WidgetCatalogBuilder widgets) => widgets.Chart(
+                "revenue",
+                "Revenue",
+                () => new Revenue(),
+                "dashboards.manage");
         }
         """;
 
@@ -141,18 +173,30 @@ public sealed class DashboardsTests
                 using var manager = await aspire.CreateHostClientAsync("developer");
                 using var visitor = await aspire.CreateHostClientAsync("visitor");
 
-                var managersCatalog = await manager.GetFromJsonAsync<JsonObject>("/dashboards/widgets?page=1&pageSize=100", cancellationToken);
-                var visitorsCatalog = await visitor.GetFromJsonAsync<JsonObject>("/dashboards/widgets?page=1&pageSize=100", cancellationToken);
+                var managersCatalog = await manager.GetFromJsonAsync<JsonObject>(
+                    "/dashboards/widgets?page=1&pageSize=100",
+                    cancellationToken);
+                var visitorsCatalog = await visitor.GetFromJsonAsync<JsonObject>(
+                    "/dashboards/widgets?page=1&pageSize=100",
+                    cancellationToken);
                 Ids(managersCatalog!).ShouldContain("billing.revenue");
                 Ids(visitorsCatalog!).ShouldNotContain("billing.revenue");
 
-                var run = await manager.GetFromJsonAsync<JsonObject>("/dashboards/widgets/billing.revenue?page=1&pageSize=20", cancellationToken);
+                var run = await manager.GetFromJsonAsync<JsonObject>(
+                    "/dashboards/widgets/billing.revenue?page=1&pageSize=20",
+                    cancellationToken);
                 run!["chart"]!["series"]![0]!["values"]![0]!.GetValue<decimal>().ShouldBe(42m);
-                (await visitor.GetAsync(new Uri("/dashboards/widgets/billing.revenue?page=1&pageSize=20", UriKind.Relative), cancellationToken)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+                (await visitor.GetAsync(
+                    new Uri("/dashboards/widgets/billing.revenue?page=1&pageSize=20", UriKind.Relative),
+                    cancellationToken)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
 
-                var declaration = await manager.GetFromJsonAsync<JsonObject>("/dashboards/widget-declarations/billing.revenue", cancellationToken);
+                var declaration = await manager.GetFromJsonAsync<JsonObject>(
+                    "/dashboards/widget-declarations/billing.revenue",
+                    cancellationToken);
                 declaration!["title"]!.GetValue<string>().ShouldBe("Revenue");
-                (await visitor.GetAsync(new Uri("/dashboards/widget-declarations/billing.revenue", UriKind.Relative), cancellationToken)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+                (await visitor.GetAsync(
+                    new Uri("/dashboards/widget-declarations/billing.revenue", UriKind.Relative),
+                    cancellationToken)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
             }
 
             private static List<string> Ids(JsonObject catalog) =>
@@ -163,7 +207,7 @@ public sealed class DashboardsTests
     [Fact]
     public void A_project_with_user_editable_dashboards_generates_from_the_real_packs_alone()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [Dashboards]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [Dashboards]);
 
         generated.Errors.ShouldBeEmpty();
     }
@@ -298,7 +342,7 @@ public sealed class DashboardsTests
         files[Domain + "DashboardWidget.cs"].ShouldContain("public sealed record DashboardWidget(\n    WidgetKey Key,");
         files[Domain + "DashboardWidget.cs"].ShouldNotContain("IValueObject");
         files[Domain + "DashboardId.cs"].ShouldContain("public sealed record DashboardId : IValueObject<Guid>, IAggregateId");
-        files[Domain + "Events/DashboardCreated.cs"].ShouldContain("public sealed record DashboardCreated(DashboardId Id, DashboardOwner Owner, DashboardName Name, IReadOnlyList<DashboardWidget> Widgets) : IDomainEvent;");
+        files[Domain + "Events/DashboardCreated.cs"].ShouldContain("public sealed record DashboardCreated(\n    DashboardId Id,\n    DashboardOwner Owner,\n    DashboardName Name,\n    IReadOnlyList<DashboardWidget> Widgets) : IDomainEvent;");
     }
 
     /// <summary>
@@ -552,11 +596,17 @@ public sealed class DashboardsTests
         architectureOutput.ShouldContain("failed: 0");
     }
 
-    /// <summary>Under event-sourced the module's events, aggregate and Domain project pass the event-sourced rules (#608).</summary>
-    [Fact]
-    public void In_an_event_sourced_project_the_dashboards_module_builds_and_passes_its_rules_and_its_tests()
+    /// <summary>
+    /// Under event-sourced the module's events, aggregate and Domain project pass the event-sourced rules (#608), on either
+    /// event store and mediator: the module's tests stand in for its aggregate store, so no handler Wolverine builds reaches
+    /// KurrentDB's connection string (#1011).
+    /// </summary>
+    [Theory]
+    [InlineData("module.event-store=marten")]
+    [InlineData("module.event-store=kurrentdb", "module.cqrs=logical", "backend.tenancy=none", "backend.mediator=wolverine")]
+    public void In_an_event_sourced_project_the_dashboards_module_builds_and_passes_its_rules_and_its_tests(params string[] choices)
     {
-        using var project = new GeneratedProject("industrial-event-driven-mfe", Dashboards);
+        using var project = new GeneratedProject("industrial-event-driven-mfe", [Dashboards, .. choices]);
         File.Exists(Path.Combine(project.ProjectDirectory, "src/Modules/Dashboards/Dashboards.Application/IDashboardsAggregateStore.cs")).ShouldBeTrue();
         project.Build();
 
@@ -717,7 +767,7 @@ public sealed class DashboardsTests
 
     private static Dictionary<string, string> Files(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

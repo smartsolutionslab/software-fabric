@@ -29,12 +29,14 @@ public sealed class ServicesBrokerTests
         public sealed class PayInvoice : IEndpoint
         {
             public void Map(IEndpointRouteBuilder endpoints) =>
-                endpoints.MapPost("/invoices/{id}/pay", async (Guid id, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
-                {
-                    await unitOfWork.PublishAsync(new InvoicePaidV1(id));
-                    await unitOfWork.CommitAsync(cancellationToken);
-                    return Results.Accepted();
-                }).AllowAnonymous();
+                endpoints.MapPost(
+                    "/invoices/{id}/pay",
+                    async (Guid id, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
+                    {
+                        await unitOfWork.PublishAsync(new InvoicePaidV1(id));
+                        await unitOfWork.CommitAsync(cancellationToken);
+                        return Results.Accepted();
+                    }).AllowAnonymous();
         }
         """;
 
@@ -53,15 +55,22 @@ public sealed class ServicesBrokerTests
                 using var client = aspire.CreateHostClient();
                 var invoice = Guid.CreateVersion7();
 
-                using var paid = await client.PostAsync(new Uri($"/billing/invoices/{invoice}/pay", UriKind.Relative), null, cancellationToken);
+                using var paid = await client.PostAsync(
+                    new Uri($"/billing/invoices/{invoice}/pay", UriKind.Relative),
+                    null,
+                    cancellationToken);
                 paid.StatusCode.ShouldBe(HttpStatusCode.Accepted);
 
                 var received = string.Empty;
                 for (var attempt = 0; attempt < 240 && received != "shipping 1, returns 1"; attempt++)
                 {
                     await Task.Delay(500, cancellationToken);
-                    var shipping = await client.GetStringAsync(new Uri("/shipping/received", UriKind.Relative), cancellationToken);
-                    var returns = await client.GetStringAsync(new Uri("/returns/received", UriKind.Relative), cancellationToken);
+                    var shipping = await client.GetStringAsync(
+                        new Uri("/shipping/received", UriKind.Relative),
+                        cancellationToken);
+                    var returns = await client.GetStringAsync(
+                        new Uri("/returns/received", UriKind.Relative),
+                        cancellationToken);
                     received = $"shipping {shipping}, returns {returns}";
                 }
 
@@ -90,17 +99,18 @@ public sealed class ServicesBrokerTests
     [Theory]
     [InlineData("rabbitmq", "Messaging:Queue")]
     [InlineData("azure-service-bus", "Messaging:Subscription")]
-    public void With_services_every_architecture_rule_that_builds_a_service_host_gives_it_the_name_the_AppHost_would(string transport, string setting)
+    public void With_services_the_hosts_architecture_rules_build_get_the_name_the_AppHost_would(string transport, string setting)
     {
         var files = WithModules(Services(transport), "billing", "shipping");
 
-        var rules = files.Where(file => file.Key.StartsWith("tests/Architecture.Tests/Rules/", StringComparison.Ordinal)
-            && file.Value.Contains("UseSetting(\"ConnectionStrings:messaging\"", StringComparison.Ordinal)).ToList();
-        rules.ShouldNotBeEmpty();
-        foreach (var (path, content) in rules)
-        {
-            content.ShouldContain($"builder.UseSetting(\"{setting}\", \"unused\");", customMessage: $"{path} builds a service host, which fails without {setting}.");
-        }
+        // Every host a rule builds is configured by MappedHosts.Configure (#926), the rules themselves set nothing.
+        var mapped = files["tests/Architecture.Tests/MappedHosts.cs"];
+        mapped.ShouldContain("builder.UseSetting(\"ConnectionStrings:messaging\"");
+        mapped.ShouldContain($"builder.UseSetting(\"{setting}\", \"unused\");", customMessage: $"a service host fails without {setting}.");
+        files.Where(file => file.Key.StartsWith("tests/Architecture.Tests/Rules/", StringComparison.Ordinal)
+                && file.Value.Contains("UseSetting(", StringComparison.Ordinal))
+            .Select(file => file.Key)
+            .ShouldBeEmpty("a rule's host takes its settings from MappedHosts.Configure");
     }
 
     [Fact]
@@ -204,13 +214,13 @@ public sealed class ServicesBrokerTests
 
     private static Dictionary<string, string> WithModules(IReadOnlyList<string> overrides, params string[] modules)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, overrides);
         generated.Errors.ShouldBeEmpty();
         var files = generated.Files.ToDictionary(file => file.Path, file => file.Content, StringComparer.Ordinal);
         foreach (var module in modules)
         {
             var record = FabricFile.Read(new StringReader(files[FabricFile.FileName]), FabricFile.FileName);
-            var addition = Generator.AddModule(Repository.Catalog, Repository.Packs.Packs, record, module, []);
+            var addition = Generator.AddModule(Repository.Catalog, Repository.GeneratorPacks, record, module, []);
             addition.Errors.ShouldBeEmpty();
             foreach (var file in addition.Created)
             {

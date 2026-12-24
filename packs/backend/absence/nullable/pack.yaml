@@ -1,7 +1,24 @@
 option: backend.absence.nullable
-files: []
+files:
+  # The old API for code moved from option, for one minor release: removed in 0.14.0 with its tests, its project and its rule (ADR-0016 C5, #942).
+  - { template: templates/Option.cs.sbn, target: src/Kernel/Option.cs }
+  - { template: templates/AbsenceTransition.cs.sbn, target: src/Kernel/AbsenceTransition.cs }
+  - { template: templates/Absence.Tests.csproj.sbn, target: tests/Kernel/Absence.Tests/Absence.Tests.csproj }
+  - { template: templates/AbsenceTransitionTests.cs.sbn, target: tests/Kernel/Absence.Tests/AbsenceTransitionTests.cs }
+  - { template: templates/OldAbsenceApiIsReplaced.cs.sbn, target: tests/Architecture.Tests/Rules/OldAbsenceApiIsReplaced.cs }
+  - { template: templates/AbsenceIsANullableReference.cs.sbn, target: tests/Architecture.Tests/Rules/AbsenceIsANullableReference.cs }
+  - { template: templates/NoNullForgivingOperatorInSrc.cs.sbn, target: tests/Architecture.Tests/Rules/NoNullForgivingOperatorInSrc.cs }
+  - { template: templates/NoSentinelStandsForAbsence.cs.sbn, target: tests/Architecture.Tests/Rules/NoSentinelStandsForAbsence.cs }
+slots:
+  - { slot: solution.projects, template: templates/solution-project.sbn }
 agents:
   agents-md: docs/agents.md
 adr: docs/adr.md
 gates:
   - { kind: analyzer, describes: "Nullable reference types are enabled in every project and warnings are errors, so a possibly-null value used as non-null fails the build." }
+  - { kind: architecture-test, describes: "Nothing under src/ declares an Option<T> of its own; absence is a nullable reference. The violation names the file and the line.", file: templates/AbsenceIsANullableReference.cs.sbn }
+  # Report-only in 0.13.0 too (ADR-0021, ADR-0026): the first release a project can move from option in, and it may hold a ! or a sentinel in many places.
+  - { kind: architecture-test, describes: "No source under src/ uses the null-forgiving operator (!); tests may. The violation names the file and the line.", file: templates/NoNullForgivingOperatorInSrc.cs.sbn, enforced-from: 0.14.0 }
+  - { kind: architecture-test, describes: "No source under src/ falls back to Guid.Empty or an empty string on a null check (??, ??= or ?:), or uses Guid.Empty as a value; the violation names the file and the line.", file: templates/NoSentinelStandsForAbsence.cs.sbn, enforced-from: 0.14.0 }
+  # O3 of ADR-0016 C5: what the rule above found in a use of Option<T>, for a project moved from option; the rule goes with the API.
+  - { kind: architecture-test, describes: "Nothing under src/ uses the old option API: no source names an Option<T> (the violation names the file and the line), and no module asks a T? for a member of the transition, such as HasValue, Value or Match (found in the compiled code, named by type). Tests are not read. Report-only until 0.14.0 (ADR-0021), which removes the API.", file: templates/OldAbsenceApiIsReplaced.cs.sbn, enforced-from: 0.14.0 }

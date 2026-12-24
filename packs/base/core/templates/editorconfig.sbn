@@ -34,10 +34,22 @@ dotnet_diagnostic.IDE0303.severity = warning
 dotnet_diagnostic.IDE0304.severity = warning
 dotnet_diagnostic.IDE0305.severity = none
 
-# File-scoped namespaces (IDE0161), braces on every block (IDE0011), namespaces that match the folder (IDE0130).
+# A tuple is deconstructed where it is received: var (low, high) = Bounds(value); (IDE0042). What is kept whole is read
+# by its names, never Item1 (IDE0033). A field that only guards a lock is a System.Threading.Lock, not an object
+# (IDE0330).
+csharp_style_deconstructed_variable_declaration = true:warning
+dotnet_diagnostic.IDE0042.severity = warning
+dotnet_style_explicit_tuple_names = true:warning
+dotnet_diagnostic.IDE0033.severity = warning
+csharp_prefer_system_threading_lock = true:warning
+dotnet_diagnostic.IDE0330.severity = warning
+
+# File-scoped namespaces (IDE0161), braces on every block that spans lines (IDE0011), namespaces that match the folder
+# (IDE0130). A guard, an if whose only statement is a return, throw, continue or break, stands on one line without
+# braces when it fits in 120 characters; the architecture rule GuardClausesStandOnOneLine asks for that.
 csharp_style_namespace_declarations = file_scoped:warning
 dotnet_diagnostic.IDE0161.severity = warning
-csharp_prefer_braces = true:warning
+csharp_prefer_braces = when_multiline:warning
 dotnet_diagnostic.IDE0011.severity = warning
 dotnet_style_namespace_match_folder = true:warning
 dotnet_diagnostic.IDE0130.severity = warning
@@ -49,7 +61,7 @@ dotnet_diagnostic.IDE0049.severity = warning
 dotnet_style_readonly_field = true:warning
 dotnet_diagnostic.IDE0044.severity = warning
 
-# this. is permitted, not required: a constructor whose parameter shares a field's name assigns this.value = value;
+# this. is permitted, not required; a constructor that only assigns its parameters is a primary constructor instead.
 dotnet_style_qualification_for_field = false:silent
 
 # Naming (IDE1006). A naming rule's own severity is read by the IDE and dotnet format but not by dotnet build; the
@@ -92,7 +104,7 @@ dotnet_naming_style.camel_case.capitalization = camel_case
 
 # One type per file, named after the type (StyleCop). SA1402: a second top-level type of any kind (stylecop.json lists
 # them all; nested types do not count). SA1649: the file is named after its first type, a generic one by its plain
-# name (Result<TValue, TError> in Result.cs). Every other StyleCop rule is off; SA0001 has no category, so it is named.
+# name (Result<{{ if (object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union") }}T{{ else }}TValue, TError{{ end }}> in Result.cs). Every other StyleCop rule is off; SA0001 has no category, so it is named.
 dotnet_diagnostic.SA1402.severity = warning
 dotnet_diagnostic.SA1649.severity = warning
 dotnet_diagnostic.SA0001.severity = none

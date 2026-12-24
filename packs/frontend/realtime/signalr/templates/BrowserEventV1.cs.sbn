@@ -8,4 +8,6 @@ namespace {{ namespace }}.BuildingBlocks.Realtime;
 /// the event as JSON. It is not an integration event and is not stored on the way: an event lost on the way is not
 /// sent again, and a browser that missed one refetches what it shows.
 /// </summary>
-public sealed record BrowserEventV1(string Type, JsonElement Payload);
+public sealed record BrowserEventV1(
+    string Type,
+    JsonElement Payload);

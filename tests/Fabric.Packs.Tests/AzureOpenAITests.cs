@@ -66,7 +66,7 @@ public sealed class AzureOpenAITests
     [Fact]
     public void A_project_calling_azure_openai_generates_from_the_real_packs_alone()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [AzureOpenAI]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [AzureOpenAI]);
 
         generated.Errors.ShouldBeEmpty();
     }
@@ -117,13 +117,13 @@ public sealed class AzureOpenAITests
         withAModel.ShouldNotBeEmpty();
         foreach (var profile in withoutAModel)
         {
-            var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, []);
+            var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, []);
             generated.Files.Select(file => file.Path).ShouldNotContain(path => SharedModelFiles.Contains(path), profile);
         }
 
         foreach (var profile in withAModel)
         {
-            var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, []);
+            var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, []);
             var paths = generated.Files.Select(file => file.Path).ToList();
             foreach (var shared in SharedModelFiles)
             {
@@ -148,6 +148,23 @@ public sealed class AzureOpenAITests
         var (architectureExitCode, architectureOutput) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
         architectureExitCode.ShouldBe(0, architectureOutput);
         architectureOutput.ShouldContain("failed: 0");
+    }
+
+    /// <summary>
+    /// With retrieval the embeddings come from the same resource (#925): the chat client and the embedding generator share
+    /// one OpenAI client, which the embeddings' architecture rule checks, rather than each holding a pipeline of its own.
+    /// </summary>
+    [Fact]
+    public void With_embeddings_from_the_same_resource_chat_and_embeddings_share_one_client_and_the_architecture_tests_pass()
+    {
+        using var project = NewProject(AzureOpenAI, "backend.llm.extras=rag");
+        project.Build();
+
+        var (exitCode, output) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
+        exitCode.ShouldBe(0, output);
+        output.ShouldContain("failed: 0");
+        File.ReadAllText(Path.Combine(project.ProjectDirectory, "tests/Architecture.Tests/Rules/AzureOpenAIGeneratesTheProjectsEmbeddings.cs"))
+            .ShouldContain("ReferenceEquals(chat.Pipeline, embeddings.Pipeline)");
     }
 
     [Fact]
@@ -230,7 +247,7 @@ public sealed class AzureOpenAITests
 
     private static Dictionary<string, string> Files(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

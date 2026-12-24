@@ -18,7 +18,7 @@ public sealed class TanStackQueryVueTests
     {
         foreach (var overrides in new[] { new[] { TanStackQuery }, [TanStackQuery, "frontend.realtime=signalr"], [TanStackQuery, "backend.auth=none", "backend.tenancy=none"] })
         {
-            Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, overrides).Errors.ShouldBeEmpty(string.Join(' ', overrides));
+            Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, overrides).Errors.ShouldBeEmpty(string.Join(' ', overrides));
         }
     }
 
@@ -27,7 +27,7 @@ public sealed class TanStackQueryVueTests
     {
         var files = Files(TanStackQuery);
 
-        files[Provider].ShouldContain("import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';");
+        files[Provider].ShouldMatch(@"import \{[^}]*\bQueryClient,[^}]*\bVueQueryPlugin,?\s*\} from '@tanstack/vue-query';");
         files[Provider].ShouldContain("app.use(VueQueryPlugin, { queryClient });");
         files["web/app/src/main.ts"].ShouldContain("import { withQueryClient } from './providers/query';");
         files["web/app/src/main.ts"].ShouldContain("withQueryClient");
@@ -85,7 +85,7 @@ public sealed class TanStackQueryVueTests
 
     private static Dictionary<string, string> Files(params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

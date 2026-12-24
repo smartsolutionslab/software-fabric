@@ -24,7 +24,7 @@ public sealed partial class RadixHeadlessTests
     [InlineData("css-modules")]
     public void A_react_project_with_radix_headless_generates_from_the_real_packs_alone(string styling)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [RadixHeadless, $"frontend.styling={styling}"]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [RadixHeadless, $"frontend.styling={styling}"]);
 
         generated.Errors.ShouldBeEmpty();
     }
@@ -174,7 +174,7 @@ public sealed partial class RadixHeadlessTests
 
     private static Dictionary<string, string> Files(params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

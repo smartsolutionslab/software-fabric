@@ -27,8 +27,30 @@ public sealed class McpServerTests
 
         public sealed class CountInvoicesHandler : IQueryHandler<CountInvoices, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(CountInvoices query, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> HandleAsync(
+                CountInvoices query,
+                CancellationToken cancellationToken) =>
                 Task.FromResult<Result<int, ApiError>>(Success(0));
+        }
+        """;
+
+    private const string Union = "backend.result-style=union";
+
+    private const string UnionMarkedWithItsModulesPolicy = """
+        using Shop.BuildingBlocks.Mcp;
+        using Shop.BuildingBlocks.Messaging;
+
+        namespace Shop.Modules.Billing.Application.Queries.CountInvoices;
+
+        [McpTool("Counts the invoices.", Policy = BillingPolicyNames.Manage)]
+        public sealed record CountInvoices : IQuery<Result<int>>;
+
+        public sealed class CountInvoicesHandler : IQueryHandler<CountInvoices, Result<int>>
+        {
+            public Task<Result<int>> HandleAsync(
+                CountInvoices query,
+                CancellationToken cancellationToken) =>
+                Task.FromResult<Result<int>>(0);
         }
         """;
 
@@ -43,7 +65,9 @@ public sealed class McpServerTests
 
         public sealed class CountInvoicesHandler : IQueryHandler<CountInvoices, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(CountInvoices query, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> HandleAsync(
+                CountInvoices query,
+                CancellationToken cancellationToken) =>
                 Task.FromResult<Result<int, ApiError>>(Success(0));
         }
         """;
@@ -69,7 +93,9 @@ public sealed class McpServerTests
 
         public sealed class CountInvoicesHandler : IQueryHandler<CountInvoices, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(CountInvoices query, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> HandleAsync(
+                CountInvoices query,
+                CancellationToken cancellationToken) =>
                 Task.FromResult<Result<int, ApiError>>(Success(0));
         }
         """;
@@ -85,7 +111,9 @@ public sealed class McpServerTests
 
         public sealed class FindInvoiceHandler : IQueryHandler<FindInvoice, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(FindInvoice query, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> HandleAsync(
+                FindInvoice query,
+                CancellationToken cancellationToken) =>
                 Task.FromResult<Result<int, ApiError>>(Success(0));
         }
         """;
@@ -101,7 +129,9 @@ public sealed class McpServerTests
 
         public sealed class InvoiceHandler : IQueryHandler<Invoice, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(Invoice query, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> HandleAsync(
+                Invoice query,
+                CancellationToken cancellationToken) =>
                 Task.FromResult<Result<int, ApiError>>(Success(0));
         }
         """;
@@ -117,7 +147,9 @@ public sealed class McpServerTests
 
         public sealed class CountInvoicesHandler : IQueryHandler<CountInvoices, Result<int, ApiError>>
         {
-            public Task<Result<int, ApiError>> HandleAsync(CountInvoices query, CancellationToken cancellationToken) =>
+            public Task<Result<int, ApiError>> HandleAsync(
+                CountInvoices query,
+                CancellationToken cancellationToken) =>
                 Task.FromResult<Result<int, ApiError>>(Success(0));
         }
         """;
@@ -125,7 +157,7 @@ public sealed class McpServerTests
     [Fact]
     public void A_project_exposing_mcp_tools_generates_from_the_real_packs_alone()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [McpServer]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [McpServer]);
 
         generated.Errors.ShouldBeEmpty();
     }
@@ -182,6 +214,34 @@ public sealed class McpServerTests
         var (architectureExitCode, architectureOutput) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
         architectureExitCode.ShouldBe(0, architectureOutput);
         architectureOutput.ShouldContain("failed: 0");
+    }
+
+    [Fact]
+    public void With_union_results_the_generated_mcp_server_tests_pass_and_a_tool_returning_either_case_passes_the_architecture_rules()
+    {
+        using var project = NewProject(McpServer, Roles, Union);
+        project.AddModule("billing");
+        project.WriteTypes("src/Modules/Billing/Billing.Application/Queries/CountInvoices", UnionMarkedWithItsModulesPolicy);
+        project.Build();
+
+        var (mcpExitCode, mcpOutput) = project.Test("tests/Mcp.Server.Tests/Mcp.Server.Tests.csproj");
+        mcpExitCode.ShouldBe(0, mcpOutput);
+        mcpOutput.ShouldContain("failed: 0");
+        mcpOutput.ShouldContain("succeeded: 14");
+
+        var (architectureExitCode, architectureOutput) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
+        architectureExitCode.ShouldBe(0, architectureOutput);
+        architectureOutput.ShouldContain("failed: 0");
+
+        foreach (var source in Directory.EnumerateFiles(Path.Combine(project.ProjectDirectory, "tests", "Mcp.Server.Tests"), "*.cs").Append(Path.Combine(project.ProjectDirectory, "README.md")))
+        {
+            // The test user's AuthenticateResult.Success is ASP.NET Core's, not a result style's.
+            var text = File.ReadAllText(source).Replace("AuthenticateResult.Success(", "AuthenticateResult.", StringComparison.Ordinal);
+            foreach (var wrapper in new[] { "Success(", "Failure(", "IsSuccess", ", ApiError>" })
+            {
+                text.ShouldNotContain(wrapper, Case.Sensitive, $"{Path.GetFileName(source)} shows {wrapper}, which the union style does not have.");
+            }
+        }
     }
 
     [Fact]
@@ -305,7 +365,7 @@ public sealed class McpServerTests
 
     private static Dictionary<string, string> Files(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

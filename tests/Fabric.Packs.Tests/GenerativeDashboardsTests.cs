@@ -18,6 +18,7 @@ public sealed class GenerativeDashboardsTests
     private const string AgentFramework = "backend.llm.agents=agent-framework";
     private const string AgUi = "frontend.agent-ui=ag-ui";
     private const string Generative = "frontend.dashboards=user-editable,generative";
+    private const string Union = "backend.result-style=union";
     private const string Application = "src/Modules/Dashboards/Dashboards.Application";
     private const string Rule = "tests/Architecture.Tests/Rules/TheDashboardAgentSavesNothing.cs";
     private const string Page = "web/app/src/dashboards";
@@ -70,8 +71,12 @@ public sealed class GenerativeDashboardsTests
 
         public static class SavingAgent
         {
-            public static AIAgent Create(IChatClient model, IDispatcher dispatcher) =>
-                model.AsAIAgent(instructions: "Save the dashboard.", tools: [DispatcherTool.For<SaveDashboard>(dispatcher, "Saves a dashboard.")]);
+            public static AIAgent Create(
+                IChatClient model,
+                IDispatcher dispatcher) =>
+                model.AsAIAgent(
+                    instructions: "Save the dashboard.",
+                    tools: [DispatcherTool.For<SaveDashboard>(dispatcher, "Saves a dashboard.")]);
         }
         """;
 
@@ -85,7 +90,7 @@ public sealed class GenerativeDashboardsTests
             ("saas-standard-vue", [Anthropic, AgentFramework, AgUi, Generative]),
         })
         {
-            Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides).Errors.ShouldBeEmpty(profile);
+            Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides).Errors.ShouldBeEmpty(profile);
         }
     }
 
@@ -95,8 +100,8 @@ public sealed class GenerativeDashboardsTests
         var files = Files(Profile, Anthropic, AgentFramework, AgUi, Generative);
 
         var agent = files[$"{Application}/Agents/DashboardAgent.cs"];
-        agent.ShouldContain("DispatcherTool.For<ListWidgets>(dispatcher,");
-        agent.ShouldContain("DispatcherTool.For<ProposeWidget>(dispatcher,");
+        agent.ShouldContain("DispatcherTool.For<ListWidgets>(\n                    dispatcher,");
+        agent.ShouldContain("DispatcherTool.For<ProposeWidget>(\n                    dispatcher,");
         files[$"{Application}/Queries/TalkToTheDashboards/TalkToTheDashboards.cs"].ShouldContain("IAgentConversation<TalkToTheDashboards>");
         files[$"{Application}/Queries/TalkToTheDashboards/TalkToTheDashboards.cs"].ShouldContain("public static string AgentName => \"dashboards\";");
         files[$"{Application}/Queries/ProposeWidget/ProposeWidget.cs"].ShouldContain("IQuery<Result<WidgetProposalDto, ApiError>>");
@@ -158,9 +163,10 @@ public sealed class GenerativeDashboardsTests
         moduleOutput.ShouldContain("failed: 0");
 
         // The module's own test and the sample model test, the agent's 8 and the proposal's 9, then the user-editable pack's 37,
-        // and its 5 that only a ddd or event-sourced module has (a removed id saved again, a missing widget list, a widget
-        // missing its fields, the empty id read; #608; the dashboard rearranged with its own widgets, #643).
-        moduleOutput.ShouldContain("succeeded: 61");
+        // and its 6 that only a ddd or event-sourced module has (a removed id saved again, a missing widget list, a widget
+        // missing its fields, the empty id read; #608; the dashboard rearranged with its own widgets, #643; a missing
+        // name, #920).
+        moduleOutput.ShouldContain("succeeded: 62");
 
         var (architectureExitCode, architectureOutput) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
         architectureExitCode.ShouldBe(0, architectureOutput);
@@ -194,8 +200,50 @@ public sealed class GenerativeDashboardsTests
 
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
-        // 61 under ddd (#608, #643), and the module's CanManage handler test that roles bring (#609).
-        output.ShouldContain("succeeded: 62");
+        // 62 under ddd (#608, #643, #920), and the module's CanManage handler test that roles bring (#609).
+        output.ShouldContain("succeeded: 63");
+    }
+
+    /// <summary>
+    /// With <c>backend.result-style: union</c> (ADR-0022, #963) the agent's use cases return <c>Result&lt;T&gt;</c> and
+    /// read their tools' results by their cases: the dashboards module's tests and the architecture rules, the style rules
+    /// among them, pass, and no generative file shows a wrapper the union style does not have.
+    /// </summary>
+    [Theory]
+    [InlineData(Profile)]
+    [InlineData(Vue)]
+    [InlineData("saas-strict-react")]
+    [InlineData("lean-crud", "backend.authorization=roles")]
+    [InlineData("lean-crud", "backend.absence=nullable", "backend.guards=bcl")]
+    public void With_union_results_the_project_builds_and_its_dashboards_and_architecture_tests_pass(string profile, params string[] overrides)
+    {
+        using var project = NewProject(profile, [Anthropic, AgentFramework, AgUi, Generative, Union, .. overrides]);
+        project.Build();
+
+        foreach (var tests in new[] { "tests/Modules/Dashboards.Tests/Dashboards.Tests.csproj", "tests/Architecture.Tests/Architecture.Tests.csproj" })
+        {
+            var (exitCode, output) = project.Test(tests);
+            exitCode.ShouldBe(0, output);
+            output.ShouldContain("failed: 0");
+        }
+
+        var generative = new[]
+        {
+            $"{Application}/Queries/ProposeWidget/ProposeWidget.cs",
+            $"{Application}/Queries/ProposeWidget/ProposeWidgetHandler.cs",
+            $"{Application}/Queries/TalkToTheDashboards/TalkToTheDashboardsHandler.cs",
+            $"{Application}/Queries/TalkToTheDashboards/DashboardDraft.cs",
+            "tests/Modules/Dashboards.Tests/Queries/ProposeWidgetTests.cs",
+            "tests/Modules/Dashboards.Tests/Queries/TalkToTheDashboardsTests.cs",
+        };
+        foreach (var file in generative)
+        {
+            var text = File.ReadAllText(Path.Combine(project.ProjectDirectory, file));
+            foreach (var wrapper in new[] { "Success(", "Failure(", "IsSuccess", ".Error", ", ApiError>" })
+            {
+                text.ShouldNotContain(wrapper, Case.Sensitive, $"{file} shows {wrapper}, which the union style does not have.");
+            }
+        }
     }
 
     [Fact]
@@ -399,7 +447,7 @@ public sealed class GenerativeDashboardsTests
 
     private static Dictionary<string, string> Files(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

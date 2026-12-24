@@ -1,0 +1,49 @@
+using System.Security.Claims;
+using {{ namespace }}.BuildingBlocks.Identity;
+
+namespace {{ namespace }}.Identity.Tests;
+
+/// <summary>
+/// The person an Entra ID token names: its object id (<c>oid</c>), a Guid other than the empty one, under its own name or the
+/// one the handler maps it to. Entra ID's <c>sub</c> is pairwise, one value per application, so it names no person.
+/// </summary>
+public class SubjectIdTests
+{
+    private static readonly Guid Person = Guid.CreateVersion7();
+
+    {{ test_attribute }}
+    public void The_object_id_is_the_person_the_token_names()
+    {
+        {{ `User(("oid", Person.ToString())).SubjectId()` | should_be `Person` }};
+    }
+
+    {{ test_attribute }}
+    public void An_object_id_the_handler_mapped_to_its_claim_type_is_read_too()
+    {
+        {{ `User(("http://schemas.microsoft.com/identity/claims/objectidentifier", Person.ToString())).SubjectId()` | should_be `Person` }};
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `""` }}
+    {{ test_case_attribute `"developer"` }}
+    {{ test_case_attribute `"00000000-0000-0000-0000-000000000000"` }}
+    public void An_object_id_that_is_no_guid_or_the_empty_one_names_no_person(string objectId)
+    {
+        {{ `User(("oid", objectId)).SubjectId()` | should_be_null }};
+    }
+
+    {{ test_attribute }}
+    public void The_pairwise_subject_alone_names_no_person()
+    {
+        {{ `User(("sub", Person.ToString()), (ClaimTypes.NameIdentifier, Person.ToString())).SubjectId()` | should_be_null }};
+    }
+
+    {{ test_attribute }}
+    public void A_token_without_an_object_id_names_no_person()
+    {
+        {{ `User(("name", "developer")).SubjectId()` | should_be_null }};
+    }
+
+    private static ClaimsPrincipal User(params (string Type, string Value)[] claims) =>
+        new(new ClaimsIdentity(claims.Select(claim => new Claim(claim.Type, claim.Value)), "test"));
+}

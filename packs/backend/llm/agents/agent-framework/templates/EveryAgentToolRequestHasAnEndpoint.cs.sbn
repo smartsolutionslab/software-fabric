@@ -6,11 +6,8 @@
 {{~ end ~}}
 using System.Reflection;
 using {{ namespace }}.BuildingBlocks.Agents;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 
 namespace {{ namespace }}.Architecture.Tests.Rules;
@@ -44,14 +41,13 @@ public sealed class EveryAgentToolRequestHasAnEndpoint : IArchitectureRule
             .SelectMany(type => type.GetMethods(EveryAgentToolRequestIsValid.Declared).Cast<MethodBase>().Concat(type.GetConstructors(EveryAgentToolRequestIsValid.Declared)))
             .SelectMany(EveryAgentToolRequestIsValid.ToolRequests)
             .ToHashSet();
-        if (requests.Count == 0)
-        {
-            return [];
-        }
+        if (requests.Count == 0) return [];
 
 {{~ if project["backend.topology"] == "services" ~}}
         var sent = ServiceHostEntryPoints.All
-            .SelectMany(entryPoint => Sent(entryPoint, Environments.Development).Concat(Sent(entryPoint, Environments.Production)))
+            .SelectMany(entryPoint => Sent(
+                entryPoint,
+                Environments.Development).Concat(Sent(entryPoint, Environments.Production)))
             .ToHashSet();
         return [.. requests
             .Where(request => !sent.Contains((ServiceHost(request), request)))
@@ -59,11 +55,13 @@ public sealed class EveryAgentToolRequestHasAnEndpoint : IArchitectureRule
             .Order(StringComparer.Ordinal)];
     }
 
-    private static List<(string ServiceHost, Type Request)> Sent(Type entryPoint, string environment)
+    private static List<(string ServiceHost, Type Request)> Sent(
+        Type entryPoint,
+        string environment)
     {
-        using var host = (IMappedHost)Activator.CreateInstance(typeof(MappedHost<>).MakeGenericType(entryPoint), environment)!;
+        var services = MappedHosts.Of(entryPoint, environment);
         var service = "src/Services/" + entryPoint.Assembly.GetName().Name!.Split('.')[^2] + "/Host";
-        return [.. host.Services.GetRequiredService<EndpointDataSource>().Endpoints
+        return [.. services.GetRequiredService<EndpointDataSource>().Endpoints
             .SelectMany(endpoint => endpoint.Metadata.GetOrderedMetadata<SendsRequest>())
             .Select(sends => (service, sends.Request))];
     }
@@ -72,15 +70,11 @@ public sealed class EveryAgentToolRequestHasAnEndpoint : IArchitectureRule
     private static string ServiceHost(Type request)
     {
         var assembly = request.Assembly.GetName().Name!;
-        var module = assembly.StartsWith(ModulePrefix, StringComparison.Ordinal) ? assembly[ModulePrefix.Length..].Split('.')[0] : assembly;
+        var module = assembly.StartsWith(
+            ModulePrefix,
+            StringComparison.Ordinal) ? assembly[ModulePrefix.Length..].Split('.')[0] : assembly;
         return $"src/Services/{module}/Host";
     }
-
-    private interface IMappedHost : IDisposable
-    {
-        IServiceProvider Services { get; }
-    }
-
 {{~ else ~}}
         var sent = Sent(Environments.Development).Concat(Sent(Environments.Production)).ToHashSet();
         return [.. requests
@@ -91,44 +85,10 @@ public sealed class EveryAgentToolRequestHasAnEndpoint : IArchitectureRule
 
     private static List<Type> Sent(string environment)
     {
-        using var host = new MappedHost(environment);
-        return [.. host.Services.GetRequiredService<EndpointDataSource>().Endpoints
+        var services = MappedHosts.Of(typeof(Program), environment);
+        return [.. services.GetRequiredService<EndpointDataSource>().Endpoints
             .SelectMany(endpoint => endpoint.Metadata.GetOrderedMetadata<SendsRequest>())
             .Select(sends => sends.Request)];
     }
-
 {{~ end ~}}
-    /// <summary>
-    /// The host with every endpoint mapped but nothing started: no hosted service runs, so the configuration Aspire
-    /// would provide only has to be present, never reachable.
-    /// </summary>
-{{~ if project["backend.topology"] == "services" ~}}
-    private sealed class MappedHost<TEntryPoint>(string environment) : WebApplicationFactory<TEntryPoint>, IMappedHost
-        where TEntryPoint : class
-{{~ else ~}}
-    private sealed class MappedHost(string environment) : WebApplicationFactory<Program>
-{{~ end ~}}
-    {
-        protected override void ConfigureWebHost(IWebHostBuilder builder)
-        {
-            builder.UseEnvironment(environment);
-            builder.UseSetting("ConnectionStrings:database", "Host=localhost;Database=unused");
-{{~ if project["backend.bus.transport"] == "kafka" ~}}
-            builder.UseSetting("ConnectionStrings:messaging", "localhost:9092");
-{{~ else if project["backend.bus.transport"] != "none" ~}}
-            builder.UseSetting("ConnectionStrings:messaging", "amqp://localhost");
-{{~ end ~}}
-{{~ if project["backend.topology"] == "services" && project["backend.bus.transport"] == "rabbitmq" ~}}
-            builder.UseSetting("Messaging:Queue", "unused");
-{{~ else if project["backend.topology"] == "services" && project["backend.bus.transport"] == "azure-service-bus" ~}}
-            builder.UseSetting("Messaging:Subscription", "unused");
-{{~ else if project["backend.topology"] == "services" && project["backend.bus.transport"] == "kafka" ~}}
-            builder.UseSetting("Messaging:ConsumerGroup", "unused");
-{{~ end ~}}
-{{~ if project["backend.auth"] != "none" ~}}
-            {{ unstarted_host_settings }}
-{{~ end ~}}
-            builder.ConfigureServices(services => services.RemoveAll<IHostedService>());
-        }
-    }
 }

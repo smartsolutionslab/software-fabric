@@ -3,23 +3,36 @@ files:
   - { template: templates/Messaging.cs.sbn, target: src/Host/Wiring/Messaging.cs }
   - { template: templates/ModuleUnitOfWorkBase.cs.sbn, target: src/BuildingBlocks/Messaging/ModuleUnitOfWork.cs }
   - { template: templates/UnitOfWorkRegistration.cs.sbn, target: src/BuildingBlocks/Messaging/Wiring/UnitOfWorkRegistration.cs }
-  - { template: templates/ModuleUnitOfWork.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Infrastructure/{{ module.namespace }}UnitOfWork.cs", per-module: true }
+  - { template: templates/ModuleUnitOfWork.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Infrastructure/{{ module.namespace }}UnitOfWork.cs", per-module: true, when: '!(object.has_key(module.values, "module.event-store") && module.values["module.event-store"] == "marten")' }
   - { template: templates/ConsumersHandleIntegrationEvents.cs.sbn, target: tests/Architecture.Tests/Rules/ConsumersHandleIntegrationEvents.cs }
   # With services, the edge is on the broker, without a database, only when a realtime option sends it browser events (ADR-0017).
+  # The committed handler code outside development (#925): written, and checked in CI, by this script.
+  - { template: templates/codegen.sh.sbn, target: .github/scripts/codegen.sh }
   - { template: templates/EdgeMessaging.cs.sbn, target: src/Edge/Wiring/EdgeMessaging.cs, when: 'project["backend.topology"] == "services" && (project["frontend.realtime"] == "signalr" || project["frontend.realtime"] == "sse")' }
 declares-slots:
   - { slot: messaging.wolverine-options, description: "Statements on WolverineOptions options in src/Host/Wiring/Messaging.cs, after the consumers' discovery, each indented twelve spaces; IReadOnlyList<IModule> modules is in scope. Rendered only with a contribution." }
 slots:
   - { slot: dotnet.package-versions, template: templates/package-versions.sbn }
+  # Wolverine's handler code, which codegen.sh writes (#925): the style rules leave it as written.
+  - { slot: tests.architecture.generated-folders, template: templates/architecture-generated-folders.sbn }
   - { slot: buildingblocks.packages, template: templates/buildingblocks-packages.sbn }
   - { slot: host.packages, template: templates/host-packages.sbn }
   - { slot: host.services, template: templates/host-services.sbn, order: 20 }
+  # Wolverine's command line (codegen write), which runs the host when given no command.
+  - { slot: host.run, template: templates/host-run.sbn }
+  - { slot: ci.backend-steps, template: templates/ci-step.sbn, order: 7 }
+  - { slot: readme.first-steps, template: templates/first-steps.sbn }
   - { slot: modules.infrastructure, template: templates/module-infrastructure.sbn, order: 20 }
+  # A unit of work takes Wolverine's outbox by constructor (ADR-0028), so a module's test registers Wolverine beside the module.
+  - { slot: tests.module-host-services, template: templates/module-host-services.sbn }
   # edge.* is declared only by the services topology; the contribution renders only with a realtime option.
   - { slot: edge.services, template: templates/edge-services.sbn, order: 20, optional: true }
+  - { slot: edge.packages, template: templates/edge-packages.sbn, optional: true }
+  - { slot: edge.run, template: templates/edge-run.sbn, optional: true }
 agents:
   agents-md: docs/agents.md
 adr: docs/adr.md
 gates:
   - { kind: architecture-test, describes: "Every consumer handles integration events and nothing else.", file: templates/ConsumersHandleIntegrationEvents.cs.sbn }
+  - { kind: ci-step, describes: "Wolverine's handler code, which the hosts run outside development (TypeLoadMode.Static), is committed and current: .github/scripts/codegen.sh --verify-no-changes writes it again for every host that runs Wolverine and fails when that changes anything." }
   - { kind: ci-step, describes: "An integration event published by one module reaches a consumer in another; checked by the integration tests of the aspire-fixture pack against the running stack." }

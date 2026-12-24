@@ -36,7 +36,11 @@ public sealed class AzureServiceBusTests
 
                 builder.ExecutionContext.IsPublishMode.ShouldBeTrue();
                 var host = builder.Resources.Single(resource => resource.Name == "host");
-                var environment = new EnvironmentCallbackContext(builder.ExecutionContext, host, [], TestContext.Current.CancellationToken);
+                var environment = new EnvironmentCallbackContext(
+                    builder.ExecutionContext,
+                    host,
+                    [],
+                    TestContext.Current.CancellationToken);
                 foreach (var callback in host.Annotations.OfType<EnvironmentCallbackAnnotation>())
                 {
                     await callback.Callback(environment);
@@ -63,7 +67,7 @@ public sealed class AzureServiceBusTests
 
         var versions = File.ReadAllText(Path.Combine(project.ProjectDirectory, "Directory.Packages.props"));
         versions.ShouldContain("<PackageVersion Include=\"Aspire.Hosting.Azure.ServiceBus\" Version=\"17.0.1\" />");
-        versions.ShouldContain("<PackageVersion Include=\"WolverineFx.AzureServiceBus\" Version=\"6.64.0\" />");
+        versions.ShouldContain("<PackageVersion Include=\"WolverineFx.AzureServiceBus\" Version=\"7.2.0\" />");
 
         var messaging = File.ReadAllText(Path.Combine(project.ProjectDirectory, "src", "Host", "Wiring", "Messaging.cs"));
         messaging.ShouldContain("UseAzureServiceBus(");

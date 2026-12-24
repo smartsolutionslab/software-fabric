@@ -1,0 +1,17 @@
+namespace {{ namespace }}.Settings.Tests;
+
+/// <summary>
+/// A type the binder builds through its one public constructor, whose argument has a default: its private parameterless
+/// constructor is not one the binder uses.
+/// </summary>
+public sealed class Beacon(int interval = 30)
+{
+    private Beacon()
+        : this(30)
+    {
+    }
+
+    public int Interval { get; } = interval;
+
+    public string Name { get; set; } = string.Empty;
+}

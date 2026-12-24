@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace {{ namespace }}.BuildingBlocks.DomainEvents;
 
@@ -19,8 +20,13 @@ namespace {{ namespace }}.BuildingBlocks.DomainEvents;
 /// transaction it did not begin or that has application savepoints) fails before saving.
 /// One instance per context instance: it keeps that context's pending events.
 /// </summary>
-public sealed partial class DomainEventDispatch(IServiceProvider services) : ISaveChangesInterceptor, IDbTransactionInterceptor
+[ResolvesAtRunTime("a reaction's type is known only by the event raised, and each reaction runs in a scope of its own")]
+public sealed partial class DomainEventDispatch : ISaveChangesInterceptor, IDbTransactionInterceptor
 {
+    // None for a context built without the application (dotnet ef): it has no reactions to run and refuses such a save.
+    private readonly IServiceScopeFactory? scopes;
+    private readonly ILogger<DomainEventDispatch> logger;
+    private readonly List<DomainEventReactionRegistration> registrations;
     private readonly List<Saving> saving = [];
     private readonly List<Pending> pending = [];
     private DbTransaction? pendingFor;
@@ -28,21 +34,54 @@ public sealed partial class DomainEventDispatch(IServiceProvider services) : ISa
     private DbTransaction? withSavepoints;
     private bool insideSave;
 
-    public InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
+    public DomainEventDispatch(
+        IServiceScopeFactory scopes,
+        ILogger<DomainEventDispatch> logger,
+        IEnumerable<DomainEventReactionRegistration> registrations)
+    {
+        {{ not_null "scopes" }}
+        {{ not_null "logger" }}
+        {{ not_null "registrations" }}
+
+        this.scopes = scopes;
+        this.logger = logger;
+        this.registrations = [.. registrations];
+    }
+
+    private DomainEventDispatch()
+    {
+        logger = NullLogger<DomainEventDispatch>.Instance;
+        registrations = [];
+    }
+
+    /// <summary>
+    /// For a context built without the application, as <c>dotnet ef</c> builds one: it builds its model and writes
+    /// migrations, and a save with domain events is refused, since nothing could run their reactions.
+    /// </summary>
+    public static DomainEventDispatch ForDesignTime() => new();
+
+    public InterceptionResult<int> SavingChanges(
+        DbContextEventData eventData,
+        InterceptionResult<int> result)
     {
         {{ not_null "eventData" }}
-        Collect(eventData.Context!, isAsync: false);
+        Collect(ContextOf(eventData), isAsync: false);
         return result;
     }
 
-    public ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+    public ValueTask<InterceptionResult<int>> SavingChangesAsync(
+        DbContextEventData eventData,
+        InterceptionResult<int> result,
+        CancellationToken cancellationToken = default)
     {
         {{ not_null "eventData" }}
-        Collect(eventData.Context!, isAsync: true);
+        Collect(ContextOf(eventData), isAsync: true);
         return ValueTask.FromResult(result);
     }
 
-    public int SavedChanges(SaveChangesCompletedEventData eventData, int result)
+    public int SavedChanges(
+        SaveChangesCompletedEventData eventData,
+        int result)
     {
         // A synchronous save with events never gets here: Collect refused it.
         insideSave = false;
@@ -50,17 +89,22 @@ public sealed partial class DomainEventDispatch(IServiceProvider services) : ISa
         return result;
     }
 
-    public async ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result, CancellationToken cancellationToken = default)
+    public async ValueTask<int> SavedChangesAsync(
+        SaveChangesCompletedEventData eventData,
+        int result,
+        CancellationToken cancellationToken = default)
     {
         {{ not_null "eventData" }}
         insideSave = false;
-        await DeliverAsync(Saved(eventData.Context!), cancellationToken);
+        await DeliverAsync(Saved(ContextOf(eventData)), cancellationToken);
         return result;
     }
 
     public void SaveChangesFailed(DbContextErrorEventData eventData) => Forget();
 
-    public Task SaveChangesFailedAsync(DbContextErrorEventData eventData, CancellationToken cancellationToken = default)
+    public Task SaveChangesFailedAsync(
+        DbContextErrorEventData eventData,
+        CancellationToken cancellationToken = default)
     {
         Forget();
         return Task.CompletedTask;
@@ -68,37 +112,56 @@ public sealed partial class DomainEventDispatch(IServiceProvider services) : ISa
 
     public void SaveChangesCanceled(DbContextEventData eventData) => Forget();
 
-    public Task SaveChangesCanceledAsync(DbContextEventData eventData, CancellationToken cancellationToken = default)
+    public Task SaveChangesCanceledAsync(
+        DbContextEventData eventData,
+        CancellationToken cancellationToken = default)
     {
         Forget();
         return Task.CompletedTask;
     }
 
-    public DbTransaction TransactionStarted(DbConnection connection, TransactionEndEventData eventData, DbTransaction result)
+    public DbTransaction TransactionStarted(
+        DbConnection connection,
+        TransactionEndEventData eventData,
+        DbTransaction result)
     {
         Begin(null);
         return result;
     }
 
-    public ValueTask<DbTransaction> TransactionStartedAsync(DbConnection connection, TransactionEndEventData eventData, DbTransaction result, CancellationToken cancellationToken = default)
+    public ValueTask<DbTransaction> TransactionStartedAsync(
+        DbConnection connection,
+        TransactionEndEventData eventData,
+        DbTransaction result,
+        CancellationToken cancellationToken = default)
     {
         Begin(null);
         return ValueTask.FromResult(result);
     }
 
-    public DbTransaction TransactionUsed(DbConnection connection, TransactionEventData eventData, DbTransaction result)
+    public DbTransaction TransactionUsed(
+        DbConnection connection,
+        TransactionEventData eventData,
+        DbTransaction result)
     {
         Begin(result);
         return result;
     }
 
-    public ValueTask<DbTransaction> TransactionUsedAsync(DbConnection connection, TransactionEventData eventData, DbTransaction result, CancellationToken cancellationToken = default)
+    public ValueTask<DbTransaction> TransactionUsedAsync(
+        DbConnection connection,
+        TransactionEventData eventData,
+        DbTransaction result,
+        CancellationToken cancellationToken = default)
     {
         Begin(result);
         return ValueTask.FromResult(result);
     }
 
-    public InterceptionResult TransactionCommitting(DbTransaction transaction, TransactionEventData eventData, InterceptionResult result)
+    public InterceptionResult TransactionCommitting(
+        DbTransaction transaction,
+        TransactionEventData eventData,
+        InterceptionResult result)
     {
         if (transaction == pendingFor && pending.Count > 0)
         {
@@ -108,53 +171,74 @@ public sealed partial class DomainEventDispatch(IServiceProvider services) : ISa
         return result;
     }
 
-    public async Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+    public async Task TransactionCommittedAsync(
+        DbTransaction transaction,
+        TransactionEndEventData eventData,
+        CancellationToken cancellationToken = default)
     {
-        if (transaction != pendingFor)
-        {
-            return;
-        }
+        if (transaction != pendingFor) return;
 
         List<Pending> committed = [.. pending];
         ClearPending();
-        foreach (var retained in committed.Where(item => item.RetainedBy is not null).GroupBy(item => item.RetainedBy!))
+        foreach (var retained in committed.GroupBy(item => item.RetainedBy))
         {
-            retained.Key.RemoveDomainEvents([.. retained.Select(item => item.Event)]);
+            if (retained.Key is not { } aggregate) continue;
+
+            aggregate.RemoveDomainEvents([.. retained.Select(item => item.Event)]);
         }
 
         await DeliverAsync([.. committed.Select(item => item.Event)], cancellationToken);
     }
 
-    public void TransactionRolledBack(DbTransaction transaction, TransactionEndEventData eventData) => Abandon(transaction);
+    public void TransactionRolledBack(
+        DbTransaction transaction,
+        TransactionEndEventData eventData) => Abandon(transaction);
 
-    public Task TransactionRolledBackAsync(DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+    public Task TransactionRolledBackAsync(
+        DbTransaction transaction,
+        TransactionEndEventData eventData,
+        CancellationToken cancellationToken = default)
     {
         Abandon(transaction);
         return Task.CompletedTask;
     }
 
-    public void TransactionFailed(DbTransaction transaction, TransactionErrorEventData eventData) => Abandon(transaction);
+    public void TransactionFailed(
+        DbTransaction transaction,
+        TransactionErrorEventData eventData) => Abandon(transaction);
 
-    public Task TransactionFailedAsync(DbTransaction transaction, TransactionErrorEventData eventData, CancellationToken cancellationToken = default)
+    public Task TransactionFailedAsync(
+        DbTransaction transaction,
+        TransactionErrorEventData eventData,
+        CancellationToken cancellationToken = default)
     {
         Abandon(transaction);
         return Task.CompletedTask;
     }
 
-    public InterceptionResult CreatingSavepoint(DbTransaction transaction, TransactionEventData eventData, InterceptionResult result)
+    public InterceptionResult CreatingSavepoint(
+        DbTransaction transaction,
+        TransactionEventData eventData,
+        InterceptionResult result)
     {
         Savepoint(transaction);
         return result;
     }
 
-    public ValueTask<InterceptionResult> CreatingSavepointAsync(DbTransaction transaction, TransactionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
+    public ValueTask<InterceptionResult> CreatingSavepointAsync(
+        DbTransaction transaction,
+        TransactionEventData eventData,
+        InterceptionResult result,
+        CancellationToken cancellationToken = default)
     {
         Savepoint(transaction);
         return ValueTask.FromResult(result);
     }
 
     /// <summary>Takes note of the events about to be saved; refuses the save when their delivery could not follow the commit.</summary>
-    private void Collect(DbContext context, bool isAsync)
+    private void Collect(
+        DbContext context,
+        bool isAsync)
     {
         var transaction = context.Database.CurrentTransaction?.GetDbTransaction();
         if (pendingFor is not null && pendingFor != transaction)
@@ -166,7 +250,9 @@ public sealed partial class DomainEventDispatch(IServiceProvider services) : ISa
         saving.Clear();
         foreach (var entry in context.ChangeTracker.Entries<IHasDomainEvents>())
         {
-            IDomainEvent[] events = [.. entry.Entity.DomainEvents.Where(domainEvent => !pending.Any(item => ReferenceEquals(item.Event, domainEvent)))];
+            IDomainEvent[] events = [.. entry.Entity.DomainEvents.Where(domainEvent => !pending.Any(item => ReferenceEquals(
+                item.Event,
+                domainEvent)))];
             if (events.Length > 0)
             {
                 saving.Add(new Saving(entry, events));
@@ -183,7 +269,10 @@ public sealed partial class DomainEventDispatch(IServiceProvider services) : ISa
         insideSave = true;
     }
 
-    private string? Refusal(DbContext context, DbTransaction? transaction, bool isAsync)
+    private string? Refusal(
+        DbContext context,
+        DbTransaction? transaction,
+        bool isAsync)
     {
         var name = context.GetType().Name;
         if (!isAsync)
@@ -191,9 +280,9 @@ public sealed partial class DomainEventDispatch(IServiceProvider services) : ISa
             return $"{name} has domain events to dispatch; save with SaveChangesAsync: reactions are asynchronous.";
         }
 
-        if (services.GetService(typeof(IServiceScopeFactory)) is null || services.GetService(typeof(ILogger<DomainEventDispatch>)) is null)
+        if (scopes is null)
         {
-            return $"{name} was created without the application's services (or without logging), so it cannot run the reactions of its domain events or report their failures.";
+            return $"{name} was created without the application's services (by its design-time factory), so it cannot run the reactions of its domain events or report their failures.";
         }
 
         if (System.Transactions.Transaction.Current is not null)
@@ -210,6 +299,9 @@ public sealed partial class DomainEventDispatch(IServiceProvider services) : ISa
             ? $"{name} has domain events to dispatch in a transaction with savepoints; a rollback to one would undo changes whose events were already pending. Save the events outside savepoints."
             : null;
     }
+
+    private static DbContext ContextOf(DbContextEventData eventData) =>
+        eventData.Context ?? throw new InvalidOperationException("A save without a DbContext raises no domain events.");
 
     /// <summary>The events of a successful save: delivered now without a transaction, pending its commit within one.</summary>
     private List<IDomainEvent> Saved(DbContext context)
@@ -236,7 +328,9 @@ public sealed partial class DomainEventDispatch(IServiceProvider services) : ISa
             else
             {
                 pendingFor = transaction;
-                pending.AddRange(events.Select(domainEvent => new Pending(accepted ? null : entry.Entity, domainEvent)));
+                pending.AddRange(events.Select(domainEvent => new Pending(
+                    accepted ? null : entry.Entity,
+                    domainEvent)));
             }
         }
 
@@ -245,29 +339,14 @@ public sealed partial class DomainEventDispatch(IServiceProvider services) : ISa
 
     /// <summary>
     /// Runs after the caller's changes are committed, while the caller's own work after the commit (accepting changes,
-    /// flushing an outbox) has yet to run. So nothing here throws into the caller: every failure is logged. The logger
-    /// is resolvable, because a save without one was refused.
+    /// flushing an outbox) has yet to run. So nothing here throws into the caller: every failure is logged.
     /// </summary>
-    private async Task DeliverAsync(List<IDomainEvent> events, CancellationToken cancellationToken)
+    private async Task DeliverAsync(
+        List<IDomainEvent> events,
+        CancellationToken cancellationToken)
     {
-        if (events.Count == 0)
-        {
-            return;
-        }
-
-        var logger = services.GetRequiredService<ILogger<DomainEventDispatch>>();
-        List<DomainEventReactionRegistration> registrations;
-        IServiceScopeFactory scopes;
-        try
-        {
-            registrations = [.. services.GetServices<DomainEventReactionRegistration>()];
-            scopes = services.GetRequiredService<IServiceScopeFactory>();
-        }
-        catch (Exception exception)
-        {
-            DispatchFailed(logger, exception, events.Count);
-            return;
-        }
+        // A save with events was refused without the application's services, so there is a scope factory here.
+        if (events.Count == 0 || scopes is null) return;
 
         for (var index = 0; index < events.Count; index++)
         {
@@ -286,14 +365,27 @@ public sealed partial class DomainEventDispatch(IServiceProvider services) : ISa
     }
 
     /// <summary>One reaction, from creating its scope to disposing it, with every failure on the way logged.</summary>
-    private static async Task ReactAsync(IServiceScopeFactory scopes, DomainEventReactionRegistration registration, IDomainEvent domainEvent, ILogger logger, CancellationToken cancellationToken)
+    private static async Task ReactAsync(
+        IServiceScopeFactory scopes,
+        DomainEventReactionRegistration registration,
+        IDomainEvent domainEvent,
+        ILogger logger,
+        CancellationToken cancellationToken)
     {
         try
         {
             await using var scope = scopes.CreateAsyncScope();
             var reaction = scope.ServiceProvider.GetRequiredService(registration.Reaction);
-            var react = typeof(IDomainEventReaction<>).MakeGenericType(registration.Event).GetMethod(nameof(IDomainEventReaction<IDomainEvent>.ReactAsync))!;
-            await (Task)react.Invoke(reaction, BindingFlags.DoNotWrapExceptions, null, [domainEvent, cancellationToken], null)!;
+            var react = typeof(IDomainEventReaction<>).MakeGenericType(registration.Event).GetMethod(nameof(IDomainEventReaction<IDomainEvent>.ReactAsync))
+                ?? throw new InvalidOperationException($"{registration.Reaction} has no ReactAsync.");
+            var reacting = react.Invoke(
+                reaction,
+                BindingFlags.DoNotWrapExceptions,
+                null,
+                [domainEvent, cancellationToken],
+                null) as Task
+                ?? throw new InvalidOperationException($"{registration.Reaction} returned no task.");
+            await reacting;
         }
         catch (Exception exception)
         {
@@ -301,14 +393,18 @@ public sealed partial class DomainEventDispatch(IServiceProvider services) : ISa
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "Dispatching domain events failed before any reaction ran; {Count} committed events were not delivered.")]
-    private static partial void DispatchFailed(ILogger logger, Exception exception, int count);
-
     [LoggerMessage(Level = LogLevel.Error, Message = "The domain-event reaction {Reaction} failed on {DomainEvent}; the changes that raised the event are committed, and nothing retries the reaction.")]
-    private static partial void ReactionFailed(ILogger logger, Exception exception, string? reaction, string domainEvent);
+    private static partial void ReactionFailed(
+        ILogger logger,
+        Exception exception,
+        string? reaction,
+        string domainEvent);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Dispatching domain events was canceled at {DomainEvent}; {Remaining} committed events were not delivered to all their reactions.")]
-    private static partial void DispatchCanceled(ILogger logger, int remaining, string domainEvent);
+    private static partial void DispatchCanceled(
+        ILogger logger,
+        int remaining,
+        string domainEvent);
 
     private void Begin(DbTransaction? notBegunByThisContext)
     {
@@ -328,10 +424,7 @@ public sealed partial class DomainEventDispatch(IServiceProvider services) : ISa
     private void Savepoint(DbTransaction transaction)
     {
         // EF Core's own savepoint inside SaveChanges guards that one save; only the application's are a problem.
-        if (insideSave)
-        {
-            return;
-        }
+        if (insideSave) return;
 
         if (transaction == pendingFor && pending.Count > 0)
         {
@@ -353,8 +446,12 @@ public sealed partial class DomainEventDispatch(IServiceProvider services) : ISa
         pendingFor = null;
     }
 
-    private sealed record Saving(EntityEntry<IHasDomainEvents> Entry, IDomainEvent[] Events);
+    private sealed record Saving(
+        EntityEntry<IHasDomainEvents> Entry,
+        IDomainEvent[] Events);
 
     /// <summary>An event saved in the open transaction; RetainedBy is its aggregate while the save did not accept the changes.</summary>
-    private sealed record Pending(IHasDomainEvents? RetainedBy, IDomainEvent Event);
+    private sealed record Pending(
+        IHasDomainEvents? RetainedBy,
+        IDomainEvent Event);
 }

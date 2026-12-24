@@ -1,0 +1,1 @@
+            DomainEvents: {{ namespace }}.BuildingBlocks.DomainEvents.DomainEventDispatch.ForDesignTime()

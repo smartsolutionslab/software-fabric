@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace {{ namespace }}.Kernel;
@@ -12,11 +13,17 @@ public readonly struct Result<TValue, TError> : Result<TValue, TError>.IUnionMem
     where TValue : notnull
     where TError : notnull
 {
+    // Only one of the two is set, which isSuccess says; the other holds its default and is never read.
+    [AllowNull]
     private readonly TValue value;
+    [AllowNull]
     private readonly TError error;
     private readonly bool isSuccess;
 
-    private Result(TValue value, TError error, bool isSuccess)
+    private Result(
+        [AllowNull] TValue value,
+        [AllowNull] TError error,
+        bool isSuccess)
     {
         this.value = value;
         this.error = error;
@@ -70,12 +77,14 @@ public readonly struct Result<TValue, TError> : Result<TValue, TError>.IUnionMem
     public static implicit operator Result<TValue, TError>(FailureOutcome<TError> outcome) => Failure(outcome.Error);
 
 #pragma warning disable CA1000 // Static factories on the generic type: Result<InvoiceDto, ApiError>.Success(dto) where no return type infers it.
-    public static Result<TValue, TError> Success(TValue value) => new(value, default!, isSuccess: true);
+    public static Result<TValue, TError> Success(TValue value) => new(value, default, isSuccess: true);
 
-    public static Result<TValue, TError> Failure(TError error) => new(default!, error, isSuccess: false);
+    public static Result<TValue, TError> Failure(TError error) => new(default, error, isSuccess: false);
 #pragma warning restore CA1000
 
-    public TOut Match<TOut>(Func<TValue, TOut> onSuccess, Func<TError, TOut> onFailure)
+    public TOut Match<TOut>(
+        Func<TValue, TOut> onSuccess,
+        Func<TError, TOut> onFailure)
     {
         {{ not_null "onSuccess" }}
         {{ not_null "onFailure" }}

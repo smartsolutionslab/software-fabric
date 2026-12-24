@@ -1,5 +1,6 @@
 using System.Reflection;
 using {{ namespace }}.BuildingBlocks.EventSourcing;
+using {{ namespace }}.BuildingBlocks.Persistence;
 using JasperFx;
 using JasperFx.Events.Projections;
 using Marten;
@@ -23,17 +24,26 @@ public sealed class ModuleEventStore
     private readonly IReadOnlyList<Type> domainEvents;
     private readonly IReadOnlyList<Type> projections;
 
-    private ModuleEventStore(string schema, IReadOnlyList<Type> adapters, IReadOnlyList<Type> domainEvents, IReadOnlyList<Type> projections)
+    private ModuleEventStore(
+        string schema,
+        Type store,
+        IReadOnlyList<Type> adapters,
+        IReadOnlyList<Type> domainEvents,
+        IReadOnlyList<Type> projections)
     {
         this.schema = schema;
+        Store = store;
         Adapters = adapters;
         this.domainEvents = domainEvents;
         this.projections = projections;
     }
 
+    /// <summary>The module's own store type, I&lt;Module&gt;EventStore in its Infrastructure project, which the host registers the store under.</summary>
+    public Type Store { get; }
+
     /// <summary>
-    /// The module's classes over its store: those with a constructor taking an <see cref="IDocumentStore"/>, whatever
-    /// else it takes (the container supplies the rest).
+    /// The module's classes over its store: those with a constructor taking its store (I&lt;Module&gt;EventStore or an
+    /// <see cref="IDocumentStore"/>), whatever else it takes (the container supplies the rest).
     /// </summary>
     public IReadOnlyList<Type> Adapters { get; }
 
@@ -45,18 +55,28 @@ public sealed class ModuleEventStore
         var types = infrastructure.GetTypes();
         var adapters = types
             .Where(type => type is { IsClass: true, IsAbstract: false }
-                && type.GetConstructors().Any(constructor => constructor.GetParameters().Any(parameter => parameter.ParameterType == typeof(IDocumentStore))))
+                && type.GetConstructors().Any(constructor => constructor.GetParameters().Any(parameter => typeof(IDocumentStore).IsAssignableFrom(parameter.ParameterType))))
             .ToList();
-        if (adapters.Count == 0)
+        if (adapters.Count == 0) return null;
+
+        // Its saves would bypass the unit of work's transaction: no commit reads what it stores or stages.
+        var bypassing = adapters.FirstOrDefault(adapter => typeof(IAggregateStore).IsAssignableFrom(adapter)
+            && !typeof(IMartenAggregateStore).IsAssignableFrom(adapter));
+        if (bypassing is not null)
         {
-            return null;
+            throw new InvalidOperationException(
+                $"{bypassing.Name} implements IAggregateStore over the module's Marten store without deriving from MartenAggregateStore: its saves would not commit with the module's unit of work. Derive it from MartenAggregateStore<TStore>.");
         }
 
         // <Namespace>.Modules.<Module>.Infrastructure: the module's Domain assembly follows from the name.
-        var name = infrastructure.GetName().Name!;
+        var name = infrastructure.GetName().Name ?? throw new InvalidOperationException($"{infrastructure} has no name.");
+        var store = types.SingleOrDefault(type => type.IsInterface && typeof(IDocumentStore).IsAssignableFrom(type))
+            ?? throw new InvalidOperationException($"{name} has no interface deriving from IDocumentStore (I<Module>EventStore) to register the module's store under.");
         var domain = Assembly.Load(name[..name.LastIndexOf('.')] + ".Domain");
         var schema = adapters
-            .Select(adapter => adapter.GetField(SchemaConstant, BindingFlags.Public | BindingFlags.Static)?.GetRawConstantValue())
+            .Select(adapter => adapter.GetField(
+                SchemaConstant,
+                BindingFlags.Public | BindingFlags.Static)?.GetRawConstantValue())
             .OfType<string>()
             .FirstOrDefault()
             ?? throw new InvalidOperationException($"{name} has no adapter declaring the module's schema ({SchemaConstant}).");
@@ -67,7 +87,7 @@ public sealed class ModuleEventStore
             .Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IProjectionSource<IDocumentOperations, IQuerySession>).IsAssignableFrom(type))
             .ToList();
 
-        return new ModuleEventStore(schema, adapters, domainEvents, projections);
+        return new ModuleEventStore(schema, store, adapters, domainEvents, projections);
     }
 
     public static string ConnectionString(IConfiguration configuration)
@@ -79,11 +99,15 @@ public sealed class ModuleEventStore
     }
 
     /// <param name="schemaChanges">AutoCreate.None in the application; the MigrationRunner passes CreateOrUpdate.</param>
-    public void Configure(StoreOptions options, string connectionString, AutoCreate schemaChanges)
+    public void Configure(
+        StoreOptions options,
+        string connectionString,
+        AutoCreate schemaChanges)
     {
         {{ not_null "options" }}
 
-        options.Connection(connectionString);
+        // The host's one data source, the pool EF Core and the rest share; the store does not own it.
+        options.Connection(DatabaseDataSource.For(connectionString));
         options.DatabaseSchemaName = schema;
         options.Events.DatabaseSchemaName = schema;
 {{~ if slots["event-store.json-converters"] == "" ~}}
@@ -98,7 +122,9 @@ public sealed class ModuleEventStore
         options.Events.AddEventTypes(domainEvents);
         foreach (var projection in projections)
         {
-            options.Projections.Add((IProjectionSource<IDocumentOperations, IQuerySession>)Activator.CreateInstance(projection)!, ProjectionLifecycle.Inline);
+            var source = Activator.CreateInstance(projection) as IProjectionSource<IDocumentOperations, IQuerySession>
+                ?? throw new InvalidOperationException($"{projection} cannot be created as a projection.");
+            options.Projections.Add(source, ProjectionLifecycle.Inline);
         }
     }
 }

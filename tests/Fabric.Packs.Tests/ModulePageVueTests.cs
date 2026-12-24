@@ -157,6 +157,7 @@ public sealed partial class ModulePageVueTests
             $"BillingPageSamples.test.{test} > a sample the server refuses is reported as a failure",
             $"BillingPageSamples.test.{test} > a blank name is refused before anything is sent",
             $"useBillingSamples.test.{test} > a created sample is in the list before the server answers and stays once it is created",
+            $"useBillingSamples.test.{test} > a sample created while the first list is on its way is in the list once both have answered",
             $"useBillingSamples.test.{test} > a sample the server refuses is taken out of the list again",
             $"BillingPage.axe.test.{test} > the Billing page has no accessibility violations axe can find",
             $"BillingPage.axe.test.{test} > the Billing page passes axe when it has nothing to show",
@@ -170,11 +171,11 @@ public sealed partial class ModulePageVueTests
 
     private static Dictionary<string, string> WithBilling(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         var files = generated.Files.ToDictionary(file => file.Path, file => file.Content);
         var record = FabricFile.Read(new StringReader(files[FabricFile.FileName]), FabricFile.FileName);
-        var addition = Generator.AddModule(Repository.Catalog, Repository.Packs.Packs, record, "billing", []);
+        var addition = Generator.AddModule(Repository.Catalog, Repository.GeneratorPacks, record, "billing", []);
         addition.Errors.ShouldBeEmpty();
         foreach (var file in addition.Created)
         {

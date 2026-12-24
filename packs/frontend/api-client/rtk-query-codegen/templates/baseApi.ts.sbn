@@ -1,4 +1,15 @@
+{{~ unauthorized = slots["web.api-unauthorized"] ~}}
+{{~ if unauthorized != "" ~}}
+import {
+  type BaseQueryFn,
+  createApi,
+  type FetchArgs,
+  fetchBaseQuery,
+  type FetchBaseQueryError,
+} from '@reduxjs/toolkit/query/react';
+{{~ else ~}}
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
+{{~ end ~}}
 {{ slots["web.api-imports"] }}
 
 /** Sets what every request carries. */
@@ -6,9 +17,34 @@ function prepareHeaders(headers: Headers) {
 {{ if slots["web.api-headers"] != "" }}{{ slots["web.api-headers"] }}
 {{ end }}  return headers;
 }
+{{~ if unauthorized != "" ~}}
+
+type BaseQuery = BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError>;
+
+/**
+ * Asks once more when the host answers 401 to a token that still looked valid here and the sign-in client renews it,
+ * and sends the user to sign in again when it cannot.
+ */
+export function withReauthorization(send: BaseQuery): BaseQuery {
+  return async (args, api, extraOptions) => {
+    let result = await send(args, api, extraOptions);
+    if (result.error?.status === 401 && (await {{ unauthorized }}.renew())) {
+      result = await send(args, api, extraOptions);
+    }
+    if (result.error?.status === 401) {
+      {{ unauthorized }}.signIn();
+    }
+    return result;
+  };
+}
+{{~ end ~}}
 
 /** The API the generated endpoints (src/api/generated.ts) are injected into; /api reaches the host. */
 export const baseApi = createApi({
+{{~ if unauthorized != "" ~}}
+  baseQuery: withReauthorization(fetchBaseQuery({ baseUrl: '/api', prepareHeaders })),
+{{~ else ~}}
   baseQuery: fetchBaseQuery({ baseUrl: '/api', prepareHeaders }),
+{{~ end ~}}
   endpoints: () => ({}),
 });

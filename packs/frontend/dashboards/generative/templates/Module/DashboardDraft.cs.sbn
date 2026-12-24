@@ -1,11 +1,19 @@
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
 {{~ func ok(type, value)
+  if union
+    ret value
+  end
   if typed
     ret "Success(" + value + ")"
   end
   ret "Result<" + type + ", ApiError>.Success(" + value + ")"
 end ~}}
 {{~ func fail(type, error)
+  if union
+    ret error
+  end
   if typed
     ret "Failure(" + error + ")"
   end
@@ -32,8 +40,13 @@ public static class DashboardDraft
 
     private static readonly IReadOnlyList<DraftWidget> Empty = [];
 
-    public static Result<IReadOnlyList<DraftWidget>, ApiError> Read(JsonElement? state)
+    public static Result<IReadOnlyList<DraftWidget>{{ api_error }}> Read(JsonElement? state)
     {
+{{~ if union ~}}
+        if (state is not { } given || given.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return Empty;
+
+        if (given.ValueKind != JsonValueKind.Object) return DashboardAgentFailures.InvalidDraft("is not an object.");
+{{~ else ~}}
         if (state is not { } given || given.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
         {
             return {{ ok "IReadOnlyList<DraftWidget>" "Empty" }};
@@ -43,8 +56,11 @@ public static class DashboardDraft
         {
             return {{ fail "IReadOnlyList<DraftWidget>" "DashboardAgentFailures.InvalidDraft(\"is not an object.\")" }};
         }
+{{~ end ~}}
 
-        if (!given.TryGetProperty("widgets", out var widgets))
+        if (!given.TryGetProperty(
+            "widgets",
+            out var widgets))
         {
             return {{ ok "IReadOnlyList<DraftWidget>" "Empty" }};
         }
@@ -78,14 +94,18 @@ public static class DashboardDraft
         + JsonSerializer.Serialize(widgets, Json);
 
     /// <summary>The property's text when it is a string of 1 to <paramref name="maximum"/> characters, not blank; otherwise empty.</summary>
-    private static string Text(JsonElement widget, string name, int maximum)
+    private static string Text(
+        JsonElement widget,
+        string name,
+        int maximum)
     {
-        if (widget.ValueKind != JsonValueKind.Object || !widget.TryGetProperty(name, out var property) || property.ValueKind != JsonValueKind.String)
+        if (widget.ValueKind != JsonValueKind.Object || !widget.TryGetProperty(
+            name,
+            out var property) || property.ValueKind != JsonValueKind.String || property.GetString() is not { } text)
         {
             return string.Empty;
         }
 
-        var text = property.GetString() ?? string.Empty;
         return string.IsNullOrWhiteSpace(text) || text.Length > maximum ? string.Empty : text;
     }
 }

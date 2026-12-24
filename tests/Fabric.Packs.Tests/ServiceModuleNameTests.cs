@@ -24,14 +24,17 @@ public sealed class ServiceModuleNameTests
             {
                 var names = ServiceHostEntryPoints.All.ToDictionary(
                     entryPoint => entryPoint.Assembly.GetName().Name!,
-                    entryPoint => (string)entryPoint.Assembly.GetType("Microsoft.AspNetCore.Builder.ServiceModule", throwOnError: true)!.GetProperty("Name")!.GetValue(null)!,
+                    entryPoint => (string)entryPoint.Assembly.GetType(
+                        "Microsoft.AspNetCore.Builder.ServiceModule",
+                        throwOnError: true)!.GetProperty("Name")!.GetValue(null)!,
                     StringComparer.Ordinal);
 
-                names.ShouldBe(new Dictionary<string, string>(StringComparer.Ordinal)
+                var expected = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     ["Shop.Services.Billing.Host"] = "billing",
                     ["Shop.Services.OrderItems.Host"] = "order-items",
-                });
+                };
+                names.ShouldBe(expected);
             }
         }
         """;
@@ -98,13 +101,13 @@ public sealed class ServiceModuleNameTests
 
     private static Dictionary<string, string> WithModules(IReadOnlyList<string> overrides, params string[] modules)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, overrides);
         generated.Errors.ShouldBeEmpty();
         var files = generated.Files.ToDictionary(file => file.Path, file => file.Content, StringComparer.Ordinal);
         foreach (var module in modules)
         {
             var record = FabricFile.Read(new StringReader(files[FabricFile.FileName]), FabricFile.FileName);
-            var addition = Generator.AddModule(Repository.Catalog, Repository.Packs.Packs, record, module, []);
+            var addition = Generator.AddModule(Repository.Catalog, Repository.GeneratorPacks, record, module, []);
             addition.Errors.ShouldBeEmpty();
             foreach (var file in addition.Created)
             {

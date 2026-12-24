@@ -1,0 +1,234 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// No assertion in a test project is skipped by a <c>?.</c> or <c>?[</c>: an assertion called on <c>me?.Name</c>, or
+/// evaluated as an argument, an index or inside an initialiser or interpolated string of what follows the conditional
+/// (<c>consume?.Invoke(...)</c>), runs nothing when the value before the conditional is null, so the test passes without
+/// having checked anything. Assert the value is not null first, or put what is read through the conditional in
+/// parentheses, so the assertion gets the null. The body of a lambda or local function handed to the skipped call is
+/// not read as skipped: it runs when it is called, not where it stands.
+/// <para>
+/// The rule reads syntax: it has the sources under <c>tests/</c>, not a compilation of every test project with its
+/// references, without which no call binds to its method. So an assertion is known by how AwesomeAssertions is spelled:
+/// every one starts with a call of a method named <c>Should</c>, on a value, through a class or an alias of one, or by
+/// its bare name where a <c>using static</c> imports it; a custom assertion fails through its assertion chain's
+/// <c>FailWith</c>, which counts as one too.
+/// </para>
+/// </summary>
+public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureRule
+{
+    private static readonly CSharpParseOptions ParseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
+
+    private const int MaximumSymbols = 8;
+
+    private static readonly string[] BranchingDirectives = ["if", "elif", "else", "endif"];
+
+    private static readonly string[] Conditions = ["if", "elif"];
+
+    public string Description => "No assertion in a test project is reached through ?., which skips it when the value is null.";
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        var root = Repository.Root;
+        return SourceFiles(root).SelectMany(path => Violations(
+            path,
+            File.ReadAllText(Path.Combine(root, path)))).ToList();
+    }
+
+    /// <summary>The violations in one source file; <paramref name="path"/> is relative to the repository root.</summary>
+    public static IEnumerable<string> Violations(
+        string path,
+        string source)
+    {
+        return Readings(source)
+            .SelectMany(reading => Violations(
+                path,
+                reading.Tree,
+                reading.FirstLine))
+            .Distinct()
+            .ToList();
+    }
+
+    private static IEnumerable<string> Violations(
+        string path,
+        SyntaxTree tree,
+        int firstLine)
+    {
+        var text = tree.GetText();
+        foreach (var invocation in tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>())
+        {
+            if (Assertion(invocation) is not { } assertion) continue;
+
+            if (FollowsAnAssertion(invocation) || !IsSkippedByANullConditional(invocation)) continue;
+
+            var line = firstLine + text.Lines.GetLineFromPosition(assertion.Position).LineNumber + 1;
+            yield return $"{path}:{line}: {assertion.Name} is reached through ?. and is skipped when the value before " +
+                "it is null. Assert that value is not null first, or put what is read through ?. in parentheses.";
+        }
+    }
+
+    /// <summary>Where an invocation names an assertion and what it calls, when it calls one.</summary>
+    private static (int Position, string Name)? Assertion(InvocationExpressionSyntax invocation)
+    {
+        switch (invocation.Expression)
+        {
+            case MemberAccessExpressionSyntax access when IsAssertion(access.Name):
+                return (access.Name.SpanStart, access.Name.Identifier.ValueText);
+            case MemberBindingExpressionSyntax binding when IsAssertion(binding.Name):
+                return (binding.Name.SpanStart, binding.Name.Identifier.ValueText);
+            case SimpleNameSyntax name when IsAssertion(name):
+                return (name.SpanStart, name.Identifier.ValueText);
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// Every assertion of the library starts with <c>Should</c>, whichever class or alias it is called through; a custom
+    /// one fails through its assertion chain's <c>FailWith</c>.
+    /// </summary>
+    private static bool IsAssertion(SimpleNameSyntax name) =>
+        name.Identifier.ValueText is "Should" or "FailWith";
+
+    /// <summary>
+    /// The source as every build may compile it: parsed once for each combination of the preprocessor symbols its
+    /// <c>#if</c> and <c>#elif</c> lines test, defined or not. Each reading is the whole file with one branch of every
+    /// chain active, so a statement keeps what stands before and after its <c>#if</c>, and a line keeps its number. A
+    /// file that tests more than <see cref="MaximumSymbols"/> symbols would take more than 256 parses: it is read with
+    /// none of them defined, all, each alone and all but each, and besides branch by branch and with all branches
+    /// together, which may still miss a combination.
+    /// </summary>
+    private static IEnumerable<(SyntaxTree Tree, int FirstLine)> Readings(string source)
+    {
+        var symbols = TestedSymbols(source);
+        if (symbols.Count <= MaximumSymbols)
+        {
+            return Enumerable.Range(0, 1 << symbols.Count)
+                .Select(combination => symbols.Where((_, index) => (combination & (1 << index)) != 0))
+                .Select(defined => (Parsed(source, defined), 0));
+        }
+
+        IEnumerable<IEnumerable<string>> some =
+        [
+            [],
+            symbols,
+            .. symbols.Select(symbol => symbols.Where(other => other == symbol)),
+            .. symbols.Select(symbol => symbols.Where(other => other != symbol)),
+        ];
+        return some.Select(defined => (Parsed(source, defined), 0))
+            .Concat(Branches(source, 0))
+            .Append((Parsed(AllBranches(source), []), 0));
+    }
+
+    private static SyntaxTree Parsed(
+        string source,
+        IEnumerable<string> defined) =>
+        CSharpSyntaxTree.ParseText(source, ParseOptions.WithPreprocessorSymbols(defined));
+
+    /// <summary>The symbols the source's <c>#if</c> and <c>#elif</c> lines name, in any branch.</summary>
+    private static List<string> TestedSymbols(string source) =>
+        source.Split('\n')
+            .Select(line => line.TrimStart())
+            .Where(line => line.StartsWith('#'))
+            .Select(line => line[1..].TrimStart())
+            .Where(directive => Conditions.Any(condition => directive.StartsWith(condition, StringComparison.Ordinal)))
+            .SelectMany(directive => SyntaxFactory.ParseTokens(directive).Skip(1))
+            .Where(token => token.IsKind(SyntaxKind.IdentifierToken))
+            .Select(token => token.ValueText)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+    /// <summary>Every branch the parse leaves disabled, parsed in turn, with the line it starts on.</summary>
+    private static IEnumerable<(SyntaxTree Tree, int FirstLine)> Branches(
+        string source,
+        int firstLine)
+    {
+        var tree = CSharpSyntaxTree.ParseText(source, ParseOptions);
+        return tree.GetRoot()
+            .DescendantTrivia()
+            .Where(trivia => trivia.IsKind(SyntaxKind.DisabledTextTrivia))
+            .SelectMany(trivia => Branches(
+                trivia.ToFullString(),
+                firstLine + trivia.GetLocation().GetLineSpan().StartLinePosition.Line))
+            .Prepend((tree, firstLine));
+    }
+
+    /// <summary>The source without its branching directives, line for line.</summary>
+    private static string AllBranches(string source) =>
+        string.Join('\n', source.Split('\n').Select(line => IsABranchingDirective(line) ? string.Empty : line));
+
+    private static bool IsABranchingDirective(string line)
+    {
+        var directive = line.TrimStart();
+        if (!directive.StartsWith('#')) return false;
+
+        var name = directive[1..].TrimStart();
+        return BranchingDirectives.Any(branching => name.StartsWith(branching, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Whether a <c>?.</c> or <c>?[</c> stands before the invocation and skips it: the invocation is part of what follows
+    /// the conditional, as what is called, an argument of it, an index, or anything nested in those. A lambda or local
+    /// function between the two ends the search: its body runs when it is called.
+    /// </summary>
+    private static bool IsSkippedByANullConditional(InvocationExpressionSyntax invocation)
+    {
+        for (SyntaxNode node = invocation; node.Parent is { } parent; node = parent)
+        {
+            if (parent is ConditionalAccessExpressionSyntax conditional && conditional.WhenNotNull == node) return true;
+
+            if (parent is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or MemberDeclarationSyntax)
+            {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether the invocation is called on the result of another assertion, which names the chain already.
+    /// </summary>
+    private static bool FollowsAnAssertion(InvocationExpressionSyntax invocation)
+    {
+        var receiver = invocation.Expression;
+        while (true)
+        {
+            switch (receiver)
+            {
+                case MemberAccessExpressionSyntax access:
+                    receiver = access.Expression;
+                    break;
+                case ElementAccessExpressionSyntax element:
+                    receiver = element.Expression;
+                    break;
+                case PostfixUnaryExpressionSyntax suppression when suppression.IsKind(SyntaxKind.SuppressNullableWarningExpression):
+                    receiver = suppression.Operand;
+                    break;
+                case InvocationExpressionSyntax call when Assertion(call) is null:
+                    receiver = call.Expression;
+                    break;
+                case InvocationExpressionSyntax:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+    }
+
+    private static IEnumerable<string> SourceFiles(string root) =>
+        Directory.EnumerateFiles(
+                Path.Combine(root, "tests"),
+                "*.cs",
+                SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
+            .Where(path => !path.Contains("/bin/", StringComparison.Ordinal)
+                && !path.Contains("/obj/", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal);
+}

@@ -6,11 +6,45 @@ namespace Fabric.Packs.Tests;
 
 internal static class Repository
 {
-    public static string Root { get; } = Locate();
+    // In this order: each is read from the one before it.
+    private static readonly string RootDirectory = Locate();
+    private static readonly CatalogModel LoadedCatalog = CatalogReader.ReadFile(Path.Combine(RootDirectory, "catalog", "catalog.yaml"));
+    private static readonly PackLoadResult Loaded = PackLoader.Load(Path.Combine(RootDirectory, "packs"), LoadedCatalog);
 
-    public static CatalogModel Catalog { get; } = CatalogReader.ReadFile(Path.Combine(Root, "catalog", "catalog.yaml"));
+    /// <summary>
+    /// The repository's directory. A test class that reads the repository's files itself can read any pack's, so asking
+    /// for it is recorded as a use of every pack (#987).
+    /// </summary>
+    public static string Root
+    {
+        get
+        {
+            PackUse.RecordEverything();
+            return UnrecordedRoot;
+        }
+    }
 
-    public static PackLoadResult Packs { get; } = PackLoader.Load(Path.Combine(Root, "packs"), Catalog);
+    /// <summary>The catalog; reading it is no use of a pack.</summary>
+    public static CatalogModel Catalog => LoadedCatalog;
+
+    /// <summary>
+    /// The packs. Each option asked for is recorded for the test class that is running, and reading all of them, or the
+    /// errors of loading them, as a use of every pack (#987).
+    /// </summary>
+    public static RepositoryPacks Packs { get; } = new(Loaded, PackUse.Log);
+
+    /// <summary>
+    /// The same packs for the generator, and for nothing else: the packs argument of Generator.New, AddModule and
+    /// Regenerate. Reading all of them is not recorded, since the generator does so only to find the base packs and takes
+    /// every chosen option's pack by key; PackUseOfTheGeneratorTests fails for any other use.
+    /// </summary>
+    public static IReadOnlyDictionary<string, PackManifest> GeneratorPacks { get; } = new RecordedPacks(Loaded.Packs, PackUse.Log, enumerationIsUse: false);
+
+    /// <summary>The repository's directory, for the helpers that prepare a generation; asking is not recorded.</summary>
+    internal static string UnrecordedRoot => RootDirectory;
+
+    /// <summary>The packs, for the helpers that prepare a generation; nothing asked of them is recorded.</summary>
+    internal static IReadOnlyDictionary<string, PackManifest> UnrecordedPacks => Loaded.Packs;
 
     /// <summary>The catalog's profiles whose resolved project choices include <paramref name="option"/> of <paramref name="dimension"/>.</summary>
     public static IReadOnlyList<string> ProfilesChoosing(string dimension, string option) =>

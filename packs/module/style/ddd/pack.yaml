@@ -22,7 +22,6 @@ files:
   - { template: templates/Sample/SampleCreated.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Domain/Samples/Events/SampleCreated.cs", per-module: true, when: 'module.name != "dashboards" && module.name != "assistant"' }
   - { template: templates/Sample/ISampleStore.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Application/ISampleStore.cs", per-module: true, when: 'module.name != "dashboards" && module.name != "assistant"' }
   - { template: templates/Sample/SampleFailures.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Application/SampleFailures.cs", per-module: true, when: 'module.name != "dashboards" && module.name != "assistant"' }
-  - { template: templates/Sample/InvalidSampleName.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Application/InvalidSampleName.cs", per-module: true, when: 'module.name != "dashboards" && module.name != "assistant"' }
   - { template: templates/Sample/SampleNotFound.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Application/SampleNotFound.cs", per-module: true, when: 'module.name != "dashboards" && module.name != "assistant"' }
   - { template: templates/Sample/CreateSample.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Application/Commands/CreateSample/CreateSample.cs", per-module: true, when: 'module.name != "dashboards" && module.name != "assistant"' }
   - { template: templates/Sample/CreateSampleHandler.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Application/Commands/CreateSample/CreateSampleHandler.cs", per-module: true, when: 'module.name != "dashboards" && module.name != "assistant"' }
@@ -35,11 +34,13 @@ files:
   - { template: templates/Sample/SampleStore.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Infrastructure/SampleStore.cs", per-module: true, when: 'module.name != "dashboards" && module.name != "assistant"' }
   - { template: templates/Sample/SampleConfiguration.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Infrastructure/Persistence/Configurations/SampleConfiguration.cs", per-module: true, when: 'module.name != "dashboards" && module.name != "assistant"' }
   - { template: templates/Sample/CreateSampleRequest.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Api/Endpoints/Create{{ module.namespace }}SampleRequest.cs", per-module: true, when: 'module.name != "dashboards" && module.name != "assistant"' }
+  - { template: templates/Sample/CreateSampleRequestMappings.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Api/Endpoints/Create{{ module.namespace }}SampleRequestMappings.cs", per-module: true, when: 'module.name != "dashboards" && module.name != "assistant"' }
   - { template: templates/Sample/SampleEndpoints.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Api/Endpoints/SampleEndpoints.cs", per-module: true, when: 'module.name != "dashboards" && module.name != "assistant"' }
   - { template: templates/Sample/SampleIdTests.cs.sbn, target: "tests/Modules/{{ module.namespace }}.Tests/Samples/SampleIdTests.cs", per-module: true, when: 'module.name != "dashboards" && module.name != "assistant"' }
   - { template: templates/Sample/SampleNameTests.cs.sbn, target: "tests/Modules/{{ module.namespace }}.Tests/Samples/SampleNameTests.cs", per-module: true, when: 'module.name != "dashboards" && module.name != "assistant"' }
   - { template: templates/Sample/SampleTests.cs.sbn, target: "tests/Modules/{{ module.namespace }}.Tests/Samples/SampleTests.cs", per-module: true, when: 'module.name != "dashboards" && module.name != "assistant"' }
   - { template: templates/Sample/InMemorySampleStore.cs.sbn, target: "tests/Modules/{{ module.namespace }}.Tests/Samples/InMemorySampleStore.cs", per-module: true, when: 'module.name != "dashboards" && module.name != "assistant"' }
+  - { template: templates/Sample/SampleMother.cs.sbn, target: "tests/Modules/{{ module.namespace }}.Tests/Samples/SampleMother.cs", per-module: true, when: 'module.name != "dashboards" && module.name != "assistant"' }
   - { template: templates/Sample/CreateSampleTests.cs.sbn, target: "tests/Modules/{{ module.namespace }}.Tests/Samples/CreateSampleTests.cs", per-module: true, when: 'module.name != "dashboards" && module.name != "assistant"' }
   - { template: templates/Sample/ListSamplesTests.cs.sbn, target: "tests/Modules/{{ module.namespace }}.Tests/Samples/ListSamplesTests.cs", per-module: true, when: 'module.name != "dashboards" && module.name != "assistant"' }
   - { template: templates/Sample/GetSampleTests.cs.sbn, target: "tests/Modules/{{ module.namespace }}.Tests/Samples/GetSampleTests.cs", per-module: true, when: 'module.name != "dashboards" && module.name != "assistant"' }
@@ -48,8 +49,12 @@ slots:
   - { slot: modules.packages.domain, template: templates/domain-reference.sbn }
   # The dispatcher lives in BuildingBlocks (it needs EF Core and DI); reactions in Application reach it through that.
   - { slot: buildingblocks.packages, template: templates/buildingblocks-reference.sbn }
-  - { slot: modules.infrastructure, template: templates/module-infrastructure.sbn, order: 40 }
+  - { slot: modules.application, template: templates/module-application.sbn, order: 40 }
   - { slot: persistence.interceptors, template: templates/persistence-interceptor.sbn }
+  # The dispatch is a constructor dependency of every module's context (ADR-0028), registered wherever a context is.
+  - { slot: persistence.dependencies, template: templates/persistence-dependency.sbn }
+  - { slot: persistence.dependency-services, template: templates/persistence-dependency-services.sbn }
+  - { slot: persistence.design-time-dependencies, template: templates/persistence-design-time-dependency.sbn }
 agents:
   agents-md: docs/agents.md
 adr: docs/adr.md

@@ -1,1 +1,2 @@
   <Project Path="src/IdentityStandIn/IdentityStandIn.csproj" />
+  <Project Path="tests/Identity.Tests/Identity.Tests.csproj" />

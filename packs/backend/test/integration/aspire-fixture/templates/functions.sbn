@@ -32,7 +32,7 @@ func database_fixture_file(space)
   $rag = object.has_key(project, "backend.llm.extras") && (array.contains project["backend.llm.extras"] "rag")
   if project["backend.topology"] == "services"
     if project["backend.database"] == "sqlserver"
-      $resources = `var sqlServer = builder.Resources.OfType<SqlServerServerResource>().Single();
+      $resources = `var sqlServer = builder.Resources.OfType<SqlServerServerResource>().Single(resource => resource.Name == "sqlserver");
         builder.CreateResourceBuilder(sqlServer).AddDatabase("database");
         HashSet<IResource> database =
         [
@@ -41,7 +41,7 @@ func database_fixture_file(space)
             .. builder.Resources.OfType<SqlServerDatabaseResource>().Where(resource => resource.Name == "database"),
         ];`
     else if $rag
-      $resources = `var postgres = builder.Resources.OfType<PostgresServerResource>().Single();
+      $resources = `var postgres = builder.Resources.OfType<PostgresServerResource>().Single(resource => resource.Name == "postgres");
         builder.CreateResourceBuilder(postgres).AddDatabase("database");
         var migrationRuns = builder.Resources
             .Where(resource => resource.Name.EndsWith(MigrationRun, StringComparison.Ordinal))
@@ -51,7 +51,7 @@ func database_fixture_file(space)
         [
             postgres,
             postgres.PasswordParameter,
-            .. builder.Resources.OfType<PostgresDatabaseResource>(),
+            .. builder.Resources.OfType<PostgresDatabaseResource>().Where(resource => resource.Parent == postgres),
             .. builder.Resources.Where(resource => migrationRuns.Contains(resource.Name)),
         ];
         if (postgres.UserNameParameter is { } user)
@@ -59,7 +59,7 @@ func database_fixture_file(space)
             database.Add(user);
         }`
     else
-      $resources = `var postgres = builder.Resources.OfType<PostgresServerResource>().Single();
+      $resources = `var postgres = builder.Resources.OfType<PostgresServerResource>().Single(resource => resource.Name == "postgres");
         builder.CreateResourceBuilder(postgres).AddDatabase("database");
         HashSet<IResource> database =
         [
@@ -143,7 +143,9 @@ public sealed class ApplicationDatabase : ` + test_lifetime + `
         // Aspire builds every AddDotnetProject project in one build resource of its own (__dotnet-project-build) that a
         // migration run waits for; it stays, or the run waits for a build that never starts.
         foreach (var resource in builder.Resources
-            .Where(resource => !database.Contains(resource) && !resource.Name.StartsWith("__dotnet-project-build", StringComparison.Ordinal))
+            .Where(resource => !database.Contains(resource) && !resource.Name.StartsWith(
+                "__dotnet-project-build",
+                StringComparison.Ordinal))
             .ToList())
         {
             builder.Resources.Remove(resource);
@@ -177,12 +179,12 @@ public sealed class ApplicationDatabase : ` + test_lifetime + `
   if project["backend.database"] == "sqlserver"
     $summary = `The AppHost's database alone, on an empty container, started once per test run: SQL Server, migrated by the
 /// MigrationRunner as before the host starts, so every module's schema exists. Nothing else runs: no host, no model.`
-    $resources = `var sqlServer = builder.Resources.OfType<SqlServerServerResource>().Single();
+    $resources = `var sqlServer = builder.Resources.OfType<SqlServerServerResource>().Single(resource => resource.Name == "sqlserver");
         HashSet<IResource> database =
         [
             sqlServer,
             sqlServer.PasswordParameter,
-            .. builder.Resources.OfType<SqlServerDatabaseResource>(),
+            .. builder.Resources.OfType<SqlServerDatabaseResource>().Where(resource => resource.Parent == sqlServer),
             .. builder.Resources.Where(resource => resource.Name == MigrationRunner),
         ];`
   else
@@ -194,12 +196,12 @@ public sealed class ApplicationDatabase : ` + test_lifetime + `
       $summary = `The AppHost's database alone, on an empty container, started once per test run and migrated by the MigrationRunner
 /// as before the host starts. Nothing else runs: no host.`
     end
-    $resources = `var postgres = builder.Resources.OfType<PostgresServerResource>().Single();
+    $resources = `var postgres = builder.Resources.OfType<PostgresServerResource>().Single(resource => resource.Name == "postgres");
         HashSet<IResource> database =
         [
             postgres,
             postgres.PasswordParameter,
-            .. builder.Resources.OfType<PostgresDatabaseResource>(),
+            .. builder.Resources.OfType<PostgresDatabaseResource>().Where(resource => resource.Parent == postgres),
             .. builder.Resources.Where(resource => resource.Name == MigrationRunner),
         ];
         if (postgres.UserNameParameter is { } user)
@@ -240,7 +242,9 @@ public sealed class ApplicationDatabase : ` + test_lifetime + `
         // Aspire builds every AddDotnetProject project in one build resource of its own (__dotnet-project-build) that a
         // migration run waits for; it stays, or the run waits for a build that never starts.
         foreach (var resource in builder.Resources
-            .Where(resource => !database.Contains(resource) && !resource.Name.StartsWith("__dotnet-project-build", StringComparison.Ordinal))
+            .Where(resource => !database.Contains(resource) && !resource.Name.StartsWith(
+                "__dotnet-project-build",
+                StringComparison.Ordinal))
             .ToList())
         {
             builder.Resources.Remove(resource);

@@ -1,14 +1,16 @@
 using {{ namespace }}.Contracts;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace {{ namespace }}.BuildingBlocks.Messaging;
 
 /// <summary>
 /// A module's unit of work over its DbContext and its outbox table: the changes and the queued events are saved in one
-/// transaction, and the host's dispatcher delivers the events in-process once it is committed.
+/// transaction, and the host's dispatcher, woken by the signal, delivers the events in-process once it is committed.
 /// </summary>
-public abstract class ModuleUnitOfWork<TContext>(TContext context, IServiceProvider services) : IUnitOfWork
+public abstract class ModuleUnitOfWork<TContext>(
+    TContext context,
+    IntegrationEventMetadata metadata,
+    OutboxSignal signal) : IUnitOfWork
     where TContext : DbContext
 {
     private readonly List<IIntegrationEvent> queued = [];
@@ -16,7 +18,7 @@ public abstract class ModuleUnitOfWork<TContext>(TContext context, IServiceProvi
     public Task PublishAsync(IntegrationEvent integrationEvent)
     {
         {{ not_null "integrationEvent" }}
-        queued.Add(IntegrationEventMetadata.Fill(integrationEvent, services));
+        queued.Add(metadata.Fill(integrationEvent));
         return Task.CompletedTask;
     }
 
@@ -45,6 +47,6 @@ public abstract class ModuleUnitOfWork<TContext>(TContext context, IServiceProvi
 
         context.ChangeTracker.AcceptAllChanges();
         queued.Clear();
-        services.GetService<OutboxSignal>()?.Notify();
+        signal.Notify();
     }
 }

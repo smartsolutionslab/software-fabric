@@ -1,13 +1,21 @@
 {{~ if module.values["module.style"] == "crud" ~}}
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
 {{~ func ok(type, value)
+  if union
+    ret value
+  end
   if typed
     ret "Success(" + value + ")"
   end
   ret "Result<" + type + ", ApiError>.Success(" + value + ")"
 end ~}}
 {{~ func fail(type, error)
+  if union
+    ret error
+  end
   if typed
     ret "Failure(" + error + ")"
   end
@@ -18,31 +26,26 @@ using {{ namespace }}.BuildingBlocks.Messaging;
 
 namespace {{ namespace }}.Modules.Dashboards.Application.Commands.RemoveDashboard;
 
-public sealed class RemoveDashboardHandler(IDashboardStore dashboards, ICurrentUser user) : ICommandHandler<RemoveDashboard, Result<Unit, ApiError>>
+public sealed class RemoveDashboardHandler(
+    IDashboardStore dashboards,
+    ICurrentUser user) : ICommandHandler<RemoveDashboard, Result<Unit{{ api_error }}>>
 {
-    public async Task<Result<Unit, ApiError>> HandleAsync(RemoveDashboard command, CancellationToken cancellationToken)
+    public async Task<Result<Unit{{ api_error }}>> HandleAsync(
+        RemoveDashboard command,
+        CancellationToken cancellationToken)
     {
         {{ not_null "command" }}
 
-        if (user.Subject is not { } owner)
-        {
-            return {{ fail "Unit" "DashboardsFailures.NotSignedIn()" }};
-        }
+        if (user.Subject is not { } owner) return {{ fail "Unit" "DashboardsFailures.NotSignedIn()" }};
 
 {{~ if option ~}}
         var found = await dashboards.FindAsync(command.Id, owner, cancellationToken);
-        if (!found.HasValue)
-        {
-            return {{ fail "Unit" "DashboardsFailures.NotFound(command.Id)" }};
-        }
+        if (!found.HasValue) return {{ fail "Unit" "DashboardsFailures.NotFound(command.Id)" }};
 
         dashboards.Remove(found.Value);
 {{~ else ~}}
         var dashboard = await dashboards.FindAsync(command.Id, owner, cancellationToken);
-        if (dashboard is null)
-        {
-            return {{ fail "Unit" "DashboardsFailures.NotFound(command.Id)" }};
-        }
+        if (dashboard is null) return {{ fail "Unit" "DashboardsFailures.NotFound(command.Id)" }};
 
         dashboards.Remove(dashboard);
 {{~ end ~}}
@@ -51,15 +54,23 @@ public sealed class RemoveDashboardHandler(IDashboardStore dashboards, ICurrentU
     }
 }
 {{ else if module.values["module.style"] == "ddd" ~}}
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
 {{~ func ok(type, value)
+  if union
+    ret value
+  end
   if typed
     ret "Success(" + value + ")"
   end
   ret "Result<" + type + ", ApiError>.Success(" + value + ")"
 end ~}}
 {{~ func fail(type, error)
+  if union
+    ret error
+  end
   if typed
     ret "Failure(" + error + ")"
   end
@@ -71,32 +82,28 @@ using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
 
 namespace {{ namespace }}.Modules.Dashboards.Application.Commands.RemoveDashboard;
 
-public sealed class RemoveDashboardHandler(IDashboardStore dashboards, IDashboardsUnitOfWork unitOfWork, ICurrentUser user)
-    : ICommandHandler<RemoveDashboard, Result<Unit, ApiError>>
+public sealed class RemoveDashboardHandler(
+    IDashboardStore dashboards,
+    IDashboardsUnitOfWork unitOfWork,
+    ICurrentUser user)
+    : ICommandHandler<RemoveDashboard, Result<Unit{{ api_error }}>>
 {
-    public async Task<Result<Unit, ApiError>> HandleAsync(RemoveDashboard command, CancellationToken cancellationToken)
+    public async Task<Result<Unit{{ api_error }}>> HandleAsync(
+        RemoveDashboard command,
+        CancellationToken cancellationToken)
     {
         {{ not_null "command" }}
 
-        if (user.Subject is not { } subject)
-        {
-            return {{ fail "Unit" "DashboardsFailures.NotSignedIn()" }};
-        }
+        if (user.Subject is not { } subject) return {{ fail "Unit" "DashboardsFailures.NotSignedIn()" }};
 
 {{~ if option ~}}
         var found = await dashboards.FindAsync(command.Id, DashboardOwner.From(subject), cancellationToken);
-        if (!found.HasValue)
-        {
-            return {{ fail "Unit" "DashboardsFailures.NotFound(command.Id.Value)" }};
-        }
+        if (!found.HasValue) return {{ fail "Unit" "DashboardsFailures.NotFound(command.Id.Value)" }};
 
         dashboards.Remove(found.Value);
 {{~ else ~}}
         var dashboard = await dashboards.FindAsync(command.Id, DashboardOwner.From(subject), cancellationToken);
-        if (dashboard is null)
-        {
-            return {{ fail "Unit" "DashboardsFailures.NotFound(command.Id.Value)" }};
-        }
+        if (dashboard is null) return {{ fail "Unit" "DashboardsFailures.NotFound(command.Id.Value)" }};
 
         dashboards.Remove(dashboard);
 {{~ end ~}}
@@ -105,15 +112,23 @@ public sealed class RemoveDashboardHandler(IDashboardStore dashboards, IDashboar
     }
 }
 {{ else ~}}
+{{~ union = project["backend.result-style"] == "union" ~}}
+{{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
 {{~ func ok(type, value)
+  if union
+    ret value
+  end
   if typed
     ret "Success(" + value + ")"
   end
   ret "Result<" + type + ", ApiError>.Success(" + value + ")"
 end ~}}
 {{~ func fail(type, error)
+  if union
+    ret error
+  end
   if typed
     ret "Failure(" + error + ")"
   end
@@ -131,16 +146,15 @@ public sealed class RemoveDashboardHandler(
     IDashboardStore dashboards,
     IDashboardsUnitOfWork unitOfWork,
     ICurrentUser user)
-    : ICommandHandler<RemoveDashboard, Result<Unit, ApiError>>
+    : ICommandHandler<RemoveDashboard, Result<Unit{{ api_error }}>>
 {
-    public async Task<Result<Unit, ApiError>> HandleAsync(RemoveDashboard command, CancellationToken cancellationToken)
+    public async Task<Result<Unit{{ api_error }}>> HandleAsync(
+        RemoveDashboard command,
+        CancellationToken cancellationToken)
     {
         {{ not_null "command" }}
 
-        if (user.Subject is not { } subject)
-        {
-            return {{ fail "Unit" "DashboardsFailures.NotSignedIn()" }};
-        }
+        if (user.Subject is not { } subject) return {{ fail "Unit" "DashboardsFailures.NotSignedIn()" }};
 
 {{~ if option ~}}
         var found = await aggregates.LoadAsync<Dashboard>(command.Id, cancellationToken);

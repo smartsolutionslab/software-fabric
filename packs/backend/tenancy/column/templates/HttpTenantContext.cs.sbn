@@ -3,6 +3,9 @@ using Microsoft.AspNetCore.Http;
 namespace {{ namespace }}.BuildingBlocks.Tenancy;
 
 /// <summary>An explicit <see cref="TenantScope"/> first; otherwise {{ tenant_claim_description }}.</summary>
+{{~ if project["backend.auth"] == "entra-id" ~}}
+[ResolvesAtRunTime("the directory-to-tenant map is the configuration of the request it reads the token of")]
+{{~ end ~}}
 public sealed class HttpTenantContext(IHttpContextAccessor accessor) : ITenantContext
 {
     {{ tenant_claim_members }}
@@ -20,6 +23,13 @@ public sealed class HttpTenantContext(IHttpContextAccessor accessor) : ITenantCo
 {{~ else ~}}
     public string? TenantId => TenantScope.TenantId ?? FromToken();
 {{~ end ~}}
+
+    /// <summary>For work that has no request: only an explicit <see cref="TenantScope"/> gives it a tenant.</summary>
+    public static HttpTenantContext WithoutRequest()
+    {
+        var noRequest = new HttpContextAccessor();
+        return new HttpTenantContext(noRequest);
+    }
 
     private string? FromToken()
     {

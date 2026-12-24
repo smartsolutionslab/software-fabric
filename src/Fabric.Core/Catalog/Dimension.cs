@@ -19,4 +19,10 @@ public sealed record Dimension(
 
     /// <summary>Whether <c>fabric change</c> may set the dimension in a generated project (ADR-0016 C2); <c>false</c> unless the catalog says <c>changeable: true</c>.</summary>
     public bool Changeable { get; init; }
+
+    /// <summary>
+    /// Whether an option lists what it may be changed from with <c>changeable-from</c>: then <c>fabric change</c> takes those
+    /// transitions and no other, a module's (ADR-0016 C4) as well as the project's (C5, O6).
+    /// </summary>
+    public bool HasTransitions => Options.Values.Any(option => option.ChangeableFrom.Count > 0);
 }

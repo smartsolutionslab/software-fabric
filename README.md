@@ -88,6 +88,105 @@ choice is merged in, and `fabric.yaml` ends up recording it. A dimension
 the catalog does not mark is refused, by name, before anything is touched;
 a project another fabric wrote is upgraded first.
 
+Two choices change in one direction only, and only with fabric 0.13.0 (C5):
+`backend.result-style` from `typed-outcomes` to `union`, and
+`backend.absence` from `option` to `nullable`. The project's own code keeps
+building on the old API, with these exceptions:
+
+- A `switch` or a pattern on the cases of a result or an option does not
+  compile.
+- A method that returns a generated store's task as a `Task<Option<T>>` without
+  awaiting it does not compile (CS0029). It needs an `await`.
+- A method that returns what a generated read model answers with as an
+  `Option<IInvoice>`, of an interface, does not compile even with the `await`
+  (CS0029): C# converts no interface by a type's own conversion. Declare it
+  `Task<IInvoice?>`; its callers' `HasValue` and `Value` keep working.
+- What a generated store or read model answers with is a `T?` now. If `T` has a
+  `Value`, `HasValue`, `Match`, `Map` or `GetOrDefault` of its own, that member
+  comes before the old API's. Mostly the compiler says so (CS8602, or a type
+  that does not fit). Where it knows the value is not null, after an
+  `if (found is null)` for example, the code can compile and mean something
+  else: `found.Value` is then the invoice's `Value`, not the invoice. Write
+  `is not { } invoice` there. An `Option<T>` the project declares is not
+  affected.
+
+The architecture rules `OldResultApiIsReplaced` and `OldAbsenceApiIsReplaced`
+list what is left of the old API until fabric 0.14.0 removes it and fails on
+them. Known limit of both: they do not count an old member used only inside an
+expression tree, `Expression<Func<Result<string, ApiError>, bool>>` with
+`r => r.IsSuccess`. It fails to compile once 0.14.0 has removed the member.
+
+`fabric codemod` rewrites a project's own code from the API of
+`typed-outcomes` and `option` to `union` and `nullable`, once the project
+records those choices (ADR-0016 C5). It rewrites these shapes and no others:
+
+- `Success(x)`, `Failure(e)` and a returned `Result<T, E>.Success(x)` become
+  `x`, `e` and `x`;
+- `if (r.IsFailure) return Failure(r.Error);` becomes
+  `if (r is ApiError error) return error;`;
+- `Option<T>`, `.None` and `.Some(x)` become `T?`, `null` and `x`, and
+  `if (!o.HasValue) return ...;` with its reads of `o.Value` becomes
+  `if (o is not { } oValue) return ...;`;
+- in tests, `r.IsSuccess.ShouldBeTrue()`, its `IsFailure` and `ShouldBeFalse`
+  forms and those of AwesomeAssertions assert on the case the result holds.
+
+`Result<T, ApiError>` stays, and so does an `Option<T>` inside another type
+where a conversion, to an `object` or an `IList`, no longer names it. The
+command reads the sources under `src/` and
+`tests/` without building them, changes no file fabric or another tool wrote,
+and names each use it leaves and why: one that needs `Option<Invoice>` itself
+keeps every `Option<Invoice>` of the project, and a rewrite that would not
+compile is taken back. It needs a clean working tree and commits nothing, so
+its diff can be reviewed alone; a second run changes nothing.
+
+A guard on a `Result<T, TError>` is rewritten only where no object can be both a
+value and an error: two unrelated classes, or a struct or sealed class that does
+not implement the other's interface. A `Result<IReadOnlyList<Line>, DomainError>`
+keeps its `IsFailure`, since a subclass of `DomainError` might implement the
+interface. One case answers differently after the rewrite: a `default` result,
+which nothing made with a value or an error, holds neither. Its `IsFailure` was
+true, and `r is DomainError` is false for it: a guard that returned goes on
+after the rewrite, for a `Result<T, ApiError>` too. The codemod cannot see such a
+result, so look for `default` and for arrays and fields of results never
+assigned before you run it.
+
+`Success(x)` or `Failure(e)` as a choice of a `?:` or `switch` stays where no
+type is stated for the whole: in `var n = b ? Success(1) : (byte)2` the call
+makes `n` an `int`, and without it `n` would be a `byte`. A source in UTF-16 or
+UTF-32 is read by its byte order mark, and stays as it is.
+
+Known limits, all rare. Look for them before you run it:
+
+- An old member in a property pattern, `r is { IsFailure: true }`, is neither
+  rewritten nor named. It fails to compile once fabric 0.14.0 has removed the
+  member.
+- `r.IsFailure` is taken for fabric's. A project that declares an extension
+  property `IsFailure` of its own, which comes first, gets its guards rewritten
+  as if it did not, and they may then answer differently.
+- `Option<int>.Some(x)`, where `x` is a struct that converts to `int` and to
+  `int?` in two ways of its own, becomes `x` and takes the other conversion.
+- An `await` on an option itself, through a `GetAwaiter` extension the project
+  declares, may take another extension once the option is a `T?`.
+- A `Success(x)` or `Failure(e)` is taken for fabric's also where the class
+  declares a method of that name inside an `#if` that is off here. The code
+  under the `#if` is named, the call is rewritten all the same.
+- A comment between a field's name and its `= Option<T>.None` goes with the
+  initializer.
+- A `foreach` over an option itself, through a `GetEnumerator` extension the
+  project declares, may take another extension in the same way.
+- A generic method that returns an `Option<T>`, with `T : class`, is rewritten
+  even where a call's `Option<string>` goes on as an `object`. That object was
+  an option, and is a `string` or `null` afterwards.
+- `Success(1)` or `Success($"...")` as an argument of a package's method
+  becomes `1` or `$"..."`, for which the compiler may choose another overload.
+- A tuple whose elements are converted together is checked as a whole. Where one
+  element's list of options goes on as an `object` while another element
+  converts into such a list, the list is rewritten and nothing is named.
+- Local variables whose initializers name each other, `var a = b; var b = a;`,
+  which do not compile, keep the command from ending. Build before you run it.
+- How a result or an option looks at run time, to serialization or reflection,
+  is not checked, nor is a global using that a package brings.
+
 `fabric matrix` writes the pairwise matrix (ADR-0003): full choice sets
 without a profile, each one's `choices` ready for `fabric new --choices`,
 that together contain every pair of options with a pack that some valid
@@ -98,8 +197,9 @@ stale; `build/matrix-extra.yaml` adds combinations a defect needs.
 its tier, rules, note and the profiles that use it. It is checked in too, and
 a test fails when it is stale.
 
-`build/profiles.sh` is what CI runs after the tests: every fixture profile
-generated twice and compared, a module added, every real profile validated.
+`build/profiles.sh` is what CI runs in its fast stage, after the build: every
+fixture profile generated twice and compared, a module added, every real
+profile validated.
 `build/profile-ci.sh saas-standard-react` generates that profile from the
 real packs and runs the generated project's CI steps against it (Docker,
 Node 22 with pnpm and the Aspire CLI bundle needed).

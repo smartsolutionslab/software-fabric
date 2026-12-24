@@ -8,11 +8,11 @@ Each module owns one `DbContext`, deriving from `ModuleDbContext`, in its Infras
 
 A write a unique index refuses answers `409` problem details with the code `already-exists` instead of `500`. The host's exception handler for it (`UniqueConstraintExceptionHandler`, nested in `src/BuildingBlocks/Persistence/Wiring/UniqueConstraintResponses.cs`) recognises the database's own duplicate-key error, not an exception type:
 {{~ if project["backend.database"] == "postgres" ~}}
-PostgreSQL's SQLSTATE `23505` (`unique_violation`), on a `PostgresException` or on the `DbUpdateException` that wraps one.
+PostgreSQL's SQLSTATE `23505` (`unique_violation`), on a `PostgresException` anywhere among the exception's inner exceptions (`PostgresErrors`, the PostgreSQL pack's one classification).
 {{~ else if project["backend.database"] == "sqlserver" ~}}
 SQL Server's error numbers `2601` (duplicate key in a unique index) and `2627` (in a unique or primary key constraint), on a `SqlException` or on the `DbUpdateException` that wraps one.
 {{~ end ~}}
-Every other database failure, a lost update (`DbUpdateConcurrencyException`) included, stays `500`. The response names neither the index nor the colliding values.
+Every other database failure, a lost update (`DbUpdateConcurrencyException`) included, stays `500`{{ if project["backend.database"] == "postgres" }}, but for a write PostgreSQL refused because a concurrent one won, which answers `409` `concurrency-conflict` (see the PostgreSQL ADR){{ end }}. The response names neither the index nor the colliding values.
 
 This is a backstop for a race, not a way to report a duplicate. An application-level check stays the primary signal: a handler looks for the existing name or key first and returns a `Result` failure with its own code (`billing.invoice-number-taken`) that tells the caller which rule it broke. Two writers can both pass that check before either inserts; the unique index then refuses the second insert, and the caller gets a `409` rather than a server fault. Keep both the check and the index.
 
@@ -27,3 +27,4 @@ A module's stores are registered by convention: `AddModuleAdapters` registers ev
 - Modules never join across schemas; another module's data is reached through its contract, not its tables.
 - Migrations are per module, in the module's Infrastructure project, with the history table in the module's schema. `src/MigrationRunner` applies them all and exits; Aspire starts the host only after it completes. Each module has a design-time factory so `dotnet ef` needs neither the application nor a database. A module starts with no migrations (`fabric add-module` makes none). EF Core 11 refuses to migrate a context that has none, so the runner migrates each module through `ModuleDbContext.MigrateModuleAsync`: without migrations, it creates the database and the module's history table, as EF Core 10's `MigrateAsync` did. With them, it calls `MigrateAsync`, so a model that changed since the last migration still fails the runner.
 - The `409` is generic: the handler knows that a unique index refused the write, not which rule of the domain that index guards. A caller that needs to know gets it from the application-level check.
+- A module's DbContext takes its options and one `ModuleDbContextDependencies`, a record whose members are what the project's choices give a context (the tenant source, the domain-event dispatch), each contributed by its pack. The context never asks a provider: what the record holds is registered wherever a context is, and `dotnet ef`, which has no container, gets hand-built stand-ins from the record's `ForDesignTime()`. A module's own file therefore has the same constructor under every choice, and a choice that adds a dependency changes no module's file.

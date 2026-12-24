@@ -43,7 +43,7 @@ public sealed class SqlServerTests
     [MemberData(nameof(Profiles))]
     public void Every_profile_that_admits_sql_server_generates_it_from_aspire_without_postgresql(string profile)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, [SqlServer]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, [SqlServer]);
         generated.Errors.ShouldBeEmpty();
 
         var code = generated.Files

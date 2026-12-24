@@ -65,12 +65,12 @@ public sealed class EdgeHostTests
         var files = WithModules("billing", "shipping");
 
         var edge = files["src/Edge/Program.cs"];
-        edge.ShouldContain("""app.MapGet("/me", """, customMessage: "the base's edge.endpoints contribution");
+        edge.ShouldContain("app.MapGet(\n    \"/me\",", customMessage: "the base's edge.endpoints contribution");
         edge.ShouldContain("AddKeycloakAuthentication", customMessage: "keycloak's edge.services contribution");
         edge.ShouldContain("app.UseAuthentication();", customMessage: "keycloak's edge.middleware contribution");
         edge.ShouldContain("AddOpenApi", customMessage: "rest's edge.services contribution");
         edge.ShouldContain("app.UseServiceDocuments();", customMessage: "the edge serves one OpenAPI document with every service's paths");
-        files["src/Edge/Edge.csproj"].ShouldContain("""<Compile Include="../Host/**/*.cs" """, customMessage: "the code packs write once for every host");
+        files["src/Edge/Edge.csproj"].ShouldContain("""<Compile Include="../Host/Shared/**/*.cs" """, customMessage: "the code packs share with the edge");
         foreach (var module in new[] { "Billing", "Shipping" })
         {
             var service = files[$"src/Services/{module}/Host/Program.cs"];
@@ -84,13 +84,13 @@ public sealed class EdgeHostTests
     [Fact]
     public void A_modular_monolith_has_no_edge_and_keeps_me_on_its_host()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, []);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, []);
         generated.Errors.ShouldBeEmpty();
         var files = generated.Files.ToDictionary(file => file.Path, file => file.Content, StringComparer.Ordinal);
 
         files.Keys.ShouldNotContain(path => path.StartsWith("src/Edge/", StringComparison.Ordinal));
         files.Keys.ShouldNotContain(Gate);
-        files["src/Host/Program.cs"].ShouldContain("""app.MapGet("/me", """);
+        files["src/Host/Program.cs"].ShouldContain("app.MapGet(\n    \"/me\",");
         files["src/AppHost/AppHost.cs"].ShouldNotContain("Edge");
     }
 
@@ -118,13 +118,13 @@ public sealed class EdgeHostTests
 
     private static Dictionary<string, string> WithModules(params string[] modules)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, Services);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, Services);
         generated.Errors.ShouldBeEmpty();
         var files = generated.Files.ToDictionary(file => file.Path, file => file.Content, StringComparer.Ordinal);
         foreach (var module in modules)
         {
             var record = FabricFile.Read(new StringReader(files[FabricFile.FileName]), FabricFile.FileName);
-            var addition = Generator.AddModule(Repository.Catalog, Repository.Packs.Packs, record, module, []);
+            var addition = Generator.AddModule(Repository.Catalog, Repository.GeneratorPacks, record, module, []);
             addition.Errors.ShouldBeEmpty();
             foreach (var file in addition.Created)
             {

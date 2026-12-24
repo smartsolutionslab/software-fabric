@@ -20,7 +20,7 @@ public sealed class ServerEventsTests
     [Fact]
     public void Saas_standard_react_with_signalr_generates_from_the_real_packs_alone()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [SignalR]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [SignalR]);
 
         generated.Errors.ShouldBeEmpty();
     }
@@ -32,7 +32,7 @@ public sealed class ServerEventsTests
 
         files["src/Host/Program.cs"].ShouldContain("builder.Services.AddServerEvents();");
         files["src/Host/Program.cs"].ShouldContain("app.MapServerEvents();");
-        files["src/Host/Wiring/ServerEventsEndpoints.cs"].ShouldContain("MapHub<EventsHub>(\"/hubs/events\", options => options.CloseOnAuthenticationExpiration = true)");
+        files["src/Host/Wiring/ServerEventsEndpoints.cs"].ShouldContain("MapHub<EventsHub>(\n                \"/hubs/events\",\n                options => options.CloseOnAuthenticationExpiration = true)");
         files["src/Host/Wiring/ServerEventsEndpoints.cs"].ShouldContain(".RequireAuthorization()");
         files["web/app/package.json"].ShouldContain("\"@microsoft/signalr\": \"10.0.11\"");
         files["web/app/src/realtime/connection.ts"].ShouldContain("accessTokenFactory");
@@ -53,7 +53,7 @@ public sealed class ServerEventsTests
     [Fact]
     public void Signalr_with_tenancy_and_no_authentication_is_refused_by_the_catalog()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [SignalR, "backend.auth=none"]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [SignalR, "backend.auth=none"]);
 
         generated.Errors.ShouldBe(["backend.tenancy=column requires backend.auth != none, but backend.auth is none."]);
     }
@@ -66,7 +66,7 @@ public sealed class ServerEventsTests
         var schema = Files(Profile, SignalR, "backend.tenancy=schema-per-tenant");
 
         schema["src/Host/Realtime/EventsHub.cs"].ShouldNotContain("#error");
-        schema["src/Host/Realtime/EventsHub.cs"].ShouldContain("Groups.AddToGroupAsync(Context.ConnectionId, HubBrowserEvents.TenantGroup(tenantId), Context.ConnectionAborted)");
+        schema["src/Host/Realtime/EventsHub.cs"].ShouldContain("Groups.AddToGroupAsync(\n                Context.ConnectionId,\n                HubBrowserEvents.TenantGroup(tenantId),\n                Context.ConnectionAborted)");
         foreach (var path in (string[])["src/Host/Realtime/EventsHub.cs", "src/Host/Realtime/HubBrowserEvents.cs", "src/BuildingBlocks/Realtime/IBrowserEvents.cs", "src/Host/Wiring/ServerEventsEndpoints.cs", "src/Host/Wiring/ServerEventsRegistration.cs", "tests/Integration.Tests/ServerEventsTests.cs"])
         {
             schema[path].ShouldBe(column[path], path);
@@ -118,7 +118,7 @@ public sealed class ServerEventsTests
 
     private static Dictionary<string, string> Files(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return generated.Files.ToDictionary(file => file.Path, file => file.Content);
     }

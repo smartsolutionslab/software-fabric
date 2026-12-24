@@ -5,6 +5,7 @@ files:
   - { template: templates/Sample/useSamples.test.tsx.sbn, target: "web/app/src/modules/{{ module.name }}/use{{ module.namespace }}Samples.test.tsx", per-module: true, when: 'project["frontend.framework"] == "react" && project["frontend.architecture"] == "spa" && object.has_key(project, "frontend.ui-library") && (project["frontend.ui-library"] == "shadcn" || project["frontend.ui-library"] == "shadcn-vue") && object.has_key(project, "frontend.api-client") && (project["frontend.api-client"] == "rtk-query-codegen" || project["frontend.api-client"] == "orval" || project["frontend.api-client"] == "openapi-fetch") && module.name != "dashboards" && module.name != "assistant"' }
   - { template: templates/openapi.json.sbn, target: web/app/openapi.json }
   - { template: templates/baseApi.ts.sbn, target: web/app/src/api/baseApi.ts }
+  - { template: templates/unauthorized.test.ts.sbn, target: web/app/src/api/unauthorized.test.ts, when: 'project["backend.auth"] != "none"' }
   - { template: templates/gitignore.sbn, target: web/app/src/api/.gitignore }
   - { template: templates/OpenApiDocumentTests.cs.sbn, target: tests/Integration.Tests/OpenApiDocumentTests.cs }
   # With authorization choices: the hook a module's page asks its permission probe with (#609).
@@ -16,6 +17,7 @@ files:
 declares-slots:
   - { slot: web.api-imports, description: "Import lines of src/api/baseApi.ts. Every api-client pack declares it." }
   - { slot: web.api-headers, description: "Statements in prepareHeaders, a function body run before every call, with the request's Headers headers in scope. Every api-client pack declares it." }
+  - { slot: web.api-unauthorized, description: "What the client hands a 401 to: an expression with renew(), which resolves true once the sign-in client has a new access token (the request is then asked once more), and signIn(), which sends the user to sign in again and answers true when that is under way (ApiError.signingIn). Without one a 401 is an error like any other. Every api-client pack declares it.", cardinality: at-most-one }
   - { slot: web.openapi-paths, description: "Entries of web/app/openapi.json's paths after the host's own, indented four spaces. Every api-client pack declares it.", separator: ",\n" }
   - { slot: web.openapi-schemas, description: "Entries of web/app/openapi.json's components.schemas, one per contribution, indented six spaces; sorted by name with the host's own. Every api-client pack declares it.", separator: "\n\n" }
 slots:
@@ -30,3 +32,4 @@ agents:
 adr: docs/adr.md
 gates:
   - { kind: unit-test, describes: "An integration test compares web/app/openapi.json with the document the running host serves; a stale copy fails it (and is rewritten for the commit).", file: templates/OpenApiDocumentTests.cs.sbn }
+  - { kind: unit-test, describes: "With browser sign-in, a 401 to a token that looked valid has the sign-in client renew it and is asked once more with the new token; a renewal that fails, or a 401 to the new token too, sends the user to sign in again and the ApiError says so (signingIn); requests refused at once share one renewal (src/api/unauthorized.test.ts).", file: templates/unauthorized.test.ts.sbn }

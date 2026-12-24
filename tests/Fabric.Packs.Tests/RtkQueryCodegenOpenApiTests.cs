@@ -52,7 +52,7 @@ public sealed class RtkQueryCodegenOpenApiTests
 
     private static JsonNode RootPackage(string profile, params string[] overrides)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, overrides);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return JsonNode.Parse(generated.Files.Single(file => file.Path == "web/package.json").Content)!;
     }

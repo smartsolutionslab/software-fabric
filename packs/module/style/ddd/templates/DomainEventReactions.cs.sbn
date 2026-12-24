@@ -26,7 +26,7 @@ public static class DomainEventReactions
     {
         {{ not_null "reaction" }}
 
-        if (!reaction.Assembly.GetName().Name!.EndsWith(".Application", StringComparison.Ordinal))
+        if (reaction.Assembly.GetName().Name?.EndsWith(".Application", StringComparison.Ordinal) != true)
         {
             return $"{reaction.FullName} is outside an Application project; only reactions there are discovered.";
         }
@@ -71,7 +71,9 @@ public static class DomainEventReactions
 
         return application.GetTypes()
             .Where(type => IsReaction(type) && Problem(type) is null)
-            .SelectMany(reaction => Contracts(reaction).Select(contract => new DomainEventReactionRegistration(contract.GetGenericArguments()[0], reaction)));
+            .SelectMany(reaction => Contracts(reaction).Select(contract => new DomainEventReactionRegistration(
+                contract.GetGenericArguments()[0],
+                reaction)));
     }
 
     private static IEnumerable<Type> Contracts(Type type) =>

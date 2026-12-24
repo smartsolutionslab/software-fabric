@@ -42,6 +42,56 @@ public class CatalogLinterTests
     }
 
     [Fact]
+    public void A_module_option_changeable_from_another_of_its_options_is_consistent_even_when_another_dimension_names_it()
+    {
+        Lint("""
+              x.y: { scope: module, default: o, options: { o: { tier: supported }, p: { tier: supported, changeable-from: [o] } } }
+              x.z: { scope: module, active-when: "x.y == p", default: q, options: { q: { tier: supported } } }
+            """).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_project_option_changeable_from_another_of_its_options_is_consistent()
+    {
+        Lint("""
+              x.y: { scope: project, default: o, options: { o: { tier: supported }, p: { tier: supported, changeable-from: [o] } } }
+            """).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Changeable_from_on_a_dimension_that_is_changeable_in_every_direction_is_reported()
+    {
+        Lint("""
+              x.y: { scope: project, changeable: true, default: o, options: { o: { tier: supported }, p: { tier: supported, changeable-from: [o] } } }
+            """).ShouldBe(["x.y=p: changeable-from beside changeable: true, which allows every change of x.y already; keep one of the two (ADR-0016 C2, C5)."]);
+    }
+
+    [Fact]
+    public void A_project_dimension_with_a_transition_that_another_dimension_depends_on_is_reported()
+    {
+        Lint("""
+              x.y: { scope: project, default: o, options: { o: { tier: supported }, p: { tier: supported, changeable-from: [o] } } }
+              x.z: { scope: project, active-when: "x.y == p", default: q, options: { q: { tier: supported } } }
+            """).ShouldBe(["x.y: is changeable, but x.z active-when names it; changing it could change what else is chosen, so it cannot be changeable (ADR-0016 C2)."]);
+    }
+
+    [Fact]
+    public void Changeable_from_naming_an_option_the_dimension_does_not_have_is_reported()
+    {
+        Lint("""
+              x.y: { scope: module, default: o, options: { o: { tier: supported }, p: { tier: supported, changeable-from: [q] } } }
+            """).ShouldBe(["x.y=p: changeable-from names 'q', which is not an option of x.y (ADR-0016 C4)."]);
+    }
+
+    [Fact]
+    public void Changeable_from_naming_its_own_option_is_reported()
+    {
+        Lint("""
+              x.y: { scope: module, default: o, options: { o: { tier: supported }, p: { tier: supported, changeable-from: [p] } } }
+            """).ShouldBe(["x.y=p: changeable-from names p itself; a change is from one option to another (ADR-0016 C4)."]);
+    }
+
+    [Fact]
     public void A_setting_default_outside_its_range_is_reported()
     {
         Lint("""

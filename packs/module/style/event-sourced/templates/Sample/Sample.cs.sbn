@@ -1,4 +1,5 @@
 {{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
+using System.Diagnostics.CodeAnalysis;
 using {{ namespace }}.BuildingBlocks.EventSourcing;
 using {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples.Events;
 
@@ -11,15 +12,21 @@ namespace {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples;
 /// </summary>
 public sealed class Sample : EventSourcedAggregate<SampleId>
 {
+    // Filled by the sample's first event, which loading replays before anything reads it.
+    [AllowNull]
+    private SampleName name;
+
     // Only loading creates an empty sample, which its first event fills.
     private Sample()
     {
     }
 
-    public SampleName Name { get; private set; } = null!;
+    public SampleName Name => name;
 
     /// <summary>A new sample: what happened is raised as <see cref="SampleCreated"/> and applied by <see cref="Apply"/>.</summary>
-    public static Sample Create(SampleId id, SampleName name)
+    public static Sample Create(
+        SampleId id,
+        SampleName name)
     {
         {{ not_null "id" }}
         {{ not_null "name" }}
@@ -33,10 +40,10 @@ public sealed class Sample : EventSourcedAggregate<SampleId>
     {
 {{~ if strict ~}}
         Id = created.Id;
-        Name = created.Name;
+        name = created.Name;
 {{~ else ~}}
         Id = SampleId.From(created.Id);
-        Name = SampleName.From(created.Name);
+        name = SampleName.From(created.Name);
 {{~ end ~}}
     }
 }

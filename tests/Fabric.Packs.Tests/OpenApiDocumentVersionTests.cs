@@ -33,7 +33,7 @@ public sealed class OpenApiDocumentVersionTests
     [MemberData(nameof(Clients))]
     public void Every_api_clients_copy_of_the_document_is_OpenAPI_3_1_2(string profile, string[] choices)
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", profile, choices);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, choices);
         generated.Errors.ShouldBeEmpty();
 
         var document = generated.Files.Single(file => file.Path == "web/app/openapi.json").Content;

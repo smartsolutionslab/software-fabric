@@ -21,14 +21,16 @@ public sealed class McpClientTests
         public static class HandWiredDocs
         {
             public static Task<McpClient> ConnectAsync(CancellationToken cancellationToken) =>
-                McpClient.CreateAsync(new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri("http://127.0.0.1:1/mcp") }), cancellationToken: cancellationToken);
+                McpClient.CreateAsync(
+                    new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri("http://127.0.0.1:1/mcp") }),
+                    cancellationToken: cancellationToken);
         }
         """;
 
     [Fact]
     public void A_project_using_mcp_servers_generates_from_the_real_packs_alone()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [McpClient]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [McpClient]);
 
         generated.Errors.ShouldBeEmpty();
     }
@@ -36,7 +38,7 @@ public sealed class McpClientTests
     [Fact]
     public void The_apphost_declares_the_servers_and_the_host_creates_the_clients_in_one_place()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, [McpClient]);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, [McpClient]);
         generated.Errors.ShouldBeEmpty();
         var files = generated.Files.ToDictionary(file => file.Path, file => file.Content);
 

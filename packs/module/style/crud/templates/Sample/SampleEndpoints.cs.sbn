@@ -7,7 +7,6 @@ using {{ namespace }}.BuildingBlocks.Messaging;
 {{~ if authorization ~}}
 using {{ namespace }}.Modules.{{ module.namespace }}.Application;
 {{~ end ~}}
-using {{ namespace }}.Modules.{{ module.namespace }}.Application.Commands.CreateSample;
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.Queries.GetSample;
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.Queries.ListSamples;
 using Microsoft.AspNetCore.Builder;
@@ -26,12 +25,22 @@ public sealed class SampleEndpoints : IEndpoint
     {
         {{ not_null "endpoints" }}
 
-        endpoints.MapPost("/samples", async (Create{{ module.namespace }}SampleRequest request, IDispatcher dispatcher, CancellationToken cancellationToken) =>
-            (await dispatcher.SendAsync(new CreateSample(request.Name ?? string.Empty), cancellationToken)).ToCreatedHttpResult(Location)){{ if authorization }}.RequireAuthorization({{ module.namespace }}PolicyNames.Manage){{ end }};
-        endpoints.MapGet("/samples", async (Page? page, PageSize? pageSize, IDispatcher dispatcher, CancellationToken cancellationToken) =>
-            (await dispatcher.QueryAsync(new ListSamples(page ?? Page.First, pageSize ?? PageSize.Default), cancellationToken)).ToHttpResult());
-        endpoints.MapGet("/samples/{id:guid}", async (Guid id, IDispatcher dispatcher, CancellationToken cancellationToken) =>
-            (await dispatcher.QueryAsync(new GetSample(id), cancellationToken)).ToHttpResult());
+        endpoints.MapPost(
+            "/samples",
+            async (Create{{ module.namespace }}SampleRequest request, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+                (await dispatcher.SendAsync(
+                request.ToCreateSample(),
+                cancellationToken)).ToCreatedHttpResult(Location)){{ if authorization }}.RequireAuthorization({{ module.namespace }}PolicyNames.Manage){{ end }};
+        endpoints.MapGet(
+            "/samples",
+            async (Page? page, PageSize? pageSize, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+                (await dispatcher.QueryAsync(
+                new ListSamples(page ?? Page.First, pageSize ?? PageSize.Default),
+                cancellationToken)).ToHttpResult());
+        endpoints.MapGet(
+            "/samples/{id:guid}",
+            async (Guid id, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+                (await dispatcher.QueryAsync(new GetSample(id), cancellationToken)).ToHttpResult());
     }
 
     private static string Location(Guid id) => $"/{{ module.name }}/samples/{id}";

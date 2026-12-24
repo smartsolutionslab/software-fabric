@@ -1,0 +1,171 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// No service locator (fabric's ADR-0028): a type under <c>src/</c> takes what it needs by constructor. Outside the
+/// AppHost, the <c>Wiring/</c> folders and <c>Program.cs</c>, where the container is put together, no source names
+/// <c>IServiceProvider</c> or <c>IServiceScopeFactory</c>, calls <c>GetService</c> or <c>GetRequiredService</c>, or reads
+/// <c>RequestServices</c>. A type outside the modules that must resolve while it runs is marked
+/// <c>[ResolvesAtRunTime("why")]</c>: it may hold an <c>IServiceScopeFactory</c> and resolve from a scope it created or
+/// from the request's services, never hold an <c>IServiceProvider</c>. A module's type has no such exception. EF Core's
+/// own accessor, <c>context.Database.GetService&lt;T&gt;()</c>, is not the container and is not counted. Sources are
+/// parsed, so the rule sees names, not symbols; code a tool writes (<see cref="GeneratedCode"/>) is exempt.
+/// </summary>
+public sealed class ServicesComeThroughTheConstructor : IArchitectureRule
+{
+    private const string Marker = "ResolvesAtRunTime";
+
+    private static readonly string[] Providers = ["IServiceProvider", "IKeyedServiceProvider"];
+
+    private static readonly string[] Factories = ["IServiceScopeFactory"];
+
+    private static readonly string[] Lookups =
+    [
+        "GetService",
+        "GetRequiredService",
+        "GetServices",
+        "GetKeyedService",
+        "GetRequiredKeyedService",
+        "GetKeyedServices",
+    ];
+
+    public string Description => "A type takes its services by constructor; only Wiring, Program.cs and a type marked [ResolvesAtRunTime] ask a provider.";
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        return Sources.All
+            .Where(tree => IsChecked(tree.FilePath))
+            .SelectMany(Violations)
+            .ToList();
+    }
+
+    /// <summary>The violations in one source file, its path relative to the project root.</summary>
+    private static IEnumerable<string> Violations(SyntaxTree tree)
+    {
+        var path = tree.FilePath;
+        var inModule = path.StartsWith("src/Modules/", StringComparison.Ordinal);
+        List<(int Position, string Message)> findings = [];
+        HashSet<TypeDeclarationSyntax> excused = [];
+        foreach (var type in tree.GetRoot().DescendantNodes().OfType<TypeDeclarationSyntax>())
+        {
+            if (MarkerOf(type) is not { } marker) continue;
+
+            var name = type.Identifier.ValueText;
+            if (inModule)
+            {
+                findings.Add((marker.SpanStart, $"[{Marker}] marks {name}, a module's type: it takes what it needs by constructor, and the marker excuses nothing here."));
+            }
+            else if (!GivesAReason(marker))
+            {
+                findings.Add((marker.SpanStart, $"[{Marker}] on {name} gives no reason; say why it cannot take the service by constructor."));
+            }
+            else
+            {
+                excused.Add(type);
+            }
+        }
+
+        foreach (var node in tree.GetRoot().DescendantNodes())
+        {
+            if (Finding(node, excused) is { } message)
+            {
+                findings.Add((node.SpanStart, message));
+            }
+        }
+
+        var text = tree.GetText();
+        return findings
+            .OrderBy(finding => finding.Position)
+            .Select(finding => $"{path}:{text.Lines.GetLineFromPosition(finding.Position).LineNumber + 1}: {finding.Message}")
+            .ToList();
+    }
+
+    private static string? Finding(
+        SyntaxNode node,
+        HashSet<TypeDeclarationSyntax> excused)
+    {
+        var holder = node.Ancestors().OfType<TypeDeclarationSyntax>().FirstOrDefault(excused.Contains);
+        if (node is IdentifierNameSyntax { Parent: not AttributeSyntax } named)
+        {
+            var name = named.Identifier.ValueText;
+            if (Providers.Contains(name))
+            {
+                return holder is null
+                    ? $"{name} is named outside Wiring/ and Program.cs; take the service itself by constructor."
+                    : $"{holder.Identifier.ValueText} holds an {name}; a type marked [{Marker}] takes IServiceScopeFactory and resolves from a scope it created.";
+            }
+
+            if (Factories.Contains(name) && holder is null)
+            {
+                return $"{name} is named in a type not marked [{Marker}(\"why\")]; take the service itself by constructor.";
+            }
+
+            if (name == "RequestServices" && holder is null && named.Parent is MemberAccessExpressionSyntax or MemberBindingExpressionSyntax)
+            {
+                return $"RequestServices is read in a type not marked [{Marker}(\"why\")]; take the service itself by constructor.";
+            }
+        }
+
+        if (node is InvocationExpressionSyntax invocation && holder is null && Lookup(invocation) is { } lookup)
+        {
+            return $"{lookup} asks a provider for a service outside Wiring/ and Program.cs; take the service itself by constructor.";
+        }
+
+        return null;
+    }
+
+    /// <summary>The lookup an invocation makes, or none; EF Core's <c>Database.GetService</c> reads EF's own services.</summary>
+    private static string? Lookup(InvocationExpressionSyntax invocation)
+    {
+        var (receiver, called) = invocation.Expression switch
+        {
+            MemberAccessExpressionSyntax access => (access.Expression, access.Name),
+            MemberBindingExpressionSyntax binding => (null, binding.Name),
+            SimpleNameSyntax simple => (null, simple),
+            _ => (null, null),
+        };
+        if (called is null || !Lookups.Contains(called.Identifier.ValueText)) return null;
+
+        var from = receiver switch
+        {
+            MemberAccessExpressionSyntax access => access.Name.Identifier.ValueText,
+            IdentifierNameSyntax identifier => identifier.Identifier.ValueText,
+            _ => null,
+        };
+        return from == "Database" ? null : called.Identifier.ValueText;
+    }
+
+    private static AttributeSyntax? MarkerOf(TypeDeclarationSyntax type) =>
+        type.AttributeLists
+            .SelectMany(list => list.Attributes)
+            .FirstOrDefault(attribute => NameOf(attribute.Name) is Marker or Marker + "Attribute");
+
+    private static string NameOf(NameSyntax name) =>
+        name switch
+        {
+            QualifiedNameSyntax qualified => qualified.Right.Identifier.ValueText,
+            AliasQualifiedNameSyntax aliased => aliased.Name.Identifier.ValueText,
+            SimpleNameSyntax simple => simple.Identifier.ValueText,
+            _ => name.ToString(),
+        };
+
+    /// <summary>Whether the marker's argument is text that says something; anything but a blank literal is taken as a reason.</summary>
+    private static bool GivesAReason(AttributeSyntax marker)
+    {
+        if (marker.ArgumentList is not { Arguments: [var argument, ..] }) return false;
+
+        return argument.Expression is not LiteralExpressionSyntax literal || !string.IsNullOrWhiteSpace(literal.Token.ValueText);
+    }
+
+    private static bool IsChecked(string path) =>
+        path.StartsWith("src/", StringComparison.Ordinal)
+        && !path.StartsWith("src/AppHost/", StringComparison.Ordinal)
+        && !path.Contains("/Wiring/", StringComparison.Ordinal)
+        && !path.EndsWith("/Program.cs", StringComparison.Ordinal)
+        && !GeneratedCode.Holds(path);
+}

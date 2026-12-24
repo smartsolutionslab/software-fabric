@@ -1,9 +1,15 @@
 {{~ if !object.has_key(project, "backend.result-style") ~}}
 #error A tool answers with its handler's Result; backend.errors without one has no branch here yet (docs/adr/0006 of the generator).
 {{~ end ~}}
-{{~ option = project["backend.absence"] == "option" ~}}
+{{~ # Nullable absence too until fabric 0.14.0, for the Option<T> of code moved from option; then on option alone (ADR-0016 C5, #942).
+    option = project["backend.absence"] == "option" || project["backend.absence"] == "nullable" ~}}
+{{~ union = object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union" ~}}
 {{~ policies = object.has_key(project, "backend.authorization") && array.size(project["backend.authorization"]) > 0 ~}}
+{{~ if union ~}}
+using System.Reflection;
+{{~ end ~}}
 using System.Text.Json;
+using {{ namespace }}.BuildingBlocks;
 using {{ namespace }}.BuildingBlocks.Mcp;
 using {{ namespace }}.BuildingBlocks.Messaging;
 {{~ if policies ~}}
@@ -24,6 +30,7 @@ namespace {{ namespace }}.Host.Mcp;
 /// a caller without it neither sees the tool nor reaches the handler.
 {{~ end ~}}
 /// </summary>
+[ResolvesAtRunTime("the MCP server creates no tool per call: a call's dispatcher is the one of the request that carries it")]
 public sealed class RequestTool : McpServerTool
 {
     /// <summary>
@@ -32,15 +39,7 @@ public sealed class RequestTool : McpServerTool
     /// before any tool is built: <see cref="AIJsonUtilities.CreateJsonSchema"/> finishes options it is given, and two tools
     /// built at once, as hosts are in parallel tests, would each finish them while the other does.
     /// </summary>
-    private static readonly JsonSerializerOptions Json = Finished(new(JsonSerializerDefaults.Web)
-    {
-        RespectRequiredConstructorParameters = true,
-        RespectNullableAnnotations = true,
-        TypeInfoResolver = AIJsonUtilities.DefaultOptions.TypeInfoResolver,
-{{~ if option ~}}
-        Converters = { new OptionJsonConverterFactory() },
-{{~ end ~}}
-    });
+    private static readonly JsonSerializerOptions Json = FinishedOptions();
 
     private readonly McpToolDefinition definition;
 
@@ -56,7 +55,7 @@ public sealed class RequestTool : McpServerTool
             InputSchema = AIJsonUtilities.CreateJsonSchema(definition.Request, serializerOptions: Json),
             Annotations = new ToolAnnotations { ReadOnlyHint = definition.ReadsOnly },
         };
-{{~ if policies && option ~}}
+{{~ if policies && project["backend.absence"] == "option" ~}}
         Metadata = definition.Policy.Match<IReadOnlyList<object>>(policy => [new AuthorizeAttribute(policy)], () => []);
 {{~ else if policies ~}}
         Metadata = definition.Policy is { } policy ? [new AuthorizeAttribute(policy)] : [];
@@ -69,12 +68,16 @@ public sealed class RequestTool : McpServerTool
 
     public override IReadOnlyList<object> Metadata { get; }
 
-    public override async ValueTask<CallToolResult> InvokeAsync(RequestContext<CallToolRequestParams> request, CancellationToken cancellationToken)
+    public override async ValueTask<CallToolResult> InvokeAsync(
+        RequestContext<CallToolRequestParams> request,
+        CancellationToken cancellationToken)
     {
         {{ not_null "request" }}
 
         // The arguments are a caller's, often a model's, input: they become the request record or nothing.
-        var arguments = JsonSerializer.SerializeToElement(request.Params?.Arguments ?? new Dictionary<string, JsonElement>(), Json);
+        var arguments = JsonSerializer.SerializeToElement(
+            request.Params?.Arguments ?? new Dictionary<string, JsonElement>(),
+            Json);
         object? message;
         try
         {
@@ -85,43 +88,98 @@ public sealed class RequestTool : McpServerTool
             return Failed($"The arguments are not a {definition.Request.Name}: {exception.Message}");
         }
 
-        if (message is null)
-        {
-            return Failed($"The arguments are not a {definition.Request.Name}.");
-        }
+        if (message is null) return Failed($"The arguments are not a {definition.Request.Name}.");
 
-        var dispatcher = request.Services!.GetRequiredService<IDispatcher>();
-        var dispatch = typeof(IDispatcher)
-            .GetMethod(definition.ReadsOnly ? nameof(IDispatcher.QueryAsync) : nameof(IDispatcher.SendAsync))!
-            .MakeGenericMethod(definition.Result);
-        var handled = (Task)dispatch.Invoke(dispatcher, [message, cancellationToken])!;
+        var services = request.Services ?? throw new InvalidOperationException("The tool call has no services to dispatch with.");
+        var dispatcher = services.GetRequiredService<IDispatcher>();
+        var dispatch = typeof(IDispatcher).GetMethod(definition.ReadsOnly ? nameof(IDispatcher.QueryAsync) : nameof(IDispatcher.SendAsync))
+            ?? throw new InvalidOperationException("The dispatcher has no method to send the request with.");
+        var handled = dispatch.MakeGenericMethod(definition.Result).Invoke(
+            dispatcher,
+            [message, cancellationToken]) as Task
+            ?? throw new InvalidOperationException("The dispatcher returned no task.");
         await handled;
-        return Answer(handled.GetType().GetProperty(nameof(Task<object>.Result))!.GetValue(handled)!);
+        return Answer(Read(handled, nameof(Task<object>.Result)));
     }
 
+    /// <summary>A property's value, read by reflection; a property that is missing or holds null is a bug in this class.</summary>
+    private static object Read(
+        object from,
+        string property) =>
+        from.GetType().GetProperty(property)?.GetValue(from)
+            ?? throw new InvalidOperationException($"{from.GetType()} has no {property} to read.");
+
+{{~ if union ~}}
     /// <summary>A Result's value as JSON, or its ApiError as a tool error starting with the error's code.</summary>
     private static CallToolResult Answer(object result)
     {
         var type = result.GetType();
-        if (!type.IsGenericType || type.GetGenericTypeDefinition() != typeof(Result<,>))
-        {
-            return Succeeded(result);
-        }
+        var definition = type.IsGenericType ? type.GetGenericTypeDefinition() : type;
+        var isOld = definition == typeof(Result<,>);
+        if (!isOld && definition != typeof(Result<>)) return Succeeded(result);
 
-        if ((bool)type.GetProperty(nameof(Result<object, object>.IsSuccess))!.GetValue(result)!)
-        {
-            return Succeeded(type.GetProperty(nameof(Result<object, object>.Value))!.GetValue(result)!);
-        }
-
-        var error = type.GetProperty(nameof(Result<object, object>.Error))!.GetValue(result)!;
-        return Failed(error is ApiError apiError ? $"{apiError.Code}: {apiError.Message}" : JsonSerializer.Serialize(error, error.GetType(), Json));
+        var unwrapped = typeof(RequestTool).GetMethod(
+            isOld ? nameof(OldUnwrapped) : nameof(Unwrapped),
+            BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new InvalidOperationException($"{nameof(RequestTool)} has no method to unwrap a {definition}.");
+        return unwrapped.MakeGenericMethod(type.GetGenericArguments()).Invoke(null, [result]) as CallToolResult
+            ?? throw new InvalidOperationException("A result was unwrapped to no tool result.");
     }
+
+    /// <remarks>The error is matched first: a value type such as <c>object</c> would match an error too.</remarks>
+    private static CallToolResult Unwrapped<T>(Result<T> result)
+        where T : notnull =>
+        result switch
+        {
+            ApiError(var code, var message, _) => Failed($"{code}: {message}"),
+            T value => Succeeded(value),
+        };
+
+    /// <summary>The answer of a handler that still returns the old <c>Result&lt;T, ApiError&gt;</c>, until fabric 0.14.0 removes it.</summary>
+    /// <remarks>Read by the result's own flag, not its cases: its value may be an <see cref="ApiError"/>, or of the error's type.</remarks>
+    private static CallToolResult OldUnwrapped<T, TError>(Result<T, TError> result)
+        where T : notnull
+        where TError : notnull =>
+        result.Match(value => Succeeded(value), error => Failed(OldError(error)));
+
+    private static string OldError(object error) =>
+        error is ApiError(var code, var message, _)
+            ? $"{code}: {message}"
+            : JsonSerializer.Serialize(error, error.GetType(), Json);
+{{~ else ~}}
+    /// <summary>A Result's value as JSON, or its ApiError as a tool error starting with the error's code.</summary>
+    private static CallToolResult Answer(object result)
+    {
+        var type = result.GetType();
+        if (!type.IsGenericType || type.GetGenericTypeDefinition() != typeof(Result<,>)) return Succeeded(result);
+
+        if ((bool)Read(result, nameof(Result<object, object>.IsSuccess)))
+        {
+            return Succeeded(Read(result, nameof(Result<object, object>.Value)));
+        }
+
+        var error = Read(result, nameof(Result<object, object>.Error));
+        return Failed(error is ApiError(var code, var message, _) ? $"{code}: {message}" : JsonSerializer.Serialize(
+            error,
+            error.GetType(),
+            Json));
+    }
+{{~ end ~}}
 
     private static CallToolResult Succeeded(object value) =>
         new() { Content = [new TextContentBlock { Text = JsonSerializer.Serialize(value, value.GetType(), Json) }] };
 
-    private static JsonSerializerOptions Finished(JsonSerializerOptions options)
+    private static JsonSerializerOptions FinishedOptions()
     {
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web)
+        {
+            RespectRequiredConstructorParameters = true,
+            RespectNullableAnnotations = true,
+            TypeInfoResolver = AIJsonUtilities.DefaultOptions.TypeInfoResolver,
+{{~ if option ~}}
+            Converters = { new OptionJsonConverterFactory() },
+{{~ end ~}}
+        };
         options.MakeReadOnly();
         return options;
     }

@@ -1,0 +1,42 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+namespace {{ namespace }}.Architecture.Tests;
+
+/// <summary>
+/// Every C# source of the project, under <c>src/</c> and <c>tests/</c> outside <c>bin/</c> and <c>obj/</c>, parsed once
+/// per test run with <c>LanguageVersion.Preview</c>, so a rule sees what a C# 15 <c>union</c> declares. Each tree's
+/// <see cref="SyntaxTree.FilePath"/> is its path relative to <see cref="Repository.Root"/>, with <c>/</c>; the trees are
+/// in ordinal order of that path. A rule filters them to the folders it looks at; code a tool writes
+/// (<see cref="GeneratedCode"/>) is in the list, for the rules that leave it out to do so.
+/// </summary>
+public static class Sources
+{
+    private static readonly string[] Folders = ["src", "tests"];
+
+    private static readonly Lazy<IReadOnlyList<SyntaxTree>> Parsed = new(Parse);
+
+    /// <summary>The options every source is parsed with.</summary>
+    public static CSharpParseOptions ParseOptions { get; } = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
+
+    /// <summary>The parsed sources, in ordinal order of their path relative to the project root.</summary>
+    public static IReadOnlyList<SyntaxTree> All => Parsed.Value;
+
+    private static List<SyntaxTree> Parse()
+    {
+        var root = Repository.Root;
+        return [.. Folders
+            .SelectMany(folder => Directory.EnumerateFiles(
+                Path.Combine(root, folder),
+                "*.cs",
+                SearchOption.AllDirectories))
+            .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
+            .Where(path => !path.Contains("/bin/", StringComparison.Ordinal)
+                && !path.Contains("/obj/", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal)
+            .Select(path => CSharpSyntaxTree.ParseText(
+                File.ReadAllText(Path.Combine(root, path)),
+                ParseOptions,
+                path))];
+    }
+}

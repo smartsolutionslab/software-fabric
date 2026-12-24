@@ -1,0 +1,1 @@
+            Tenants: {{ namespace }}.BuildingBlocks.Tenancy.HttpTenantContext.WithoutRequest()

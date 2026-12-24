@@ -1,6 +1,7 @@
 using System.CommandLine;
 using Fabric.Core.Catalog;
 using Fabric.Core.Choices;
+using Fabric.Core.Codemod;
 using Fabric.Core.Generation;
 using Fabric.Core.Matrix;
 using Fabric.Core.Packs;
@@ -27,6 +28,7 @@ public static class FabricCli
             AddModuleCommand(output, error),
             UpgradeCommand(output, error),
             ChangeCommand(output, error),
+            CodemodCommand(output, error),
             ProfilesCommand(output, error),
             MatrixCommand(output, error),
             ReferenceCommand(output, error),
@@ -292,13 +294,19 @@ public static class FabricCli
             Description = "The generated project to change: the top of a git repository with a clean working tree. Defaults to the current directory.",
             DefaultValueFactory = _ => ".",
         };
+        var module = new Option<string>("--module")
+        {
+            Description = "Change this module's own choices instead of the project's, along the transitions the catalog lists (ADR-0016 C4).",
+        };
         var command = new Command(
             "change",
-            "Change a choice the catalog marks changeable in a project this fabric wrote: merge what it writes for the changed " +
-            "choices into the project, three-way against what it writes for the recorded ones (ADR-0016). Conflicts are left " +
-            "as git conflicts; nothing is committed.")
+            "Change a choice the catalog marks changeable in a project this fabric wrote, or with --module a module's style, " +
+            "depth or CQRS along the transitions it lists: merge what it writes for the changed choices into the project, " +
+            "three-way against what it writes for the recorded ones (ADR-0016). Conflicts are left as git conflicts; nothing " +
+            "is committed.")
         {
             set,
+            module,
             project,
             catalog,
             packs,
@@ -313,7 +321,7 @@ public static class FabricCli
                 return Fail(error, loaded.Errors);
             }
 
-            var change = ChoiceChanger.Change(result.GetValue(project)!, result.GetValue(set) ?? [], catalogModel, loaded.Packs);
+            var change = ChoiceChanger.Change(result.GetValue(project)!, result.GetValue(set) ?? [], catalogModel, loaded.Packs, result.GetValue(module));
             if (change.Summary is not { } summary)
             {
                 return Fail(error, change.Errors);
@@ -321,6 +329,46 @@ public static class FabricCli
 
             output.Write(summary);
             WarnExperimental(error, change.Experimental);
+            return 0;
+        }));
+
+        return command;
+    }
+
+    private static Command CodemodCommand(TextWriter output, TextWriter error)
+    {
+        var (catalog, packs) = (CatalogOption(), PacksOption());
+        var project = new Option<string>("--project")
+        {
+            Description = "The generated project to rewrite: the top of a git repository with a clean working tree. Defaults to the current directory.",
+            DefaultValueFactory = _ => ".",
+        };
+        var command = new Command(
+            "codemod",
+            "Rewrite a project's own code from the API of typed-outcomes and option to union and nullable, after fabric change " +
+            "moved it there (ADR-0016 C5). What the sources do not decide is left and named; nothing is committed.")
+        {
+            project,
+            catalog,
+            packs,
+        };
+
+        command.SetAction(result => Guarded(error, () =>
+        {
+            var catalogModel = CatalogReader.ReadFile(result.GetValue(catalog)!);
+            var loaded = PackLoader.Load(result.GetValue(packs)!, catalogModel);
+            if (loaded.Errors.Count > 0)
+            {
+                return Fail(error, loaded.Errors);
+            }
+
+            var codemod = ProjectCodemod.Run(result.GetValue(project)!, catalogModel, loaded.Packs);
+            if (codemod.Summary is not { } summary)
+            {
+                return Fail(error, codemod.Errors);
+            }
+
+            output.Write(summary);
             return 0;
         }));
 

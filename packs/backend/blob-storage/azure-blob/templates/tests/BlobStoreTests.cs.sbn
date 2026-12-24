@@ -72,7 +72,10 @@ public sealed class BlobStoreTests({{ integration_fixture }})
         }
 
         using var again = new MemoryStream([2, 2, 2]);
-        await {{ should_throw_async `InvalidOperationException` `() => store.UploadAsync(name, again, cancellationToken)` }};
+        await {{ should_throw_async `InvalidOperationException` `() => store.UploadAsync(
+            name,
+            again,
+            cancellationToken)` }};
         {{ `(await ContentAsync(await store.OpenReadAsync(name, cancellationToken)))` | should_be `first` }};
     }
 {{~ if tenanted ~}}
@@ -94,7 +97,9 @@ public sealed class BlobStoreTests({{ integration_fixture }})
         using (TenantScope.Begin(TenantB))
         {
             {{ `(await ContentAsync(await store.OpenReadAsync(name, cancellationToken)))` | should_be_null }};
-            {{ `(await ContentAsync(await store.OpenReadAsync(BlobName.From($"{TenantA}/{name}"), cancellationToken)))` | should_be_null }};
+            {{ `(await ContentAsync(await store.OpenReadAsync(
+                BlobName.From($"{TenantA}/{name}"),
+                cancellationToken)))` | should_be_null }};
         }
 
         using (TenantScope.Begin(TenantA))
@@ -121,7 +126,10 @@ public sealed class BlobStoreTests({{ integration_fixture }})
         {{ `(await ContentAsync(await store.OpenReadAsync(name, cancellationToken)))` | should_be_null }};
         using var unowned = new MemoryStream([9]);
         var other = NewName();
-        await {{ should_throw_async `InvalidOperationException` `() => store.UploadAsync(other, unowned, cancellationToken)` }};
+        await {{ should_throw_async `InvalidOperationException` `() => store.UploadAsync(
+            other,
+            unowned,
+            cancellationToken)` }};
         {{ `(await container.GetBlobClient(other.Value).ExistsAsync(cancellationToken)).Value` | should_be_false }};
     }
 {{~ end ~}}
@@ -132,17 +140,11 @@ public sealed class BlobStoreTests({{ integration_fixture }})
     private static async Task<byte[]?> ContentAsync({{ if option }}Option<Stream>{{ else }}Stream?{{ end }} opened)
     {
 {{~ if option ~}}
-        if (!opened.HasValue)
-        {
-            return null;
-        }
+        if (!opened.HasValue) return null;
 
         await using var stream = opened.Value;
 {{~ else ~}}
-        if (opened is null)
-        {
-            return null;
-        }
+        if (opened is null) return null;
 
         await using var stream = opened;
 {{~ end ~}}

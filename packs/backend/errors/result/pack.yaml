@@ -1,12 +1,17 @@
 option: backend.errors.result
 files:
   - { template: templates/ResultHttpExtensions.cs.sbn, target: src/BuildingBlocks/Http/Wiring/ResultHttpExtensions.cs }
+  # The answers of a Result<T, ApiError>, for code moved from typed-outcomes; removed in 0.14.0 (ADR-0016 C5 O4, #942).
+  - { template: templates/ResultTransitionHttpExtensions.cs.sbn, target: src/BuildingBlocks/Http/Wiring/ResultTransitionHttpExtensions.cs, when: 'project["backend.result-style"] == "union"' }
   - { template: templates/ErrorResponses.cs.sbn, target: src/BuildingBlocks/Http/Wiring/ErrorResponses.cs }
   - { template: templates/HandlersReturnResults.cs.sbn, target: tests/Architecture.Tests/Rules/HandlersReturnResults.cs }
 slots:
   - { slot: host.services, template: templates/host-services.sbn }
   # First in the pipeline, so an exception from any later middleware or endpoint becomes problem details.
   - { slot: host.middleware, template: templates/host-middleware.sbn, order: -100 }
+  # The edge answers errors as every host does (#925); edge.* is declared only by the services topology.
+  - { slot: edge.services, template: templates/host-services.sbn, optional: true }
+  - { slot: edge.middleware, template: templates/host-middleware.sbn, order: -100, optional: true }
 agents:
   agents-md: docs/agents.md
 adr: docs/adr.md

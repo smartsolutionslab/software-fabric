@@ -10,11 +10,15 @@ namespace {{ namespace }}.Modules.{{ module.namespace }}.Infrastructure;
 /// <summary>The samples' table, written after each sample's events; the module's unit of work saves what is recorded.</summary>
 public sealed class SampleSummaries({{ module.namespace }}DbContext context) : ISampleSummaries
 {
-    public async Task RecordAsync(Sample sample, CancellationToken cancellationToken)
+    public async Task RecordAsync(
+        Sample sample,
+        CancellationToken cancellationToken)
     {
         {{ not_null "sample" }}
 
-        var row = await context.Set<SampleSummary>().SingleOrDefaultAsync(row => row.Id == sample.Id.Value, cancellationToken);
+        var row = await context.Set<SampleSummary>().SingleOrDefaultAsync(
+            row => row.Id == sample.Id.Value,
+            cancellationToken);
         if (row is null)
         {
             row = new SampleSummary { Id = sample.Id.Value };
@@ -25,16 +29,25 @@ public sealed class SampleSummaries({{ module.namespace }}DbContext context) : I
     }
 
 {{~ if option ~}}
-    public async Task<Option<SampleSummary>> FindAsync(Guid id, CancellationToken cancellationToken) =>
-        await context.Set<SampleSummary>().AsNoTracking().SingleOrDefaultAsync(row => row.Id == id, cancellationToken) is { } row
+    public async Task<Option<SampleSummary>> FindAsync(
+        Guid id,
+        CancellationToken cancellationToken) =>
+        await context.Set<SampleSummary>().AsNoTracking().SingleOrDefaultAsync(
+            row => row.Id == id,
+            cancellationToken) is { } row
             ? Option<SampleSummary>.Some(row)
             : Option<SampleSummary>.None;
 {{~ else ~}}
-    public Task<SampleSummary?> FindAsync(Guid id, CancellationToken cancellationToken) =>
+    public Task<SampleSummary?> FindAsync(
+        Guid id,
+        CancellationToken cancellationToken) =>
         context.Set<SampleSummary>().AsNoTracking().SingleOrDefaultAsync(row => row.Id == id, cancellationToken);
 {{~ end ~}}
 
-    public async Task<PagedResult<SampleSummary>> ListAsync(Page page, PageSize pageSize, CancellationToken cancellationToken)
+    public async Task<PagedResult<SampleSummary>> ListAsync(
+        Page page,
+        PageSize pageSize,
+        CancellationToken cancellationToken)
     {
         {{ not_null "page" }}
         {{ not_null "pageSize" }}

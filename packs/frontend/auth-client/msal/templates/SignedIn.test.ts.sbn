@@ -1,13 +1,21 @@
-import type { AccountInfo, AuthenticationResult } from '@azure/msal-browser';
+import {
+  type AccountInfo,
+  type AuthenticationResult,
+  type EventCallbackFunction,
+  type EventMessage,
+  EventType,
+} from '@azure/msal-browser';
 import { render, screen } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import { rememberAccessToken } from './accessToken';
+import { reauthorize } from './reauthorize';
 import SignedIn from './SignedIn.vue';
 import { type AuthClient, authKey, createAuth } from './useAuth';
 
 afterEach(() => {
   sessionStorage.clear();
+  vi.useRealTimers();
 });
 
 const developer = {
@@ -31,6 +39,8 @@ function client(overrides: Partial<AuthClient> = {}): AuthClient {
     getAllAccounts: vi.fn<AuthClient['getAllAccounts']>(() => []),
     loginRedirect: vi.fn<AuthClient['loginRedirect']>(() => Promise.resolve()),
     logoutRedirect: vi.fn<AuthClient['logoutRedirect']>(() => Promise.resolve()),
+    addEventCallback: vi.fn<AuthClient['addEventCallback']>(() => 'callback'),
+    acquireTokenSilent: vi.fn<AuthClient['acquireTokenSilent']>(() => Promise.resolve({} as AuthenticationResult)),
     ...overrides,
   };
 }
@@ -111,12 +121,16 @@ test('a redirect to the identity provider that fails is shown', async () => {
 });
 
 test('a session whose access token expires sends the user back to the identity provider', async () => {
-  signedIn(50);
+  // The clock follows the real one, which findByText waits on, but the token outlives any render: the test, not the
+  // runner's speed, decides when it expires.
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  signedIn(60_000);
   const fake = client({ getActiveAccount: vi.fn<AuthClient['getActiveAccount']>(() => developer) });
 
   renderSignedIn(fake);
   expect(await screen.findByText('Signed in as developer')).toBeInTheDocument();
 
+  await vi.advanceTimersByTimeAsync(60_000);
   await vi.waitFor(() => expect(fake.loginRedirect).toHaveBeenCalledOnce());
   expect(screen.queryByRole('heading', { name: '{{ name }}' })).not.toBeInTheDocument();
 });
@@ -130,5 +144,78 @@ test('signing out does not start a sign-in while the identity provider signs the
 
   await vi.waitFor(() => expect(fake.logoutRedirect).toHaveBeenCalledOnce());
   expect(await screen.findByText('Signing out…')).toBeInTheDocument();
+  expect(fake.loginRedirect).not.toHaveBeenCalled();
+});
+
+test('a renewed token keeps the user signed in past the expiry of the token it replaced', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  signedIn(60_000);
+  const callbacks: EventCallbackFunction[] = [];
+  const fake = client({
+    getActiveAccount: vi.fn<AuthClient['getActiveAccount']>(() => developer),
+    addEventCallback: vi.fn<AuthClient['addEventCallback']>((callback) => {
+      callbacks.push(callback);
+      return 'callback';
+    }),
+    // As MSAL does: the new token is kept (src/auth/msal.ts) and ACQUIRE_TOKEN_SUCCESS raised before it returns.
+    acquireTokenSilent: vi.fn<AuthClient['acquireTokenSilent']>(() => {
+      signedIn(300_000);
+      for (const callback of callbacks) {
+        callback({ eventType: EventType.ACQUIRE_TOKEN_SUCCESS } as EventMessage);
+      }
+      return Promise.resolve({} as AuthenticationResult);
+    }),
+  });
+  renderSignedIn(fake);
+  expect(await screen.findByText('Signed in as developer')).toBeInTheDocument();
+
+  await expect(reauthorize.renew()).resolves.toBe(true);
+  await vi.advanceTimersByTimeAsync(60_100);
+
+  expect(screen.getByRole('heading', { name: '{{ name }}' })).toBeInTheDocument();
+  expect(fake.loginRedirect).not.toHaveBeenCalled();
+});
+
+test('however many requests the renewal could not cure, one sign-in starts', async () => {
+  signedIn();
+  const fake = client({
+    getActiveAccount: vi.fn<AuthClient['getActiveAccount']>(() => developer),
+    loginRedirect: vi.fn<AuthClient['loginRedirect']>(() => new Promise<never>(() => undefined)),
+  });
+  renderSignedIn(fake);
+  expect(await screen.findByText('Signed in as developer')).toBeInTheDocument();
+
+  expect([reauthorize.signIn(), reauthorize.signIn()]).toEqual([true, true]);
+
+  await vi.waitFor(() => expect(fake.loginRedirect).toHaveBeenCalledOnce());
+});
+
+test('a sign-in the API client asked for whose redirect fails is shown', async () => {
+  signedIn();
+  const fake = client({
+    getActiveAccount: vi.fn<AuthClient['getActiveAccount']>(() => developer),
+    loginRedirect: vi.fn<AuthClient['loginRedirect']>(() => Promise.reject(new Error('endpoints_resolution_error'))),
+  });
+  renderSignedIn(fake);
+  expect(await screen.findByText('Signed in as developer')).toBeInTheDocument();
+
+  reauthorize.signIn();
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Sign-in failed: endpoints_resolution_error');
+  expect(fake.loginRedirect).toHaveBeenCalledOnce();
+});
+
+test('a 401 while the user signs out starts no sign-in', async () => {
+  signedIn();
+  const fake = client({
+    getActiveAccount: vi.fn<AuthClient['getActiveAccount']>(() => developer),
+    logoutRedirect: vi.fn<AuthClient['logoutRedirect']>(() => new Promise<never>(() => undefined)),
+  });
+  renderSignedIn(fake);
+  await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+
+  reauthorize.signIn();
+
+  await vi.waitFor(() => expect(fake.logoutRedirect).toHaveBeenCalledOnce());
   expect(fake.loginRedirect).not.toHaveBeenCalled();
 });

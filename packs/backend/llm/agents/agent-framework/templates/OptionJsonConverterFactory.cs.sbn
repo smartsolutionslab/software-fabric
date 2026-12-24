@@ -10,13 +10,19 @@ internal sealed class OptionJsonConverterFactory : JsonConverterFactory
     {
         {{ not_null "typeToConvert" }}
 
-        return typeToConvert.IsGenericType && typeToConvert.GetGenericTypeDefinition() == typeof(Option<>);
+        return IsOption(typeToConvert);
     }
 
-    public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options)
+    internal static bool IsOption(Type type) => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Option<>);
+
+    public override JsonConverter CreateConverter(
+        Type typeToConvert,
+        JsonSerializerOptions options)
     {
         {{ not_null "typeToConvert" }}
 
-        return (JsonConverter)Activator.CreateInstance(typeof(OptionJsonConverter<>).MakeGenericType(typeToConvert.GetGenericArguments()[0]))!;
+        var converter = typeof(OptionJsonConverter<>).MakeGenericType(typeToConvert.GetGenericArguments()[0]);
+        return Activator.CreateInstance(converter) as JsonConverter
+            ?? throw new InvalidOperationException($"{converter} cannot be created.");
     }
 }

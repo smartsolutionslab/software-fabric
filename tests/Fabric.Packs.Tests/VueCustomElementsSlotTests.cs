@@ -64,7 +64,7 @@ public sealed class VueCustomElementsSlotTests
     [Fact]
     public void Without_a_contribution_vue_takes_no_compiler_options()
     {
-        var generated = Generator.New(Repository.Catalog, Repository.Packs.Packs, "shop", Profile, []);
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", Profile, []);
         generated.Errors.ShouldBeEmpty();
 
         var config = generated.Files.Single(file => file.Path == ViteConfig).Content;

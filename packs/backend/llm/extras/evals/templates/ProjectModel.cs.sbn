@@ -27,25 +27,24 @@ public static class ProjectModel
             .AddUserSecrets("fabric-{{ name }}-apphost")
             .AddEnvironmentVariables()
             .Build();
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
+        Dictionary<string, string?> settings = new()
+        {
 {{~ if provider == "anthropic" ~}}
-                ["Anthropic:ApiKey"] = Parameter(parameters, "anthropic-api-key", string.Empty),
-                ["Anthropic:Model"] = Parameter(parameters, "anthropic-model", "claude-haiku-5-5"),
+            ["Anthropic:ApiKey"] = Parameter(parameters, "anthropic-api-key", string.Empty),
+            ["Anthropic:Model"] = Parameter(parameters, "anthropic-model", "claude-haiku-5-5"),
 {{~ else if provider == "openai" ~}}
-                ["OpenAI:ApiKey"] = Parameter(parameters, "openai-api-key", string.Empty),
-                ["OpenAI:Model"] = Parameter(parameters, "openai-model", "gpt-5-mini"),
+            ["OpenAI:ApiKey"] = Parameter(parameters, "openai-api-key", string.Empty),
+            ["OpenAI:Model"] = Parameter(parameters, "openai-model", "gpt-5-mini"),
 {{~ else if provider == "azure-openai" ~}}
-                ["AzureOpenAI:Endpoint"] = Parameter(parameters, "azure-openai-endpoint", string.Empty),
-                ["AzureOpenAI:Deployment"] = Parameter(parameters, "azure-openai-deployment", "gpt-5-mini"),
-                ["AzureOpenAI:ApiKey"] = Parameter(parameters, "azure-openai-api-key", string.Empty),
+            ["AzureOpenAI:Endpoint"] = Parameter(parameters, "azure-openai-endpoint", string.Empty),
+            ["AzureOpenAI:Deployment"] = Parameter(parameters, "azure-openai-deployment", "gpt-5-mini"),
+            ["AzureOpenAI:ApiKey"] = Parameter(parameters, "azure-openai-api-key", string.Empty),
 {{~ else if provider == "ollama" ~}}
-                ["Ollama:Endpoint"] = Value(parameters, "Ollama:Endpoint", "http://localhost:11434"),
-                ["Ollama:Model"] = Value(parameters, "Ollama:Model", "llama3.2:1b"),
+            ["Ollama:Endpoint"] = Value(parameters, "Ollama:Endpoint", "http://localhost:11434"),
+            ["Ollama:Model"] = Value(parameters, "Ollama:Model", "llama3.2:1b"),
 {{~ end ~}}
-            })
-            .Build();
+        };
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
 
         var services = new ServiceCollection().AddLogging();
 {{~ if provider == "anthropic" ~}}
@@ -62,12 +61,18 @@ public static class ProjectModel
 {{~ if provider == "ollama" ~}}
 
     /// <summary>The configured value, or what the AppHost gives the host: its server's default port and its model.</summary>
-    private static string Value(IConfiguration configuration, string key, string fallback) =>
+    private static string Value(
+        IConfiguration configuration,
+        string key,
+        string fallback) =>
         configuration[key] is { Length: > 0 } value ? value : fallback;
 {{~ else ~}}
 
     /// <summary>The AppHost's parameter, or its default: empty for one without a default, which the client then reports.</summary>
-    private static string Parameter(IConfiguration configuration, string parameter, string fallback) =>
+    private static string Parameter(
+        IConfiguration configuration,
+        string parameter,
+        string fallback) =>
         configuration[$"Parameters:{parameter}"] is { Length: > 0 } value ? value : fallback;
 {{~ end ~}}
 }

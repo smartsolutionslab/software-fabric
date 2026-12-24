@@ -1,4 +1,3 @@
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
@@ -64,7 +63,9 @@ public sealed class AnthropicIsTheProjectsModel : IArchitectureRule
                 services.GetRequiredService<IChatClient>();
                 violations.Add("Without Anthropic:ApiKey the IChatClient still resolved; it must fail, naming the parameter anthropic-api-key.");
             }
-            catch (InvalidOperationException exception) when (exception.Message.Contains("anthropic-api-key", StringComparison.Ordinal))
+            catch (InvalidOperationException exception) when (exception.Message.Contains(
+                "anthropic-api-key",
+                StringComparison.Ordinal))
             {
             }
         }
@@ -76,47 +77,28 @@ public sealed class AnthropicIsTheProjectsModel : IArchitectureRule
     /// <summary>The Program.cs of every service host, src/Services/&lt;Module&gt;/Host, that never calls the registration.</summary>
     private static List<string> ServiceHostsWithoutTheClient()
     {
-        var root = RepositoryRoot();
-        var services = Path.Combine(root, ServiceHosts);
-        if (!Directory.Exists(services))
-        {
-            return [];
-        }
+        var services = Path.Combine(Repository.Root, ServiceHosts);
+        if (!Directory.Exists(services)) return [];
 
         return [.. Directory.EnumerateDirectories(services)
             .Where(service => File.Exists(Path.Combine(service, "Host", "Host.csproj")))
             .Select(service => $"{ServiceHosts}{Path.GetFileName(service)}/Host/Program.cs")
-            .Where(program => !Registers(Path.Combine(root, program)))
+            .Where(program => !Registers(program))
             .Order(StringComparer.Ordinal)];
     }
 
     private static bool Registers(string program) =>
-        File.Exists(program)
-        && CSharpSyntaxTree.ParseText(File.ReadAllText(program)).GetRoot().DescendantNodes()
-            .OfType<InvocationExpressionSyntax>()
+        Sources.All
+            .Where(tree => tree.FilePath == program)
+            .SelectMany(tree => tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>())
             .Any(call => call.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: Registration });
 {{~ else ~}}
-    private static bool HostRegistersTheClient()
-    {
-        var program = Path.Combine(RepositoryRoot(), HostProgram);
-        return File.Exists(program)
-            && CSharpSyntaxTree.ParseText(File.ReadAllText(program)).GetRoot().DescendantNodes()
-                .OfType<InvocationExpressionSyntax>()
-                .Any(call => call.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: Registration });
-    }
+    private static bool HostRegistersTheClient() =>
+        Sources.All
+            .Where(tree => tree.FilePath == HostProgram)
+            .SelectMany(tree => tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>())
+            .Any(call => call.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: Registration });
 {{~ end ~}}
-
-    /// <summary>The project root: the directory above the test output that holds build.proj.</summary>
-    private static string RepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "build.proj")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName ?? throw new InvalidOperationException("build.proj not found above the test output directory.");
-    }
 
     private static ServiceProvider Services(Dictionary<string, string?> settings)
     {

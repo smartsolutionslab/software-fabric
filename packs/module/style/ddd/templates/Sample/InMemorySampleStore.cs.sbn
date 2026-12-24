@@ -15,14 +15,21 @@ internal sealed class InMemorySampleStore : ISampleStore, I{{ module.namespace }
     public void Add(Sample sample) => added.Add(sample);
 
 {{~ if option ~}}
-    public Task<Option<Sample>> FindAsync(SampleId id, CancellationToken cancellationToken) =>
+    public Task<Option<Sample>> FindAsync(
+        SampleId id,
+        CancellationToken cancellationToken) =>
         Task.FromResult(Stored.SingleOrDefault(sample => sample.Id == id) is { } sample ? Option<Sample>.Some(sample) : Option<Sample>.None);
 {{~ else ~}}
-    public Task<Sample?> FindAsync(SampleId id, CancellationToken cancellationToken) =>
+    public Task<Sample?> FindAsync(
+        SampleId id,
+        CancellationToken cancellationToken) =>
         Task.FromResult(Stored.SingleOrDefault(sample => sample.Id == id));
 {{~ end ~}}
 
-    public Task<PagedResult<Sample>> ListAsync(Page page, PageSize pageSize, CancellationToken cancellationToken)
+    public Task<PagedResult<Sample>> ListAsync(
+        Page page,
+        PageSize pageSize,
+        CancellationToken cancellationToken)
     {
         List<Sample> items = [.. Stored
             .OrderBy(sample => sample.Name.Value, StringComparer.Ordinal)

@@ -1,0 +1,42 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// An extension member is declared in a C# 14 <c>extension(Receiver receiver) { ... }</c> block inside its static
+/// class, never as a static method whose first parameter carries <c>this</c>. The block names the receiver once for every
+/// member that extends it, and it is the only form that can also declare extension properties and static members.
+/// Sources under <c>src/</c> and <c>tests/</c> are parsed, not grepped; code a tool writes (<see cref="GeneratedCode"/>) is exempt.
+/// </summary>
+public sealed class ExtensionMembersAreDeclaredInExtensionBlocks : IArchitectureRule
+{
+    public string Description => "Extension members are declared in extension(...) blocks, never with a this parameter.";
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        return Sources.All
+            .Where(tree => !GeneratedCode.Holds(tree.FilePath))
+            .SelectMany(Violations)
+            .ToList();
+    }
+
+    /// <summary>The violations in one source file, its path relative to the project root.</summary>
+    private static IEnumerable<string> Violations(SyntaxTree tree)
+    {
+        var path = tree.FilePath;
+        var syntax = tree.GetRoot();
+        foreach (var method in syntax.DescendantNodes().OfType<MethodDeclarationSyntax>())
+        {
+            var parameters = method.ParameterList.Parameters;
+            if (parameters.Count > 0 && parameters[0].Modifiers.Any(SyntaxKind.ThisKeyword))
+            {
+                var line = method.Identifier.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                yield return $"{path}:{line}: {method.Identifier.ValueText} is an extension method with a this parameter. Declare it in an extension({parameters[0].Type} {parameters[0].Identifier.ValueText}) {{ "{{" }} ... {{ "}}" }} block of its static class instead.";
+            }
+        }
+    }
+}
