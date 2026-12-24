@@ -161,16 +161,14 @@ internal sealed class UseCaseFunction : AIFunction
     private static object Answer(object outcome)
     {
         var type = outcome.GetType();
-        if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Result<,>)) return OldAnswer(outcome);
-        if (!type.IsGenericType || type.GetGenericTypeDefinition() != typeof(Result<>))
-        {
-            return JsonSerializer.SerializeToElement(outcome, type, Json);
-        }
+        var definition = type.IsGenericType ? type.GetGenericTypeDefinition() : type;
+        var isOld = definition == typeof(Result<,>);
+        if (!isOld && definition != typeof(Result<>)) return JsonSerializer.SerializeToElement(outcome, type, Json);
 
         var unwrapped = typeof(UseCaseFunction).GetMethod(
-            nameof(Unwrapped),
+            isOld ? nameof(OldUnwrapped) : nameof(Unwrapped),
             BindingFlags.NonPublic | BindingFlags.Static)
-            ?? throw new InvalidOperationException($"{nameof(UseCaseFunction)} has no {nameof(Unwrapped)}.");
+            ?? throw new InvalidOperationException($"{nameof(UseCaseFunction)} has no method to unwrap a {definition}.");
         return unwrapped.MakeGenericMethod(type.GetGenericArguments()).Invoke(null, [outcome])
             ?? throw new InvalidOperationException("A result was unwrapped to nothing.");
     }
@@ -185,19 +183,20 @@ internal sealed class UseCaseFunction : AIFunction
         };
 
     /// <summary>The answer of a handler that still returns the old <c>Result&lt;T, ApiError&gt;</c>, until fabric 0.14.0 removes it.</summary>
-    private static object OldAnswer(object outcome)
-    {
-        if ((bool)Read(outcome, nameof(Result<object, object>.IsSuccess)))
+    /// <remarks>The error is matched first, as in <see cref="Unwrapped"/>.</remarks>
+    private static object OldUnwrapped<T, TError>(Result<T, TError> outcome)
+        where T : notnull
+        where TError : notnull =>
+        outcome switch
         {
-            var value = Read(outcome, nameof(Result<object, object>.Value));
-            return JsonSerializer.SerializeToElement(value, outcome.GetType().GetGenericArguments()[0], Json);
-        }
+            TError error => $"Failed: {OldError(error)}",
+            T value => JsonSerializer.SerializeToElement(value, Json),
+        };
 
-        var error = Read(outcome, nameof(Result<object, object>.Error));
-        return error is ApiError(var code, var message, _)
-            ? $"Failed: {code}: {message}"
-            : $"Failed: {JsonSerializer.Serialize(error, error.GetType(), Json)}";
-    }
+    private static string OldError(object error) =>
+        error is ApiError(var code, var message, _)
+            ? $"{code}: {message}"
+            : JsonSerializer.Serialize(error, error.GetType(), Json);
 {{~ else ~}}
     /// <summary>A Result's value as JSON, or its ApiError as text starting with the error's code.</summary>
     private static object Answer(object outcome)
