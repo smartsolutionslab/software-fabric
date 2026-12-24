@@ -266,8 +266,8 @@ public sealed partial class UnionResultStyleTests
             {
                 private readonly string prefix = "INV-";
 
-                public Task<Result<string, ApiError>> HandleAsync(Guid invoiceId, CancellationToken cancellationToken) =>
-                    Task.FromResult<Result<string, ApiError>>(prefix + invoiceId);
+                public Task<Result<string, DomainError>> HandleAsync(Guid invoiceId, CancellationToken cancellationToken) =>
+                    Task.FromResult<Result<string, DomainError>>(prefix + invoiceId);
             }
             """);
         project.Build();

@@ -1,0 +1,30 @@
+namespace {{ namespace }}.Kernel;
+
+/// <summary>
+/// What <c>option</c> code asks of a value that is a <c>T?</c> now, such as what a generated store answers with; fabric
+/// 0.14.0 removes it. New code matches the value: <c>if (found is not { } invoice) return ...;</c>.
+/// </summary>
+public static class AbsenceTransition
+{
+    extension<T>(T? value)
+        where T : class
+    {
+        /// <summary>Whether there is a value: write <c>value is { } present</c>.</summary>
+        public bool HasValue => value is not null;
+
+        /// <summary>The value; reading it when there is none throws. Write <c>value is { } present</c>.</summary>
+        public T Value => value ?? throw new InvalidOperationException("There is no value.");
+
+        /// <summary>What <paramref name="some"/> makes of the value, or <paramref name="none"/> when there is none. Write <c>value is { } present ? ... : ...</c>.</summary>
+        public TOut Match<TOut>(
+            Func<T, TOut> some,
+            Func<TOut> none) => ((Option<T>)value).Match(some, none);
+
+        /// <summary>What <paramref name="mapper"/> makes of the value, still an option. Write <c>value is { } present ? ... : null</c>.</summary>
+        public Option<TOut> Map<TOut>(Func<T, TOut> mapper)
+            where TOut : notnull => ((Option<T>)value).Map(mapper);
+
+        /// <summary>The value, or <paramref name="fallback"/> when there is none. Write <c>value ?? fallback</c>.</summary>
+        public T GetOrDefault(T fallback) => value ?? fallback;
+    }
+}

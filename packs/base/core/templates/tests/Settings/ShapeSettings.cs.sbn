@@ -1,0 +1,19 @@
+using System.Dynamic;
+
+namespace {{ namespace }}.Settings.Tests;
+
+/// <summary>
+/// Collections the binder fills through their interfaces: a read-only set that keeps one of two equal elements, a set of
+/// numbers it never fills, an object that is a dictionary only through <c>IDictionary&lt;string, object&gt;</c>, and a
+/// queue, which it binds as an object with nothing to fill.
+/// </summary>
+public sealed class ShapeSettings
+{
+    public IReadOnlySet<string> Tags { get; set; } = new HashSet<string>();
+
+    public IReadOnlySet<int> Codes { get; set; } = new HashSet<int>();
+
+    public ExpandoObject Limits { get; set; } = new();
+
+    public Queue<int> Pending { get; set; } = new();
+}

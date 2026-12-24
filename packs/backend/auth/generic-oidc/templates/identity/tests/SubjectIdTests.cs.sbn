@@ -1,0 +1,95 @@
+using System.Security.Claims;
+using {{ namespace }}.BuildingBlocks.Identity;
+
+namespace {{ namespace }}.Identity.Tests;
+
+/// <summary>
+/// The person a token names: a subject that is a Guid as it is, any other subject as the name-based UUID (SHA-256) of
+/// its issuer and itself, under the subject's own claim name or the one the handler maps it to.
+/// </summary>
+public class SubjectIdTests
+{
+    private const string Issuer = "https://id.example.com/";
+
+    private const string OpaqueSubject = "auth0|5f7c8ec7c33c6c004bbafe82";
+
+    private static readonly Guid Person = Guid.CreateVersion7();
+
+    {{ test_attribute }}
+    public void A_subject_that_is_a_guid_is_the_person_the_token_names()
+    {
+        {{ `User(("sub", Person.ToString()), ("iss", Issuer)).SubjectId()` | should_be `Person` }};
+    }
+
+    {{ test_attribute }}
+    public void A_subject_that_is_a_guid_needs_no_issuer()
+    {
+        {{ `User(("sub", Person.ToString())).SubjectId()` | should_be `Person` }};
+    }
+
+    {{ test_attribute }}
+    public void A_subject_the_handler_mapped_to_the_name_identifier_is_read_too()
+    {
+        {{ `User((ClaimTypes.NameIdentifier, Person.ToString())).SubjectId()` | should_be `Person` }};
+    }
+
+    {{ test_attribute }}
+    public void An_opaque_subject_names_the_name_based_uuid_of_its_issuer_and_itself()
+    {
+        var person = User(("sub", OpaqueSubject), ("iss", Issuer)).SubjectId();
+
+        {{ `person` | should_be `Guid.Parse("4396339b-c7da-8e6e-b89c-59254f657c89")` }};
+    }
+
+    {{ test_attribute }}
+    public void A_numeric_subject_names_a_person_too()
+    {
+        var person = User(("sub", "104365765446276424352"), ("iss", "https://accounts.example.com")).SubjectId();
+
+        {{ `person` | should_be `Guid.Parse("59fe8422-4129-82ab-a7f2-b7663c609830")` }};
+    }
+
+    {{ test_attribute }}
+    public void An_opaque_subject_names_the_same_person_in_every_token()
+    {
+        var first = User(("sub", OpaqueSubject), ("iss", Issuer)).SubjectId();
+        var second = User(("iss", Issuer), ("sub", OpaqueSubject)).SubjectId();
+
+        {{ `first.HasValue` | should_be_true }};
+        {{ `second` | should_be `first` }};
+    }
+
+    {{ test_attribute }}
+    public void The_same_opaque_subject_from_two_issuers_names_two_people()
+    {
+        var first = User(("sub", OpaqueSubject), ("iss", Issuer)).SubjectId();
+        var second = User(("sub", OpaqueSubject), ("iss", "https://other.example.com/")).SubjectId();
+
+        {{ `second` | should_be `Guid.Parse("9bd67b77-3bfe-8691-a738-021b8d7d8235")` }};
+        {{ `(second == first)` | should_be_false }};
+    }
+
+    {{ test_attribute }}
+    public void An_opaque_subject_without_an_issuer_names_no_person()
+    {
+        {{ `User(("sub", OpaqueSubject)).SubjectId()` | should_be_null }};
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `""` }}
+    {{ test_case_attribute `" "` }}
+    {{ test_case_attribute `"00000000-0000-0000-0000-000000000000"` }}
+    public void A_blank_subject_or_the_empty_guid_names_no_person(string subject)
+    {
+        {{ `User(("sub", subject), ("iss", Issuer)).SubjectId()` | should_be_null }};
+    }
+
+    {{ test_attribute }}
+    public void A_token_without_a_subject_names_no_person()
+    {
+        {{ `User(("name", "developer"), ("iss", Issuer)).SubjectId()` | should_be_null }};
+    }
+
+    private static ClaimsPrincipal User(params (string Type, string Value)[] claims) =>
+        new(new ClaimsIdentity(claims.Select(claim => new Claim(claim.Type, claim.Value)), "test"));
+}

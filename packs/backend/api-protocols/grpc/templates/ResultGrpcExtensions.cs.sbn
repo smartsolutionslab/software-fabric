@@ -22,9 +22,7 @@ public static class ResultGrpcExtensions
 
             return result switch
             {
-                ApiError(var code, var message, var status) => throw new RpcException(
-                    new Status(StatusOf(status), message),
-                    new Metadata { { ErrorCodeTrailer, code } }),
+                ApiError error => throw Refused(error),
                 TValue value => reply(value),
             };
         }
@@ -44,12 +42,14 @@ public static class ResultGrpcExtensions
 
             return result.Match<TReply>(
                 reply,
-                error => throw new RpcException(
-                    new Status(StatusOf(error.Status), error.Message),
-                    new Metadata { { ErrorCodeTrailer, error.Code } }));
+                error => throw Refused(error));
         }
     }
 {{~ end ~}}
+
+    /// <summary>A failed result's error as gRPC answers it.</summary>
+    internal static RpcException Refused(ApiError error) =>
+        new(new Status(StatusOf(error.Status), error.Message), new Metadata { { ErrorCodeTrailer, error.Code } });
 
     /// <summary>gRPC's status for an HTTP one, as google.rpc.Code pairs them; a 409 is Aborted, a conflict with the current state.</summary>
     private static StatusCode StatusOf(HttpStatusCode status) =>

@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace {{ namespace }}.Kernel;
 
 /// <summary>
@@ -5,8 +7,81 @@ namespace {{ namespace }}.Kernel;
 /// them, never an <see cref="ApiError"/>. Application passes the error on as an <see cref="ApiError"/> with the status it
 /// chooses: <c>if (paid is DomainError error) return ApiError.From(error, HttpStatusCode.Conflict);</c>.
 /// </summary>
-public union Result<T, TError>(
-    T,
-    TError)
+/// <remarks>
+/// A union written by hand for one release, so that code moved from <c>typed-outcomes</c> keeps the members below;
+/// fabric 0.14.0 declares it <c>public union Result&lt;T, TError&gt;(T, TError)</c> and removes them. New code uses none:
+/// return the value or the error as it is, and match the result's cases.
+/// </remarks>
+[Union]
+public readonly struct Result<T, TError> : Result<T, TError>.IUnionMembers
     where T : notnull
-    where TError : notnull;
+    where TError : notnull
+{
+    private readonly object? held;
+    private readonly bool isSuccess;
+
+    private Result(
+        object held,
+        bool isSuccess)
+    {
+        this.held = held;
+        this.isSuccess = isSuccess;
+    }
+
+    /// <summary>What makes the result a union, kept apart so that <see cref="Value"/> stays the success's value.</summary>
+    public interface IUnionMembers
+    {
+        object? Value { get; }
+
+        static abstract Result<T, TError> Create(T value);
+
+        static abstract Result<T, TError> Create(TError failure);
+    }
+
+    public bool IsSuccess => isSuccess;
+
+    public bool IsFailure => !isSuccess;
+
+    public T Value =>
+        isSuccess && held is T value ? value : throw new InvalidOperationException("Result is a failure; no value.");
+
+    public TError Error =>
+        !isSuccess && held is TError error ? error : throw new InvalidOperationException("Result is a success; no error.");
+
+    object? IUnionMembers.Value => held;
+
+    static Result<T, TError> IUnionMembers.Create(T value) => new(value, isSuccess: true);
+
+    static Result<T, TError> IUnionMembers.Create(TError failure) => new(failure, isSuccess: false);
+
+    // The compiler prefers these to Create, a static abstract member, whose constrained call code coverage made into IL
+    // the runtime refuses (InvalidProgramException) in typed-outcomes. A value typed as an interface still goes through it.
+    public static implicit operator Result<T, TError>(T value) => new(value, isSuccess: true);
+
+    public static implicit operator Result<T, TError>(TError error) => new(error, isSuccess: false);
+
+#pragma warning disable CA1000 // Static factories on the generic type are the old API; they go with it in fabric 0.14.0.
+    public static Result<T, TError> Success(T value) => new(value, isSuccess: true);
+
+    public static Result<T, TError> Failure(TError error) => new(error, isSuccess: false);
+#pragma warning restore CA1000
+
+    public TOut Match<TOut>(
+        Func<T, TOut> onSuccess,
+        Func<TError, TOut> onFailure)
+    {
+        {{ not_null "onSuccess" }}
+        {{ not_null "onFailure" }}
+
+        return isSuccess ? onSuccess(Value) : onFailure(Error);
+    }
+
+    /// <summary>The same outcome with the error translated: write <c>result is DomainError error</c>.</summary>
+    public Result<T, TOut> MapError<TOut>(Func<TError, TOut> map)
+        where TOut : notnull
+    {
+        {{ not_null "map" }}
+
+        return isSuccess ? Result<T, TOut>.Success(Value) : Result<T, TOut>.Failure(map(Error));
+    }
+}

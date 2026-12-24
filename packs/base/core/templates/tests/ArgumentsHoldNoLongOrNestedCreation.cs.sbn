@@ -12,7 +12,7 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// member access or <c>nameof</c>) is fine on any number of lines, and so is a collection expression that holds no
 /// creation. What a lambda creates is not the argument's; an expression-bodied lambda has no place for a local, so the
 /// arguments in one are not checked, while a lambda's block is checked like any method's. Attributes are left alone.
-/// Sources under <c>src/</c> are parsed; code a tool writes (<see cref="GeneratedCode"/>) is exempt.
+/// Sources under <c>src/</c> and <c>tests/</c> are parsed; code a tool writes (<see cref="GeneratedCode"/>) is exempt.
 /// </summary>
 public sealed class ArgumentsHoldNoLongOrNestedCreation : IArchitectureRule
 {
@@ -27,7 +27,6 @@ public sealed class ArgumentsHoldNoLongOrNestedCreation : IArchitectureRule
         {{ not_null "model" }}
 
         return Sources.All
-            .Where(tree => tree.FilePath.StartsWith("src/", StringComparison.Ordinal))
             .Where(tree => !GeneratedCode.Holds(tree.FilePath))
             .SelectMany(Violations)
             .ToList();

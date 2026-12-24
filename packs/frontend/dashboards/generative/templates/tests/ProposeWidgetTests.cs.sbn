@@ -47,10 +47,9 @@ public class ProposeWidgetTests
     {{ test_attribute }}
     public async Task A_proposal_names_the_draft_widget_it_replaces()
     {
-        var result = await ProposeAsync(new ProposeWidget(
-            "dashboards.my-dashboards",
-            "table",
-            {{ some "\"w-1\"" }}));
+        var replacement = new ProposeWidget("dashboards.my-dashboards", "table", {{ some "\"w-1\"" }});
+
+        var result = await ProposeAsync(replacement);
 
 {{~ if union ~}}
         {{ ((`result.Value` | should_be_of_type "WidgetProposalDto") + ".Replaces") | should_be `"w-1"` }};

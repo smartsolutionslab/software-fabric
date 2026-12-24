@@ -8,9 +8,9 @@ namespace Fabric.Packs.Tests;
 /// <summary>
 /// #939: an argument is a name or a short expression. The base's architecture rule
 /// <c>ArgumentsHoldNoLongOrNestedCreation</c> names an argument that is an object creation of more than three lines or
-/// that holds another creation, report-only until fabric 0.13.0 (ADR-0021). It reads <c>src/</c>; the generated tests
-/// follow in the pull request that makes them comply, so what the generator writes meets the rule at every commit.
-/// The shapes are checked by running the generated rule's own source over probe sources, without building a project.
+/// that holds another creation, report-only until fabric 0.13.0 (ADR-0021). It reads <c>src/</c> and <c>tests/</c>, and
+/// what the generator writes there meets it. The shapes are checked by running the generated rule's own source over
+/// probe sources, without building a project.
 /// </summary>
 public sealed class ArgumentsHoldNoLongOrNestedCreationTests
 {
@@ -20,7 +20,13 @@ public sealed class ArgumentsHoldNoLongOrNestedCreationTests
 
     private const string Probes = "src/Modules/Billing/Billing.Domain/Probes";
 
+    private const string TestProbes = "tests/Modules/Billing.Tests/Probes";
+
     private const string ProbeFile = "src/Probe.cs";
+
+    private static readonly string[] SourceFolders = ["src", "tests"];
+
+    private static readonly string[] SampleTestsWithACommand = ["CreateSampleTests.cs", "GetSampleTests.cs", "ListSamplesTests.cs"];
 
     /// <summary>What the rule needs of its project besides its own files: the sources to read and a guard.</summary>
     private const string Surroundings = """
@@ -208,14 +214,44 @@ public sealed class ArgumentsHoldNoLongOrNestedCreationTests
     }
 
     [Fact]
-    public void The_rule_reads_src_and_leaves_generated_code_and_tests_out()
+    public void The_rule_reads_src_and_tests_and_leaves_generated_code_out()
     {
         var source = InMethod("Send(new Mail(new Address(to)));");
 
         LeanRule.Value([
+            ("src/Modules/Billing/Billing.Application/Mails.cs", source),
             ("src/Modules/Billing/Billing.Infrastructure/Migrations/20260101000000_Create.cs", source),
             ("tests/Modules/Billing.Tests/MailTests.cs", source),
-        ]).ShouldBeEmpty();
+        ]).Select(finding => finding.Split(". ")[0]).ShouldBe(
+        [
+            "src/Modules/Billing/Billing.Application/Mails.cs:5: the argument holds another creation",
+            "tests/Modules/Billing.Tests/MailTests.cs:5: the argument holds another creation",
+        ]);
+    }
+
+    /// <summary>The sample's tests take the command they send from the module's object mother, which goes with the sample.</summary>
+    [Theory]
+    [InlineData("module.style=crud")]
+    [InlineData("module.style=ddd")]
+    [InlineData("module.style=event-sourced")]
+    public void A_module_s_sample_tests_take_what_they_build_more_than_once_from_one_object_mother(string style)
+    {
+        const string Mother = "tests/Modules/Billing.Tests/Samples/SampleMother.cs";
+        var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", "saas-services-vue", [style]);
+        generated.Errors.ShouldBeEmpty();
+        var record = FabricFile.Read(
+            new StringReader(generated.Files.Single(file => file.Path == FabricFile.FileName).Content),
+            FabricFile.FileName);
+
+        var addition = Generator.AddModule(Repository.Catalog, Repository.GeneratorPacks, record, "billing", []);
+
+        addition.Errors.ShouldBeEmpty();
+        var tests = addition.Created
+            .Where(file => file.Path.StartsWith("tests/Modules/Billing.Tests/", StringComparison.Ordinal))
+            .ToDictionary(file => file.Path, file => file.Content, StringComparer.Ordinal);
+        tests.Keys.Where(path => path.EndsWith("Mother.cs", StringComparison.Ordinal)).ShouldBe([Mother]);
+        tests.Where(file => file.Value.Contains("SampleMother.CreateSample(", StringComparison.Ordinal)).Select(file => Path.GetFileName(file.Key)).ShouldBe(SampleTestsWithACommand, ignoreOrder: true);
+        tests.Values.ShouldAllBe(content => !content.Contains("new CreateSample(", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -225,8 +261,11 @@ public sealed class ArgumentsHoldNoLongOrNestedCreationTests
     [Theory]
     [InlineData("lean-crud", "")]
     [InlineData("lean-crud", "backend.errors=exceptions backend.blob-storage=azure-blob backend.email=smtp")]
+    [InlineData("lean-crud", "backend.auth=generic-oidc backend.test.framework=nunit")]
+    [InlineData("saas-standard-react", "backend.tenancy=none backend.data-access.reads=dapper backend.api-protocols=rest,grpc backend.test.framework=tunit")]
     [InlineData("saas-standard-react", "")]
     [InlineData("saas-standard-react", "backend.auth=entra-id backend.tenancy=schema-per-tenant")]
+    [InlineData("saas-standard-react", "backend.auth=entra-id backend.test.integration=testcontainers")]
     [InlineData("saas-standard-vue", "")]
     [InlineData("saas-strict-react", "")]
     [InlineData("industrial-event-driven-mfe", "")]
@@ -234,13 +273,16 @@ public sealed class ArgumentsHoldNoLongOrNestedCreationTests
     [InlineData("saas-services-vue", "backend.auth=entra-id backend.llm=azure-openai backend.llm.agents=agent-framework frontend.agent-ui=ag-ui")]
     [InlineData("saas-ai-react", "backend.mcp=server,client")]
     [InlineData("saas-ai-react", "backend.mcp=server,client backend.authorization=roles backend.result-style=minimal")]
-    public void No_generated_argument_under_src_is_a_long_creation_or_holds_another(
+    [InlineData("saas-ai-react", "backend.tenancy=schema-per-tenant backend.mediator=wolverine backend.llm=openai backend.llm.embeddings=openai")]
+    [InlineData("saas-ai-react", "backend.tenancy=none backend.llm=ollama backend.test.framework=nunit frontend.dashboards=user-editable,generative frontend.agent-ui=ag-ui")]
+    public void No_generated_argument_is_a_long_creation_or_holds_another(
         string profile,
         string overrides)
     {
         using var project = new GeneratedProject(profile, overrides.Split(' ', StringSplitOptions.RemoveEmptyEntries));
         project.AddModule("billing");
-        var sources = Directory.EnumerateFiles(Path.Combine(project.ProjectDirectory, "src"), "*.cs", SearchOption.AllDirectories)
+        var sources = SourceFolders
+            .SelectMany(folder => Directory.EnumerateFiles(Path.Combine(project.ProjectDirectory, folder), "*.cs", SearchOption.AllDirectories))
             .Select(path => (Path.GetRelativePath(project.ProjectDirectory, path).Replace('\\', '/'), File.ReadAllText(path)))
             .OrderBy(file => file.Item1, StringComparer.Ordinal)
             .ToList();
@@ -293,6 +335,18 @@ public sealed class ArgumentsHoldNoLongOrNestedCreationTests
                 private static string Send(ProbeLetter letter) => letter.Subject;
             }
             """);
+        project.WriteTypes(TestProbes, """
+            using Shop.Modules.Billing.Domain.Probes;
+
+            namespace Shop.Modules.Billing.Tests.Probes;
+
+            public static class ProbeLetters
+            {
+                public static string Nested() => Subject(new ProbeLetter(new ProbeAddress("a"), "b", "c"));
+
+                private static string Subject(ProbeLetter letter) => letter.Subject;
+            }
+            """);
         project.Build();
 
         var (exitCode, output) = project.Test(ArchitectureTests);
@@ -304,6 +358,7 @@ public sealed class ArgumentsHoldNoLongOrNestedCreationTests
         [
             $"{Probes}/ProbeOutbox.cs:5: the argument holds another creation.",
             $"{Probes}/ProbeOutbox.cs:8: the argument is a creation of 4 lines.",
+            $"{TestProbes}/ProbeLetters.cs:7: the argument holds another creation.",
         ];
         foreach (var finding in findings)
         {

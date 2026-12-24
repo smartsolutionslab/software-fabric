@@ -63,7 +63,7 @@ public class SaveDashboardTests
     {
         await using var module = new DashboardsModuleUnderTest();
         await module.SendAsync(
-            Save("Sales", new WidgetPlacement("w-1", "dashboards.widget-counts", "bar", 0, 0, 6, 4)),
+            Save("Sales", DashboardMother.Chart("w-1", "bar")),
             {{ test_cancellation_token }});
 
         await module.SendAsync(
@@ -81,7 +81,7 @@ public class SaveDashboardTests
     {
         await using var module = new DashboardsModuleUnderTest();
         await module.SendAsync(
-            Save("Before", new WidgetPlacement("w-1", "dashboards.widget-counts", "bar", 0, 0, 6, 4)),
+            Save("Before", DashboardMother.Chart("w-1", "bar")),
             {{ test_cancellation_token }});
         await module.SendAsync(
             new RemoveDashboard(DashboardId.From(Id)),
@@ -106,11 +106,11 @@ public class SaveDashboardTests
         await using var module = new DashboardsModuleUnderTest();
         await using var other = module.SignedInAs(DashboardsModuleUnderTest.OtherOwner);
         await other.SendAsync(
-            Save("Theirs", new WidgetPlacement("w-1", "dashboards.widget-counts", "bar", 0, 0, 6, 4)),
+            Save("Theirs", DashboardMother.Chart("w-1", "bar")),
             {{ test_cancellation_token }});
 
         var result = await module.SendAsync(
-            Save("Mine", new WidgetPlacement("w-1", "dashboards.widget-counts", "pie", 0, 0, 6, 4)),
+            Save("Mine", DashboardMother.Chart("w-1", "pie")),
             {{ test_cancellation_token }});
 
         {{ (error_of("result") + `.Code`) | should_be `"dashboards.already-exists"` }};
@@ -124,14 +124,14 @@ public class SaveDashboardTests
         await using var module = new DashboardsModuleUnderTest();
         await using var other = module.SignedInAs(DashboardsModuleUnderTest.OtherOwner);
         await other.SendAsync(
-            Save("Theirs", new WidgetPlacement("w-1", "dashboards.widget-counts", "bar", 0, 0, 6, 4)),
+            Save("Theirs", DashboardMother.Chart("w-1", "bar")),
             {{ test_cancellation_token }});
         await other.SendAsync(
             new RemoveDashboard(DashboardId.From(Id)),
             {{ test_cancellation_token }});
 
         var result = await module.SendAsync(
-            Save("Mine", new WidgetPlacement("w-1", "dashboards.widget-counts", "pie", 0, 0, 6, 4)),
+            Save("Mine", DashboardMother.Chart("w-1", "pie")),
             {{ test_cancellation_token }});
 
         {{ (error_of("result") + `.Code`) | should_be `"dashboards.already-exists"` }};
@@ -189,16 +189,7 @@ public class SaveDashboardTests
     public async Task More_widgets_than_a_dashboard_holds_are_refused()
     {
         await using var module = new DashboardsModuleUnderTest();
-        WidgetPlacement[] widgets = [.. Enumerable.Range(
-            0,
-            SaveDashboardHandler.MaximumWidgets + 1).Select(index => new WidgetPlacement(
-            $"w-{index}",
-            "dashboards.widget-counts",
-            "bar",
-            0,
-            index,
-            1,
-            1))];
+        var widgets = DashboardMother.Charts(SaveDashboardHandler.MaximumWidgets + 1);
 
         var result = await module.SendAsync(Save("Sales", widgets), {{ test_cancellation_token }});
 
@@ -236,7 +227,7 @@ public class SaveDashboardTests
         await using var module = new DashboardsModuleUnderTest();
 
         var result = await module.SendAsync(
-            Save(null!, new WidgetPlacement("w-1", "dashboards.widget-counts", "bar", 0, 0, 6, 4)),
+            Save(null!, DashboardMother.Chart("w-1", "bar")),
             {{ test_cancellation_token }});
 
         {{ (error_of("result") + `.Code`) | should_be `"dashboards.invalid-name"` }};
@@ -249,7 +240,7 @@ public class SaveDashboardTests
     {
         await using var module = new DashboardsModuleUnderTest();
         await module.SendAsync(
-            Save("Sales", new WidgetPlacement("w-1", "dashboards.widget-counts", "bar", 0, 0, 6, 4)),
+            Save("Sales", DashboardMother.Chart("w-1", "bar")),
             {{ test_cancellation_token }});
 
         var result = await module.SendAsync(

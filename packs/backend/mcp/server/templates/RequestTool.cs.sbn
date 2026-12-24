@@ -1,7 +1,8 @@
 {{~ if !object.has_key(project, "backend.result-style") ~}}
 #error A tool answers with its handler's Result; backend.errors without one has no branch here yet (docs/adr/0006 of the generator).
 {{~ end ~}}
-{{~ option = project["backend.absence"] == "option" ~}}
+{{~ # Nullable absence too until fabric 0.14.0, for the Option<T> of code moved from option; then on option alone (ADR-0016 C5, #942).
+    option = project["backend.absence"] == "option" || project["backend.absence"] == "nullable" ~}}
 {{~ union = object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union" ~}}
 {{~ policies = object.has_key(project, "backend.authorization") && array.size(project["backend.authorization"]) > 0 ~}}
 {{~ if union ~}}
@@ -54,7 +55,7 @@ public sealed class RequestTool : McpServerTool
             InputSchema = AIJsonUtilities.CreateJsonSchema(definition.Request, serializerOptions: Json),
             Annotations = new ToolAnnotations { ReadOnlyHint = definition.ReadsOnly },
         };
-{{~ if policies && option ~}}
+{{~ if policies && project["backend.absence"] == "option" ~}}
         Metadata = definition.Policy.Match<IReadOnlyList<object>>(policy => [new AuthorizeAttribute(policy)], () => []);
 {{~ else if policies ~}}
         Metadata = definition.Policy is { } policy ? [new AuthorizeAttribute(policy)] : [];
@@ -113,12 +114,14 @@ public sealed class RequestTool : McpServerTool
     private static CallToolResult Answer(object result)
     {
         var type = result.GetType();
-        if (!type.IsGenericType || type.GetGenericTypeDefinition() != typeof(Result<>)) return Succeeded(result);
+        var definition = type.IsGenericType ? type.GetGenericTypeDefinition() : type;
+        var isOld = definition == typeof(Result<,>);
+        if (!isOld && definition != typeof(Result<>)) return Succeeded(result);
 
         var unwrapped = typeof(RequestTool).GetMethod(
-            nameof(Unwrapped),
+            isOld ? nameof(OldUnwrapped) : nameof(Unwrapped),
             BindingFlags.NonPublic | BindingFlags.Static)
-            ?? throw new InvalidOperationException($"{nameof(RequestTool)} has no {nameof(Unwrapped)}.");
+            ?? throw new InvalidOperationException($"{nameof(RequestTool)} has no method to unwrap a {definition}.");
         return unwrapped.MakeGenericMethod(type.GetGenericArguments()).Invoke(null, [result]) as CallToolResult
             ?? throw new InvalidOperationException("A result was unwrapped to no tool result.");
     }
@@ -131,6 +134,22 @@ public sealed class RequestTool : McpServerTool
             ApiError(var code, var message, _) => Failed($"{code}: {message}"),
             T value => Succeeded(value),
         };
+
+    /// <summary>The answer of a handler that still returns the old <c>Result&lt;T, ApiError&gt;</c>, until fabric 0.14.0 removes it.</summary>
+    /// <remarks>The error is matched first, as in <see cref="Unwrapped"/>.</remarks>
+    private static CallToolResult OldUnwrapped<T, TError>(Result<T, TError> result)
+        where T : notnull
+        where TError : notnull =>
+        result switch
+        {
+            TError error => Failed(OldError(error)),
+            T value => Succeeded(value),
+        };
+
+    private static string OldError(object error) =>
+        error is ApiError(var code, var message, _)
+            ? $"{code}: {message}"
+            : JsonSerializer.Serialize(error, error.GetType(), Json);
 {{~ else ~}}
     /// <summary>A Result's value as JSON, or its ApiError as a tool error starting with the error's code.</summary>
     private static CallToolResult Answer(object result)

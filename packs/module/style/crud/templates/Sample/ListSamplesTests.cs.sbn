@@ -17,7 +17,7 @@ public class ListSamplesTests
         foreach (var name in new[] { "Cleo", "Ada", "Bea" })
         {
             await new CreateSampleHandler(store, store).HandleAsync(
-                new CreateSample(name),
+                SampleMother.CreateSample(name),
                 {{ test_cancellation_token }});
         }
 

@@ -21,19 +21,17 @@ internal sealed class ToolCallingChatClient(string toolName) : IChatClient
         if (result is not null)
         {
             var answer = result.Result is JsonElement { ValueKind: JsonValueKind.String } text ? text.GetString() : result.Result?.ToString();
-            return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, $"The tool said: {answer}")));
+            return Answer(new ChatMessage(ChatRole.Assistant, $"The tool said: {answer}"));
         }
 
         Offered = [.. options?.Tools?.Select(tool => tool.Name) ?? []];
         if (!Offered.Contains(toolName))
         {
-            return Task.FromResult(new ChatResponse(new ChatMessage(
-                ChatRole.Assistant,
-                $"No tool {toolName} was offered.")));
+            return Answer(new ChatMessage(ChatRole.Assistant, $"No tool {toolName} was offered."));
         }
 
         var call = new FunctionCallContent("call-1", toolName, new Dictionary<string, object?> { ["text"] = "hello" });
-        return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, [call])));
+        return Answer(new ChatMessage(ChatRole.Assistant, [call]));
     }
 
     public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
@@ -49,4 +47,6 @@ internal sealed class ToolCallingChatClient(string toolName) : IChatClient
     public void Dispose()
     {
     }
+
+    private static Task<ChatResponse> Answer(ChatMessage message) => Task.FromResult(new ChatResponse(message));
 }

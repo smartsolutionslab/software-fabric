@@ -6,7 +6,6 @@ using {{ namespace }}.Modules.{{ module.namespace }}.Application.Commands.Create
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.DTOs;
 {{~ end ~}}
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.Queries.ListSamples;
-using {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples;
 
 namespace {{ namespace }}.Modules.{{ module.namespace }}.Tests.Samples;
 
@@ -19,7 +18,7 @@ public class ListSamplesTests
         foreach (var name in new[] { "Cleo", "Ada", "Bea" })
         {
             await {{ handler }}.HandleAsync(
-                new CreateSample(SampleName.From(name)),
+                SampleMother.CreateSample(name),
                 {{ test_cancellation_token }});
         }
 
