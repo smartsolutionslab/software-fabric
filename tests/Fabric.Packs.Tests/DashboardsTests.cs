@@ -31,10 +31,12 @@ public sealed class DashboardsTests
         {
             public Task<Result<ChartSeries, ApiError>> HandleAsync(
                 Revenue query,
-                CancellationToken cancellationToken) =>
-                Task.FromResult<Result<ChartSeries, ApiError>>(Success(new ChartSeries(
-                    ["January"],
-                    [new ChartValues("Revenue", [42m])])));
+                CancellationToken cancellationToken)
+            {
+                var values = new ChartValues("Revenue", [42m]);
+                var revenue = new ChartSeries(["January"], [values]);
+                return Task.FromResult<Result<ChartSeries, ApiError>>(Success(revenue));
+            }
         }
 
         public sealed class BillingWidgets : IModuleWidgets
@@ -69,10 +71,12 @@ public sealed class DashboardsTests
         {
             public Task<Result<ChartSeries, ApiError>> HandleAsync(
                 Revenue query,
-                CancellationToken cancellationToken) =>
-                Task.FromResult<Result<ChartSeries, ApiError>>(Success(new ChartSeries(
-                    ["January"],
-                    [new ChartValues("Revenue", [42m])])));
+                CancellationToken cancellationToken)
+            {
+                var values = new ChartValues("Revenue", [42m]);
+                var revenue = new ChartSeries(["January"], [values]);
+                return Task.FromResult<Result<ChartSeries, ApiError>>(Success(revenue));
+            }
         }
 
         public sealed class BillingWidgets : IModuleWidgets
@@ -104,10 +108,12 @@ public sealed class DashboardsTests
         {
             public Task<Result<ChartSeries, ApiError>> HandleAsync(
                 Revenue query,
-                CancellationToken cancellationToken) =>
-                Task.FromResult(Result<ChartSeries, ApiError>.Success(new ChartSeries(
-                    ["January"],
-                    [new ChartValues("Revenue", [42m])])));
+                CancellationToken cancellationToken)
+            {
+                var values = new ChartValues("Revenue", [42m]);
+                var revenue = new ChartSeries(["January"], [values]);
+                return Task.FromResult(Result<ChartSeries, ApiError>.Success(revenue));
+            }
         }
 
         public sealed class BillingWidgets : IModuleWidgets
@@ -132,10 +138,12 @@ public sealed class DashboardsTests
         {
             public Task<Result<ChartSeries, ApiError>> HandleAsync(
                 Revenue query,
-                CancellationToken cancellationToken) =>
-                Task.FromResult(Result<ChartSeries, ApiError>.Success(new ChartSeries(
-                    ["January"],
-                    [new ChartValues("Revenue", [42m])])));
+                CancellationToken cancellationToken)
+            {
+                var values = new ChartValues("Revenue", [42m]);
+                var revenue = new ChartSeries(["January"], [values]);
+                return Task.FromResult(Result<ChartSeries, ApiError>.Success(revenue));
+            }
         }
 
         public sealed class BillingWidgets : IModuleWidgets

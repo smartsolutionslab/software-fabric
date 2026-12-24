@@ -129,6 +129,7 @@ public sealed class DtoMappingTests
         output.ShouldNotContain("GetInvoiceHandler builds");
         output.ShouldNotContain("ListInvoicesHandler builds");
         output.ShouldNotContain("InvoiceRowMappings builds");
-        output.ShouldContain("failed: 1");
+        // The handlers' own rule and the one over every type outside *Mappings.
+        output.ShouldContain("failed: 2");
     }
 }

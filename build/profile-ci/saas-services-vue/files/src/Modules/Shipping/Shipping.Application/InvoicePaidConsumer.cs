@@ -1,7 +1,5 @@
 using Shop.BuildingBlocks.Messaging;
 using Shop.Contracts.Billing;
-using Shop.Modules.Shipping.Application.Commands.CreateSample;
-using Shop.Modules.Shipping.Domain.Samples;
 
 namespace Shop.Modules.Shipping.Application;
 
@@ -19,7 +17,7 @@ public sealed class InvoicePaidConsumer(IDispatcher dispatcher)
         Ensure.That(message).IsNotNull();
 
         var created = await dispatcher.SendAsync(
-            new CreateSample(SampleName.From($"Invoice {message.InvoiceId} paid")),
+            message.ToCreateSample(),
             cancellationToken);
         if (created.IsFailure)
         {

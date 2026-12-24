@@ -153,10 +153,12 @@ public sealed class StrictEventSourcedTests
             [Fact]
             public void A_value_object_is_stored_as_its_backing_value()
             {
-                var json = Serializer().ToJson(new InvoiceIssued(
+                var issued = new InvoiceIssued(
                     InvoiceId.From(Guid.Parse("0190a6d4-0000-7000-8000-000000000001")),
                     InvoiceNumber.From("INV-1"),
-                    LineCount.From(3)));
+                    LineCount.From(3));
+
+                var json = Serializer().ToJson(issued);
 
                 json.ShouldBe("""{"Invoice":"0190a6d4-0000-7000-8000-000000000001","Number":"INV-1","Lines":3}""");
             }
