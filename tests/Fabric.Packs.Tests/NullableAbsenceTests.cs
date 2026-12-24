@@ -178,7 +178,7 @@ public sealed class NullableAbsenceTests
         exitCode.ShouldBe(0, output);
         output.ShouldContain($"skipped Shop.Architecture.Tests.ArchitectureRulesTests.Rule_holds(rule: \"{NullForgivingRule}\")", customMessage: output);
         output.ShouldContain($"skipped Shop.Architecture.Tests.ArchitectureRulesTests.Rule_holds(rule: \"{SentinelRule}\")", customMessage: output);
-        output.ShouldContain("Report-only until fabric 0.13.0", customMessage: output);
+        output.ShouldContain("Report-only until fabric 0.14.0", customMessage: output);
         output.ShouldContain($"{Probes}/NullForgiving.cs:5:", customMessage: output);
         output.ShouldNotContain($"{Probes}/NullForgiving.cs:7:", Case.Sensitive, output);
         output.ShouldNotContain($"{Probes}/NullForgiving.cs:9:", Case.Sensitive, output);
@@ -197,6 +197,11 @@ public sealed class NullableAbsenceTests
         output.ShouldNotContain("TestsMayForgive.cs", Case.Sensitive, output);
 
         RecordGenerator(project, "generator: 0.13.0");
+        var (reportedExitCode, reported) = project.Test(ArchitectureTests);
+
+        reportedExitCode.ShouldBe(0, reported);
+
+        RecordGenerator(project, "generator: 0.14.0");
         var (enforcedExitCode, enforced) = project.Test(ArchitectureTests);
 
         enforcedExitCode.ShouldNotBe(0, enforced);

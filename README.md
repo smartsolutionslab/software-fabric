@@ -91,12 +91,30 @@ a project another fabric wrote is upgraded first.
 Two choices change in one direction only, and only with fabric 0.13.0 (C5):
 `backend.result-style` from `typed-outcomes` to `union`, and
 `backend.absence` from `option` to `nullable`. The project's own code keeps
-building on the old API, with two exceptions, which the compiler names: a
-`switch` or a pattern on the cases of a result or an option, and a method that
-returns a generated store's task as a `Task<Option<T>>` without awaiting it
-(CS0029), which needs an `await`. The architecture rules
-`OldResultApiIsReplaced` and `OldAbsenceApiIsReplaced` list what is left of
-the old API until fabric 0.14.0 removes it and fails on them.
+building on the old API, with these exceptions:
+
+- A `switch` or a pattern on the cases of a result or an option does not
+  compile.
+- A method that returns a generated store's task as a `Task<Option<T>>` without
+  awaiting it does not compile (CS0029). It needs an `await`.
+- A method that returns what a generated read model answers with as an
+  `Option<IInvoice>`, of an interface, does not compile even with the `await`
+  (CS0029): C# converts no interface by a type's own conversion. Declare it
+  `Task<IInvoice?>`; its callers' `HasValue` and `Value` keep working.
+- What a generated store or read model answers with is a `T?` now. If `T` has a
+  `Value`, `HasValue`, `Match`, `Map` or `GetOrDefault` of its own, that member
+  comes before the old API's. Mostly the compiler says so (CS8602, or a type
+  that does not fit). Where it knows the value is not null, after an
+  `if (found is null)` for example, the code can compile and mean something
+  else: `found.Value` is then the invoice's `Value`, not the invoice. Write
+  `is not { } invoice` there. An `Option<T>` the project declares is not
+  affected.
+
+The architecture rules `OldResultApiIsReplaced` and `OldAbsenceApiIsReplaced`
+list what is left of the old API until fabric 0.14.0 removes it and fails on
+them. Known limit of both: they do not count an old member used only inside an
+expression tree, `Expression<Func<Result<string, ApiError>, bool>>` with
+`r => r.IsSuccess`. It fails to compile once 0.14.0 has removed the member.
 
 `fabric codemod` rewrites a project's own code from the API of
 `typed-outcomes` and `option` to `union` and `nullable`, once the project

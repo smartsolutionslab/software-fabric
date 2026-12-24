@@ -66,8 +66,11 @@ absence at all.
     that is anywhere but compared with `==`, `!=`, `Equals` or `CompareTo`, which is how code refuses it. Parentheses, a cast or
     `checked` around either change nothing. It cannot see another sentinel (`-1`, `"none"`, `DateTime.MinValue`), nor an empty string that is
     returned, assigned or passed: an empty string is also an honest value, where `Guid.Empty` never is.
-- **The last two ship report-only for one minor release** (ADR-0021, which names this rule): a project generated with
-  `nullable` by an earlier release may hold either in many places. Their gates carry `enforced-from`.
+- **The last two ship report-only and fail from 0.14.0** (ADR-0021, which names this rule): a project generated with
+  `nullable` by an earlier release may hold either in many places. Their gates carry `enforced-from`. They came in
+  0.12.0 and were to fail from 0.13.0, but 0.13.0 is the first release in which a project can move from `option` to
+  `nullable` (ADR-0016 C5), and it would have met them enforced at once. (Owner's decision, 2026-12-24, #921; a project
+  already on `nullable` gets the reports for one release longer.)
 - **What the generator writes meets them** (ADR-0021 R3), with either option, since the two share most templates: no
   template that writes under `src/` uses `!`, falls back to an empty string or an empty Guid, or passes `Guid.Empty` on.
   What reflection may return as null (`Activator.CreateInstance`, `GetMethod`, `Assembly.GetName().Name`) is checked
