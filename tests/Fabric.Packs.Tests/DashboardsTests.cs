@@ -239,9 +239,9 @@ public sealed class DashboardsTests
         var files = Files(Profile, Dashboards);
         const string Domain = "src/Modules/Dashboards/Dashboards.Domain/Dashboards/";
 
-        files[Domain + "Dashboard.cs"].ShouldContain("public sealed class Dashboard : AggregateRoot<DashboardId>");
+        files[Domain + "Dashboard.cs"].ShouldContain("public sealed class Dashboard : AggregateRoot<DashboardIdentifier>");
         files[Domain + "Dashboard.cs"].ShouldNotContain("{ get; set; }");
-        files[Domain + "DashboardId.cs"].ShouldContain("public sealed record DashboardId");
+        files[Domain + "DashboardIdentifier.cs"].ShouldContain("public sealed record DashboardIdentifier");
         files.Keys.ShouldNotContain("src/Modules/Dashboards/Dashboards.Domain/Dashboard.cs");
     }
 
@@ -287,7 +287,7 @@ public sealed class DashboardsTests
 
         files["fabric.yaml"].ShouldContain("modules:\n  dashboards:\n    module.style: event-sourced\n");
         files.Keys.ShouldContain("src/Modules/Dashboards/Dashboards.Application/IDashboardsAggregateStore.cs");
-        files["src/Modules/Dashboards/Dashboards.Domain/Dashboards/Dashboard.cs"].ShouldContain("public sealed class Dashboard : EventSourcedAggregate<DashboardId>");
+        files["src/Modules/Dashboards/Dashboards.Domain/Dashboards/Dashboard.cs"].ShouldContain("public sealed class Dashboard : EventSourcedAggregate<DashboardIdentifier>");
     }
 
     /// <summary>
@@ -341,8 +341,8 @@ public sealed class DashboardsTests
 
         files[Domain + "DashboardWidget.cs"].ShouldContain("public sealed record DashboardWidget(\n    WidgetKey Key,");
         files[Domain + "DashboardWidget.cs"].ShouldNotContain("IValueObject");
-        files[Domain + "DashboardId.cs"].ShouldContain("public sealed record DashboardId : IValueObject<Guid>, IAggregateId");
-        files[Domain + "Events/DashboardCreated.cs"].ShouldContain("public sealed record DashboardCreated(\n    DashboardId Id,\n    DashboardOwner Owner,\n    DashboardName Name,\n    IReadOnlyList<DashboardWidget> Widgets) : IDomainEvent;");
+        files[Domain + "DashboardIdentifier.cs"].ShouldContain("public sealed record DashboardIdentifier : IValueObject<Guid>, IAggregateIdentifier");
+        files[Domain + "Events/DashboardCreated.cs"].ShouldContain("public sealed record DashboardCreated(\n    DashboardIdentifier Id,\n    DashboardOwner Owner,\n    DashboardName Name,\n    IReadOnlyList<DashboardWidget> Widgets) : IDomainEvent;");
     }
 
     /// <summary>

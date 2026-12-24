@@ -41,7 +41,8 @@ public static class UpgradeSummary
         bool hasBaseApi,
         IReadOnlyList<string> skippedProbeTests,
         IReadOnlyList<LegacyAspireFile> legacyAspireCode,
-        IReadOnlyList<ReportOnlyRule> reportOnlyRules)
+        IReadOnlyList<ReportOnlyRule> reportOnlyRules,
+        bool hasIdentities = false)
     {
         ArgumentNullException.ThrowIfNull(outcome);
         ArgumentNullException.ThrowIfNull(skippedProbeTests);

@@ -18,18 +18,18 @@ public sealed class StrictEventSourcedTests
 
         namespace Shop.Modules.Billing.Domain.Invoices;
 
-        public sealed record InvoiceId : IValueObject<Guid>, IAggregateId
+        public sealed record InvoiceIdentifier : IValueObject<Guid>, IAggregateIdentifier
         {
-            private InvoiceId(Guid value) => Value = value;
+            private InvoiceIdentifier(Guid value) => Value = value;
 
             public Guid Value { get; }
 
-            public static InvoiceId New() => new(Guid.CreateVersion7());
+            public static InvoiceIdentifier New() => new(Guid.CreateVersion7());
 
-            public static InvoiceId From(Guid value)
+            public static InvoiceIdentifier From(Guid value)
             {
                 Ensure.That(value).IsNotEmpty();
-                return new InvoiceId(value);
+                return new InvoiceIdentifier(value);
             }
         }
 
@@ -60,16 +60,16 @@ public sealed class StrictEventSourcedTests
         }
 
         public sealed record InvoiceIssued(
-            InvoiceId Invoice,
+            InvoiceIdentifier Invoice,
             InvoiceNumber Number,
             LineCount Lines) : IDomainEvent;
 
         public sealed record InvoiceRenumbered(
-            InvoiceId Invoice,
+            InvoiceIdentifier Invoice,
             InvoiceNumber Number,
             InvoiceNumber? Previous) : IDomainEvent;
 
-        public sealed class Invoice : EventSourcedAggregate<InvoiceId>
+        public sealed class Invoice : EventSourcedAggregate<InvoiceIdentifier>
         {
             private Invoice()
             {
@@ -80,7 +80,7 @@ public sealed class StrictEventSourcedTests
             public LineCount Lines { get; private set; } = default!;
 
             public static Invoice Issue(
-                InvoiceId id,
+                InvoiceIdentifier id,
                 InvoiceNumber number,
                 LineCount lines)
             {
@@ -124,7 +124,7 @@ public sealed class StrictEventSourcedTests
             {
                 var cancellationToken = TestContext.Current.CancellationToken;
                 await using var provider = Provider();
-                var id = InvoiceId.New();
+                var id = InvoiceIdentifier.New();
 
                 await using (var scope = provider.CreateAsyncScope())
                 {
@@ -154,7 +154,7 @@ public sealed class StrictEventSourcedTests
             public void A_value_object_is_stored_as_its_backing_value()
             {
                 var issued = new InvoiceIssued(
-                    InvoiceId.From(Guid.Parse("0190a6d4-0000-7000-8000-000000000001")),
+                    InvoiceIdentifier.From(Guid.Parse("0190a6d4-0000-7000-8000-000000000001")),
                     InvoiceNumber.From("INV-1"),
                     LineCount.From(3));
 
@@ -274,7 +274,7 @@ public sealed class StrictEventSourcedTests
             namespace Shop.Modules.Billing.Domain.Invoices;
 
             public sealed record InvoiceVoided(
-                InvoiceId Invoice,
+                InvoiceIdentifier Invoice,
                 string Reason) : IDomainEvent;
             """);
         project.Write("src/Modules/Billing/Billing.Domain/Invoices/InvoiceNoted.cs", """
@@ -282,7 +282,7 @@ public sealed class StrictEventSourcedTests
 
             namespace Shop.Modules.Billing.Domain.Invoices;
 
-            public sealed record InvoiceNoted(InvoiceId Invoice) : IDomainEvent
+            public sealed record InvoiceNoted(InvoiceIdentifier Invoice) : IDomainEvent
             {
                 public InvoiceNumber Number { get; init; } = default!;
 
@@ -320,7 +320,7 @@ public sealed class StrictEventSourcedTests
 
             namespace Shop.Modules.Billing.Domain.Invoices;
 
-            public sealed class Ledger : EventSourcedAggregate<InvoiceId>
+            public sealed class Ledger : EventSourcedAggregate<InvoiceIdentifier>
             {
                 private Ledger()
                 {
@@ -371,7 +371,7 @@ public sealed class StrictEventSourcedTests
                 public InvoiceNumber Number { get; init; } = default!;
             }
 
-            public sealed class Draft : EventSourcedAggregate<InvoiceId>
+            public sealed class Draft : EventSourcedAggregate<InvoiceIdentifier>
             {
                 private Draft()
                 {
@@ -398,11 +398,11 @@ public sealed class StrictEventSourcedTests
             namespace Shop.Modules.Billing.Domain.Invoices;
 
             public sealed record InvoiceReissued(
-                InvoiceId Invoice,
+                InvoiceIdentifier Invoice,
                 InvoiceNumber Number = null!,
                 InvoiceNumber? Previous = null) : IDomainEvent;
 
-            public sealed class Reissue : EventSourcedAggregate<InvoiceId>
+            public sealed class Reissue : EventSourcedAggregate<InvoiceIdentifier>
             {
                 private Reissue()
                 {
@@ -433,10 +433,10 @@ public sealed class StrictEventSourcedTests
             }
 
             public sealed record InvoiceDetailed(
-                InvoiceId Invoice,
+                InvoiceIdentifier Invoice,
                 InvoiceDetails Details) : IDomainEvent;
 
-            public sealed class Detail : EventSourcedAggregate<InvoiceId>
+            public sealed class Detail : EventSourcedAggregate<InvoiceIdentifier>
             {
                 private Detail()
                 {
@@ -465,12 +465,12 @@ public sealed class StrictEventSourcedTests
                 InvoiceNumber Number,
                 LineCount Count = null!);
 
-            public sealed record InvoiceItemized(InvoiceId Invoice) : IDomainEvent
+            public sealed record InvoiceItemized(InvoiceIdentifier Invoice) : IDomainEvent
             {
                 public IReadOnlyList<InvoiceLine> Lines { get; init; } = [];
             }
 
-            public sealed class Itemization : EventSourcedAggregate<InvoiceId>
+            public sealed class Itemization : EventSourcedAggregate<InvoiceIdentifier>
             {
                 private Itemization()
                 {
@@ -507,10 +507,10 @@ public sealed class StrictEventSourcedTests
             }
 
             public sealed record InvoiceChained(
-                InvoiceId Invoice,
+                InvoiceIdentifier Invoice,
                 InvoiceChain Chain) : IDomainEvent;
 
-            public sealed class Chaining : EventSourcedAggregate<InvoiceId>
+            public sealed class Chaining : EventSourcedAggregate<InvoiceIdentifier>
             {
                 private Chaining()
                 {
@@ -530,32 +530,32 @@ public sealed class StrictEventSourcedTests
     [Fact]
     public void The_walk_does_not_follow_the_tag_of_a_generic_value_object_into_the_type_it_names()
     {
-        // TypedId<Invoice> is stored as its Guid; the Invoice aggregate it names is never read from the event. Internal,
+        // TypedIdentifier<Invoice> is stored as its Guid; the Invoice aggregate it names is never read from the event. Internal,
         // because a public generic type may not declare From (CA1000).
         var (exitCode, output) = ArchitectureTestsWith("""
             using Shop.BuildingBlocks.EventSourcing;
 
             namespace Shop.Modules.Billing.Domain.Invoices;
 
-            internal sealed record TypedId<TTag> : IValueObject<Guid>
+            internal sealed record TypedIdentifier<TTag> : IValueObject<Guid>
                 where TTag : notnull
             {
-                private TypedId(Guid value) => Value = value;
+                private TypedIdentifier(Guid value) => Value = value;
 
                 public Guid Value { get; }
 
-                public static TypedId<TTag> From(Guid value)
+                public static TypedIdentifier<TTag> From(Guid value)
                 {
                     Ensure.That(value).IsNotEmpty();
-                    return new TypedId<TTag>(value);
+                    return new TypedIdentifier<TTag>(value);
                 }
             }
 
             internal sealed record InvoiceTagged(
-                InvoiceId Invoice,
-                TypedId<Invoice> Tag) : IDomainEvent;
+                InvoiceIdentifier Invoice,
+                TypedIdentifier<Invoice> Tag) : IDomainEvent;
 
-            internal sealed class Tagging : EventSourcedAggregate<InvoiceId>
+            internal sealed class Tagging : EventSourcedAggregate<InvoiceIdentifier>
             {
                 private Tagging()
                 {
@@ -588,11 +588,11 @@ public sealed class StrictEventSourcedTests
             public sealed record Marker;
 
             public sealed record InvoiceEnveloped(
-                InvoiceId Invoice,
+                InvoiceIdentifier Invoice,
                 Envelope<Marker> First,
                 Envelope<InvoiceNumber> Second) : IDomainEvent;
 
-            public sealed class Enveloping : EventSourcedAggregate<InvoiceId>
+            public sealed class Enveloping : EventSourcedAggregate<InvoiceIdentifier>
             {
                 private Enveloping()
                 {
@@ -617,13 +617,13 @@ public sealed class StrictEventSourcedTests
 
             namespace Shop.Modules.Billing.Domain.Invoices;
 
-            public sealed record InvoiceSourced(InvoiceId Invoice) : IDomainEvent
+            public sealed record InvoiceSourced(InvoiceIdentifier Invoice) : IDomainEvent
             {
                 [JsonIgnore]
                 public Invoice? Source { get; init; }
             }
 
-            public sealed class Sourcing : EventSourcedAggregate<InvoiceId>
+            public sealed class Sourcing : EventSourcedAggregate<InvoiceIdentifier>
             {
                 private Sourcing()
                 {
@@ -658,11 +658,11 @@ public sealed class StrictEventSourcedTests
             public sealed class InvoiceEntryCollection : Collection<InvoiceEntry>;
 
             public sealed record InvoiceCollected(
-                InvoiceId Invoice,
+                InvoiceIdentifier Invoice,
                 InvoiceNumberCollection Numbers,
                 InvoiceEntryCollection Entries) : IDomainEvent;
 
-            public sealed class Collecting : EventSourcedAggregate<InvoiceId>
+            public sealed class Collecting : EventSourcedAggregate<InvoiceIdentifier>
             {
                 private Collecting()
                 {
@@ -688,14 +688,14 @@ public sealed class StrictEventSourcedTests
 
             namespace Shop.Modules.Billing.Domain.Invoices;
 
-            public sealed record Reference<TTag>(InvoiceId Id)
+            public sealed record Reference<TTag>(InvoiceIdentifier Id)
                 where TTag : notnull;
 
             public sealed record InvoiceReferenced(
-                InvoiceId Invoice,
+                InvoiceIdentifier Invoice,
                 Reference<Invoice> Source) : IDomainEvent;
 
-            public sealed class Referencing : EventSourcedAggregate<InvoiceId>
+            public sealed class Referencing : EventSourcedAggregate<InvoiceIdentifier>
             {
                 private Referencing()
                 {
@@ -723,10 +723,10 @@ public sealed class StrictEventSourcedTests
             public sealed class RecursiveCollection : Collection<RecursiveCollection>;
 
             public sealed record InvoiceNested(
-                InvoiceId Invoice,
+                InvoiceIdentifier Invoice,
                 RecursiveCollection Nested) : IDomainEvent;
 
-            public sealed class Nesting : EventSourcedAggregate<InvoiceId>
+            public sealed class Nesting : EventSourcedAggregate<InvoiceIdentifier>
             {
                 private Nesting()
                 {
@@ -762,10 +762,10 @@ public sealed class StrictEventSourcedTests
             public sealed record Marker;
 
             public sealed record InvoiceLinked(
-                InvoiceId Invoice,
+                InvoiceIdentifier Invoice,
                 Node<Marker> Root) : IDomainEvent;
 
-            public sealed class Linking : EventSourcedAggregate<InvoiceId>
+            public sealed class Linking : EventSourcedAggregate<InvoiceIdentifier>
             {
                 private Linking()
                 {
@@ -799,10 +799,10 @@ public sealed class StrictEventSourcedTests
             public sealed record Marker;
 
             public sealed record InvoiceBoxed(
-                InvoiceId Invoice,
+                InvoiceIdentifier Invoice,
                 Box<Marker> Box) : IDomainEvent;
 
-            public sealed class Boxing : EventSourcedAggregate<InvoiceId>
+            public sealed class Boxing : EventSourcedAggregate<InvoiceIdentifier>
             {
                 private Boxing()
                 {
@@ -845,10 +845,10 @@ public sealed class StrictEventSourcedTests
             public sealed record Marker;
 
             public sealed record InvoiceGrown(
-                InvoiceId Invoice,
+                InvoiceIdentifier Invoice,
                 Growing<Marker> Grown) : IDomainEvent;
 
-            public sealed class Growth : EventSourcedAggregate<InvoiceId>
+            public sealed class Growth : EventSourcedAggregate<InvoiceIdentifier>
             {
                 private Growth()
                 {
@@ -877,7 +877,7 @@ public sealed class StrictEventSourcedTests
                 where T : notnull;
 
             public sealed record Linked<T>(
-                InvoiceId Invoice,
+                InvoiceIdentifier Invoice,
                 Node<T> Root) : IDomainEvent
                 where T : notnull;
             """);
@@ -904,11 +904,11 @@ public sealed class StrictEventSourcedTests
                 where T : notnull;
 
             public sealed record InvoiceNoded(
-                InvoiceId Invoice,
+                InvoiceIdentifier Invoice,
                 Node<InvoiceNumber> First,
                 Node<Payload> Second) : IDomainEvent;
 
-            public sealed class Noding : EventSourcedAggregate<InvoiceId>
+            public sealed class Noding : EventSourcedAggregate<InvoiceIdentifier>
             {
                 private Noding()
                 {
@@ -950,11 +950,11 @@ public sealed class StrictEventSourcedTests
                 where T : notnull;
 
             public sealed record InvoiceNoded(
-                InvoiceId Invoice,
+                InvoiceIdentifier Invoice,
                 Node<InvoiceNumber> First,
                 Node<Payload> Second) : IDomainEvent;
 
-            public sealed class Noding : EventSourcedAggregate<InvoiceId>
+            public sealed class Noding : EventSourcedAggregate<InvoiceIdentifier>
             {
                 private Noding()
                 {
@@ -997,11 +997,11 @@ public sealed class StrictEventSourcedTests
                 where T : notnull;
 
             public sealed record InvoiceNoded(
-                InvoiceId Invoice,
+                InvoiceIdentifier Invoice,
                 Node<Payload?> First,
                 Node<InvoiceNumber> Second) : IDomainEvent;
 
-            public sealed class Noding : EventSourcedAggregate<InvoiceId>
+            public sealed class Noding : EventSourcedAggregate<InvoiceIdentifier>
             {
                 private Noding()
                 {
@@ -1032,10 +1032,10 @@ public sealed class StrictEventSourcedTests
                 T Value = default!);
 
             public sealed record InvoiceNoded(
-                InvoiceId Invoice,
+                InvoiceIdentifier Invoice,
                 Node<InvoiceNumber> Root) : IDomainEvent;
 
-            public sealed class Noding : EventSourcedAggregate<InvoiceId>
+            public sealed class Noding : EventSourcedAggregate<InvoiceIdentifier>
             {
                 private Noding()
                 {
@@ -1064,10 +1064,10 @@ public sealed class StrictEventSourcedTests
                 where T : notnull;
 
             public sealed record InvoiceNoded(
-                InvoiceId Invoice,
+                InvoiceIdentifier Invoice,
                 Node<InvoiceNumber> Root) : IDomainEvent;
 
-            public sealed class Noding : EventSourcedAggregate<InvoiceId>
+            public sealed class Noding : EventSourcedAggregate<InvoiceIdentifier>
             {
                 private Noding()
                 {

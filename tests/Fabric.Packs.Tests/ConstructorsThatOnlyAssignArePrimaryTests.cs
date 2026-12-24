@@ -13,7 +13,7 @@ namespace Fabric.Packs.Tests;
 /// parameters (a guard such as <c>Ensure.That(...)</c>, a computed value), one that chains to <c>this(...)</c>, one of a
 /// type with another constructor that does not chain to it, an empty one, and one that is not public: a primary
 /// constructor is public, so it would open a type that a private or internal constructor keeps to its factory
-/// (<c>SampleId.From</c>). One of a type that derives from a class is left alone too (owner, #1024): an initializer
+/// (<c>SampleIdentifier.From</c>). One of a type that derives from a class is left alone too (owner, #1024): an initializer
 /// runs before the base constructor and a body assignment after it, so if the base constructor calls an override that
 /// reads the member, the conversion would show it the value where it now sees the default. An interface in the base list does not count. Options and settings types take no constructor parameters at all: their properties
 /// are <c>required</c> or have a default, are set with <c>init</c>, and are filled by an object initializer.

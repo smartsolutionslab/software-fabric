@@ -15,18 +15,18 @@ public sealed partial class PrimitiveBoundaryTests
 
         namespace Shop.Modules.Billing.Domain.Invoices;
 
-        public sealed record InvoiceId : IValueObject<Guid>
+        public sealed record InvoiceIdentifier : IValueObject<Guid>
         {
-            private InvoiceId(Guid value) => Value = value;
+            private InvoiceIdentifier(Guid value) => Value = value;
 
             public Guid Value { get; }
 
-            public static InvoiceId New() => new(Guid.CreateVersion7());
+            public static InvoiceIdentifier New() => new(Guid.CreateVersion7());
 
-            public static InvoiceId From(Guid value)
+            public static InvoiceIdentifier From(Guid value)
             {
                 Ensure.That(value).IsNotEmpty();
-                return new InvoiceId(value);
+                return new InvoiceIdentifier(value);
             }
         }
 
@@ -50,50 +50,50 @@ public sealed partial class PrimitiveBoundaryTests
             public int Quantity { get; } = quantity;
         }
 
-        public class Fee(InvoiceId id) : Entity<InvoiceId>(id);
+        public class Fee(InvoiceIdentifier id) : Entity<InvoiceIdentifier>(id);
 
         public sealed class LateFee(
-            InvoiceId id,
+            InvoiceIdentifier id,
             decimal surcharge) : Fee(id)
         {
             public decimal Surcharge { get; } = surcharge;
         }
 
-        internal sealed class Ledger : AggregateRoot<InvoiceId>
+        internal sealed class Ledger : AggregateRoot<InvoiceIdentifier>
         {
             public readonly string Note = "none";
 
-            private Ledger(InvoiceId id)
+            private Ledger(InvoiceIdentifier id)
                 : base(id)
             {
             }
 
-            internal static Ledger Open() => new(InvoiceId.New());
+            internal static Ledger Open() => new(InvoiceIdentifier.New());
         }
 
-        public sealed class Account : AggregateRoot<InvoiceId>, IValueObject
+        public sealed class Account : AggregateRoot<InvoiceIdentifier>, IValueObject
         {
-            private Account(InvoiceId id)
+            private Account(InvoiceIdentifier id)
                 : base(id)
             {
             }
 
             public string Holder { get; private set; } = "none";
 
-            public static Account Open() => new(InvoiceId.New());
+            public static Account Open() => new(InvoiceIdentifier.New());
         }
 
         [DeliberatelyUnhandled("The test only needs an event that carries a primitive behind the value-object marker.")]
         public sealed record InvoiceVoided(
-            InvoiceId Invoice,
+            InvoiceIdentifier Invoice,
             string Reason) : IDomainEvent, IValueObject;
 
         [DeliberatelyUnhandled("The test only needs an event that carries a primitive.")]
         public sealed record InvoiceIssued(
-            InvoiceId Invoice,
+            InvoiceIdentifier Invoice,
             decimal Total) : IDomainEvent;
 
-        public sealed class Invoice : AggregateRoot<InvoiceId>
+        public sealed class Invoice : AggregateRoot<InvoiceIdentifier>
         {
             private readonly List<string> tags = [];
             private readonly List<InvoiceLine> lines = [];
@@ -102,7 +102,7 @@ public sealed partial class PrimitiveBoundaryTests
             private volatile bool flagged;
 
             private Invoice(
-                InvoiceId id,
+                InvoiceIdentifier id,
                 InvoiceNumber number)
                 : base(id) => Number = number;
 
@@ -128,7 +128,7 @@ public sealed partial class PrimitiveBoundaryTests
 
             public static Invoice Issue(InvoiceNumber number)
             {
-                var invoice = new Invoice(InvoiceId.New(), number);
+                var invoice = new Invoice(InvoiceIdentifier.New(), number);
                 invoice.Raise(new InvoiceIssued(invoice.Id, 0m));
                 return invoice;
             }
@@ -140,18 +140,18 @@ public sealed partial class PrimitiveBoundaryTests
 
         namespace Shop.Modules.Billing.Domain.Customers;
 
-        public sealed record CustomerId : IValueObject<Guid>
+        public sealed record CustomerIdentifier : IValueObject<Guid>
         {
-            private CustomerId(Guid value) => Value = value;
+            private CustomerIdentifier(Guid value) => Value = value;
 
             public Guid Value { get; }
 
-            public static CustomerId New() => new(Guid.CreateVersion7());
+            public static CustomerIdentifier New() => new(Guid.CreateVersion7());
 
-            public static CustomerId From(Guid value)
+            public static CustomerIdentifier From(Guid value)
             {
                 Ensure.That(value).IsNotEmpty();
-                return new CustomerId(value);
+                return new CustomerIdentifier(value);
             }
         }
 
@@ -168,16 +168,16 @@ public sealed partial class PrimitiveBoundaryTests
             }
         }
 
-        public sealed class Customer : AggregateRoot<CustomerId>
+        public sealed class Customer : AggregateRoot<CustomerIdentifier>
         {
             private Customer(
-                CustomerId id,
+                CustomerIdentifier id,
                 CustomerName name)
                 : base(id) => Name = name;
 
             public CustomerName Name { get; private set; }
 
-            public static Customer Register(CustomerName name) => new(CustomerId.New(), name);
+            public static Customer Register(CustomerName name) => new(CustomerIdentifier.New(), name);
         }
         """;
 
@@ -205,11 +205,11 @@ public sealed partial class PrimitiveBoundaryTests
 
         namespace Shop.Modules.Billing.Application.Commands.Invoices;
 
-        public sealed record IssueInvoice(string Number) : ICommand<Result<InvoiceId, ApiError>>;
+        public sealed record IssueInvoice(string Number) : ICommand<Result<InvoiceIdentifier, ApiError>>;
 
-        public sealed class IssueInvoiceHandler : ICommandHandler<IssueInvoice, Result<InvoiceId, ApiError>>
+        public sealed class IssueInvoiceHandler : ICommandHandler<IssueInvoice, Result<InvoiceIdentifier, ApiError>>
         {
-            public async Task<Result<InvoiceId, ApiError>> HandleAsync(
+            public async Task<Result<InvoiceIdentifier, ApiError>> HandleAsync(
                 IssueInvoice command,
                 CancellationToken cancellationToken)
             {
@@ -272,19 +272,19 @@ public sealed partial class PrimitiveBoundaryTests
 
         namespace Shop.Modules.Billing.Domain.Orders;
 
-        internal sealed record TypedId<TTag> : IValueObject<Guid>
+        internal sealed record TypedIdentifier<TTag> : IValueObject<Guid>
             where TTag : notnull
         {
-            private TypedId(Guid value) => Value = value;
+            private TypedIdentifier(Guid value) => Value = value;
 
             public Guid Value { get; }
 
-            public static TypedId<TTag> New() => new(Guid.CreateVersion7());
+            public static TypedIdentifier<TTag> New() => new(Guid.CreateVersion7());
 
-            public static TypedId<TTag> From(Guid value)
+            public static TypedIdentifier<TTag> From(Guid value)
             {
                 Ensure.That(value).IsNotEmpty();
-                return new TypedId<TTag>(value);
+                return new TypedIdentifier<TTag>(value);
             }
         }
 
@@ -308,7 +308,7 @@ public sealed partial class PrimitiveBoundaryTests
 
         internal sealed class Shipment;
 
-        internal sealed class Line<TTag>(TypedId<TTag> id) : Entity<TypedId<TTag>>(id)
+        internal sealed class Line<TTag>(TypedIdentifier<TTag> id) : Entity<TypedIdentifier<TTag>>(id)
             where TTag : notnull;
 
         internal sealed class Node<T>
@@ -322,14 +322,14 @@ public sealed partial class PrimitiveBoundaryTests
             public Node<Shipment>? Start { get; }
         }
 
-        internal sealed class Order : AggregateRoot<TypedId<Order>>
+        internal sealed class Order : AggregateRoot<TypedIdentifier<Order>>
         {
             private readonly List<Line<Shipment>> lines = [];
             private readonly List<Positive<int>> parcels = [];
             private readonly List<int> weights = [];
 
             private Order(
-                TypedId<Order> id,
+                TypedIdentifier<Order> id,
                 Positive<int> quantity)
                 : base(id) => Quantity = quantity;
 
@@ -341,7 +341,7 @@ public sealed partial class PrimitiveBoundaryTests
 
             public IReadOnlyList<int> Weights => weights;
 
-            public static Order Place(Positive<int> quantity) => new(TypedId<Order>.New(), quantity);
+            public static Order Place(Positive<int> quantity) => new(TypedIdentifier<Order>.New(), quantity);
         }
         """;
 
@@ -434,11 +434,11 @@ public sealed partial class PrimitiveBoundaryTests
             Sent,
         }
 
-        public sealed class Shipment : AggregateRoot<ShipmentId>
+        public sealed class Shipment : AggregateRoot<ShipmentIdentifier>
         {
             private readonly List<ShipmentStatus> history = [];
 
-            private Shipment(ShipmentId id)
+            private Shipment(ShipmentIdentifier id)
                 : base(id) => Status = ShipmentStatus.Packed;
 
             public ShipmentStatus Status { get; private set; }
@@ -449,21 +449,21 @@ public sealed partial class PrimitiveBoundaryTests
 
             public DayOfWeek Dispatch { get; private set; }
 
-            public static Shipment Pack() => new(ShipmentId.New());
+            public static Shipment Pack() => new(ShipmentIdentifier.New());
         }
 
-        public sealed record ShipmentId : IValueObject<Guid>
+        public sealed record ShipmentIdentifier : IValueObject<Guid>
         {
-            private ShipmentId(Guid value) => Value = value;
+            private ShipmentIdentifier(Guid value) => Value = value;
 
             public Guid Value { get; }
 
-            public static ShipmentId New() => new(Guid.CreateVersion7());
+            public static ShipmentIdentifier New() => new(Guid.CreateVersion7());
 
-            public static ShipmentId From(Guid value)
+            public static ShipmentIdentifier From(Guid value)
             {
                 Ensure.That(value).IsNotEmpty();
-                return new ShipmentId(value);
+                return new ShipmentIdentifier(value);
             }
         }
         """;
@@ -538,9 +538,9 @@ public sealed partial class PrimitiveBoundaryTests
             }
         }
 
-        internal sealed class Route : AggregateRoot<RouteId>
+        internal sealed class Route : AggregateRoot<RouteIdentifier>
         {
-            private Route(RouteId id)
+            private Route(RouteIdentifier id)
                 : base(id)
             {
             }
@@ -553,21 +553,21 @@ public sealed partial class PrimitiveBoundaryTests
 
             public int Hops { get; }
 
-            public static Route Plan() => new(RouteId.New());
+            public static Route Plan() => new(RouteIdentifier.New());
         }
 
-        internal sealed record RouteId : IValueObject<Guid>
+        internal sealed record RouteIdentifier : IValueObject<Guid>
         {
-            private RouteId(Guid value) => Value = value;
+            private RouteIdentifier(Guid value) => Value = value;
 
             public Guid Value { get; }
 
-            public static RouteId New() => new(Guid.CreateVersion7());
+            public static RouteIdentifier New() => new(Guid.CreateVersion7());
 
-            public static RouteId From(Guid value)
+            public static RouteIdentifier From(Guid value)
             {
                 Ensure.That(value).IsNotEmpty();
-                return new RouteId(value);
+                return new RouteIdentifier(value);
             }
         }
         """;
@@ -627,9 +627,9 @@ public sealed partial class PrimitiveBoundaryTests
             public T? Value { get; }
         }
 
-        internal sealed class Crate : AggregateRoot<CrateId>
+        internal sealed class Crate : AggregateRoot<CrateIdentifier>
         {
-            private Crate(CrateId id)
+            private Crate(CrateIdentifier id)
                 : base(id)
             {
             }
@@ -638,21 +638,21 @@ public sealed partial class PrimitiveBoundaryTests
 
             public Sleeve<Marker>? Cover { get; }
 
-            public static Crate Pack() => new(CrateId.New());
+            public static Crate Pack() => new(CrateIdentifier.New());
         }
 
-        internal sealed record CrateId : IValueObject<Guid>
+        internal sealed record CrateIdentifier : IValueObject<Guid>
         {
-            private CrateId(Guid value) => Value = value;
+            private CrateIdentifier(Guid value) => Value = value;
 
             public Guid Value { get; }
 
-            public static CrateId New() => new(Guid.CreateVersion7());
+            public static CrateIdentifier New() => new(Guid.CreateVersion7());
 
-            public static CrateId From(Guid value)
+            public static CrateIdentifier From(Guid value)
             {
                 Ensure.That(value).IsNotEmpty();
-                return new CrateId(value);
+                return new CrateIdentifier(value);
             }
         }
         """;
@@ -767,9 +767,9 @@ public sealed partial class PrimitiveBoundaryTests
             public static Loop<T, TNext> From(T value) => new(value);
         }
 
-        internal sealed class Signal : AggregateRoot<SignalId>
+        internal sealed class Signal : AggregateRoot<SignalIdentifier>
         {
-            private Signal(SignalId id)
+            private Signal(SignalIdentifier id)
                 : base(id)
             {
             }
@@ -784,21 +784,21 @@ public sealed partial class PrimitiveBoundaryTests
 
             public Loop<bool, Marker>? Loop { get; }
 
-            public static Signal Raise() => new(SignalId.New());
+            public static Signal Raise() => new(SignalIdentifier.New());
         }
 
-        internal sealed record SignalId : IValueObject<Guid>
+        internal sealed record SignalIdentifier : IValueObject<Guid>
         {
-            private SignalId(Guid value) => Value = value;
+            private SignalIdentifier(Guid value) => Value = value;
 
             public Guid Value { get; }
 
-            public static SignalId New() => new(Guid.CreateVersion7());
+            public static SignalIdentifier New() => new(Guid.CreateVersion7());
 
-            public static SignalId From(Guid value)
+            public static SignalIdentifier From(Guid value)
             {
                 Ensure.That(value).IsNotEmpty();
-                return new SignalId(value);
+                return new SignalIdentifier(value);
             }
         }
         """;
@@ -884,7 +884,7 @@ public sealed partial class PrimitiveBoundaryTests
         using var project = new GeneratedProject("saas-standard-react", "module.ddd-depth=strict");
         project.AddModule("billing");
 
-        File.Exists(Path.Combine(project.ProjectDirectory, "src/Modules/Billing/Billing.Domain/Samples/SampleId.cs")).ShouldBeTrue();
+        File.Exists(Path.Combine(project.ProjectDirectory, "src/Modules/Billing/Billing.Domain/Samples/SampleIdentifier.cs")).ShouldBeTrue();
         File.Exists(Path.Combine(project.ProjectDirectory, "src/Modules/Billing/Billing.Domain/Samples/SampleName.cs")).ShouldBeTrue();
         File.Exists(Path.Combine(project.ProjectDirectory, "tests/Architecture.Tests/Rules/BillingHoldsNoPrimitives.cs")).ShouldBeTrue();
 
@@ -919,7 +919,7 @@ public sealed partial class PrimitiveBoundaryTests
         output.ShouldContain("Shop.Modules.Billing.Domain.Invoices.Invoice.IsFlagged holds Boolean");
         output.ShouldContain("Shop.Modules.Billing.Domain.Invoices.Invoice.Number has a public setter.");
         output.ShouldNotContain("InvoiceNumber.Value holds");
-        output.ShouldNotContain("InvoiceId.Value holds");
+        output.ShouldNotContain("InvoiceIdentifier.Value holds");
         output.ShouldNotContain("Invoice.HasLines holds");
         output.ShouldNotContain("Invoice.DomainEvents holds");
         output.ShouldNotContain("FindInvoiceNumber.Number holds");
