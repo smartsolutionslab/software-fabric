@@ -28,6 +28,7 @@ public static class FabricCli
             AddModuleCommand(output, error),
             UpgradeCommand(output, error),
             ChangeCommand(output, error),
+            RemoveSampleCommand(output, error),
             CodemodCommand(output, error),
             ProfilesCommand(output, error),
             MatrixCommand(output, error),
@@ -329,6 +330,64 @@ public static class FabricCli
 
             output.Write(summary);
             WarnExperimental(error, change.Experimental);
+            return 0;
+        }));
+
+        return command;
+    }
+
+    private static Command RemoveSampleCommand(TextWriter output, TextWriter error)
+    {
+        var (catalog, packs) = (CatalogOption(), PacksOption());
+        var module = new Argument<string>("module") { Description = "The module to remove the sample from." };
+        var sample = new Argument<string>("sample") { Description = "The sample to remove: module-sample or ask-the-model." };
+        var keepMigration = new Option<bool>("--keep-migration")
+        {
+            Description = "Keep the migration that creates the sample's table, for a project whose database outside your machine has it: " +
+                "you then add the migration that drops it.",
+        };
+        var project = new Option<string>("--project")
+        {
+            Description = "The generated project: the top of a git repository with a clean working tree. Defaults to the current directory.",
+            DefaultValueFactory = _ => ".",
+        };
+        var command = new Command(
+            "remove-sample",
+            "Remove a sample from a module of a project this fabric wrote and record it in fabric.yaml, so an upgrade does not " +
+            "bring it back (ADR-0029): merge what fabric writes without the sample into the project. Sample files the project " +
+            "edited are left as git conflicts; nothing is committed.")
+        {
+            module,
+            sample,
+            keepMigration,
+            project,
+            catalog,
+            packs,
+        };
+
+        command.SetAction(result => Guarded(error, () =>
+        {
+            var catalogModel = CatalogReader.ReadFile(result.GetValue(catalog)!);
+            var loaded = PackLoader.Load(result.GetValue(packs)!, catalogModel);
+            if (loaded.Errors.Count > 0)
+            {
+                return Fail(error, loaded.Errors);
+            }
+
+            var removal = SampleRemover.Remove(
+                result.GetValue(project)!,
+                result.GetValue(module)!,
+                result.GetValue(sample)!,
+                result.GetValue(keepMigration),
+                catalogModel,
+                loaded.Packs);
+            if (removal.Summary is not { } summary)
+            {
+                return Fail(error, removal.Errors);
+            }
+
+            output.Write(summary);
+            WarnExperimental(error, removal.Experimental);
             return 0;
         }));
 

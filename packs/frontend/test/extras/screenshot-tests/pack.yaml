@@ -2,7 +2,7 @@ option: frontend.test.extras.screenshot-tests
 files:
   - { template: templates/start-page.screenshot.ts.sbn, target: web/app/e2e/start-page.screenshot.ts }
   # Each module page that starts from the sample (#734), in the light and the dark theme, from its data file's example.
-  - { template: templates/module-page.screenshot.ts.sbn, target: "web/app/e2e/{{ module.name }}-page.screenshot.ts", per-module: true, when: 'project["frontend.architecture"] == "spa" && object.has_key(project, "frontend.ui-library") && (project["frontend.ui-library"] == "shadcn" || project["frontend.ui-library"] == "shadcn-vue") && object.has_key(project, "frontend.api-client") && (project["frontend.api-client"] == "rtk-query-codegen" || project["frontend.api-client"] == "orval" || project["frontend.api-client"] == "openapi-fetch") && module.name != "dashboards" && module.name != "assistant"' }
+  - { template: templates/module-page.screenshot.ts.sbn, target: "web/app/e2e/{{ module.name }}-page.screenshot.ts", per-module: true, sample: module-sample, when: 'project["frontend.architecture"] == "spa" && object.has_key(project, "frontend.ui-library") && (project["frontend.ui-library"] == "shadcn" || project["frontend.ui-library"] == "shadcn-vue") && object.has_key(project, "frontend.api-client") && (project["frontend.api-client"] == "rtk-query-codegen" || project["frontend.api-client"] == "orval" || project["frontend.api-client"] == "openapi-fetch") && module.name != "dashboards" && module.name != "assistant"' }
   - { template: templates/screenshots.config.ts.sbn, target: web/app/e2e/screenshots.config.ts }
   - { template: templates/screenshots.sh.sbn, target: ".github/scripts/screenshots.sh" }
 slots:

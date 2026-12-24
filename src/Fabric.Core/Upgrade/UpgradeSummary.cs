@@ -176,6 +176,33 @@ public static class UpgradeSummary
             []);
     }
 
+    /// <summary>
+    /// Writes the summary of <c>fabric remove-sample</c> (ADR-0029): the same sections as an upgrade's, with
+    /// <c>remove-sample &lt;module&gt; &lt;sample&gt;</c> standing where an upgrade names the new generator, and what the
+    /// project does about the sample's table when the sample has one.
+    /// </summary>
+    /// <param name="migrationNotes">Why the sample's migration was deleted or kept, and what follows from it; empty for a sample without one.</param>
+    public static string WriteRemovedSample(
+        string name,
+        string module,
+        string sample,
+        UpgradeOutcome outcome,
+        bool hasOpenApiDocument,
+        bool hasBaseApi,
+        IReadOnlyList<string> migrationNotes)
+    {
+        ArgumentNullException.ThrowIfNull(outcome);
+        ArgumentNullException.ThrowIfNull(migrationNotes);
+
+        return Write(
+            $"removed the sample {sample} from {name}'s module {module}; nothing is committed.",
+            $"remove-sample {module} {sample}",
+            outcome,
+            hasOpenApiDocument,
+            hasBaseApi,
+            migrationNotes);
+    }
+
     /// <param name="theirs">What wrote the merged-in tree, as the sections name it.</param>
     private static string Write(
         string headline,

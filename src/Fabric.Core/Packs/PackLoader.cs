@@ -195,6 +195,21 @@ public static class PackLoader
                 "to a .cs file may have (ADR-0021).";
         }
 
+        foreach (var file in pack.Files.Where(file => file.Sample is not null && !file.PerModule))
+        {
+            yield return $"'{file.Template}' is part of the sample {file.Sample}, but is not per-module; a sample is a module's (ADR-0029).";
+        }
+
+        foreach (var sample in pack.Files.Select(file => file.Sample).OfType<string>().Where(sample => !Names.IsValid(sample)))
+        {
+            yield return $"sample name '{sample}' does not match the pattern of a name: lower-case letters, digits and hyphens, starting with a letter (ADR-0029).";
+        }
+
+        foreach (var file in pack.Files.Where(file => file.SampleMigration && file.Sample is null))
+        {
+            yield return $"'{file.Template}' has sample-migration, but names no sample (ADR-0029).";
+        }
+
         foreach (var path in ReferencedPaths(pack))
         {
             var fullPath = Path.GetFullPath(Path.Combine(pack.Directory, path));
