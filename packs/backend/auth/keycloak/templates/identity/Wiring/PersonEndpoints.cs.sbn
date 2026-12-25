@@ -10,13 +10,13 @@ public static class PersonEndpoints
         where TBuilder : IEndpointConventionBuilder
     {
         /// <summary>
-        /// Requires the caller's token to name a person (<see cref="SubjectClaims.SubjectId"/>) and to meet the project's
-        /// default policy, checked by authorization before the endpoint binds its parameters. Every module's group
-        /// requires it. The default policy is the policy provider's, asked once, when the host builds its endpoints.
+        /// Requires the caller's token to name a person (<see cref="SubjectClaims.SubjectId"/>) and to meet the
+        /// project's default policy, checked by authorization before the endpoint binds its parameters. Every module's
+        /// group requires it. The policy provider is asked for the default once, when the host builds its endpoints.
         /// </summary>
         public TBuilder RequireAPerson()
         {
-            // ASP.NET Core leaves the default policy out once an endpoint carries a policy object, so this one includes it.
+            // ASP.NET Core leaves the default policy out once an endpoint carries a policy object: include it.
             builder.Add(endpoint =>
             {
                 var policies = endpoint.ApplicationServices.GetRequiredService<IAuthorizationPolicyProvider>();
