@@ -1,3 +1,4 @@
+{{~ strict = object.has_key(module.values, "module.ddd-depth") && module.values["module.ddd-depth"] == "strict" ~}}
 {{~ api_error = object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union" ? "" : ", ApiError" ~}}
 {{~ if !object.has_key(project, "backend.result-style") ~}}
 #error The sample model query returns a Result; backend.errors without one has no branch here yet (docs/adr/0006 of the generator).
@@ -19,7 +20,7 @@ public sealed class AskTheModelHandler(IChatClient model) : IQueryHandler<AskThe
     {
         {{ not_null "query" }}
 
-        var response = await model.GetResponseAsync(query.Question, cancellationToken: cancellationToken);
+        var response = await model.GetResponseAsync(query.Question{{ if strict }}.Value{{ end }}, cancellationToken: cancellationToken);
 {{~ if api_error == "" ~}}
         return response.Text;
 {{~ else if object.has_key(project, "backend.result-style") && project["backend.result-style"] == "typed-outcomes" ~}}

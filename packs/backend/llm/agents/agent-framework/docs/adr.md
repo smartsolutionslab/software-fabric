@@ -1,3 +1,9 @@
+{{~ strict = object.has_key(module_defaults, "module.ddd-depth") && module_defaults["module.ddd-depth"] == "strict"
+    for chosen in modules
+      if object.has_key(chosen.values, "module.ddd-depth") && chosen.values["module.ddd-depth"] == "strict"
+        strict = true
+      end
+    end ~}}
 {{~ client = array.contains project["backend.mcp"] "client" ~}}
 # LLM agents: Microsoft Agent Framework
 
@@ -15,6 +21,9 @@ The project builds agents with Microsoft Agent Framework (`Microsoft.Agents.AI`,
 - **Without authentication** no endpoint requires anything, so an agent run outside an HTTP request (in a consumer or a background job) calls its tools without a check.
 {{~ else ~}}
 - **An agent run outside an HTTP request** (in a consumer or a background job) has no signed-in caller, and every tool refuses it: there is no one to check the endpoints' requirements against, so it fails closed.
+{{~ end ~}}
+{{~ if strict ~}}
+- **A value object is its backing value to the model.** The converter every `IValueObject<T>` shares (`src/Kernel`) reads it, and the schema shows the type behind it (`{"type": "string", "format": "uuid"}` for an identifier) with the member's description; a value `From` refuses is told to the model before dispatch.
 {{~ end ~}}
 - **A paged query can be a tool.** The Kernel's `Page` and `PageSize` are whole numbers in a tool's schema and arguments (`{"type": "integer", "minimum": 1, "maximum": ...}`), read through their `TryFrom` as a list endpoint reads `?page=` and `?pageSize=`; a value out of bounds is refused before dispatch, naming the bounds.
 {{~ if project["backend.absence"] == "option" ~}}

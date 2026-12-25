@@ -1,0 +1,9 @@
+using System.Diagnostics.CodeAnalysis;
+
+namespace {{ namespace }}.Kernel;
+
+/// <summary>A value object's own <c>TryFrom</c>: the value object, or <see langword="false"/> for a value it refuses.</summary>
+public delegate bool TryFrom<in TValue, TResult>(
+    TValue value,
+    [NotNullWhen(true)] out TResult? result)
+    where TResult : class;

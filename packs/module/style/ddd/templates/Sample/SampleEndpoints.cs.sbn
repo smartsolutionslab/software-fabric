@@ -9,6 +9,7 @@ using {{ namespace }}.Modules.{{ module.namespace }}.Application;
 {{~ end ~}}
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.Queries.GetSample;
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.Queries.ListSamples;
+using {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -38,8 +39,8 @@ public sealed class SampleEndpoints : IEndpoint
                 new ListSamples(page ?? Page.First, pageSize ?? PageSize.Default),
                 cancellationToken)).ToHttpResult());
         endpoints.MapGet(
-            "/samples/{id:guid}",
-            async (Guid id, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+            "/samples/{id}",
+            async (SampleIdentifier id, IDispatcher dispatcher, CancellationToken cancellationToken) =>
                 (await dispatcher.QueryAsync(new GetSample(id), cancellationToken)).ToHttpResult());
     }
 

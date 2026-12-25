@@ -47,6 +47,23 @@ public sealed class CallerIdentityTests
             }
 
             [Fact]
+            public async Task A_token_that_names_no_person_is_refused_before_the_endpoint_binds_a_malformed_id()
+            {
+                var cancellationToken = TestContext.Current.CancellationToken;
+                await using var app = await StartAsync(cancellationToken);
+                using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+                client.DefaultRequestHeaders.Add("X-Signed-In", "yes");
+
+                using var response = await client.GetAsync(
+                    new Uri("/billing/samples/not-a-guid", UriKind.Relative),
+                    cancellationToken);
+
+                response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+                using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+                problem.RootElement.GetProperty("code").GetString().ShouldBe("billing.identity-incomplete");
+            }
+
+            [Fact]
             public async Task The_modules_group_still_challenges_a_caller_without_a_token()
             {
                 var cancellationToken = TestContext.Current.CancellationToken;

@@ -1,9 +1,10 @@
 {{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
 {{~ event_sourced = module.values["module.style"] == "event-sourced" ~}}
+using System.Diagnostics.CodeAnalysis;
 {{~ if event_sourced ~}}
 using {{ namespace }}.BuildingBlocks.EventSourcing;
-
 {{~ end ~}}
+
 namespace {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
 
 /// <summary>A dashboard's identity: a Guid the client chooses (a v7), never the empty one.</summary>
@@ -29,6 +30,21 @@ public sealed record DashboardIdentifier{{ if strict }} : IValueObject<Guid>{{ e
 {{~ end ~}}
         return new DashboardIdentifier(value);
     }
+
+    public static bool TryFrom(
+        Guid value,
+        [NotNullWhen(true)] out DashboardIdentifier? id)
+    {
+        id = value == Guid.Empty ? null : new DashboardIdentifier(value);
+        return id is not null;
+    }
+
+    /// <summary>Binds a route or query value; the host answers 400 when it returns <see langword="false"/>.</summary>
+    public static bool TryParse(
+        string? value,
+        IFormatProvider? provider,
+        [NotNullWhen(true)] out DashboardIdentifier? result) =>
+        ValueParsing.TryParse<Guid, DashboardIdentifier>(value, provider, TryFrom, out result);
 
     public override string ToString() => Value.ToString();
 }

@@ -3,7 +3,7 @@
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
 {{~ physical = module.values["module.cqrs"] == "physical" ~}}
-{{~ find = physical ? "samples.FindAsync<SampleSummary>(query.Id, cancellationToken)" : "samples.FindAsync(query.Id, cancellationToken)" ~}}
+{{~ find = physical ? "samples.FindAsync<SampleSummary>(query.Id.Value, cancellationToken)" : "samples.FindAsync(query.Id.Value, cancellationToken)" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.DTOs;
 {{~ if physical ~}}
