@@ -42,6 +42,18 @@ public static class UpgradeSummary
         "commit of the events or of the rows alone (docs/adr/fabric/, the event store's ADR). A commit also ends a transaction the use case " +
         "opened on the DbContext, where before its rows were lost.";
 
+    /// <summary>The result style whose results, from 0.14.0, refuse to be matched when nobody set them (#1054).</summary>
+    public const string UnionResultStyle = "union";
+
+    /// <summary>The release whose union results refuse it.</summary>
+    private const string UnsetResultsRefused = "0.14.0";
+
+    private const string UnsetResultNote =
+        "- that the project's own tests tell every substitute that answers a result what to answer: matching a result nobody set (default, what " +
+        "an unstubbed substitute or a loose mock answers) now throws InvalidOperationException, \"The result was never set\", where " +
+        "result is ApiError and IsFailure took it for a success. A test that passed only for that reason fails now; stub the call with a " +
+        "value or an error (docs/adr/fabric/, the result style's ADR).";
+
     /// <summary>The ef-core pack's rule that fails on a store registered by hand and by AddModuleAdapters (#845).</summary>
     private const string RegisteredOnceRule = "tests/Architecture.Tests/Rules/EveryModuleServiceIsRegisteredOnce.cs";
 
@@ -54,6 +66,7 @@ public static class UpgradeSummary
     /// are the rules the upgraded project's packs ship report-only at the new version (ADR-0021).
     /// <paramref name="hasIdentities"/> says whether the project's choices write strongly typed identities (ADR-0031).
     /// <paramref name="hasMartenUnitOfWork"/> says whether they write <see cref="MartenUnitOfWork"/>.
+    /// <paramref name="hasUnionResults"/> says whether the project's results are unions (<see cref="UnionResultStyle"/>).
     /// </summary>
     public static string Write(
         string name,
@@ -66,7 +79,8 @@ public static class UpgradeSummary
         IReadOnlyList<LegacyAspireFile> legacyAspireCode,
         IReadOnlyList<ReportOnlyRule> reportOnlyRules,
         bool hasIdentities = false,
-        bool hasMartenUnitOfWork = false)
+        bool hasMartenUnitOfWork = false,
+        bool hasUnionResults = false)
     {
         ArgumentNullException.ThrowIfNull(outcome);
         ArgumentNullException.ThrowIfNull(skippedProbeTests);
@@ -84,7 +98,8 @@ public static class UpgradeSummary
                 "the generated page; generate it with fabric and add it by hand if the page keeps a Manage section."),
                 .. LegacyAspireNotes(legacyAspireCode),
                 .. hasIdentities && Releases.IsBefore(oldVersion, IdentifierNames) ? IdentityNotes(outcome) : [],
-                .. hasMartenUnitOfWork && Releases.IsBefore(oldVersion, MixedCommitsRefused) ? (string[])[MixedCommitNote] : []]);
+                .. hasMartenUnitOfWork && Releases.IsBefore(oldVersion, MixedCommitsRefused) ? (string[])[MixedCommitNote] : [],
+                .. hasUnionResults && Releases.IsBefore(oldVersion, UnsetResultsRefused) ? (string[])[UnsetResultNote] : []]);
         return WithReportOnlyRules(summary, reportOnlyRules);
     }
 
