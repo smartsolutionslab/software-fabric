@@ -29,6 +29,19 @@ public static class UpgradeSummary
     /// <summary>The release whose packs name a strongly typed identity <c>…Identifier</c> (ADR-0031).</summary>
     private const string IdentifierNames = "0.14.0";
 
+    /// <summary>The marten pack's unit of work, which from 0.14.0 refuses a commit no one transaction can hold (#1045).</summary>
+    public const string MartenUnitOfWork = "src/BuildingBlocks/EventStore/MartenUnitOfWork.cs";
+
+    /// <summary>The release whose <see cref="MartenUnitOfWork"/> refuses that commit.</summary>
+    private const string MixedCommitsRefused = "0.14.0";
+
+    private const string MixedCommitNote =
+        "- that the project's own use cases avoid the commit a module on Marten refuses: CommitAsync now throws, before it stores anything, " +
+        "when a use case saved an aggregate, changed rows through the module's DbContext and published an integration event, since the event " +
+        "could be sent without the rows. Look for a use case or consumer that does all three; write the rows in a projection, or publish in a " +
+        "commit of the events or of the rows alone (docs/adr/fabric/, the event store's ADR). A commit also ends a transaction the use case " +
+        "opened on the DbContext, where before its rows were lost.";
+
     /// <summary>The ef-core pack's rule that fails on a store registered by hand and by AddModuleAdapters (#845).</summary>
     private const string RegisteredOnceRule = "tests/Architecture.Tests/Rules/EveryModuleServiceIsRegisteredOnce.cs";
 
@@ -40,6 +53,7 @@ public static class UpgradeSummary
     /// that use the API for .NET projects Aspire 17 drops (#900), each named with what it uses. <paramref name="reportOnlyRules"/>
     /// are the rules the upgraded project's packs ship report-only at the new version (ADR-0021).
     /// <paramref name="hasIdentities"/> says whether the project's choices write strongly typed identities (ADR-0031).
+    /// <paramref name="hasMartenUnitOfWork"/> says whether they write <see cref="MartenUnitOfWork"/>.
     /// </summary>
     public static string Write(
         string name,
@@ -51,7 +65,8 @@ public static class UpgradeSummary
         IReadOnlyList<string> skippedProbeTests,
         IReadOnlyList<LegacyAspireFile> legacyAspireCode,
         IReadOnlyList<ReportOnlyRule> reportOnlyRules,
-        bool hasIdentities = false)
+        bool hasIdentities = false,
+        bool hasMartenUnitOfWork = false)
     {
         ArgumentNullException.ThrowIfNull(outcome);
         ArgumentNullException.ThrowIfNull(skippedProbeTests);
@@ -68,7 +83,8 @@ public static class UpgradeSummary
                 $"- that {path} is added: the project's page beside it differs from what fabric {oldVersion} wrote, and the test asserts " +
                 "the generated page; generate it with fabric and add it by hand if the page keeps a Manage section."),
                 .. LegacyAspireNotes(legacyAspireCode),
-                .. hasIdentities && Releases.IsBefore(oldVersion, IdentifierNames) ? IdentityNotes(outcome) : []]);
+                .. hasIdentities && Releases.IsBefore(oldVersion, IdentifierNames) ? IdentityNotes(outcome) : [],
+                .. hasMartenUnitOfWork && Releases.IsBefore(oldVersion, MixedCommitsRefused) ? (string[])[MixedCommitNote] : []]);
         return WithReportOnlyRules(summary, reportOnlyRules);
     }
 
