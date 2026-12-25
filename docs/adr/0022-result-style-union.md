@@ -3,7 +3,8 @@
 **Status:** Accepted (owner, 2026-12-09, on #919): the proposal is accepted as written. The points it left open were
 answered by the owner the same day (#919, amendment below): O1 and O2 are decided, O3 is a fact the nightly matrix
 establishes, and the option is delivered in parts (D7). Amended (owner, 2026-12-22, #921): in 0.13.0 only,
-`Result<T, TError>` deviates from D2 and D8, see the notes there.
+`Result<T, TError>` deviates from D2 and D8, see the notes there. Amended (owner, 2026-12-25, #1054): the unions have a
+body that refuses a result nobody set, which changes D2 and O2, see the last amendment.
 **Date:** 2026-12-09
 
 ## Context
@@ -126,6 +127,37 @@ holds although no type argument names it. A test reads a result's case from its 
 success's, typed, and throws on a failure: ADR-0016 C5 O1. A test reads that failure from `Error`, or with `is`.) The
 mediator packs (hand-rolled and Wolverine) are generic in a request's result, `ICommand<TResult>` and
 `IQuery<TResult>`, and name no result type, so they render the same for every result style and need no branch.
+
+## Amendment (owner, 2026-12-25, on #1054): a result nobody set is refused
+
+A `default` result holds neither a value nor an error. With the bodyless declaration of D2, `result is ApiError` is
+false for it, and so is `result is DomainError`: code that asks only for the error, the form D3 recommends, takes it
+for a success. An unstubbed substitute and a loose mock answer exactly that, so a test passes without testing
+anything. It matters most for `Result<Unit>`, whose value is often never read. Only a `switch` threw.
+
+**What changes.**
+
+- **D2.** `Result<T>` keeps its two cases and stays a union declaration, and gets a body: `bool HasValue`,
+  `bool TryGetValue(out T)` and `bool TryGetValue(out ApiError)`. The compiler matches every pattern on the result with
+  them, and `TryGetValue` throws `InvalidOperationException`, "The result was never set: it holds neither a value nor
+  an error.", for a result nobody set: `is`, `is not`, a derived error, a `switch`, and the transition members built
+  on them. `result is null` is the one question such a result answers, with true.
+- **D2, `Result<T, TError>`.** Its declaration gets the same body. While it is the struct written by hand (0.13.0's
+  deviation, removed by #942), its `IUnionMembers.Value` throws instead, which every pattern reads, `is null` too. The
+  struct's own `IsSuccess` and `IsFailure` stay false and true for such a result, as in `typed-outcomes`: code moved
+  from there takes the failure path, and reading `Error` on it throws.
+- **O2.** It said that non-boxing members, `IUnionMembers` with `TryGetValue`, are what the proposal removes.
+  `TryGetValue` is back, for this refusal and not against boxing: the value is still stored as an `object`, and O2's
+  cost stands. `IUnionMembers` and its static abstract `Create`, where #817 came from, stay removed.
+
+**What it costs.** Three public members on a permanent type, which projects should not call: they write the pattern. A
+type check more per match. A result nobody set that is serialized throws, where it was written as `null`; what a set
+one is written as, and its OpenAPI schema, stay the same, without `HasValue`. An existing test that passed only
+because a stub was never set fails after the upgrade, and the upgrade's summary says so.
+
+**What was not chosen.** Substitutes that answer an error for an unset result cover NSubstitute alone and depend on
+its internals. Transition members that throw go with them in 0.14.0 (#942). A rule on code that asks only for the
+error would report nearly every correct use of `Result<Unit>`.
 
 ## Consequences
 

@@ -62,6 +62,101 @@ public class ResultTests
         {{ `Unit.Value` | should_be `default(Unit)` }};
     }
 
+    {{ test_attribute }}
+    public void A_result_nobody_set_is_refused_wherever_it_is_matched()
+    {
+        var unset = Unset<Result<int>>();
+
+        var error = {{ should_throw `InvalidOperationException` `() => unset is ApiError` }};
+
+        {{ `error.Message` | should_be `"The result was never set: it holds neither a value nor an error."` }};
+        {{ should_throw `InvalidOperationException` `() => unset is not ApiError` }};
+        {{ should_throw `InvalidOperationException` `() => unset is InvoiceNotFound` }};
+        {{ should_throw `InvalidOperationException` `() => unset is int` }};
+        {{ should_throw `InvalidOperationException` `() => Describe(unset)` }};
+    }
+
+    {{ test_attribute }}
+    public void A_unit_result_nobody_set_is_no_success()
+    {
+        var unset = Unset<Result<Unit>>();
+
+        {{ should_throw `InvalidOperationException` `() => unset is ApiError` }};
+        {{ should_throw `InvalidOperationException` `() => unset is Unit` }};
+    }
+
+    {{ test_attribute }}
+    public void A_result_nobody_set_is_refused_whatever_its_value_is()
+    {
+        var text = Unset<Result<string>>();
+        var formattable = Unset<Result<IFormattable>>();
+        var anything = Unset<Result<object>>();
+
+        {{ should_throw `InvalidOperationException` `() => text is ApiError` }};
+        {{ should_throw `InvalidOperationException` `() => formattable is ApiError` }};
+        {{ should_throw `InvalidOperationException` `() => anything is ApiError` }};
+    }
+
+    {{ test_attribute }}
+    public void A_domain_result_nobody_set_is_refused_wherever_it_is_matched()
+    {
+        var unset = Unset<Result<Unit, DomainError>>();
+
+        {{ should_throw `InvalidOperationException` `() => unset is DomainError` }};
+        {{ should_throw `InvalidOperationException` `() => unset is InvoiceOverdue` }};
+        {{ should_throw `InvalidOperationException` `() => unset is Unit` }};
+        {{ should_throw `InvalidOperationException` `() => Describe(unset)` }};
+    }
+
+    {{ test_attribute }}
+    public async Task An_awaited_result_nobody_set_is_no_success()
+    {
+        var unset = await Task.FromResult(Unset<Result<Unit>>());
+
+        {{ should_throw `InvalidOperationException` `() => unset is ApiError` }};
+    }
+
+    {{ test_attribute }}
+    public void Only_a_result_nobody_set_is_null()
+    {
+        Result<int> value = 42;
+        Result<int> error = NotFound;
+
+        {{ `(Unset<Result<int>>() is null)` | should_be_true }};
+        {{ `(value is null)` | should_be_false }};
+        {{ `(error is null)` | should_be_false }};
+    }
+
+    {{ test_attribute }}
+    public void A_value_known_by_an_interface_or_as_an_object_is_matched_beside_the_error()
+    {
+        IFormattable number = 42;
+        var formattable = Of(number);
+        Result<IFormattable> refused = NotFound;
+        Result<object> anything = "INV-12";
+        Result<object> missing = NotFound;
+
+        {{ `(formattable is IFormattable)` | should_be_true }};
+        {{ `(formattable is ApiError)` | should_be_false }};
+        {{ `(refused is InvoiceNotFound)` | should_be_true }};
+        {{ `(anything is string)` | should_be_true }};
+        {{ `(anything is ApiError)` | should_be_false }};
+        {{ `(missing is ApiError { Code: "billing.invoice-not-found" })` | should_be_true }};
+    }
+
+    private static TResult Unset<TResult>()
+        where TResult : struct => default;
+
+    private static Result<TValue> Of<TValue>(TValue value)
+        where TValue : notnull => value;
+
+    private static string Describe(Result<Unit, DomainError> result) =>
+        result switch
+        {
+            Unit => "paid",
+            DomainError error => error.Code,
+        };
+
     private static string Describe(Result<int> result) =>
         result switch
         {

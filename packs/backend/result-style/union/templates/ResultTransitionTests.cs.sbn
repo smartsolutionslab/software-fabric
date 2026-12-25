@@ -70,6 +70,37 @@ public class ResultTransitionTests
         {{ `Result<int, DomainError>.Failure(Overdue).MapError(error => error.Code).Error` | should_be `"billing.invoice-overdue"` }};
     }
 
+    {{ test_attribute }}
+    public void A_result_nobody_set_is_neither_a_success_nor_a_failure()
+    {
+        var unset = Unset<Result<int>>();
+        var nothing = Unset<Result<Unit>>();
+
+        {{ should_throw `InvalidOperationException` `() => unset.IsSuccess` }};
+        {{ should_throw `InvalidOperationException` `() => unset.IsFailure` }};
+        {{ should_throw `InvalidOperationException` `() => unset.Error` }};
+        {{ should_throw `InvalidOperationException` `() => unset.Match(_ => 1, _ => 0)` }};
+        {{ should_throw `InvalidOperationException` `() => unset.MapError(_ => "")` }};
+        {{ should_throw `InvalidOperationException` `() => nothing.IsSuccess` }};
+        {{ should_throw `InvalidOperationException` `() => nothing.IsFailure` }};
+    }
+
+    {{ test_attribute }}
+    public void A_domain_result_nobody_set_is_a_failure_without_an_error()
+    {
+        var unset = Unset<Result<int, DomainError>>();
+
+        {{ `unset.IsSuccess` | should_be_false }};
+        {{ `unset.IsFailure` | should_be_true }};
+        {{ should_throw `InvalidOperationException` `() => unset.Value` }};
+        {{ should_throw `InvalidOperationException` `() => unset.Error` }};
+        {{ should_throw `InvalidOperationException` `() => unset.Match(_ => 1, _ => 0)` }};
+        {{ should_throw `InvalidOperationException` `() => unset.MapError(_ => "")` }};
+    }
+
+    private static TResult Unset<TResult>()
+        where TResult : struct => default;
+
     private sealed record InvoiceNotFound() : ApiError(
         "billing.invoice-not-found",
         "No such invoice.",
