@@ -175,8 +175,8 @@ public sealed class AzureServiceBusTests
 
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
-        // The project's own integration tests and the billing sample's five (#734).
-        output.ShouldContain("succeeded: 17");
+        // The project's own integration tests and the billing sample's eight (#734, ADR-0030).
+        output.ShouldContain("succeeded: 20");
     }
 
     [Fact]

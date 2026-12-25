@@ -66,8 +66,10 @@ public sealed class DashboardEndpoints : IEndpoint
             "/",
             async (Page page, PageSize pageSize, IDispatcher dispatcher, CancellationToken cancellationToken) =>
                 (await dispatcher.QueryAsync(new ListDashboards(page, pageSize), cancellationToken)).ToHttpResult());
-        endpoints.MapGet("/{id}", async (DashboardIdentifier id, IDispatcher dispatcher, CancellationToken cancellationToken) =>
-            (await dispatcher.QueryAsync(new GetDashboard(id), cancellationToken)).ToHttpResult());
+        endpoints.MapGet(
+            "/{id}",
+            async (DashboardIdentifier id, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+                (await dispatcher.QueryAsync(new GetDashboard(id), cancellationToken)).ToHttpResult());
         endpoints.MapPut(
             "/{id}",
             async (DashboardIdentifier id, SaveDashboardRequest request, IDispatcher dispatcher, CancellationToken cancellationToken) =>
