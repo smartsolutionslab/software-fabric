@@ -25,7 +25,7 @@ public sealed class KurrentDbTests
 
         namespace Shop.Modules.Billing.Domain.Invoices;
 
-        public sealed record InvoiceId(Guid Value) : IAggregateId;
+        public sealed record InvoiceIdentifier(Guid Value) : IAggregateIdentifier;
 
         public sealed record InvoiceIssued(
             Guid Invoice,
@@ -33,7 +33,7 @@ public sealed class KurrentDbTests
 
         public sealed record InvoicePaid(Guid Invoice) : IDomainEvent;
 
-        public sealed class Invoice : EventSourcedAggregate<InvoiceId>
+        public sealed class Invoice : EventSourcedAggregate<InvoiceIdentifier>
         {
             private Invoice()
             {
@@ -44,7 +44,7 @@ public sealed class KurrentDbTests
             public bool IsPaid { get; private set; }
 
             public static Invoice Issue(
-                InvoiceId id,
+                InvoiceIdentifier id,
                 decimal amount)
             {
                 Ensure.That(id).IsNotNull();
@@ -58,7 +58,7 @@ public sealed class KurrentDbTests
 
             private void Apply(InvoiceIssued issued)
             {
-                Id = new InvoiceId(issued.Invoice);
+                Id = new InvoiceIdentifier(issued.Invoice);
                 Amount = issued.Amount;
             }
 
@@ -83,7 +83,7 @@ public sealed class KurrentDbTests
             {
                 var cancellationToken = TestContext.Current.CancellationToken;
                 await using var provider = Provider();
-                var id = new InvoiceId(Guid.CreateVersion7());
+                var id = new InvoiceIdentifier(Guid.CreateVersion7());
 
                 await using (var scope = provider.CreateAsyncScope())
                 {
@@ -113,7 +113,7 @@ public sealed class KurrentDbTests
             {
                 var cancellationToken = TestContext.Current.CancellationToken;
                 await using var provider = Provider();
-                var id = new InvoiceId(Guid.CreateVersion7());
+                var id = new InvoiceIdentifier(Guid.CreateVersion7());
 
                 await using (var scope = provider.CreateAsyncScope())
                 {
@@ -147,7 +147,7 @@ public sealed class KurrentDbTests
                 await using var scope = provider.CreateAsyncScope();
 
                 var loaded = await scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>()
-                    .LoadAsync<Invoice>(new InvoiceId(Guid.CreateVersion7()), TestContext.Current.CancellationToken);
+                    .LoadAsync<Invoice>(new InvoiceIdentifier(Guid.CreateVersion7()), TestContext.Current.CancellationToken);
 
                 loaded.HasValue.ShouldBeFalse();
             }
@@ -157,7 +157,7 @@ public sealed class KurrentDbTests
             {
                 var cancellationToken = TestContext.Current.CancellationToken;
                 await using var provider = Provider();
-                var id = new InvoiceId(Guid.CreateVersion7());
+                var id = new InvoiceIdentifier(Guid.CreateVersion7());
                 await using var scope = provider.CreateAsyncScope();
                 var store = scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>();
                 await store.SaveAsync(Invoice.Issue(id, 5m), cancellationToken);
@@ -176,7 +176,7 @@ public sealed class KurrentDbTests
             {
                 var cancellationToken = TestContext.Current.CancellationToken;
                 await using var provider = Provider();
-                var id = new InvoiceId(Guid.CreateVersion7());
+                var id = new InvoiceIdentifier(Guid.CreateVersion7());
 
                 await using (var scope = provider.CreateAsyncScope())
                 {
@@ -230,14 +230,14 @@ public sealed class KurrentDbTests
                     "/invoices/{id}",
                     async (Guid id, IBillingAggregateStore invoices, CancellationToken cancellationToken) =>
                     {
-                        await invoices.SaveAsync(Invoice.Issue(new InvoiceId(id), 42m), cancellationToken);
+                        await invoices.SaveAsync(Invoice.Issue(new InvoiceIdentifier(id), 42m), cancellationToken);
                         return Results.NoContent();
                     }).AllowAnonymous();
                 endpoints.MapGet(
                     "/invoices/{id}",
                     async (Guid id, IBillingAggregateStore invoices, CancellationToken cancellationToken) =>
                     {
-                        var invoice = await invoices.LoadAsync<Invoice>(new InvoiceId(id), cancellationToken);
+                        var invoice = await invoices.LoadAsync<Invoice>(new InvoiceIdentifier(id), cancellationToken);
                         return invoice.HasValue ? Results.Ok(invoice.Value.Amount) : Results.NotFound();
                     }).AllowAnonymous();
             }
@@ -427,7 +427,7 @@ public sealed class KurrentDbTests
                 {
                     var cancellationToken = TestContext.Current.CancellationToken;
                     await using var provider = Provider();
-                    var id = SampleId.New();
+                    var id = SampleIdentifier.New();
                     var store = provider.GetRequiredService<IBillingAggregateStore>();
 
                     await store.SaveAsync(Sample.Create(id, SampleName.From("Ada")), cancellationToken);
@@ -448,7 +448,7 @@ public sealed class KurrentDbTests
                 {
                     var cancellationToken = TestContext.Current.CancellationToken;
                     await using var provider = Provider();
-                    var id = SampleId.New();
+                    var id = SampleIdentifier.New();
                     var stored = new EventData(
                         Uuid.NewUuid(),
                         "SampleCreated",

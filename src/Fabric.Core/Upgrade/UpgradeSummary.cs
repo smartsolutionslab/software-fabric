@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Fabric.Core.Generation;
 using Fabric.Core.Packs;
 
 namespace Fabric.Core.Upgrade;
@@ -17,12 +18,42 @@ public static class UpgradeSummary
     /// <summary>The module the client code a frontend api-client pack generates imports, written by every one of them.</summary>
     public const string BaseApi = "web/app/src/api/baseApi.ts";
 
+    /// <summary>The base types whose identities are strongly typed: the ddd style's aggregate root and the event-sourced one.</summary>
+    public static readonly IReadOnlyList<string> AggregateRoots =
+        ["src/BuildingBlocks.Domain/AggregateRoot.cs", "src/BuildingBlocks.EventSourcing/EventSourcedAggregate.cs"];
+
     private const string WebSource = "web/app/src/";
 
     private const string AdrDirectory = "docs/adr/";
 
+    /// <summary>The release whose packs name a strongly typed identity <c>…Identifier</c> (ADR-0031).</summary>
+    private const string IdentifierNames = "0.14.0";
+
+    /// <summary>The marten pack's unit of work, which from 0.14.0 refuses a commit no one transaction can hold (#1045).</summary>
+    public const string MartenUnitOfWork = "src/BuildingBlocks/EventStore/MartenUnitOfWork.cs";
+
+    /// <summary>The release whose <see cref="MartenUnitOfWork"/> refuses that commit.</summary>
+    private const string MixedCommitsRefused = "0.14.0";
+
+    private const string MixedCommitNote =
+        "- that the project's own use cases avoid the commit a module on Marten refuses: CommitAsync now throws, before it stores anything, " +
+        "when a use case saved an aggregate, changed rows through the module's DbContext and published an integration event, since the event " +
+        "could be sent without the rows. Look for a use case or consumer that does all three; write the rows in a projection, or publish in a " +
+        "commit of the events or of the rows alone (docs/adr/fabric/, the event store's ADR). A commit also ends a transaction the use case " +
+        "opened on the DbContext, where before its rows were lost.";
+
     /// <summary>The ef-core pack's rule that fails on a store registered by hand and by AddModuleAdapters (#845).</summary>
     private const string RegisteredOnceRule = "tests/Architecture.Tests/Rules/EveryModuleServiceIsRegisteredOnce.cs";
+
+    /// <summary>
+    /// The auth packs' <c>RequireAPerson()</c>, which every module's group calls. From <see cref="PersonRequired"/> until
+    /// <see cref="DefaultPolicyKept"/> it left the project's own default authorization policy out (#1046).
+    /// </summary>
+    private const string PersonEndpoints = "src/BuildingBlocks/Identity/Wiring/PersonEndpoints.cs";
+
+    private const string PersonRequired = "0.12.0";
+
+    private const string DefaultPolicyKept = "0.14.0";
 
     /// <summary>
     /// Writes the summary. <paramref name="hasOpenApiDocument"/> and <paramref name="hasBaseApi"/> say whether the
@@ -31,6 +62,8 @@ public static class UpgradeSummary
     /// page the project rewrote (#676). <paramref name="legacyAspireCode"/> are the project's own AppHost and test files
     /// that use the API for .NET projects Aspire 17 drops (#900), each named with what it uses. <paramref name="reportOnlyRules"/>
     /// are the rules the upgraded project's packs ship report-only at the new version (ADR-0021).
+    /// <paramref name="hasIdentities"/> says whether the project's choices write strongly typed identities (ADR-0031).
+    /// <paramref name="hasMartenUnitOfWork"/> says whether they write <see cref="MartenUnitOfWork"/>.
     /// </summary>
     public static string Write(
         string name,
@@ -41,7 +74,9 @@ public static class UpgradeSummary
         bool hasBaseApi,
         IReadOnlyList<string> skippedProbeTests,
         IReadOnlyList<LegacyAspireFile> legacyAspireCode,
-        IReadOnlyList<ReportOnlyRule> reportOnlyRules)
+        IReadOnlyList<ReportOnlyRule> reportOnlyRules,
+        bool hasIdentities = false,
+        bool hasMartenUnitOfWork = false)
     {
         ArgumentNullException.ThrowIfNull(outcome);
         ArgumentNullException.ThrowIfNull(skippedProbeTests);
@@ -57,14 +92,45 @@ public static class UpgradeSummary
             [.. skippedProbeTests.Select(path =>
                 $"- that {path} is added: the project's page beside it differs from what fabric {oldVersion} wrote, and the test asserts " +
                 "the generated page; generate it with fabric and add it by hand if the page keeps a Manage section."),
-                .. LegacyAspireNotes(legacyAspireCode)]);
+                .. DefaultPolicyNotes(oldVersion, outcome),
+                .. LegacyAspireNotes(legacyAspireCode),
+                .. hasIdentities && Releases.IsBefore(oldVersion, IdentifierNames) ? IdentityNotes(outcome) : [],
+                .. hasMartenUnitOfWork && Releases.IsBefore(oldVersion, MixedCommitsRefused) ? (string[])[MixedCommitNote] : []]);
+        return WithReportOnlyRules(summary, reportOnlyRules);
+    }
+
+    /// <summary>The summary, then the rules that only report yet and the command that lists what they find; it counts nothing itself.</summary>
+    private static string WithReportOnlyRules(string summary, IReadOnlyList<ReportOnlyRule> rules)
+    {
         var text = new StringBuilder(summary);
         Section(
             text,
             "rules report-only until a later release, which fails on their findings; dotnet test --project tests/Architecture.Tests " +
             "lists them, each as a skipped test (ADR-0021)",
-            [.. reportOnlyRules.Select(rule => $"{rule.Name}: fails from fabric {rule.Release}")]);
+            [.. rules.Select(rule => $"{rule.Name}: fails from fabric {rule.Release}")]);
         return text.ToString();
+    }
+
+    /// <summary>
+    /// The note that the module routes of a project written by fabric 0.12.0 or 0.13.0 did not enforce a default policy
+    /// of its own (#1046), where the upgrade brings the fix; nothing for any other project.
+    /// </summary>
+    private static IEnumerable<string> DefaultPolicyNotes(string oldVersion, UpgradeOutcome outcome)
+    {
+        var fixes = outcome.Taken.Concat(outcome.Merged).Select(file => file.Path)
+            .Concat(outcome.Conflicts.Select(conflict => conflict.Path))
+            .Contains(PersonEndpoints, StringComparer.Ordinal);
+        if (!fixes || Releases.IsBefore(oldVersion, PersonRequired) || !Releases.IsBefore(oldVersion, DefaultPolicyKept))
+        {
+            yield break;
+        }
+
+        yield return "- that a token your default authorization policy refuses was refused until now: with RequireAPerson() as fabric 0.12.0 and " +
+            "0.13.0 wrote it, the module routes did not enforce a DefaultPolicy of the project's own (an audience, scope or claim it asks for), " +
+            "nor the default of an IAuthorizationPolicyProvider of its own, only that the token names a person and the endpoint's named policy; " +
+            $"the host's GET /tenants, where there is one, asked for its named policy alone. {PersonEndpoints} and src/Host/Program.cs enforce " +
+            "the default now: keep that when you resolve a conflict there, and check what such tokens could reach. A project whose default " +
+            "policy is ASP.NET Core's own, a signed-in user, was not affected (fabric #1046).";
     }
 
     /// <summary>
@@ -89,27 +155,58 @@ public static class UpgradeSummary
     }
 
     /// <summary>
+    /// The notes on the identities fabric renamed from <c>…Id</c> to <c>…Identifier</c> (ADR-0031): what the project's
+    /// code now calls fabric's own, when the upgrade renamed any, and that the project's are its own to rename.
+    /// </summary>
+    private static IEnumerable<string> IdentityNotes(UpgradeOutcome outcome)
+    {
+        var added = outcome.Taken.Where(file => file.Status == 'A').Select(file => file.Path).ToHashSet(StringComparer.Ordinal);
+        List<string> renamed =
+        [
+            .. outcome.Taken.Where(file => file.Status == 'D').Select(file => file.Path)
+                .Concat(outcome.Conflicts.Where(conflict => conflict.Kind == ConflictKind.DeletedByGenerator).Select(conflict => conflict.Path))
+                .Where(path => path.EndsWith("Id.cs", StringComparison.Ordinal) && added.Contains(path[..^"Id.cs".Length] + "Identifier.cs"))
+                .Select(path => System.IO.Path.GetFileNameWithoutExtension(path))
+                .Distinct()
+                .Order(StringComparer.Ordinal),
+        ];
+        if (renamed.Count > 0)
+        {
+            yield return "- that the project's own code names fabric's identity types as they are called now: " +
+                $"{string.Join(", ", renamed.Select(name => $"{name} is {name[..^2]}Identifier"))}; the compiler names each place that uses an old name.";
+        }
+
+        yield return "- that the project's own identity types are renamed: fabric renames none of them, whether and when to call InvoiceId " +
+            "InvoiceIdentifier is up to the project (ADR-0031). In a project with strict depth the rule IdentitiesAreNamedIdentifier lists those " +
+            "left, report-only at first. Rename the type only: members of DTOs and events, columns and stored events keep their names.";
+    }
+
+    /// <summary>
     /// Writes the summary of <c>fabric change</c> (ADR-0016 C1): the same sections as an upgrade's, with the changed
     /// choices, <c>dimension=option</c>, standing where an upgrade names the new generator.
+    /// <paramref name="reportOnlyRules"/> are the rules the change brings that only report yet (C5, ADR-0021).
     /// </summary>
     public static string WriteChange(
         string name,
         IReadOnlyList<ChoiceChange> changes,
         UpgradeOutcome outcome,
         bool hasOpenApiDocument,
-        bool hasBaseApi)
+        bool hasBaseApi,
+        IReadOnlyList<ReportOnlyRule> reportOnlyRules)
     {
         ArgumentNullException.ThrowIfNull(changes);
         ArgumentNullException.ThrowIfNull(outcome);
+        ArgumentNullException.ThrowIfNull(reportOnlyRules);
 
         var described = string.Join(", ", changes.Select(change => $"{change.Dimension} from {change.From} to {change.To}"));
-        return Write(
+        var summary = Write(
             $"changed {name}'s {described}; nothing is committed.",
             string.Join(' ', changes.Select(change => $"{change.Dimension}={change.To}")),
             outcome,
             hasOpenApiDocument,
             hasBaseApi,
             []);
+        return WithReportOnlyRules(summary, reportOnlyRules);
     }
 
     /// <summary>
@@ -164,6 +261,33 @@ public static class UpgradeSummary
             hasOpenApiDocument,
             hasBaseApi,
             []);
+    }
+
+    /// <summary>
+    /// Writes the summary of <c>fabric remove-sample</c> (ADR-0029): the same sections as an upgrade's, with
+    /// <c>remove-sample &lt;module&gt; &lt;sample&gt;</c> standing where an upgrade names the new generator, and what the
+    /// project does about the sample's table when the sample has one.
+    /// </summary>
+    /// <param name="migrationNotes">Why the sample's migration was deleted or kept, and what follows from it; empty for a sample without one.</param>
+    public static string WriteRemovedSample(
+        string name,
+        string module,
+        string sample,
+        UpgradeOutcome outcome,
+        bool hasOpenApiDocument,
+        bool hasBaseApi,
+        IReadOnlyList<string> migrationNotes)
+    {
+        ArgumentNullException.ThrowIfNull(outcome);
+        ArgumentNullException.ThrowIfNull(migrationNotes);
+
+        return Write(
+            $"removed the sample {sample} from {name}'s module {module}; nothing is committed.",
+            $"remove-sample {module} {sample}",
+            outcome,
+            hasOpenApiDocument,
+            hasBaseApi,
+            migrationNotes);
     }
 
     /// <param name="theirs">What wrote the merged-in tree, as the sections name it.</param>

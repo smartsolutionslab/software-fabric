@@ -7,4 +7,5 @@ app.MapGet(
     (Page? page, PageSize? pageSize, {{ namespace }}.BuildingBlocks.Tenancy.ITenantDirectory directory) => TypedResults.Ok(directory.List(
         page ?? Page.First,
         pageSize ?? PageSize.Default)))
+    .RequireAuthorization()
     .RequireAuthorization({{ namespace }}.BuildingBlocks.Tenancy.TenantDirectoryPolicies.ListTenants);{{ end }}

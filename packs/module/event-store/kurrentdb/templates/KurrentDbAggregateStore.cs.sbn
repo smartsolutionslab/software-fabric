@@ -10,11 +10,11 @@ public abstract class KurrentDbAggregateStore(
 {
 {{~ if project["backend.absence"] == "option" ~}}
     public async Task<Option<TAggregate>> LoadAsync<TAggregate>(
-        IAggregateId id,
+        IAggregateIdentifier id,
         CancellationToken cancellationToken)
 {{~ else ~}}
     public async Task<TAggregate?> LoadAsync<TAggregate>(
-        IAggregateId id,
+        IAggregateIdentifier id,
         CancellationToken cancellationToken)
 {{~ end ~}}
         where TAggregate : class, IEventSourced

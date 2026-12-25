@@ -1,0 +1,28 @@
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// An identity, a value object over a Guid, is named after what it identifies, followed by Identifier, so its name reads
+/// as a type and not as the raw value (module.ddd-depth: strict, docs/adr). Only the type's name counts: a property, a
+/// DTO's or an event's member and a column may be called Id.
+/// </summary>
+public sealed class IdentitiesAreNamedIdentifier : IArchitectureRule
+{
+    private const string OldSuffix = "Id";
+
+    public string Description => "No module has an identity (an IValueObject<Guid>) whose name ends in Id: it ends in Identifier.";
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        return model.ModuleAssemblies
+            .SelectMany(assembly => assembly.GetTypes())
+            .Where(type => typeof(IValueObject<Guid>).IsAssignableFrom(type))
+            .Where(type => Name(type).EndsWith(OldSuffix, StringComparison.Ordinal))
+            .Select(type => $"{type.FullName} is an identity: name it {Name(type)[..^OldSuffix.Length]}Identifier. " +
+                "Rename the type only; members, columns and stored events keep their names.");
+    }
+
+    /// <summary>A generic type's name without its arity, the part from ` on.</summary>
+    private static string Name(Type type) => type.Name.Split('`')[0];
+}

@@ -1,3 +1,9 @@
+{{~ strict = object.has_key(module_defaults, "module.ddd-depth") && module_defaults["module.ddd-depth"] == "strict"
+    for chosen in modules
+      if object.has_key(chosen.values, "module.ddd-depth") && chosen.values["module.ddd-depth"] == "strict"
+        strict = true
+      end
+    end ~}}
 {{~ client = array.contains project["backend.mcp"] "client" ~}}
 # LLM agents: Microsoft Agent Framework
 
@@ -16,11 +22,15 @@ The project builds agents with Microsoft Agent Framework (`Microsoft.Agents.AI`,
 {{~ else ~}}
 - **An agent run outside an HTTP request** (in a consumer or a background job) has no signed-in caller, and every tool refuses it: there is no one to check the endpoints' requirements against, so it fails closed.
 {{~ end ~}}
+{{~ if strict ~}}
+- **A value object is its backing value to the model.** The converter every `IValueObject<T>` shares (`src/Kernel`) reads it, and the schema shows the type behind it (`{"type": "string", "format": "uuid"}` for an identifier) with the member's description; a value `From` refuses is told to the model before dispatch.
+{{~ end ~}}
 - **A paged query can be a tool.** The Kernel's `Page` and `PageSize` are whole numbers in a tool's schema and arguments (`{"type": "integer", "minimum": 1, "maximum": ...}`), read through their `TryFrom` as a list endpoint reads `?page=` and `?pageSize=`; a value out of bounds is refused before dispatch, naming the bounds.
 {{~ if project["backend.absence"] == "option" ~}}
 - **An `Option<T>` argument is required and may be null.** Its schema is `anyOf: [<T's schema>, {"type": "null"}]`; `null` means None, even when the constructor parameter has a default, and a call that leaves the argument out is refused before dispatch, telling the model which argument is missing. A request with an `Option` inside a collection or dictionary (`IReadOnlyList<Option<int>>`, `Dictionary<string, Option<T>>`) cannot be a tool: no schema describes it, so `DispatcherTool.For` refuses it and the architecture rule `EveryAgentToolRequestIsValid` fails the build, naming the request and the property.
 {{~ else ~}}
 - **A nullable argument without a default is required and may be null.** A tool's arguments are read with the record's nullable annotations and required constructor parameters respected: `string? note` must be present and may be `null`, a `null` where the record allows none is refused, and only a parameter with a default (`string? note = null`) may be left out. A call that leaves a required argument out is refused before dispatch, and the model is told the arguments do not fit.
+- **An `Option<T>` of code moved from `option` still works as an argument and in an answer,** until fabric 0.14.0 removes the type: as on `option`, it is required, its schema is `anyOf: [<T's schema>, {"type": "null"}]`, `null` means None, and a request that holds one inside a collection or dictionary cannot be a tool.
 {{~ end ~}}
 - **Several agents work together through use cases.** An agent that needs another calls the command or query that runs it, as a tool; there is no agent-as-a-tool shortcut around the dispatcher. Graph workflows (`Microsoft.Agents.AI.Workflows`) are not part of this choice.
 {{~ if client ~}}

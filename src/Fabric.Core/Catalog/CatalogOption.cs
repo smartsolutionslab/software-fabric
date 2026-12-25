@@ -11,8 +11,8 @@ public sealed record CatalogOption(
     public IReadOnlyDictionary<string, OptionSetting> Settings { get; init; } = new Dictionary<string, OptionSetting>();
 
     /// <summary>
-    /// The options of its own module-scoped dimension a module may change from to this one with <c>fabric change --module</c>
-    /// (ADR-0016 C4); empty when no module may change to it.
+    /// The options of its own dimension that <c>fabric change</c> may change from to this one, in a module (ADR-0016 C4) or
+    /// in the project (C5, O6); empty when nothing lists a change to it.
     /// </summary>
     public IReadOnlyList<string> ChangeableFrom { get; init; } = [];
 }

@@ -9,7 +9,7 @@ namespace Fabric.Core.Upgrade;
 /// <c>fabric change</c> (ADR-0016 C1 to C3): this fabric writes the project from the choices <c>fabric.yaml</c> records
 /// (base) and from the same choices with the changed ones (theirs), and three-way merges theirs into the project with
 /// base as the merge base, as <c>fabric upgrade</c> does (D8). Only dimensions the catalog marks changeable may be set,
-/// and only in a project this fabric and catalog wrote. With a module (C4), its own choices change instead, along the
+/// or along the transitions it lists with <c>changeable-from</c> (C5), and only in a project this fabric and catalog wrote. With a module (C4), its own choices change instead, along the
 /// transitions the catalog lists with <c>changeable-from</c>. Every check runs before the project is touched.
 /// </summary>
 public static class ChoiceChanger
@@ -70,13 +70,10 @@ public static class ChoiceChanger
             return Failure([$"{FabricFile.FileName} already records {unchanged.Dimension}={unchanged.To}; there is nothing to change."]);
         }
 
-        if (module is not null)
+        var untraveled = Untraveled(changes, catalog, record.Choices.Project, recordedValues);
+        if (untraveled.Count > 0)
         {
-            var untraveled = Untraveled(changes, catalog, record.Choices.Project, recordedValues);
-            if (untraveled.Count > 0)
-            {
-                return Failure(untraveled);
-            }
+            return Failure(untraveled);
         }
 
         var baseGeneration = Generator.Regenerate(catalog, packs, record);
@@ -105,8 +102,11 @@ public static class ChoiceChanger
 
         var hasOpenApiDocument = theirs.Files.Any(file => file.Path == UpgradeSummary.OpenApiDocument);
         var hasBaseApi = theirs.Files.Any(file => file.Path == UpgradeSummary.BaseApi);
+        var reportOnlyRules = theirs.ReportOnlyRules.Except(baseGeneration.ReportOnlyRules)
+            .Where(rule => Releases.IsBefore(GeneratorVersion.Current, rule.Release))
+            .ToList();
         var summary = module is null
-            ? UpgradeSummary.WriteChange(record.Name, changes, outcome, hasOpenApiDocument, hasBaseApi)
+            ? UpgradeSummary.WriteChange(record.Name, changes, outcome, hasOpenApiDocument, hasBaseApi, reportOnlyRules)
             : UpgradeSummary.WriteModuleChange(record.Name, module, changes, outcome, hasOpenApiDocument, hasBaseApi);
         return new UpgradeResult(summary, [])
         {
@@ -152,7 +152,7 @@ public static class ChoiceChanger
             {
                 refusals.Add($"{dimension} is module-scoped; pass --module <name> to change a module's choices (ADR-0016 C4).");
             }
-            else if (!forModule && !known.Changeable)
+            else if (!forModule && !known.Changeable && !known.HasTransitions)
             {
                 refusals.Add($"{dimension} cannot be changed after generation: the catalog does not mark it changeable (ADR-0016 C2).");
             }
@@ -166,8 +166,8 @@ public static class ChoiceChanger
     }
 
     /// <summary>
-    /// Every module change the catalog lists no transition for (ADR-0016 C4): a recorded option changes only to an option
-    /// whose <c>changeable-from</c> names it. A dimension that was inactive before the change, such as
+    /// Every change the catalog lists no transition for, a module's (ADR-0016 C4) or one of a project dimension that is not
+    /// changeable in every direction (C5, O6): a recorded option changes only to an option whose <c>changeable-from</c> names it. A dimension that was inactive before the change, such as
     /// <c>module.ddd-depth</c> in a crud module, is not a transition but a new choice, as <c>add-module</c> makes it; the
     /// catalog's rules then validate the module's new choices when theirs is generated.
     /// </summary>
@@ -184,7 +184,7 @@ public static class ChoiceChanger
         }
 
         List<string> refusals = [];
-        foreach (var change in changes)
+        foreach (var change in changes.Where(change => !catalog.Dimensions[change.Dimension].Changeable))
         {
             var dimension = catalog.Dimensions[change.Dimension];
             var from = change.From;
@@ -200,7 +200,7 @@ public static class ChoiceChanger
 
             if (!dimension.Options.TryGetValue(change.To, out var option) || !option.ChangeableFrom.Contains(from))
             {
-                refusals.Add($"{change.Dimension} cannot change from {from} to {change.To}: the catalog lists no such transition (ADR-0016 C4).");
+                refusals.Add($"{change.Dimension} cannot change from {from} to {change.To}: the catalog lists no such transition (ADR-0016 {(dimension.Scope == DimensionScope.Module ? "C4" : "C5")}).");
             }
         }
 

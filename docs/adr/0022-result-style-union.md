@@ -2,7 +2,8 @@
 
 **Status:** Accepted (owner, 2026-12-09, on #919): the proposal is accepted as written. The points it left open were
 answered by the owner the same day (#919, amendment below): O1 and O2 are decided, O3 is a fact the nightly matrix
-establishes, and the option is delivered in parts (D7).
+establishes, and the option is delivered in parts (D7). Amended (owner, 2026-12-22, #921): in 0.13.0 only,
+`Result<T, TError>` deviates from D2 and D8, see the notes there.
 **Date:** 2026-12-09
 
 ## Context
@@ -44,6 +45,10 @@ public union Result<T, TError>(T, TError) where T : notnull where TError : notnu
 `Result<T>` is what a handler, a consumer and an endpoint deal in: its failure is always an `ApiError`, so the error
 type is not repeated in 400 signatures. `Result<T, TError>` is the Domain's, whose errors are `DomainError`s or a
 module's union of them (ADR-0007), never an `ApiError`.
+
+(Deviation for one release, owner, 2026-12-22, ADR-0016 C5 O1: in 0.13.0, `Result<T, TError>` is a `[Union]` struct
+written by hand instead of this declaration, so that code moved from `typed-outcomes` keeps its typed `.Value`. From
+0.14.0 on it is the declaration above again. `Result<T>` is this declaration in every release.)
 
 **D3. A case converts into the result implicitly, and is matched as itself.** There is no `Success(...)`, no
 `Failure(...)` and no outcome type:
@@ -117,9 +122,10 @@ are an extension block over `Result<T>`, `ToNoContentHttpResult` one over `Resul
 `Result<T>` and names a handler that returns the Domain's `Result<T, TError>` instead. The DDD style's
 `DomainErrorsCarryNoHttp` counts a Domain method that returns `Result<T>` as returning an `ApiError`, which that union
 holds although no type argument names it. A test reads a result's case from its `Value`, the union's `object?`:
-`created.Value.ShouldBeOfType<Guid>()`. The mediator packs (hand-rolled and Wolverine) are generic in a request's
-result, `ICommand<TResult>` and `IQuery<TResult>`, and name no result type, so they render the same for every result
-style and need no branch.
+`created.Value.ShouldBeOfType<Guid>()`. (In 0.13.0 only, the `Value` of the Domain's `Result<T, TError>` is the
+success's, typed, and throws on a failure: ADR-0016 C5 O1. A test reads that failure from `Error`, or with `is`.) The
+mediator packs (hand-rolled and Wolverine) are generic in a request's result, `ICommand<TResult>` and
+`IQuery<TResult>`, and name no result type, so they render the same for every result style and need no branch.
 
 ## Consequences
 

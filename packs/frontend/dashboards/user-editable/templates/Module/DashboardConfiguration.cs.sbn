@@ -55,7 +55,7 @@ public sealed class DashboardConfiguration : IEntityTypeConfiguration<Dashboard>
         builder.Property(dashboard => dashboard.Name).HasColumnName("name").HasMaxLength(Dashboard.MaximumNameLength).IsRequired();
 {{~ else ~}}
         builder.Property(dashboard => dashboard.Id).HasColumnName("id").ValueGeneratedNever()
-            .HasConversion(id => id.Value, value => DashboardId.From(value));
+            .HasConversion(id => id.Value, value => DashboardIdentifier.From(value));
         builder.Property(dashboard => dashboard.Owner).HasColumnName("owner").HasMaxLength(255).IsRequired()
             .HasConversion(owner => owner.Value, value => DashboardOwner.From(value));
         builder.Property(dashboard => dashboard.Name).HasColumnName("name").HasMaxLength(Dashboard.MaximumNameLength).IsRequired()

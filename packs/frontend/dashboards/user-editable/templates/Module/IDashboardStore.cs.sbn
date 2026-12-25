@@ -51,13 +51,13 @@ public interface IDashboardStore
 {
     /// <summary>The owner's dashboard, tracked so that committing the unit of work saves what a command changes.</summary>
     Task<{{ if option }}Option<Dashboard>{{ else }}Dashboard?{{ end }}> FindAsync(
-        DashboardId id,
+        DashboardIdentifier id,
         DashboardOwner owner,
         CancellationToken cancellationToken);
 
     /// <summary>The owner's dashboard as it is stored, for a query: nothing that changes it is saved.</summary>
     Task<{{ if option }}Option<Dashboard>{{ else }}Dashboard?{{ end }}> ReadAsync(
-        DashboardId id,
+        DashboardIdentifier id,
         DashboardOwner owner,
         CancellationToken cancellationToken);
 

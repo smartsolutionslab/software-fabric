@@ -53,11 +53,11 @@ internal sealed class InMemorySamples : I{{ module.namespace }}AggregateStore, I
 
 {{~ if option ~}}
     public Task<Option<TAggregate>> LoadAsync<TAggregate>(
-        IAggregateId id,
+        IAggregateIdentifier id,
         CancellationToken cancellationToken)
 {{~ else ~}}
     public Task<TAggregate?> LoadAsync<TAggregate>(
-        IAggregateId id,
+        IAggregateIdentifier id,
         CancellationToken cancellationToken)
 {{~ end ~}}
         where TAggregate : class, IEventSourced

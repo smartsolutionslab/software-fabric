@@ -160,7 +160,9 @@ public sealed class VectorIndexTests({{ database_fixture }}) : {{ test_lifetime 
         // some unreachable at random; a vector of no length is the certain case, as pgvector's cosine index leaves it out.
         await using (var unreachable = indexed.CreateCommand($"INSERT INTO {VectorTables.Table({{ in_tenant "SampleLibraryDbContext.Schema" }})} (key, content, embedding) SELECT 'blank-' || number, 'blank', $1 FROM generate_series(1, 2) number"))
         {
-            unreachable.Parameters.Add(new Npgsql.NpgsqlParameter { Value = new Pgvector.Vector(new float[VectorTables.Dimensions]) });
+            var noLength = new float[VectorTables.Dimensions];
+            var embedding = new Npgsql.NpgsqlParameter { Value = new Pgvector.Vector(noLength) };
+            unreachable.Parameters.Add(embedding);
             await unreachable.ExecuteNonQueryAsync(cancellationToken);
         }
 

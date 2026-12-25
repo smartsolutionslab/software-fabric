@@ -25,7 +25,7 @@ public static class PostgresErrors
 
     private static bool Has(
         Exception exception,
-        params string[] states)
+        params ReadOnlySpan<string> states)
     {
         {{ not_null "exception" }}
 

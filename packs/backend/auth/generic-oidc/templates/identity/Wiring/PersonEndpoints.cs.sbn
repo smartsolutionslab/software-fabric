@@ -1,0 +1,30 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.DependencyInjection;
+using {{ namespace }}.BuildingBlocks.Identity;
+
+namespace Microsoft.AspNetCore.Builder;
+
+public static class PersonEndpoints
+{
+    extension<TBuilder>(TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        /// <summary>
+        /// Requires the caller's token to name a person (<see cref="SubjectClaims.SubjectId"/>) and to meet the
+        /// project's default policy, checked by authorization before the endpoint binds its parameters. Every module's
+        /// group requires it. The policy provider is asked for the default once, when the host builds its endpoints.
+        /// </summary>
+        public TBuilder RequireAPerson()
+        {
+            // ASP.NET Core leaves the default policy out once an endpoint carries a policy object: include it.
+            builder.Add(endpoint =>
+            {
+                var policies = endpoint.ApplicationServices.GetRequiredService<IAuthorizationPolicyProvider>();
+                var byDefault = policies.GetDefaultPolicyAsync().GetAwaiter().GetResult();
+                endpoint.Metadata.Add(
+                    new AuthorizationPolicyBuilder(byDefault).AddRequirements(TokenNamesAPerson.Instance).Build());
+            });
+            return builder.RequireAuthorization();
+        }
+    }
+}

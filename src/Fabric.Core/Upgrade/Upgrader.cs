@@ -86,6 +86,8 @@ public static class Upgrader
             var legacyAspireCode = LegacyAspireCode.Find(repository, projectDirectory);
             var servesOpenApiDocument = theirs.Files.Any(file => file.Path == UpgradeSummary.OpenApiDocument);
             var hasBaseApi = theirs.Files.Any(file => file.Path == UpgradeSummary.BaseApi);
+            var hasIdentities = theirs.Files.Any(file => UpgradeSummary.AggregateRoots.Contains(file.Path, StringComparer.Ordinal));
+            var hasMartenUnitOfWork = theirs.Files.Any(file => file.Path == UpgradeSummary.MartenUnitOfWork);
             var reportOnlyRules = theirs.ReportOnlyRules
                 .Where(rule => Releases.IsBefore(GeneratorVersion.Current, rule.Release))
                 .ToList();
@@ -98,7 +100,9 @@ public static class Upgrader
                 hasBaseApi,
                 skipped,
                 legacyAspireCode,
-                reportOnlyRules);
+                reportOnlyRules,
+                hasIdentities,
+                hasMartenUnitOfWork);
             return new UpgradeResult(summary, [])
             {
                 Experimental = theirs.Experimental,
@@ -179,6 +183,16 @@ public static class Upgrader
             }
         }
 
+        foreach (var (module, sample) in regeneration.Modules.SelectMany(module => module.RemovedSamples, (module, sample) => (module.Name, sample)))
+        {
+            GitRepository.CommitScratch(directory);
+            var removed = old.Run(Path.GetDirectoryName(directory)!, ["remove-sample", module, sample, "--project", directory]);
+            if (removed.ExitCode != 0)
+            {
+                return (null, $"fabric {recorded} could not regenerate {FabricFile.FileName}: {removed.Printed}");
+            }
+        }
+
         if (Directory.Exists(Path.Combine(directory, ".git")))
         {
             Directory.Delete(Path.Combine(directory, ".git"), recursive: true);
@@ -221,7 +235,8 @@ public static class Upgrader
             .AppendLine(string.Join(' ', regeneration.Overrides.Order(StringComparer.Ordinal)));
         foreach (var module in regeneration.Modules)
         {
-            text.AppendLine(CultureInfo.InvariantCulture, $"module {module.Name} {string.Join(' ', module.Overrides.Order(StringComparer.Ordinal))}");
+            text.AppendLine(CultureInfo.InvariantCulture, $"module {module.Name} {string.Join(' ', module.Overrides.Order(StringComparer.Ordinal))}")
+                .AppendLine(CultureInfo.InvariantCulture, $"without {string.Join(' ', module.RemovedSamples)}");
         }
 
         return text.ToString();

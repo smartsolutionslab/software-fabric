@@ -29,11 +29,12 @@ public sealed class ServiceModuleNameTests
                         throwOnError: true)!.GetProperty("Name")!.GetValue(null)!,
                     StringComparer.Ordinal);
 
-                names.ShouldBe(new Dictionary<string, string>(StringComparer.Ordinal)
+                var expected = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     ["Shop.Services.Billing.Host"] = "billing",
                     ["Shop.Services.OrderItems.Host"] = "order-items",
-                });
+                };
+                names.ShouldBe(expected);
             }
         }
         """;

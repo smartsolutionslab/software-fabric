@@ -27,7 +27,7 @@ public sealed class CreateSampleHandler(
     {
         {{ not_null "command" }}
 
-        var sample = Sample.Create(SampleId.New(), command.Name);
+        var sample = Sample.Create(SampleIdentifier.New(), command.Name);
         await samples.SaveAsync(sample, cancellationToken);
 {{~ if !physical ~}}
         await summaries.RecordAsync(sample, cancellationToken);

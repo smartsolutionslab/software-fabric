@@ -162,6 +162,7 @@ public class DashboardsTests({{ integration_fixture }})
     }
 
 {{~ if module_defaults["module.style"] != "crud" ~}}
+{{~ # Down to the next end: a crud module binds a Guid with :guid, so none of these ids and codes are its answers. ~}}
     {{ test_attribute }}
     public async Task The_owner_saves_a_removed_dashboards_id_again_and_lists_it()
     {
@@ -194,53 +195,59 @@ public class DashboardsTests({{ integration_fixture }})
         {{ `(await Ids(developer, cancellationToken)).Count(listed => listed == id)` | should_be `1` }};
     }
 
+{{~ # Not generated for a crud module, whose endpoints bind a Guid (the condition above). ~}}
     {{ test_attribute }}
-    public async Task An_empty_id_or_a_widget_missing_its_fields_is_refused_as_the_callers_mistake()
+    public async Task A_malformed_or_empty_id_or_a_widget_missing_its_fields_is_refused_as_the_callers_mistake()
     {
         var cancellationToken = {{ test_cancellation_token }};
         using var developer = await {{ signed_in_host_client `"developer"` }};
 
-        var empty = await developer.PutAsJsonAsync(
-            Path(Guid.Empty),
-            Dashboard("Sales", (Chart, "bar")),
-            cancellationToken);
-        {{ `empty.StatusCode` | should_be `HttpStatusCode.BadRequest` }};
-        {{ `(await empty.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))!["code"]!.GetValue<string>()` | should_be `"dashboards.invalid-id"` }};
-        {{ `(await developer.GetAsync(
-            new Uri(
-                Path(Guid.Empty),
-                UriKind.Relative),
-            cancellationToken)).StatusCode` | should_be `HttpStatusCode.NotFound` }};
-        {{ `(await developer.DeleteAsync(
-            new Uri(
-                Path(Guid.Empty),
-                UriKind.Relative),
-            cancellationToken)).StatusCode` | should_be `HttpStatusCode.NotFound` }};
+        foreach (var id in new[] { "not-a-guid", $"{Guid.Empty}" })
+        {
+            var path = new Uri(
+                $"/dashboards/{id}",
+                UriKind.Relative);
+            using var saved = await developer.PutAsJsonAsync(
+                path,
+                Dashboard("Sales", (Chart, "bar")),
+                cancellationToken);
+            using var read = await developer.GetAsync(path, cancellationToken);
+            using var removed = await developer.DeleteAsync(path, cancellationToken);
+            foreach (var refused in new[] { saved, read, removed })
+            {
+                {{ `refused.StatusCode` | should_be `HttpStatusCode.BadRequest` }};
+                {{ `(await refused.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))!["code"]!.GetValue<string>()` | should_be `"invalid-argument"` }};
+            }
+        }
 
+        var withoutSource = new { name = "Sales", widgets = new[] { new { key = "w0", source = (string?)null, visual = "bar", x = 0, y = 0, width = 6, height = 4 } } };
         var noSource = await developer.PutAsJsonAsync(
             Path(Guid.CreateVersion7()),
-            new { name = "Sales", widgets = new[] { new { key = "w0", source = (string?)null, visual = "bar", x = 0, y = 0, width = 6, height = 4 } } },
+            withoutSource,
             cancellationToken);
         {{ `noSource.StatusCode` | should_be `HttpStatusCode.BadRequest` }};
         {{ `(await noSource.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))!["code"]!.GetValue<string>()` | should_be `"dashboards.unknown-widget"` }};
 
+        var withoutKey = new { name = "Sales", widgets = new[] { new { key = (string?)null, source = Chart, visual = "bar", x = 0, y = 0, width = 6, height = 4 } } };
         var noKey = await developer.PutAsJsonAsync(
             Path(Guid.CreateVersion7()),
-            new { name = "Sales", widgets = new[] { new { key = (string?)null, source = Chart, visual = "bar", x = 0, y = 0, width = 6, height = 4 } } },
+            withoutKey,
             cancellationToken);
         {{ `noKey.StatusCode` | should_be `HttpStatusCode.BadRequest` }};
         {{ `(await noKey.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))!["code"]!.GetValue<string>()` | should_be `"dashboards.invalid-widget"` }};
 
+        var withoutVisual = new { name = "Sales", widgets = new[] { new { key = "w0", source = Chart, visual = (string?)null, x = 0, y = 0, width = 6, height = 4 } } };
         var noVisual = await developer.PutAsJsonAsync(
             Path(Guid.CreateVersion7()),
-            new { name = "Sales", widgets = new[] { new { key = "w0", source = Chart, visual = (string?)null, x = 0, y = 0, width = 6, height = 4 } } },
+            withoutVisual,
             cancellationToken);
         {{ `noVisual.StatusCode` | should_be `HttpStatusCode.BadRequest` }};
         {{ `(await noVisual.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))!["code"]!.GetValue<string>()` | should_be `"dashboards.invalid-widget"` }};
 
+        var withoutName = new { name = (string?)null, widgets = new[] { new { key = "w0", source = Chart, visual = "bar", x = 0, y = 0, width = 6, height = 4 } } };
         var noName = await developer.PutAsJsonAsync(
             Path(Guid.CreateVersion7()),
-            new { name = (string?)null, widgets = new[] { new { key = "w0", source = Chart, visual = "bar", x = 0, y = 0, width = 6, height = 4 } } },
+            withoutName,
             cancellationToken);
         {{ `noName.StatusCode` | should_be `HttpStatusCode.BadRequest` }};
         {{ `(await noName.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))!["code"]!.GetValue<string>()` | should_be `"dashboards.invalid-name"` }};

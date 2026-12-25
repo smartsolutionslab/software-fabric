@@ -561,6 +561,7 @@ public sealed partial class NullConditionalAssertionTests
         project.Write(Probe, probe);
         project.Build();
 
+        RecordGenerator(project, "generator: 0.12.0");
         var (reportedExitCode, reported) = project.Test(ArchitectureTests);
 
         reportedExitCode.ShouldBe(0, reported);
@@ -598,6 +599,7 @@ public sealed partial class NullConditionalAssertionTests
         project.Write(SkippedProbe, probe);
         project.Build();
 
+        RecordGenerator(project, "generator: 0.12.0");
         var (exitCode, output) = project.Test(ArchitectureTests);
 
         exitCode.ShouldBe(0, output);
@@ -709,6 +711,7 @@ public sealed partial class NullConditionalAssertionTests
 
         project.Build();
 
+        RecordGenerator(project, "generator: 0.12.0");
         var (exitCode, output) = project.Test(ArchitectureTests);
 
         exitCode.ShouldBe(0, output);

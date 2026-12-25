@@ -1,6 +1,8 @@
 option: backend.api-protocols.grpc
 files:
   - { template: templates/ResultGrpcExtensions.cs.sbn, target: src/BuildingBlocks/Grpc/Wiring/ResultGrpcExtensions.cs }
+  # The reply of a Result<T, ApiError>, for code moved from typed-outcomes; removed in 0.14.0 (ADR-0016 C5 O4, #942).
+  - { template: templates/ResultTransitionGrpcExtensions.cs.sbn, target: src/BuildingBlocks/Grpc/Wiring/ResultTransitionGrpcExtensions.cs, when: 'project["backend.result-style"] == "union"' }
   - { template: templates/GrpcServiceAssembly.cs.sbn, target: src/Host/GrpcServices/GrpcServiceAssembly.cs }
   - { template: templates/GrpcServiceScan.cs.sbn, target: src/Host/GrpcServices/GrpcServiceScan.cs }
   - { template: templates/GrpcServiceRegistration.cs.sbn, target: src/Host/Wiring/GrpcServiceRegistration.cs }

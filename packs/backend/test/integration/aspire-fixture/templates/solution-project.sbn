@@ -1,1 +1,2 @@
   <Project Path="tests/Integration.Tests/Integration.Tests.csproj" />
+  <Project Path="tests/Fakes.Tests/Fakes.Tests.csproj" />

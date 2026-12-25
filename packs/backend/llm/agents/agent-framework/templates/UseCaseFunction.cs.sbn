@@ -1,8 +1,16 @@
 {{~ if !object.has_key(project, "backend.result-style") ~}}
 #error A use case's tool answers with its handler's Result; backend.errors without one has no branch here yet (docs/adr/0006 of the generator).
 {{~ end ~}}
-{{~ option = project["backend.absence"] == "option" ~}}
+{{~ # Nullable absence too until fabric 0.14.0, for the Option<T> of code moved from option; then on option alone (ADR-0016 C5, #942).
+    option = project["backend.absence"] == "option" || project["backend.absence"] == "nullable" ~}}
 {{~ union = object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union" ~}}
+{{~ ## Value objects reach JSON only where a strict module may hold them: IValueObject<T> comes with that depth (ADR-0030). ##
+    strict = object.has_key(module_defaults, "module.ddd-depth") && module_defaults["module.ddd-depth"] == "strict"
+    for chosen in modules
+      if object.has_key(chosen.values, "module.ddd-depth") && chosen.values["module.ddd-depth"] == "strict"
+        strict = true
+      end
+    end ~}}
 {{~ if option || union ~}}
 using System.Reflection;
 {{~ end ~}}
@@ -25,17 +33,17 @@ internal sealed class UseCaseFunction : AIFunction
     /// <summary>
     /// Web defaults, but a missing argument or a null where the record allows none is refused, not defaulted; a
     /// <see cref="Page"/> and a <see cref="PageSize"/> are whole numbers within their bounds{{ if option }}; an absent
-    /// <see cref="Option{T}"/> is <c>null</c>, in the arguments and in the answer{{ end }}.
+    /// <see cref="Option{T}"/> is <c>null</c>, in the arguments and in the answer{{ end }}.{{ if strict }} A value object is its backing value.{{ end }}
     /// </summary>
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         RespectRequiredConstructorParameters = true,
         RespectNullableAnnotations = true,
 {{~ if option ~}}
-        Converters = { new PageJsonConverter(), new PageSizeJsonConverter(), new OptionJsonConverterFactory() },
+        Converters = { new PageJsonConverter(), new PageSizeJsonConverter(){{ if strict }}, new ValueObjectJsonConverterFactory(){{ end }}, new OptionJsonConverterFactory() },
         TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { OptionsAreRequired } },
 {{~ else ~}}
-        Converters = { new PageJsonConverter(), new PageSizeJsonConverter() },
+        Converters = { new PageJsonConverter(), new PageSizeJsonConverter(){{ if strict }}, new ValueObjectJsonConverterFactory(){{ end }} },
         // Named here, not left to the first schema or call: AIJsonUtilities would otherwise set it on the shared
         // instance while a tool built on another thread may already have made it read-only.
         TypeInfoResolver = new DefaultJsonTypeInfoResolver(),
@@ -77,7 +85,7 @@ internal sealed class UseCaseFunction : AIFunction
         JsonSchema = AIJsonUtilities.CreateJsonSchema(
             request,
             serializerOptions: Json,
-            inferenceOptions: new AIJsonSchemaCreateOptions { TransformSchemaNode = Paging });
+            inferenceOptions: new AIJsonSchemaCreateOptions { TransformSchemaNode = Primitives });
 {{~ end ~}}
     }
 
@@ -142,12 +150,20 @@ internal sealed class UseCaseFunction : AIFunction
     /// <summary>
     /// A <see cref="Page"/> or a <see cref="PageSize"/> as the whole number within its bounds that the converters read, or
     /// null where the property may be null; the converters are opaque to schema generation, which would otherwise describe
-    /// the record behind them.
+    /// the record behind them.{{ if strict }} A value object, as opaque, is described by its backing value's schema.{{ end }}
     /// </summary>
-    private static JsonNode Paging(
+    private static JsonNode Primitives(
         AIJsonSchemaCreateContext context,
         JsonNode node)
     {
+{{~ if strict ~}}
+        node = ValueObjectJsonSchema.Describe(
+            context.TypeInfo,
+            context.PropertyInfo is { IsSetNullable: true },
+            node,
+            backing => AIJsonUtilities.CreateJsonSchema(backing, serializerOptions: Json));
+
+{{~ end ~}}
         var maximum = context.TypeInfo.Type == typeof(Page) ? Page.Maximum : context.TypeInfo.Type == typeof(PageSize) ? PageSize.Maximum : 0;
         if (maximum == 0) return node;
 
@@ -160,15 +176,14 @@ internal sealed class UseCaseFunction : AIFunction
     private static object Answer(object outcome)
     {
         var type = outcome.GetType();
-        if (!type.IsGenericType || type.GetGenericTypeDefinition() != typeof(Result<>))
-        {
-            return JsonSerializer.SerializeToElement(outcome, type, Json);
-        }
+        var definition = type.IsGenericType ? type.GetGenericTypeDefinition() : type;
+        var isOld = definition == typeof(Result<,>);
+        if (!isOld && definition != typeof(Result<>)) return JsonSerializer.SerializeToElement(outcome, type, Json);
 
         var unwrapped = typeof(UseCaseFunction).GetMethod(
-            nameof(Unwrapped),
+            isOld ? nameof(OldUnwrapped) : nameof(Unwrapped),
             BindingFlags.NonPublic | BindingFlags.Static)
-            ?? throw new InvalidOperationException($"{nameof(UseCaseFunction)} has no {nameof(Unwrapped)}.");
+            ?? throw new InvalidOperationException($"{nameof(UseCaseFunction)} has no method to unwrap a {definition}.");
         return unwrapped.MakeGenericMethod(type.GetGenericArguments()).Invoke(null, [outcome])
             ?? throw new InvalidOperationException("A result was unwrapped to nothing.");
     }
@@ -178,9 +193,23 @@ internal sealed class UseCaseFunction : AIFunction
         where T : notnull =>
         outcome switch
         {
-            ApiError error => $"Failed: {error.Code}: {error.Message}",
+            ApiError(var code, var message, _) => $"Failed: {code}: {message}",
             T value => JsonSerializer.SerializeToElement(value, Json),
         };
+
+    /// <summary>The answer of a handler that still returns the old <c>Result&lt;T, ApiError&gt;</c>, until fabric 0.14.0 removes it.</summary>
+    /// <remarks>Read by the result's own flag, not its cases: its value may be an <see cref="ApiError"/>, or of the error's type.</remarks>
+    private static object OldUnwrapped<T, TError>(Result<T, TError> outcome)
+        where T : notnull
+        where TError : notnull =>
+        outcome.Match<object>(
+            value => JsonSerializer.SerializeToElement(value, Json),
+            error => $"Failed: {OldError(error)}");
+
+    private static string OldError(object error) =>
+        error is ApiError(var code, var message, _)
+            ? $"{code}: {message}"
+            : JsonSerializer.Serialize(error, error.GetType(), Json);
 {{~ else ~}}
     /// <summary>A Result's value as JSON, or its ApiError as text starting with the error's code.</summary>
     private static object Answer(object outcome)
@@ -217,8 +246,8 @@ internal sealed class UseCaseFunction : AIFunction
         {
             TransformSchemaNode = (context, node) =>
             {
-                node = Paging(context, node);
-                if (context.PropertyInfo?.AttributeProvider is not PropertyInfo { PropertyType: var type } || !IsOption(type))
+                node = Primitives(context, node);
+                if (context.PropertyInfo?.AttributeProvider is not PropertyInfo { PropertyType: var type } || !OptionJsonConverterFactory.IsOption(type))
                 {
                     return node;
                 }
@@ -244,7 +273,7 @@ internal sealed class UseCaseFunction : AIFunction
     {
         if (typeInfo.Kind != JsonTypeInfoKind.Object) return;
 
-        foreach (var property in typeInfo.Properties.Where(property => IsOption(property.PropertyType)))
+        foreach (var property in typeInfo.Properties.Where(property => OptionJsonConverterFactory.IsOption(property.PropertyType)))
         {
             property.IsRequired = true;
         }
@@ -258,7 +287,7 @@ internal sealed class UseCaseFunction : AIFunction
         for (var index = 0; index < typeInfo.Properties.Count; index++)
         {
             var property = typeInfo.Properties[index];
-            if (!IsOption(property.PropertyType)) continue;
+            if (!OptionJsonConverterFactory.IsOption(property.PropertyType)) continue;
 
             var value = typeInfo.CreateJsonPropertyInfo(property.PropertyType.GetGenericArguments()[0], property.Name);
             value.AttributeProvider = property.AttributeProvider;
@@ -313,8 +342,6 @@ internal sealed class UseCaseFunction : AIFunction
             Rebase(child, optional);
         }
     }
-
-    private static bool IsOption(Type type) => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Option<>);
 
 {{~ end ~}}
     /// <summary><c>FindInvoice</c> becomes <c>find_invoice</c>.</summary>

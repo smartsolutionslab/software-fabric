@@ -16,12 +16,12 @@ internal sealed class InMemorySampleStore : ISampleStore, I{{ module.namespace }
 
 {{~ if option ~}}
     public Task<Option<Sample>> FindAsync(
-        SampleId id,
+        SampleIdentifier id,
         CancellationToken cancellationToken) =>
         Task.FromResult(Stored.SingleOrDefault(sample => sample.Id == id) is { } sample ? Option<Sample>.Some(sample) : Option<Sample>.None);
 {{~ else ~}}
     public Task<Sample?> FindAsync(
-        SampleId id,
+        SampleIdentifier id,
         CancellationToken cancellationToken) =>
         Task.FromResult(Stored.SingleOrDefault(sample => sample.Id == id));
 {{~ end ~}}

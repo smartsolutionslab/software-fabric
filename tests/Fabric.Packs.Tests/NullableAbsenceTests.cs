@@ -25,6 +25,8 @@ public sealed class NullableAbsenceTests
 
     private const string CounterpartRule = "AbsenceIsANullableReference";
 
+    private const string CountingRule = "OldAbsenceApiIsReplaced";
+
     private const string NullForgivingRule = "NoNullForgivingOperatorInSrc";
 
     private const string SentinelRule = "NoSentinelStandsForAbsence";
@@ -53,6 +55,7 @@ public sealed class NullableAbsenceTests
         agents.ShouldContain("| \"Not given\" differs from \"given as null\" (agent tool arguments, PATCH) | a small type of its own, only there |");
         agents.ShouldContain("is not { } invoice) return");
         agents.ShouldContain(CounterpartRule);
+        agents.ShouldContain(CountingRule);
         agents.ShouldContain(NullForgivingRule);
         agents.ShouldContain(SentinelRule);
     }
@@ -89,7 +92,7 @@ public sealed class NullableAbsenceTests
 
     /// <summary>The probe's type is internal: CA1716 already refuses a public type named Option, which the rule need not repeat.</summary>
     [Fact]
-    public void An_Option_under_src_fails_the_counterpart_of_NoNullableReturns_naming_the_file_and_the_line()
+    public void An_Option_declared_under_src_fails_the_counterpart_of_NoNullableReturns_and_its_uses_are_counted()
     {
         using var project = new GeneratedProject(Profile, Nullable);
         project.AddModule("billing");
@@ -113,6 +116,7 @@ public sealed class NullableAbsenceTests
         exitCode.ShouldNotBe(0, output);
         output.ShouldContain($"failed Shop.Architecture.Tests.ArchitectureRulesTests.Rule_holds(rule: \"{CounterpartRule}\")", customMessage: output);
         output.ShouldContain($"{Probes}/Option.cs:3:", customMessage: output);
+        output.ShouldContain($"skipped Shop.Architecture.Tests.ArchitectureRulesTests.Rule_holds(rule: \"{CountingRule}\")", customMessage: output);
         output.ShouldContain($"{Probes}/Finder.cs:5:", customMessage: output);
     }
 
@@ -174,7 +178,7 @@ public sealed class NullableAbsenceTests
         exitCode.ShouldBe(0, output);
         output.ShouldContain($"skipped Shop.Architecture.Tests.ArchitectureRulesTests.Rule_holds(rule: \"{NullForgivingRule}\")", customMessage: output);
         output.ShouldContain($"skipped Shop.Architecture.Tests.ArchitectureRulesTests.Rule_holds(rule: \"{SentinelRule}\")", customMessage: output);
-        output.ShouldContain("Report-only until fabric 0.13.0", customMessage: output);
+        output.ShouldContain("Report-only until fabric 0.14.0", customMessage: output);
         output.ShouldContain($"{Probes}/NullForgiving.cs:5:", customMessage: output);
         output.ShouldNotContain($"{Probes}/NullForgiving.cs:7:", Case.Sensitive, output);
         output.ShouldNotContain($"{Probes}/NullForgiving.cs:9:", Case.Sensitive, output);
@@ -193,6 +197,11 @@ public sealed class NullableAbsenceTests
         output.ShouldNotContain("TestsMayForgive.cs", Case.Sensitive, output);
 
         RecordGenerator(project, "generator: 0.13.0");
+        var (reportedExitCode, reported) = project.Test(ArchitectureTests);
+
+        reportedExitCode.ShouldBe(0, reported);
+
+        RecordGenerator(project, "generator: 0.14.0");
         var (enforcedExitCode, enforced) = project.Test(ArchitectureTests);
 
         enforcedExitCode.ShouldNotBe(0, enforced);

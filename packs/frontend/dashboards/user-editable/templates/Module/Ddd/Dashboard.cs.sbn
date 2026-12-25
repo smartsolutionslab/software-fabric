@@ -40,7 +40,7 @@ namespace {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
 /// many widgets it holds and where they lie on its grid are its own rules, checked whenever it is created or rearranged.
 /// Its stream remembers its owner after it is removed: the owner may save its id again, nobody else may.
 /// </summary>
-public sealed class Dashboard : EventSourcedAggregate<DashboardId>
+public sealed class Dashboard : EventSourcedAggregate<DashboardIdentifier>
 {
     public const int MaximumNameLength = 100;
 
@@ -84,7 +84,7 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardId>
     /// breaks the rule a blank one does.
     /// </summary>
     public static Result<Dashboard, DomainError> Create(
-        DashboardId id,
+        DashboardIdentifier id,
         DashboardOwner owner,
         DashboardName? name,
         IReadOnlyList<{{ placed }}> widgets)
@@ -145,7 +145,7 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardId>
     public bool IsRemoved() => removed;
 
     private static DashboardCreated Created(
-        DashboardId id,
+        DashboardIdentifier id,
         DashboardOwner owner,
         DashboardName name,
         IReadOnlyList<{{ placed }}> widgets) =>
@@ -164,10 +164,7 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardId>
         {{ not_null "widgets" }}
 
         var trimmed = name.Value.Trim();
-        if (trimmed.Length == 0 || trimmed.Length > MaximumNameLength)
-        {
-            return DashboardErrors.InvalidName(MaximumNameLength);
-        }
+        if (trimmed.Length is 0 or > MaximumNameLength) return DashboardErrors.InvalidName(MaximumNameLength);
 
         if (widgets.Count > MaximumWidgets) return DashboardErrors.TooManyWidgets(MaximumWidgets);
 
@@ -199,8 +196,8 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardId>
 
     // Each bound on its own, never a sum: X + Width would wrap around for values near int.MaxValue.
     private static bool FitsTheGrid(DashboardWidget widget) =>
-        widget.X{{ value }} >= 0 && widget.Width{{ value }} >= 1 && widget.Width{{ value }} <= Columns && widget.X{{ value }} <= Columns - widget.Width{{ value }}
-        && widget.Y{{ value }} >= 0 && widget.Y{{ value }} <= MaximumRow && widget.Height{{ value }} >= 1 && widget.Height{{ value }} <= MaximumHeight;
+        widget.X{{ value }} >= 0 && widget.Width{{ value }} is >= 1 and <= Columns && widget.X{{ value }} <= Columns - widget.Width{{ value }}
+        && widget.Y{{ value }} is >= 0 and <= MaximumRow && widget.Height{{ value }} is >= 1 and <= MaximumHeight;
 
     private void Apply(DashboardCreated created)
     {
@@ -209,7 +206,7 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardId>
         owner = created.Owner;
         name = created.Name;
 {{~ else ~}}
-        Id = DashboardId.From(created.Id);
+        Id = DashboardIdentifier.From(created.Id);
         owner = DashboardOwner.From(created.Owner);
         name = DashboardName.From(created.Name);
 {{~ end ~}}
@@ -264,7 +261,7 @@ namespace {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
 /// One user's arrangement of widgets, saved in their tenant. Only its owner reads, changes or removes it; its name, how
 /// many widgets it holds and where they lie on its grid are its own rules, checked whenever it is created or rearranged.
 /// </summary>
-public sealed class Dashboard : AggregateRoot<DashboardId>
+public sealed class Dashboard : AggregateRoot<DashboardIdentifier>
 {
     public const int MaximumNameLength = 100;
 
@@ -286,7 +283,7 @@ public sealed class Dashboard : AggregateRoot<DashboardId>
     private DashboardName name;
 
     private Dashboard(
-        DashboardId id,
+        DashboardIdentifier id,
         DashboardOwner owner,
         DashboardName name)
         : base(id)
@@ -307,7 +304,7 @@ public sealed class Dashboard : AggregateRoot<DashboardId>
     /// breaks the rule a blank one does.
     /// </summary>
     public static Result<Dashboard, DomainError> Create(
-        DashboardId id,
+        DashboardIdentifier id,
         DashboardOwner owner,
         DashboardName? name,
         IReadOnlyList<DashboardWidget> widgets)
@@ -336,14 +333,16 @@ public sealed class Dashboard : AggregateRoot<DashboardId>
         {{ not_null "widgets" }}
 
         var trimmed = name.Value.Trim();
-        if (trimmed.Length == 0 || trimmed.Length > MaximumNameLength)
+{{~ if typed || union ~}}
+        if (trimmed.Length is 0 or > MaximumNameLength) return {{ fail "Unit" "DashboardErrors.InvalidName(MaximumNameLength)" }};
+
+        if (widgets.Count > MaximumWidgets) return {{ fail "Unit" "DashboardErrors.TooManyWidgets(MaximumWidgets)" }};
+{{~ else ~}}
+        if (trimmed.Length is 0 or > MaximumNameLength)
         {
             return {{ fail "Unit" "DashboardErrors.InvalidName(MaximumNameLength)" }};
         }
 
-{{~ if typed || union ~}}
-        if (widgets.Count > MaximumWidgets) return {{ fail "Unit" "DashboardErrors.TooManyWidgets(MaximumWidgets)" }};
-{{~ else ~}}
         if (widgets.Count > MaximumWidgets)
         {
             return {{ fail "Unit" "DashboardErrors.TooManyWidgets(MaximumWidgets)" }};
@@ -379,7 +378,7 @@ public sealed class Dashboard : AggregateRoot<DashboardId>
 
     // Each bound on its own, never a sum: X + Width would wrap around for values near int.MaxValue.
     private static bool FitsTheGrid(DashboardWidget widget) =>
-        widget.X >= 0 && widget.Width >= 1 && widget.Width <= Columns && widget.X <= Columns - widget.Width
-        && widget.Y >= 0 && widget.Y <= MaximumRow && widget.Height >= 1 && widget.Height <= MaximumHeight;
+        widget.X >= 0 && widget.Width is >= 1 and <= Columns && widget.X <= Columns - widget.Width
+        && widget.Y is >= 0 and <= MaximumRow && widget.Height is >= 1 and <= MaximumHeight;
 }
 {{ end ~}}

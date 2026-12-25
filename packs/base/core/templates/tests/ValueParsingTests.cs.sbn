@@ -1,0 +1,23 @@
+namespace {{ namespace }}.Kernel.Tests;
+
+public class ValueParsingTests
+{
+    {{ test_attribute }}
+    public void Text_of_a_value_the_factory_takes_becomes_the_value_object()
+    {
+        {{ `Reference.TryParse("42", null, out var reference)` | should_be_true }};
+        {{ `reference!.Value` | should_be `42` }};
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `null` }}
+    {{ test_case_attribute `""` }}
+    {{ test_case_attribute `"forty-two"` }}
+    {{ test_case_attribute `"0"` }}
+    {{ test_case_attribute `"100"` }}
+    public void Text_that_is_no_value_or_one_the_factory_refuses_becomes_none(string? text)
+    {
+        {{ `Reference.TryParse(text, null, out var reference)` | should_be_false }};
+        {{ `reference` | should_be_null }};
+    }
+}

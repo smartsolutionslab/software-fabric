@@ -60,7 +60,7 @@ public sealed class TenantSchemaNameTests
             tenant)" }};
     }
 
-    private static ServiceProvider Services(params string[] tenants)
+    private static ServiceProvider Services(params ReadOnlySpan<string> tenants)
     {
         Dictionary<string, string?> settings = new(StringComparer.Ordinal) { ["ConnectionStrings:database"] = "Host=localhost" };
         for (var index = 0; index < tenants.Length; index++)

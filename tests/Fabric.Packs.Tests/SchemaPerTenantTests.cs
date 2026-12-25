@@ -48,6 +48,16 @@ public sealed class SchemaPerTenantTests
         schema["src/Host/Program.cs"].ShouldContain("app.MapGet(\n    \"/me/tenant\"");
     }
 
+    /// <summary>The same rule as tenancy none's, probed there (LeanCrudBackendTests); only the reason it gives is this choice's.</summary>
+    [Fact]
+    public void The_rule_against_a_modules_own_tenant_id_is_the_one_of_a_project_without_tenancy()
+    {
+        const string Rule = "tests/Architecture.Tests/Rules/NoTenantIds.cs";
+
+        Files(Profile, SchemaPerTenant)[Rule].ShouldBe(Files("lean-crud")[Rule]
+            .Replace("this project has no tenancy", "each tenant's rows are kept apart by its schema", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Under_testcontainers_the_database_and_the_host_get_the_tenants_before_the_runner_runs()
     {

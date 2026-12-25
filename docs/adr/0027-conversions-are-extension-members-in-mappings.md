@@ -39,7 +39,8 @@ Decided by the owner on the escalation of 2026-12-13:
   its command carries the raw name and its handler checks it, which is D5's second half.
 - **D9. An endpoint without a request body** takes its value object through an extension on the route value, in a
   `*Mappings` class of the Api project (`id.ToRemoveDashboard()` in `DashboardRouteMappings`), until #930 binds value
-  objects from the route.
+  objects from the route. **Superseded by ADR-0030:** a value object binds itself from the route, and
+  `DashboardRouteMappings` is gone.
 - **D10. No consumer template changes.** No pack generates a consumer that converts an event; this ADR, the agent rules
   and the rule's probe show the shape.
 

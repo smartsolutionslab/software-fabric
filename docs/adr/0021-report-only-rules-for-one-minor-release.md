@@ -70,3 +70,12 @@ the previous release already meets needs no transition and is enforced at once.
   change.
 - A project that skips the minor release a rule was report-only in meets the rule enforced at once, as SemVer before
   1.0 allows (ADR-0016 D7).
+
+## Note: analyzers are not covered (owner, 2026-12-22, on #938)
+
+This transition covers architecture tests only: it works in the runner of the generated architecture tests, which an
+analyzer never reaches. A severity a pack raises in the generated `.editorconfig` has no report-only release: an
+upgraded project's Release build fails on its findings from the release that raises it.
+
+For IDE0042, IDE0033 and IDE0330 the owner decided the order instead: the templates meet them in 0.12.0, 0.13.0 raises
+them, and its release notes say what an owner has to do.
