@@ -14,7 +14,7 @@ internal sealed class RunningHost(Process process, Uri address) : IDisposable
 
     /// <summary>
     /// A POST as soon as the host listens, for a host outside Development, which maps no /alive to wait for; a host that
-    /// exits fails it with the connection's error.
+    /// exits fails it with its output.
     /// </summary>
     public async Task<HttpResponseMessage> PostOnceListeningAsync(string path)
     {
@@ -24,8 +24,13 @@ internal sealed class RunningHost(Process process, Uri address) : IDisposable
             {
                 return await client.PostAsync(new Uri(path, UriKind.Relative), null);
             }
-            catch (HttpRequestException) when (!process.HasExited)
+            catch (HttpRequestException)
             {
+                if (process.HasExited)
+                {
+                    throw new InvalidOperationException($"The host did not start:\n{await OutputOnceExitedAsync()}");
+                }
+
                 await Task.Delay(500);
             }
         }

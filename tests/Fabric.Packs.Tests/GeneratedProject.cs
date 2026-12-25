@@ -231,6 +231,13 @@ internal sealed partial class GeneratedProject : IDisposable
         exitCode.ShouldBe(0, output);
     }
 
+    /// <summary>Builds one project of the generated solution, and what it references, in Release.</summary>
+    public void Build(string projectDirectory)
+    {
+        var (exitCode, output) = DotNetCommand(new Dictionary<string, string>(), "build", projectDirectory, "-c", "Release");
+        exitCode.ShouldBe(0, output);
+    }
+
     public (int ExitCode, string Output) DotNetCommand(IReadOnlyDictionary<string, string> environment, params string[] arguments) =>
         DotNet.Run(ProjectDirectory, environment, arguments);
 
