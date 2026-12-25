@@ -80,6 +80,15 @@ generator version, with a `-dev` version, or with a catalog hash the
 recorded version does not write is refused, because the tree that generated
 it cannot be reproduced.
 
+**Upgrading from 0.12.0 or 0.13.0 with a default authorization policy of your
+own:** those releases' `RequireAPerson()` left `AuthorizationOptions.DefaultPolicy`
+out on every module route (#1046). A token that names a person was admitted
+there without meeting what your default policy asks for beyond a signed-in user
+(an audience, a scope, a claim); policies an endpoint names were enforced.
+0.14.0 enforces the default policy again, and the upgrade's summary says so.
+Until you upgrade, change `src/BuildingBlocks/Identity/Wiring/PersonEndpoints.cs`
+as 0.14.0 writes it. A project that never set a default policy is not affected.
+
 `fabric change --set frontend.color-scheme=orange` changes a choice the
 catalog marks `changeable` (ADR-0016 C1 to C3) in a project this fabric and
 catalog wrote, in the same kind of merge: the project written from its
