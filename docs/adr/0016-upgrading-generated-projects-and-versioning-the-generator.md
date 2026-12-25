@@ -173,6 +173,8 @@ fabric's identity types and its own identity types are renamed (ADR-0031);
 that, upgrading from before 0.14.0, no use case of a module on Marten asks for
 the commit its unit of work refuses from then on, one that would store events,
 rows and an announcement together (ADR-0024's amendment, #1045);
+that, upgrading from 0.12.0 or 0.13.0, a default authorization policy of the
+project's own was enforced on the module routes until then (#1046);
 and that the project's own ADRs and code agree with a changed pack ADR.
 
 The OpenAPI line is not a further choice: it is the same "may not build" that
