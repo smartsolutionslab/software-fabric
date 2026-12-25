@@ -22,10 +22,13 @@ function prepareHeaders(headers: Headers) {
 
 type BaseQuery = BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError, object, FetchBaseQueryMeta>;
 
-/** Whether another request renewed the token while the one sent with these headers was under way. */
+/**
+ * Whether another request renewed the token while the one sent with these headers was under way; false when the base
+ * query does not say what it sent.
+ */
 function renewedSince(sent: Headers | undefined) {
   const current = prepareHeaders(new Headers()).get('Authorization');
-  return current !== null && current !== sent?.get('Authorization');
+  return sent !== undefined && current !== null && current !== sent.get('Authorization');
 }
 
 /**
