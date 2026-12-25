@@ -106,4 +106,16 @@ public class UpgradeSummaryTests
         UpgradeSummary.Write("shop", "0.13.0", "0.14.0", merged, false, false, [], [], []).ShouldContain("DefaultPolicy");
         UpgradeSummary.Write("shop", "0.13.0", "0.14.0", Outcome, false, false, [], [], []).ShouldNotContain("DefaultPolicy");
     }
+
+    /// <summary>#1045: from 0.14.0 a commit of a module on Marten that mixes events, rows and announcements throws.</summary>
+    [Theory]
+    [InlineData("0.13.0", true, true)]
+    [InlineData("0.14.0", true, false)]
+    [InlineData("0.13.0", false, false)]
+    public void Only_a_project_on_marten_from_before_0_14_0_hears_of_the_commits_that_are_refused(string recorded, bool hasMartenUnitOfWork, bool told)
+    {
+        var summary = UpgradeSummary.Write("shop", recorded, "0.14.1", Outcome, false, false, [], [], [], hasMartenUnitOfWork: hasMartenUnitOfWork);
+
+        summary.Contains("- that the project's own use cases avoid the commit a module on Marten refuses", StringComparison.Ordinal).ShouldBe(told);
+    }
 }
