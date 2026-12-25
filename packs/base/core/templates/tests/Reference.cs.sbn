@@ -1,0 +1,25 @@
+using System.Diagnostics.CodeAnalysis;
+
+namespace {{ namespace }}.Kernel.Tests;
+
+/// <summary>A value object over a number from 1 to 99, which binds itself as every value object does.</summary>
+internal sealed record Reference
+{
+    private Reference(int value) => Value = value;
+
+    public int Value { get; }
+
+    public static bool TryFrom(
+        int value,
+        [NotNullWhen(true)] out Reference? reference)
+    {
+        reference = value is >= 1 and <= 99 ? new Reference(value) : null;
+        return reference is not null;
+    }
+
+    public static bool TryParse(
+        string? value,
+        IFormatProvider? provider,
+        [NotNullWhen(true)] out Reference? result) =>
+        ValueParsing.TryParse<int, Reference>(value, provider, TryFrom, out result);
+}

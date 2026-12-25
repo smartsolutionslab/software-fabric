@@ -1,3 +1,9 @@
+{{~ strict = object.has_key(module_defaults, "module.ddd-depth") && module_defaults["module.ddd-depth"] == "strict"
+    for chosen in modules
+      if object.has_key(chosen.values, "module.ddd-depth") && chosen.values["module.ddd-depth"] == "strict"
+        strict = true
+      end
+    end ~}}
 {{~ auth = project["backend.auth"] != "none" ~}}
 {{~ policies = object.has_key(project, "backend.authorization") && array.size(project["backend.authorization"]) > 0 ~}}
 # MCP: server
@@ -13,7 +19,10 @@ The project exposes MCP tools over HTTP at `/mcp`, through the official C# SDK (
 {{~ end ~}}
 
 - **A command or query is a tool only when marked** `[McpTool("description")]` on its record. Nothing is exposed by default, and `fabric add-module` marks nothing.
-- **A tool is its request.** Its name is `<module>_<request>` in snake case (`billing_find_invoice`), its input schema is the request record's, and a call reads the arguments into the record and sends it through `IDispatcher`, exactly as an endpoint does. The tool holds no logic: a successful `Result` comes back as JSON, a failed one as a tool error starting with the `ApiError`'s code.
+{{~ if strict ~}}
+- **A value object is its backing value to the client.** The converter every `IValueObject<T>` shares (`src/Kernel`) reads it, and the input schema shows the type behind it with the member's description.
+{{~ end ~}}
+- **A tool is its request.** Its name is `<module>_<request>` in snake case (`billing_find_invoice`), its input schema is the request record's, and a call reads the arguments into the record and sends it through `IDispatcher`, exactly as an endpoint does. The tool holds no logic: a successful `Result` comes back as JSON, a failed one as a tool error starting with the `ApiError`'s code. Arguments that do not become the request, a value the record or a value in it refuses included, are a tool error too.
 {{~ if auth ~}}
 - **The endpoint needs a signed-in caller**, as the module routes do: the same bearer token, the same authentication.
 {{~ else ~}}
@@ -35,7 +44,7 @@ The project exposes MCP tools over HTTP at `/mcp`, through the official C# SDK (
 
 ## Consequences
 
-- What the rule cannot see: whether a description says what the tool really does; whether a request's arguments can be read from JSON (a value object without a public constructor fails at the call, as a tool error); whether a command is safe to put in a model's hands. Mark a command only when a model calling it with arguments of its own choosing is acceptable{{ if policies }}, and give it a policy when it changes something on someone's behalf{{ end }}.
+- What the rule cannot see: whether a description says what the tool really does; whether a request's arguments can be read from JSON (a type without a public constructor{{ if strict }} that is no `IValueObject<T>`{{ end }} fails at the call); whether a command is safe to put in a model's hands. Mark a command only when a model calling it with arguments of its own choosing is acceptable{{ if policies }}, and give it a policy when it changes something on someone's behalf{{ end }}.
 - The arguments are a caller's input, often a model's: the request's own validation applies to them as to a request body. The tool adds none and skips none.
 - A marked record outside a module's Application project is not found: tools come only from modules.
 - Renaming a marked request renames its tool, which breaks any client that called it by name.

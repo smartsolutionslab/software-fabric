@@ -1,9 +1,14 @@
+{{~ strict = object.has_key(module.values, "module.ddd-depth") && module.values["module.ddd-depth"] == "strict" ~}}
+{{~ key = strict ? "WidgetKey" : "string" ~}}
 {{~ union = project["backend.result-style"] == "union" ~}}
 {{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
 using System.ComponentModel;
 using {{ namespace }}.BuildingBlocks.Messaging;
 using {{ namespace }}.Modules.Dashboards.Application.DTOs;
+{{~ if strict ~}}
+using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
+{{~ end ~}}
 
 namespace {{ namespace }}.Modules.Dashboards.Application.Queries.ProposeWidget;
 
@@ -13,8 +18,8 @@ namespace {{ namespace }}.Modules.Dashboards.Application.Queries.ProposeWidget;
 /// </summary>
 public sealed record ProposeWidget(
     [property: Description("The id of a declared widget, as list_widgets lists it, e.g. dashboards.widget-counts.")]
-    string Source,
+    {{ if strict }}WidgetSource{{ else }}string{{ end }} Source,
     [property: Description("How to show it: bar, line or pie for a chart; table for a table.")]
-    string Visual,
+    {{ if strict }}WidgetVisual{{ else }}string{{ end }} Visual,
     [property: Description("The key of the open dashboard's widget this one takes the place of, or null for a new widget.")]
-    {{ if option }}Option<string>{{ else }}string?{{ end }} Replaces) : IQuery<Result<WidgetProposalDto{{ api_error }}>>;
+    {{ if option }}Option<{{ key }}>{{ else }}{{ key }}?{{ end }} Replaces) : IQuery<Result<WidgetProposalDto{{ api_error }}>>;

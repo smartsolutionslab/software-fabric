@@ -1,0 +1,31 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+
+namespace {{ namespace }}.Kernel;
+
+/// <summary>
+/// What a value object's <c>TryParse</c> delegates to (docs/adr). A minimal API binds a route or query value to a type
+/// that declares a public static <c>TryParse</c> itself, so each value object has that one line; the parsing is here
+/// and what is a valid value is its <c>TryFrom</c>'s.
+/// </summary>
+public static class ValueParsing
+{
+    /// <summary>
+    /// Reads the backing value and hands it to the value object's <c>TryFrom</c>: <see langword="false"/>, which the
+    /// host answers with 400, for text that is no <typeparamref name="TValue"/> and for a value the factory refuses.
+    /// </summary>
+    public static bool TryParse<TValue, TResult>(
+        string? text,
+        IFormatProvider? provider,
+        TryFrom<TValue, TResult> tryFrom,
+        [NotNullWhen(true)] out TResult? result)
+        where TValue : IParsable<TValue>
+        where TResult : class
+    {
+        {{ not_null "tryFrom" }}
+
+        result = null;
+        var format = provider ?? CultureInfo.InvariantCulture;
+        return TValue.TryParse(text, format, out var value) && tryFrom(value, out result);
+    }
+}

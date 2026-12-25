@@ -1,0 +1,34 @@
+using System.Diagnostics.CodeAnalysis;
+
+namespace {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
+
+/// <summary>Tells the widgets of one dashboard apart; how long it may be is the dashboard's rule.</summary>
+public sealed record WidgetKey : IValueObject<string>
+{
+    private WidgetKey(string value) => Value = value;
+
+    public string Value { get; }
+
+    public static WidgetKey From(string value)
+    {
+        {{ not_null "value" }}
+        return new WidgetKey(value);
+    }
+
+    public static bool TryFrom(
+        string? value,
+        [NotNullWhen(true)] out WidgetKey? result)
+    {
+        result = value is null ? null : new WidgetKey(value);
+        return result is not null;
+    }
+
+    /// <summary>Binds a route or query value; the host answers 400 when it returns <see langword="false"/>.</summary>
+    public static bool TryParse(
+        string? value,
+        IFormatProvider? provider,
+        [NotNullWhen(true)] out WidgetKey? result) =>
+        ValueParsing.TryParse<string, WidgetKey>(value, provider, TryFrom, out result);
+
+    public override string ToString() => Value;
+}

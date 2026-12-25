@@ -1,21 +1,13 @@
+{{~ strict = object.has_key(module.values, "module.ddd-depth") && module.values["module.ddd-depth"] == "strict" ~}}
 {{~ union = project["backend.result-style"] == "union" ~}}
 {{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
-{{~ func none
-  if option
-    ret "Option<string>.None"
-  end
-  ret "null"
-end ~}}
-{{~ func some(value)
-  if option
-    ret "Option<string>.Some(" + value + ")"
-  end
-  ret value
-end ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
 using {{ namespace }}.Modules.Dashboards.Application.DTOs;
 using {{ namespace }}.Modules.Dashboards.Application.Queries.ProposeWidget;
+{{~ if strict ~}}
+using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
+{{~ end ~}}
 using {{ namespace }}.Tests.Fakes;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -27,7 +19,7 @@ public class ProposeWidgetTests
     {{ test_attribute }}
     public async Task A_declared_chart_is_proposed_with_its_declared_title()
     {
-        var result = await ProposeAsync(new ProposeWidget("dashboards.widget-counts", "line", {{ none }}));
+        var result = await ProposeAsync(Proposal("dashboards.widget-counts", "line", null));
 
 {{~ if union ~}}
         var proposal = {{ `result.Value` | should_be_of_type "WidgetProposalDto" }};
@@ -47,7 +39,7 @@ public class ProposeWidgetTests
     {{ test_attribute }}
     public async Task A_proposal_names_the_draft_widget_it_replaces()
     {
-        var replacement = new ProposeWidget("dashboards.my-dashboards", "table", {{ some "\"w-1\"" }});
+        var replacement = Proposal("dashboards.my-dashboards", "table", "w-1");
 
         var result = await ProposeAsync(replacement);
 
@@ -62,7 +54,7 @@ public class ProposeWidgetTests
     {{ test_attribute }}
     public async Task A_widget_the_modules_do_not_declare_is_refused_with_its_code()
     {
-        var result = await ProposeAsync(new ProposeWidget("billing.everything", "bar", {{ none }}));
+        var result = await ProposeAsync(Proposal("billing.everything", "bar", null));
 
 {{~ if union ~}}
         {{ ((`result.Value` | should_be_assignable_to "ApiError") + ".Code") | should_be `"dashboards.unknown-widget"` }};
@@ -80,7 +72,7 @@ public class ProposeWidgetTests
         string source,
         string visual)
     {
-        var result = await ProposeAsync(new ProposeWidget(source, visual, {{ none }}));
+        var result = await ProposeAsync(Proposal(source, visual, null));
 
 {{~ if union ~}}
         {{ ((`result.Value` | should_be_assignable_to "ApiError") + ".Code") | should_be `"dashboards.invalid-widget"` }};
@@ -96,7 +88,7 @@ public class ProposeWidgetTests
     {{ test_case_attribute `"an-identifier-of-sixty-five-characters-is-one-more-than-a-key-has"` }}
     public async Task A_replaced_key_must_be_one_a_dashboard_can_hold(string key)
     {
-        var result = await ProposeAsync(new ProposeWidget("dashboards.widget-counts", "bar", {{ some "key" }}));
+        var result = await ProposeAsync(Proposal("dashboards.widget-counts", "bar", key));
 
 {{~ if union ~}}
         {{ ((`result.Value` | should_be_assignable_to "ApiError") + ".Code") | should_be `"dashboards.invalid-widget"` }};
@@ -105,6 +97,23 @@ public class ProposeWidgetTests
         {{ `result.Error.Code` | should_be `"dashboards.invalid-widget"` }};
 {{~ end ~}}
     }
+
+    private static ProposeWidget Proposal(
+        string source,
+        string visual,
+        string? replaces) =>
+        new(
+            {{ if strict }}WidgetSource.From(source){{ else }}source{{ end }},
+            {{ if strict }}WidgetVisual.From(visual){{ else }}visual{{ end }},
+{{~ key = strict ? "WidgetKey.From(replaces)" : "replaces" ~}}
+{{~ type = strict ? "WidgetKey" : "string" ~}}
+{{~ if option ~}}
+            replaces is null ? Option<{{ type }}>.None : Option<{{ type }}>.Some({{ key }}));
+{{~ else if strict ~}}
+            replaces is null ? null : {{ key }});
+{{~ else ~}}
+            replaces);
+{{~ end ~}}
 
     private static async Task<Result<WidgetProposalDto{{ api_error }}>> ProposeAsync(ProposeWidget query)
     {

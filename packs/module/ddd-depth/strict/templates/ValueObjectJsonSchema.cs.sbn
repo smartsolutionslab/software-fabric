@@ -1,0 +1,72 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization.Metadata;
+
+namespace {{ namespace }}.Kernel;
+
+/// <summary>
+/// Describes value objects in a tool's JSON schema as the values behind them. <see cref="ValueObjectJsonConverterFactory"/>'s
+/// converters are opaque to schema generation, which would otherwise tell a model that anything fits.
+/// </summary>
+public static class ValueObjectJsonSchema
+{
+    /// <summary>
+    /// The schema of a value object as its backing value's, and of a collection of value objects with their backing
+    /// value's for the elements, whose own schema generation leaves out; any other type's schema as it is.
+    /// </summary>
+    /// <param name="type">What <paramref name="node"/> describes.</param>
+    /// <param name="nullable">Whether the member it is the schema of may be null.</param>
+    /// <param name="node">The schema as generated; what it says of the member, its description, is kept.</param>
+    /// <param name="schemaOf">The schema of a plain type.</param>
+    public static JsonNode Describe(
+        JsonTypeInfo type,
+        bool nullable,
+        JsonNode node,
+        Func<Type, JsonElement> schemaOf)
+    {
+        {{ not_null "type" }}
+        {{ not_null "node" }}
+        {{ not_null "schemaOf" }}
+
+        if (ValueObjectJsonConverterFactory.BackingValue(type.Type) is { } backing)
+        {
+            return Backed(schemaOf(backing), nullable, node);
+        }
+
+        if (type.ElementType is { } element
+            && ValueObjectJsonConverterFactory.BackingValue(element) is { } value
+            && node is JsonObject collection)
+        {
+            var elements = type.Kind == JsonTypeInfoKind.Dictionary ? "additionalProperties" : "items";
+            collection[elements] = Plain(schemaOf(value));
+        }
+
+        return node;
+    }
+
+    private static JsonObject Backed(
+        JsonElement backing,
+        bool nullable,
+        JsonNode node)
+    {
+        var schema = Plain(backing);
+        if (node is JsonObject member && member["description"] is { } description)
+        {
+            schema["description"] = description.DeepClone();
+        }
+
+        if (nullable && schema["type"] is JsonValue type)
+        {
+            schema["type"] = new JsonArray(type.DeepClone(), "null");
+        }
+
+        return schema;
+    }
+
+    private static JsonObject Plain(JsonElement schema)
+    {
+        var plain = JsonObject.Create(schema) ?? throw new InvalidOperationException($"{schema} is no JSON schema object.");
+        plain.Remove("$schema");
+        return plain;
+    }
+}

@@ -1,3 +1,9 @@
+{{~ strict = object.has_key(module_defaults, "module.ddd-depth") && module_defaults["module.ddd-depth"] == "strict"
+    for chosen in modules
+      if object.has_key(chosen.values, "module.ddd-depth") && chosen.values["module.ddd-depth"] == "strict"
+        strict = true
+      end
+    end ~}}
 {{~ client = array.contains project["backend.mcp"] "client" ~}}
 ## LLM agents: Microsoft Agent Framework
 
@@ -14,6 +20,9 @@
 - Test a tool's access with `AgentCaller` (`tests/Fakes`): `using var caller = AgentCaller.SignedIn("visitor", AgentCaller.Sending<FindInvoice>());`.
 {{~ end ~}}
 - Give a tool only to a use case a model may call with arguments of its own choosing. Its handler validates them as it would a request body.
+{{~ if strict ~}}
+- A request's value object is its backing value to the model: the schema shows a `string` or a `uuid`, and a value the type's `From` refuses is told to the model before dispatch. Never give a tool a primitive twin of a query.
+{{~ end ~}}
 - A list query with `Page` and `PageSize` can be a tool as it is: the model passes them as whole numbers, as `?page=` and `?pageSize=`. Do not add a second, unpaged query for an agent.
 {{~ if project["backend.absence"] == "option" ~}}
 - An `Option<T>` argument of a tool is required and may be null: the model passes `null` for None, and a call without it is refused before the handler, even when its constructor parameter has a default. Never put an `Option` inside a collection or dictionary of a tool's request; `EveryAgentToolRequestIsValid` fails the build. Use a list of a record whose property is the `Option` instead.

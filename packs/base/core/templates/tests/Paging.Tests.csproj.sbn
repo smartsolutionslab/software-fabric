@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Tests of the Kernel's paging (src/Kernel/Page.cs, PageSize.cs, PagedResult.cs, Sorting.cs); every project references the Kernel already. -->
+  <!-- Tests of the Kernel's paging (src/Kernel/Page.cs, PageSize.cs, PagedResult.cs, Sorting.cs) and of how a value object parses itself (ValueParsing.cs); every project references the Kernel already. -->
   <PropertyGroup>
     <RootNamespace>{{ namespace }}.Kernel.Tests</RootNamespace>
   </PropertyGroup>
