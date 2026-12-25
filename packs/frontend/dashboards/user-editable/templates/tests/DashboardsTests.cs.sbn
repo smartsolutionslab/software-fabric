@@ -162,6 +162,7 @@ public class DashboardsTests({{ integration_fixture }})
     }
 
 {{~ if module_defaults["module.style"] != "crud" ~}}
+{{~ # Down to the next end: a crud module binds a Guid with :guid, so none of these ids and codes are its answers. ~}}
     {{ test_attribute }}
     public async Task The_owner_saves_a_removed_dashboards_id_again_and_lists_it()
     {
@@ -194,6 +195,7 @@ public class DashboardsTests({{ integration_fixture }})
         {{ `(await Ids(developer, cancellationToken)).Count(listed => listed == id)` | should_be `1` }};
     }
 
+{{~ # Not generated for a crud module, whose endpoints bind a Guid (the condition above). ~}}
     {{ test_attribute }}
     public async Task A_malformed_or_empty_id_or_a_widget_missing_its_fields_is_refused_as_the_callers_mistake()
     {
