@@ -46,6 +46,16 @@ public static class UpgradeSummary
     private const string RegisteredOnceRule = "tests/Architecture.Tests/Rules/EveryModuleServiceIsRegisteredOnce.cs";
 
     /// <summary>
+    /// The auth packs' <c>RequireAPerson()</c>, which every module's group calls. From <see cref="PersonRequired"/> until
+    /// <see cref="DefaultPolicyKept"/> it left the project's own default authorization policy out (#1046).
+    /// </summary>
+    private const string PersonEndpoints = "src/BuildingBlocks/Identity/Wiring/PersonEndpoints.cs";
+
+    private const string PersonRequired = "0.12.0";
+
+    private const string DefaultPolicyKept = "0.14.0";
+
+    /// <summary>
     /// Writes the summary. <paramref name="hasOpenApiDocument"/> and <paramref name="hasBaseApi"/> say whether the
     /// project's choices write <see cref="OpenApiDocument"/> and <see cref="BaseApi"/>, so the summary names each only
     /// for a project that has it. <paramref name="skippedProbeTests"/> are the probe tests the upgrade left out beside a
@@ -82,6 +92,7 @@ public static class UpgradeSummary
             [.. skippedProbeTests.Select(path =>
                 $"- that {path} is added: the project's page beside it differs from what fabric {oldVersion} wrote, and the test asserts " +
                 "the generated page; generate it with fabric and add it by hand if the page keeps a Manage section."),
+                .. DefaultPolicyNotes(oldVersion, outcome),
                 .. LegacyAspireNotes(legacyAspireCode),
                 .. hasIdentities && Releases.IsBefore(oldVersion, IdentifierNames) ? IdentityNotes(outcome) : [],
                 .. hasMartenUnitOfWork && Releases.IsBefore(oldVersion, MixedCommitsRefused) ? (string[])[MixedCommitNote] : []]);
@@ -98,6 +109,28 @@ public static class UpgradeSummary
             "lists them, each as a skipped test (ADR-0021)",
             [.. rules.Select(rule => $"{rule.Name}: fails from fabric {rule.Release}")]);
         return text.ToString();
+    }
+
+    /// <summary>
+    /// The note that the module routes of a project written by fabric 0.12.0 or 0.13.0 did not enforce a default policy
+    /// of its own (#1046), where the upgrade brings the fix; nothing for any other project.
+    /// </summary>
+    private static IEnumerable<string> DefaultPolicyNotes(string oldVersion, UpgradeOutcome outcome)
+    {
+        var fixes = outcome.Taken.Concat(outcome.Merged).Select(file => file.Path)
+            .Concat(outcome.Conflicts.Select(conflict => conflict.Path))
+            .Contains(PersonEndpoints, StringComparer.Ordinal);
+        if (!fixes || Releases.IsBefore(oldVersion, PersonRequired) || !Releases.IsBefore(oldVersion, DefaultPolicyKept))
+        {
+            yield break;
+        }
+
+        yield return "- that a token your default authorization policy refuses was refused until now: with RequireAPerson() as fabric 0.12.0 and " +
+            "0.13.0 wrote it, the module routes did not enforce a DefaultPolicy of the project's own (an audience, scope or claim it asks for), " +
+            "nor the default of an IAuthorizationPolicyProvider of its own, only that the token names a person and the endpoint's named policy; " +
+            $"the host's GET /tenants, where there is one, asked for its named policy alone. {PersonEndpoints} and src/Host/Program.cs enforce " +
+            "the default now: keep that when you resolve a conflict there, and check what such tokens could reach. A project whose default " +
+            "policy is ASP.NET Core's own, a signed-in user, was not affected (fabric #1046).";
     }
 
     /// <summary>
