@@ -38,7 +38,8 @@ src/
   Modules/
     Directory.Build.props       base; per-layer package references by slot
     <Module>/<Module>.Domain|Application|Infrastructure|Api/
-                                base owns the csproj files and <Module>Module.cs
+                                base owns the csproj files, <Module>Module.cs and, with an
+                                identity provider, <Module>Caller.cs (ADR-0030)
                                 (per module); module.style / module.cqrs / ... own the code
 tests/
   Directory.Build.props         base; test packages and usings by slot
@@ -334,7 +335,9 @@ with tenancy), plus `visitor`, `clerk` and `analyst` as the roles and
 claims ADRs describe. The base maps `GET /me`, answering `CurrentUser`
 with the claim `user_name_claim` names, whenever `backend.auth` is not
 `none` (the frontend's OpenAPI copy starts with it); a provider carries no
-copy of it (*#322*).
+copy of it (*#322*). The base also gives every module `<Module>Caller(Guid
+Person)` then, over the `SubjectId()` in `BuildingBlocks.Identity` every
+provider brings (ADR-0030, *#930*).
 
 | Function | Returns (keycloak) |
 |---|---|

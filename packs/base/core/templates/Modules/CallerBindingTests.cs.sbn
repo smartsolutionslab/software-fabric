@@ -1,0 +1,37 @@
+using System.Security.Claims;
+using {{ namespace }}.Modules.{{ module.namespace }}.Api;
+using Microsoft.AspNetCore.Http;
+
+namespace {{ namespace }}.Modules.{{ module.namespace }}.Tests;
+
+/// <summary>The caller an endpoint of the module takes: the person the token names, or nothing where it names none.</summary>
+public class {{ module.namespace }}CallerBindingTests
+{
+    {{ test_attribute }}
+    public async Task The_caller_is_the_person_the_token_names()
+    {
+        var person = Guid.CreateVersion7();
+
+        // The identity provider's SubjectClaims reads one of the two.
+        var request = Request(("sub", $"{person}"), ("oid", $"{person}"));
+        var caller = await {{ module.namespace }}Caller.BindAsync(request);
+
+        {{ `caller` | should_be ("new " + module.namespace + "Caller(person)") }};
+    }
+
+    {{ test_attribute }}
+    public async Task A_token_that_names_no_person_binds_no_caller()
+    {
+        var caller = await {{ module.namespace }}Caller.BindAsync(Request(("name", "developer")));
+
+        {{ `caller` | should_be_null }};
+    }
+
+    private static DefaultHttpContext Request(params (string Type, string Value)[] claims)
+    {
+        var identity = new ClaimsIdentity(
+            claims.Select(claim => new Claim(claim.Type, claim.Value)),
+            "test");
+        return new() { User = new ClaimsPrincipal(identity) };
+    }
+}
