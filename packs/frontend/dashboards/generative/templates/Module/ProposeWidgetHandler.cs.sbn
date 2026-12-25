@@ -1,3 +1,6 @@
+{{~ strict = object.has_key(module.values, "module.ddd-depth") && module.values["module.ddd-depth"] == "strict" ~}}
+{{~ source = strict ? "query.Source.Value" : "query.Source" ~}}
+{{~ visual = strict ? "query.Visual.Value" : "query.Visual" ~}}
 {{~ union = project["backend.result-style"] == "union" ~}}
 {{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
@@ -45,31 +48,31 @@ public sealed class ProposeWidgetHandler(
     {
         {{ not_null "query" }}
 
-        if (query.Source is null || !catalog.TryFind(
-            query.Source,
+        if ({{ if !strict }}query.Source is null || {{ end }}!catalog.TryFind(
+            {{ source }},
             out var widget) || !await access.AllowsAsync(widget, cancellationToken))
         {
-            return {{ fail "WidgetProposalDto" "DashboardsFailures.UnknownWidget(query.Source)" }};
+            return {{ fail "WidgetProposalDto" ("DashboardsFailures.UnknownWidget(" + source + ")") }};
         }
 
         var fits = widget.Kind == WidgetKind.Chart ? ChartVisuals.Contains(
-            query.Visual,
-            StringComparer.Ordinal) : query.Visual == "table";
+            {{ visual }},
+            StringComparer.Ordinal) : {{ visual }} == "table";
         if (!fits)
         {
             return {{ fail "WidgetProposalDto" "DashboardsFailures.InvalidWidget(\n                widget.Id,\n                widget.Kind == WidgetKind.Chart ? \"shows a chart: bar, line or pie.\" : \"shows a table: table.\")" }};
         }
 
 {{~ if option ~}}
-        var replaces = query.Replaces.Match<string?>(key => key, () => null);
+        var replaces = query.Replaces.Match<string?>(key => key{{ if strict }}.Value{{ end }}, () => null);
 {{~ else ~}}
-        var replaces = query.Replaces;
+        var replaces = query.Replaces{{ if strict }}?.Value{{ end }};
 {{~ end ~}}
         if (replaces is not null && (string.IsNullOrWhiteSpace(replaces) || replaces.Length > MaximumKeyLength))
         {
             return {{ fail "WidgetProposalDto" "DashboardsFailures.InvalidWidget(\n                replaces,\n                $\"is not a key a dashboard's widget can have: 1 to {MaximumKeyLength} characters.\")" }};
         }
 
-        return {{ ok "WidgetProposalDto" "widget.ToWidgetProposalDto(query.Visual, replaces)" }};
+        return {{ ok "WidgetProposalDto" ("widget.ToWidgetProposalDto(" + visual + ", replaces)") }};
     }
 }

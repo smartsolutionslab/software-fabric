@@ -604,14 +604,17 @@ public sealed class ConversionMappingsTests
         integration.ShouldContain(expected);
         if (profile != "lean-crud")
         {
-            integration.ShouldNotContain("invalid-argument");
+            // A refused name has no code of its own there; a malformed id's 400, which binding answers, does (ADR-0030).
+            var start = integration.IndexOf($"public async Task {test}()", StringComparison.Ordinal);
+            var refusedName = integration[start..integration.IndexOf("\n    }\n", start, StringComparison.Ordinal)];
+            refusedName.ShouldNotContain("invalid-argument");
             integration.ShouldNotContain("invalid-sample-name");
         }
     }
 
     /// <summary>
     /// The dashboards module (ddd and event-sourced): the request's conversion leaves the request record for its mappings,
-    /// and the DELETE, which has no body, takes its id through an extension on the route value until #930 binds it.
+    /// and the id binds itself from the route (ADR-0030), so a DELETE, which has no body, needs no mapping.
     /// </summary>
     [Theory]
     [InlineData("saas-ai-react")]
@@ -622,12 +625,11 @@ public sealed class ConversionMappingsTests
         const string Endpoints = "src/Modules/Dashboards/Dashboards.Api/Endpoints/";
 
         files[Endpoints + "SaveDashboardRequestMappings.cs"].ShouldContain("extension(SaveDashboardRequest request)");
-        files[Endpoints + "SaveDashboardRequestMappings.cs"].ShouldContain("public SaveDashboard ToSaveDashboard(Guid id)");
-        files[Endpoints + "DashboardRouteMappings.cs"].ShouldContain("extension(Guid id)");
-        files[Endpoints + "DashboardRouteMappings.cs"].ShouldContain("public RemoveDashboard ToRemoveDashboard()");
+        files[Endpoints + "SaveDashboardRequestMappings.cs"].ShouldContain("public SaveDashboard ToSaveDashboard(DashboardIdentifier id)");
+        files.Keys.ShouldNotContain(Endpoints + "DashboardRouteMappings.cs");
         files[Endpoints + "SaveDashboardRequest.cs"].ShouldNotContain("From(");
         files[Endpoints + "DashboardEndpoints.cs"].ShouldContain("request.ToSaveDashboard(id)");
-        files[Endpoints + "DashboardEndpoints.cs"].ShouldContain("id.ToRemoveDashboard()");
+        files[Endpoints + "DashboardEndpoints.cs"].ShouldContain("new RemoveDashboard(id)");
         files[Endpoints + "DashboardEndpoints.cs"].ShouldNotContain("From(");
     }
 

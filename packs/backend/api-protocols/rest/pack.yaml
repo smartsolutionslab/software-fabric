@@ -2,6 +2,8 @@ option: backend.api-protocols.rest
 files:
   - { template: templates/OpenApiPaging.cs.sbn, target: src/Host/Wiring/OpenApiPaging.cs, when: 'project["backend.topology"] != "services"' }
   - { template: templates/OpenApiPaging.cs.sbn, target: src/Host/Shared/Wiring/OpenApiPaging.cs, when: 'project["backend.topology"] == "services"' }
+  - { template: templates/OpenApiValueObjects.cs.sbn, target: src/Host/Wiring/OpenApiValueObjects.cs, when: 'project["backend.topology"] != "services"' }
+  - { template: templates/OpenApiValueObjects.cs.sbn, target: src/Host/Shared/Wiring/OpenApiValueObjects.cs, when: 'project["backend.topology"] == "services"' }
   - { template: templates/OpenApiVersion.cs.sbn, target: src/Host/Wiring/OpenApiVersion.cs, when: 'project["backend.topology"] != "services"' }
   - { template: templates/OpenApiVersion.cs.sbn, target: src/Host/Shared/Wiring/OpenApiVersion.cs, when: 'project["backend.topology"] == "services"' }
   - { template: templates/ListEndpointsArePagedTests.cs.sbn, target: tests/Integration.Tests/ListEndpointsArePagedTests.cs }

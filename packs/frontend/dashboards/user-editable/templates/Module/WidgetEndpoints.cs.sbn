@@ -1,8 +1,12 @@
+{{~ strict = object.has_key(module.values, "module.ddd-depth") && module.values["module.ddd-depth"] == "strict" ~}}
 using {{ namespace }}.BuildingBlocks.Api;
 using {{ namespace }}.BuildingBlocks.Messaging;
 using {{ namespace }}.Modules.Dashboards.Application.Queries.DescribeWidget;
 using {{ namespace }}.Modules.Dashboards.Application.Queries.ListWidgets;
 using {{ namespace }}.Modules.Dashboards.Application.Queries.RunWidget;
+{{~ if strict ~}}
+using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
+{{~ end ~}}
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -23,11 +27,11 @@ public sealed class WidgetEndpoints : IEndpoint
             .Sends<ListWidgets>(){{ end }};
         endpoints.MapGet(
             "/widget-declarations/{id}",
-            async (string id, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+            async ({{ if strict }}WidgetSource{{ else }}string{{ end }} id, IDispatcher dispatcher, CancellationToken cancellationToken) =>
                 (await dispatcher.QueryAsync(new DescribeWidget(id), cancellationToken)).ToHttpResult());
         endpoints.MapGet(
             "/widgets/{id}",
-            async (string id, Page page, PageSize pageSize, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+            async ({{ if strict }}WidgetSource{{ else }}string{{ end }} id, Page page, PageSize pageSize, IDispatcher dispatcher, CancellationToken cancellationToken) =>
                 (await dispatcher.QueryAsync(new RunWidget(id, page, pageSize), cancellationToken)).ToHttpResult());
     }
 }

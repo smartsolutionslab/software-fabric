@@ -37,5 +37,12 @@ public sealed record SampleName{{ if strict }} : IValueObject<string>{{ end }}
         return name is not null;
     }
 
+    /// <summary>Binds a route or query value; the host answers 400 when it returns <see langword="false"/>.</summary>
+    public static bool TryParse(
+        string? value,
+        IFormatProvider? provider,
+        [NotNullWhen(true)] out SampleName? result) =>
+        ValueParsing.TryParse<string, SampleName>(value, provider, TryFrom, out result);
+
     public override string ToString() => Value;
 }

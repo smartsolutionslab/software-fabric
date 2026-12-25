@@ -5,8 +5,8 @@ namespace Fabric.Packs.Tests;
 
 /// <summary>
 /// module.ddd-depth.strict: no aggregate (nor the entities and value objects reachable from it), command or domain
-/// event of a strict module holds a primitive; queries and DTOs may. Value objects and identifiers map to EF Core by
-/// convention.
+/// event of a strict module holds a primitive, nor does a query, by a rule of its own that is report-only until fabric
+/// 0.15.0 (ADR-0030); DTOs may. Value objects and identifiers map to EF Core by convention.
 /// </summary>
 public sealed partial class PrimitiveBoundaryTests
 {
@@ -221,6 +221,7 @@ public sealed partial class PrimitiveBoundaryTests
 
     private const string Queries = """
         using Shop.BuildingBlocks.Messaging;
+        using Shop.Modules.Billing.Domain.Invoices;
 
         namespace Shop.Modules.Billing.Application.Queries.Invoices;
 
@@ -229,6 +230,23 @@ public sealed partial class PrimitiveBoundaryTests
             decimal Total);
 
         public sealed record FindInvoiceNumber(string Number) : IQuery<Result<string, ApiError>>;
+
+        public sealed record FindInvoices(
+            InvoiceNumber Number,
+            IReadOnlyList<Guid> Customers,
+            Page Page,
+            PageSize PageSize) : IQuery<Result<string, ApiError>>;
+
+        public sealed class FindInvoicesHandler : IQueryHandler<FindInvoices, Result<string, ApiError>>
+        {
+            public async Task<Result<string, ApiError>> HandleAsync(
+                FindInvoices query,
+                CancellationToken cancellationToken)
+            {
+                await Task.Yield();
+                return Success(query.Number.Value);
+            }
+        }
 
         public sealed class FindInvoiceNumberHandler : IQueryHandler<FindInvoiceNumber, Result<string, ApiError>>
         {
@@ -891,6 +909,7 @@ public sealed partial class PrimitiveBoundaryTests
         project.Build();
         var (untouchedArchitecture, untouchedArchitectureOutput) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
         untouchedArchitecture.ShouldBe(0, untouchedArchitectureOutput);
+        untouchedArchitectureOutput.ShouldNotContain("holds ");
         var (untouchedModule, untouchedModuleOutput) = project.Test("tests/Modules/Billing.Tests/Billing.Tests.csproj");
         untouchedModule.ShouldBe(0, untouchedModuleOutput);
 
@@ -922,7 +941,11 @@ public sealed partial class PrimitiveBoundaryTests
         output.ShouldNotContain("InvoiceIdentifier.Value holds");
         output.ShouldNotContain("Invoice.HasLines holds");
         output.ShouldNotContain("Invoice.DomainEvents holds");
-        output.ShouldNotContain("FindInvoiceNumber.Number holds");
+        output.ShouldContain("skipped Shop.Architecture.Tests.ArchitectureRulesTests.Rule_holds(rule: \"BillingQueriesHoldNoPrimitives\")", customMessage: output);
+        output.ShouldContain("Report-only until fabric 0.15.0", customMessage: output);
+        output.ShouldContain("Shop.Modules.Billing.Application.Queries.Invoices.FindInvoiceNumber.Number holds String");
+        output.ShouldContain("Shop.Modules.Billing.Application.Queries.Invoices.FindInvoices.Customers holds Guid");
+        output.ShouldNotContain("FindInvoices.Number holds");
         output.ShouldNotContain("InvoiceDto.Number holds");
         output.ShouldNotContain("Domain.Customers.");
         output.ShouldNotContain("Invoice.Reference has a public setter");
