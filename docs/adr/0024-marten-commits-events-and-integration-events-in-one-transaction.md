@@ -3,6 +3,7 @@
 **Status:** Accepted (owner, 2026-12-09, on #924). It records the proposal of #924, accepted as written, and the owner's
 answers of 2026-12-09 to the two questions it left open.
 **Date:** 2026-12-09
+**Amended:** 2026-12-25 (#1045): how the DbContext's changes commit, below.
 
 ## Context
 
@@ -76,3 +77,37 @@ only the module commit their events without a running host.
   `Infrastructure/EventStore/`.
 - A DbContext table written beside the events is still a second transaction: a failure there leaves the events and their
   messages committed without it. Closing that is not part of this decision.
+
+## Amendment (2026-12-25, #1045): an announcement commits with what it announces
+
+Decision 4 left the DbContext's changes to a plain `SaveChangesAsync` after the event store's transaction, whatever the
+use case had staged or published. Two things were lost that way, both silently:
+
+- a transaction the use case opened on the DbContext, such as one holding an advisory lock, was never committed: the
+  use case reported success and its rows were rolled back with the scope;
+- an integration event published without aggregate events (a consumer that records a copy and announces that it did)
+  was stored in a transaction of its own before the rows it announces. When the second commit failed, the event was sent
+  anyway, and again under a new `EventIdentifier` for each retry.
+
+`MartenUnitOfWork.CommitAsync` now decides by what there is to commit:
+
+| Staged events | DbContext changes | Published events | Commit |
+|---|---|---|---|
+| yes | no | any | one transaction of the event store, as before |
+| yes | yes | none | the events, then the changes in the DbContext's transaction, as before |
+| yes | yes | yes | refused with an `InvalidOperationException` before anything is stored |
+| no | any | any | one transaction of the DbContext, the announcement in it: through Wolverine's `DbContextOutbox`, or as rows of `outbox_messages` without a broker |
+
+A transaction the use case opened on the DbContext is committed in every row that commits. The unit of work without a
+broker of the other module styles still refuses one.
+
+The third row is refused because the announcement can share only one of the two transactions. "DbContext changes" are
+those it tracks and those a statement (`ExecuteUpdate`, SQL) wrote in the transaction the use case opened, which
+PostgreSQL tells apart from one that only read or only holds an advisory lock by its transaction id
+(`pg_current_xact_id_if_assigned`); locking an aggregate's key, saving it and publishing therefore still works (a row lock, `select … for update`, counts as a write). What a
+statement wrote outside a transaction has already committed by itself and is not seen. No generated use case is
+refused: the sample and the dashboards module save events and record a row, and publish nothing.
+
+Making the third row one transaction, by enlisting Marten's session in the DbContext's, would be a change of decision 1
+to 4 and is not made here. The last consequence above therefore stands for events with rows and no announcement.
+`EventStoreRowCommitTests` holds the table against PostgreSQL on both outboxes.
