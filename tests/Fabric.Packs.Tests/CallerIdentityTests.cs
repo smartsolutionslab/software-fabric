@@ -54,7 +54,9 @@ public sealed class CallerIdentityTests
                 using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
                 client.DefaultRequestHeaders.Add("X-Signed-In", "yes");
 
-                using var response = await client.GetAsync(new Uri("/billing/samples/not-a-guid", UriKind.Relative), cancellationToken);
+                using var response = await client.GetAsync(
+                    new Uri("/billing/samples/not-a-guid", UriKind.Relative),
+                    cancellationToken);
 
                 response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
                 using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));

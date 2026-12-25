@@ -26,7 +26,9 @@ public class ValueObjectJsonConverterTests
 
     {{ test_attribute }}
     public void A_value_the_factory_refuses_fails_with_the_factorys_error() =>
-        {{ should_throw (project["backend.guards"] == "ensure-that" ? "GuardException" : "ArgumentException") `() => JsonSerializer.Deserialize<Title>("\" \"", Json)` }};
+        {{ should_throw (project["backend.guards"] == "ensure-that" ? "GuardException" : "ArgumentException") `() => JsonSerializer.Deserialize<Title>(
+            "\" \"",
+            Json)` }};
 
     {{ test_attribute }}
     public void Only_a_value_object_over_one_value_has_a_backing_value()
@@ -40,5 +42,7 @@ public class ValueObjectJsonConverterTests
 
     {{ test_attribute }}
     public void A_value_object_without_a_factory_is_an_error_that_does_not_pass_silently() =>
-        {{ should_throw "Exception" `() => JsonSerializer.Deserialize<Factoryless>("1", Json)` }};
+        {{ should_throw "Exception" `() => JsonSerializer.Deserialize<Factoryless>(
+            "1",
+            Json)` }};
 }
