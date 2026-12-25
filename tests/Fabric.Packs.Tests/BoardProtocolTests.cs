@@ -712,6 +712,27 @@ public sealed class BoardProtocolTests(BoardProject board) : IClassFixture<Board
         Labels(IssueState(7)).ShouldNotContain("agent:claimed");
     }
 
+    /// <summary>The reads of single issues: #3 for the listing, then #7 and #3 before the claim, then both again after it.</summary>
+    [Theory]
+    [InlineData(3, null)]
+    [InlineData(5, "chore(board): release #7")]
+    public void A_dependency_that_cannot_be_read_again_around_the_claim_holds_the_issue_and_is_named(
+        int failingRead,
+        string? head)
+    {
+        Issues(
+            Issue(3, "Model invoices", ["lane:backend"], state: "closed"),
+            Issue(7, "Pay an invoice", ReadyBackend, body: "## Depends on\n\n- #3\n"));
+        File.WriteAllText(Path.Combine(state, "fail-issue-read"), failingRead.ToString(CultureInfo.InvariantCulture));
+
+        var (exitCode, output) = Run("next.sh", "backend", "claude-cloud/lane-backend");
+
+        exitCode.ShouldBe(3, output);
+        output.ShouldContain("Not claiming #7: its dependencies are not closed: #3 (could not be read).");
+        (HasBranch("agent/7") ? Head("agent/7") : null).ShouldBe(head);
+        Labels(IssueState(7)).ShouldNotContain("agent:claimed");
+    }
+
     [Fact]
     public void An_issue_that_cannot_be_read_again_after_the_claim_is_an_error_not_an_empty_lane()
     {

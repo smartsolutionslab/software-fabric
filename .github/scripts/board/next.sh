@@ -20,15 +20,21 @@ executor="$2"
 named="${3:-}"
 
 # Returns 0 when the issue, read now, is eligible in the lane and waits on nothing, 2 when it is not, 1 when it could
-# not be read. The dependencies, one read each, are asked for last.
+# not be read. What it waits on is printed. The dependencies, one read each, are asked for last.
 claimable() {
   local state waits waiting
   state="$(board_issue "$1")" || return 1
   jq -e --arg lane "$lane" "$board_eligible_jq" <<< "$state" > /dev/null || return 2
   waits="$(jq -r "$board_waits_on_jq" <<< "$state")" || return 1
-  [ -z "$waits" ] || return 2
+  if [ -n "$waits" ]; then
+    echo "Not claiming #$1: it waits on: $waits" >&2
+    return 2
+  fi
   waiting="$(board_open_dependencies "$state")" || return 1
-  [ -z "$waiting" ] || return 2
+  if [ -n "$waiting" ]; then
+    echo "Not claiming #$1: its dependencies are not closed: ${waiting//$'\n'/, }." >&2
+    return 2
+  fi
 }
 
 # Returns 0 when claimed, 2 when another agent holds or just took the issue, 1 when nothing was claimed for another
