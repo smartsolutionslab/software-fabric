@@ -135,7 +135,7 @@ public sealed class RegenerateTests : IDisposable
 
         regenerated.Files.ShouldBeEmpty();
         regenerated.Errors.ShouldBe([
-            "backend.api-protocols.rest: module 'reports': records module.style=crud, but the pack brings it with module.style=ddd, and the catalog lists no transition from ddd to crud (ADR-0016 C4), so it cannot be regenerated.",
+            "backend.api-protocols.rest: module 'reports': it records module.style=crud, but the pack brings it with module.style=ddd, and the catalog lists no transition from ddd to crud (ADR-0016 C4), so it cannot be regenerated.",
         ]);
     }
 

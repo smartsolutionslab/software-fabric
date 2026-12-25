@@ -124,7 +124,7 @@ internal static class PackModules
             if (!catalog.Dimensions[dimension].Leads(from, to))
             {
                 errors.Add(
-                    $"records {dimension}={to}, but the pack brings it with {dimension}={from}, and the catalog lists no " +
+                    $"it records {dimension}={to}, but the pack brings it with {dimension}={from}, and the catalog lists no " +
                     $"transition from {from} to {to} (ADR-0016 C4), so it cannot be regenerated.");
             }
         }
