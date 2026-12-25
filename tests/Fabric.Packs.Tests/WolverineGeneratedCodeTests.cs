@@ -161,18 +161,18 @@ public sealed class WolverineGeneratedCodeTests
         using var rabbitMq = Container.RabbitMq();
         var environment = ProductionEnvironment(postgres, rabbitMq);
         environment["Migrations__Module"] = "billing";
-        environment["Messaging__Queue"] = "billing";
         Migrate(project, environment);
 
-        using (var service = project.StartHost(environment, "src/Services/Billing/Host"))
+        environment["Messaging__Queue"] = "host";
+        using (var edge = project.StartHost(environment, "src/Edge"))
         {
-            await ShoutsAsync(service);
+            using var answer = await edge.PostOnceListeningAsync("/no-such-endpoint");
+            answer.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         }
 
-        environment["Messaging__Queue"] = "host";
-        using var edge = project.StartHost(environment, "src/Edge");
-        using var answer = await edge.PostOnceListeningAsync("/no-such-endpoint");
-        answer.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        environment["Messaging__Queue"] = "billing";
+        using var service = project.StartHost(environment, "src/Services/Billing/Host", "Shop.Services.Billing.Host");
+        await ShoutsAsync(service);
     }
 
     [Theory]
