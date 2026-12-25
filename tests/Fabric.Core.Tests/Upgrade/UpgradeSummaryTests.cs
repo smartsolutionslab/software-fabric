@@ -36,4 +36,43 @@ public class UpgradeSummaryTests
 
         summary.ShouldNotContain("report-only");
     }
+
+    /// <summary>ADR-0031: fabric 0.14.0 renames its identity types; a project older than that hears what changed and what is up to it.</summary>
+    [Fact]
+    public void An_upgrade_from_before_the_identity_names_changed_names_fabrics_renamed_types_and_leaves_the_projects_own_to_the_project()
+    {
+        var outcome = new UpgradeOutcome(
+            [
+                new ChangedFile('D', "src/Modules/Billing/Billing.Domain/Samples/SampleId.cs"),
+                new ChangedFile('A', "src/Modules/Billing/Billing.Domain/Samples/SampleIdentifier.cs"),
+                new ChangedFile('A', "src/Modules/Orders/Orders.Domain/Samples/SampleIdentifier.cs"),
+                new ChangedFile('A', "src/BuildingBlocks.EventSourcing/IAggregateIdentifier.cs"),
+                new ChangedFile('A', "src/Modules/Orders/Orders.Domain/OrderIdentifier.cs"),
+            ],
+            [],
+            [
+                new UpgradeConflict("src/BuildingBlocks.EventSourcing/IAggregateId.cs", ConflictKind.DeletedByGenerator),
+                new UpgradeConflict("src/Modules/Orders/Orders.Domain/Samples/SampleId.cs", ConflictKind.DeletedByGenerator),
+            ],
+            ProjectEdited: true);
+
+        var summary = UpgradeSummary.Write("shop", "0.13.0", "0.14.0", outcome, false, false, [], [], [], hasIdentities: true);
+
+        summary.ShouldContain("IAggregateId is IAggregateIdentifier, SampleId is SampleIdentifier;");
+        summary.ShouldNotContain("OrderId ");
+        summary.ShouldContain("- that the project's own identity types are renamed: fabric renames none of them");
+    }
+
+    [Theory]
+    [InlineData("0.13.0", true, true)]
+    [InlineData("0.13.4", true, true)]
+    [InlineData("0.14.0", true, false)]
+    [InlineData("0.13.0", false, false)]
+    public void Only_a_project_with_identities_from_before_0_14_0_hears_of_their_names(string recorded, bool hasIdentities, bool told)
+    {
+        var summary = UpgradeSummary.Write("shop", recorded, "0.14.1", Outcome, false, false, [], [], [], hasIdentities);
+
+        summary.Contains("the project's own identity types", StringComparison.Ordinal).ShouldBe(told);
+        summary.ShouldNotContain("fabric's identity types");
+    }
 }

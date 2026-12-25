@@ -31,7 +31,7 @@ public sealed class GetSampleHandler(ISampleStore samples)
 {{~ end ~}}
 
 {{~ if option ~}}
-        var sample = await samples.FindAsync(SampleId.From(query.Id), cancellationToken);
+        var sample = await samples.FindAsync(SampleIdentifier.From(query.Id), cancellationToken);
 {{~ if typed ~}}
         if (!sample.HasValue) return Failure(SampleFailures.NotFound(query.Id));
 {{~ else if union ~}}
@@ -47,7 +47,7 @@ public sealed class GetSampleHandler(ISampleStore samples)
 
         return {{ if union }}sample.Value.ToDto(){{ else if typed }}Success(sample.Value.ToDto()){{ else }}Result<{{ module.namespace }}SampleDto, ApiError>.Success(sample.Value.ToDto()){{ end }};
 {{~ else ~}}
-        if (await samples.FindAsync(SampleId.From(query.Id), cancellationToken) is not { } sample)
+        if (await samples.FindAsync(SampleIdentifier.From(query.Id), cancellationToken) is not { } sample)
         {
             return {{ if union }}SampleFailures.NotFound(query.Id){{ else if typed }}Failure(SampleFailures.NotFound(query.Id)){{ else }}Result<{{ module.namespace }}SampleDto, ApiError>.Failure(SampleFailures.NotFound(query.Id)){{ end }};
         }

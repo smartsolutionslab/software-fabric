@@ -53,7 +53,7 @@ public sealed class ModuleSampleTests
     {
         var files = WithBilling(profile);
 
-        files[Domain + "Sample.cs"].ShouldContain("public sealed class Sample : AggregateRoot<SampleId>");
+        files[Domain + "Sample.cs"].ShouldContain("public sealed class Sample : AggregateRoot<SampleIdentifier>");
         files[Domain + "Sample.cs"].ShouldNotContain("{ get; set; }");
         files[Domain + "Events/SampleCreated.cs"].ShouldContain("[DeliberatelyUnhandled(");
         files[Application + "Commands/CreateSample/CreateSampleHandler.cs"].ShouldContain("IBillingUnitOfWork");
@@ -61,12 +61,12 @@ public sealed class ModuleSampleTests
         files[Infrastructure + "SampleStore.cs"].ShouldContain("public sealed class SampleStore(BillingDbContext context) : ISampleStore");
         if (depth == "strict")
         {
-            files[Domain + "SampleId.cs"].ShouldContain("public sealed record SampleId : IValueObject<Guid>");
+            files[Domain + "SampleIdentifier.cs"].ShouldContain("public sealed record SampleIdentifier : IValueObject<Guid>");
             files[Domain + "SampleName.cs"].ShouldContain("public sealed record SampleName : IValueObject<string>");
         }
         else
         {
-            files[Domain + "SampleId.cs"].ShouldContain("public sealed record SampleId\n");
+            files[Domain + "SampleIdentifier.cs"].ShouldContain("public sealed record SampleIdentifier\n");
             files[Domain + "SampleName.cs"].ShouldContain("public sealed record SampleName\n");
         }
     }
@@ -77,7 +77,7 @@ public sealed class ModuleSampleTests
         var files = WithBilling("lean-crud");
 
         files[Domain + "Sample.cs"].ShouldContain("public sealed class Sample\n");
-        files.Keys.ShouldNotContain(Domain + "SampleId.cs");
+        files.Keys.ShouldNotContain(Domain + "SampleIdentifier.cs");
         files[Application + "Commands/CreateSample/CreateSampleHandler.cs"].ShouldContain("SampleFailures.InvalidName(");
     }
 
@@ -87,7 +87,7 @@ public sealed class ModuleSampleTests
     {
         var files = WithBilling("industrial-event-driven-mfe");
 
-        files[Domain + "Sample.cs"].ShouldContain("public sealed class Sample : EventSourcedAggregate<SampleId>");
+        files[Domain + "Sample.cs"].ShouldContain("public sealed class Sample : EventSourcedAggregate<SampleIdentifier>");
         files[Domain + "Sample.cs"].ShouldContain("private void Apply(SampleCreated created)");
         files[Application + "ReadModels/SampleSummary.cs"].ShouldContain("public sealed class SampleSummary");
         files[Infrastructure + "Projections/SampleSummaryProjection.cs"].ShouldContain("SingleStreamProjection<SampleSummary, Guid>");
@@ -272,7 +272,7 @@ public sealed class ModuleSampleTests
             public sealed class DirectArchiveStore(IBillingEventStore store) : IAggregateStore
             {
                 public Task<Option<TAggregate>> LoadAsync<TAggregate>(
-                    IAggregateId id,
+                    IAggregateIdentifier id,
                     CancellationToken cancellationToken)
                     where TAggregate : class, IEventSourced => Task.FromResult(Option<TAggregate>.None);
 

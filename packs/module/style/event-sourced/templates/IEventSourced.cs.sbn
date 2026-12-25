@@ -3,7 +3,7 @@ namespace {{ namespace }}.BuildingBlocks.EventSourcing;
 /// <summary>What an aggregate store needs from an event-sourced aggregate; implemented by <see cref="EventSourcedAggregate{TId}"/>.</summary>
 public interface IEventSourced
 {
-    IAggregateId Id { get; }
+    IAggregateIdentifier Id { get; }
 
     long Version { get; }
 

@@ -11,6 +11,6 @@ public static class DashboardRouteMappings
     extension(Guid id)
     {
         /// <summary>The id must not be the empty Guid; the endpoint refuses that before it calls this.</summary>
-        public RemoveDashboard ToRemoveDashboard() => new(DashboardId.From(id));
+        public RemoveDashboard ToRemoveDashboard() => new(DashboardIdentifier.From(id));
     }
 }

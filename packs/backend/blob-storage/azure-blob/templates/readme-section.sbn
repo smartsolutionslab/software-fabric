@@ -6,7 +6,7 @@ A module keeps files by name in a container of its own, through `ModuleBlobStore
 public sealed class InvoiceFiles(ModuleBlobStore<InvoiceFiles> files)
 {
     public Task UploadAsync(
-        InvoiceId invoice,
+        InvoiceIdentifier invoice,
         Stream scan,
         CancellationToken cancellationToken) =>
         files.UploadAsync(BlobName.From($"invoices/{invoice}/scan"), scan, cancellationToken);

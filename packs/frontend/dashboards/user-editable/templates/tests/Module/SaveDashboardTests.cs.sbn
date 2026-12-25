@@ -84,7 +84,7 @@ public class SaveDashboardTests
             Save("Before", DashboardMother.Chart("w-1", "bar")),
             {{ test_cancellation_token }});
         await module.SendAsync(
-            new RemoveDashboard(DashboardId.From(Id)),
+            new RemoveDashboard(DashboardIdentifier.From(Id)),
             {{ test_cancellation_token }});
 
         var saved = await module.SendAsync(
@@ -127,7 +127,7 @@ public class SaveDashboardTests
             Save("Theirs", DashboardMother.Chart("w-1", "bar")),
             {{ test_cancellation_token }});
         await other.SendAsync(
-            new RemoveDashboard(DashboardId.From(Id)),
+            new RemoveDashboard(DashboardIdentifier.From(Id)),
             {{ test_cancellation_token }});
 
         var result = await module.SendAsync(

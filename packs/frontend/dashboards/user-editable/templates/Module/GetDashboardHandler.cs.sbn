@@ -70,7 +70,7 @@ public sealed class GetDashboardHandler(
 {{~ end ~}}
 
 {{~ if event_sourced && option ~}}
-        var found = await aggregates.LoadAsync<Dashboard>(DashboardId.From(query.Id), cancellationToken);
+        var found = await aggregates.LoadAsync<Dashboard>(DashboardIdentifier.From(query.Id), cancellationToken);
         if (!found.HasValue || found.Value.IsRemoved() || found.Value.Owner != DashboardOwner.From(owner))
         {
             return {{ fail "DashboardDto" "DashboardsFailures.NotFound(query.Id)" }};
@@ -78,7 +78,7 @@ public sealed class GetDashboardHandler(
 
         return {{ ok "DashboardDto" "found.Value.ToDashboardDto()" }};
 {{~ else if event_sourced ~}}
-        var dashboard = await aggregates.LoadAsync<Dashboard>(DashboardId.From(query.Id), cancellationToken);
+        var dashboard = await aggregates.LoadAsync<Dashboard>(DashboardIdentifier.From(query.Id), cancellationToken);
         if (dashboard is null || dashboard.IsRemoved() || dashboard.Owner != DashboardOwner.From(owner))
         {
             return {{ fail "DashboardDto" "DashboardsFailures.NotFound(query.Id)" }};
@@ -88,7 +88,7 @@ public sealed class GetDashboardHandler(
 {{~ else if option ~}}
         var found = await dashboards.ReadAsync(
 {{~ if ddd ~}}
-            DashboardId.From(query.Id),
+            DashboardIdentifier.From(query.Id),
             DashboardOwner.From(owner),
 {{~ else ~}}
             query.Id,
@@ -101,7 +101,7 @@ public sealed class GetDashboardHandler(
 {{~ else ~}}
         var dashboard = await dashboards.ReadAsync(
 {{~ if ddd ~}}
-            DashboardId.From(query.Id),
+            DashboardIdentifier.From(query.Id),
             DashboardOwner.From(owner),
 {{~ else ~}}
             query.Id,

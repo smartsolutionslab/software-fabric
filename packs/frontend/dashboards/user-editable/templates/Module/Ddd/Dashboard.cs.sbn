@@ -40,7 +40,7 @@ namespace {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
 /// many widgets it holds and where they lie on its grid are its own rules, checked whenever it is created or rearranged.
 /// Its stream remembers its owner after it is removed: the owner may save its id again, nobody else may.
 /// </summary>
-public sealed class Dashboard : EventSourcedAggregate<DashboardId>
+public sealed class Dashboard : EventSourcedAggregate<DashboardIdentifier>
 {
     public const int MaximumNameLength = 100;
 
@@ -84,7 +84,7 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardId>
     /// breaks the rule a blank one does.
     /// </summary>
     public static Result<Dashboard, DomainError> Create(
-        DashboardId id,
+        DashboardIdentifier id,
         DashboardOwner owner,
         DashboardName? name,
         IReadOnlyList<{{ placed }}> widgets)
@@ -145,7 +145,7 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardId>
     public bool IsRemoved() => removed;
 
     private static DashboardCreated Created(
-        DashboardId id,
+        DashboardIdentifier id,
         DashboardOwner owner,
         DashboardName name,
         IReadOnlyList<{{ placed }}> widgets) =>
@@ -206,7 +206,7 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardId>
         owner = created.Owner;
         name = created.Name;
 {{~ else ~}}
-        Id = DashboardId.From(created.Id);
+        Id = DashboardIdentifier.From(created.Id);
         owner = DashboardOwner.From(created.Owner);
         name = DashboardName.From(created.Name);
 {{~ end ~}}
@@ -261,7 +261,7 @@ namespace {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
 /// One user's arrangement of widgets, saved in their tenant. Only its owner reads, changes or removes it; its name, how
 /// many widgets it holds and where they lie on its grid are its own rules, checked whenever it is created or rearranged.
 /// </summary>
-public sealed class Dashboard : AggregateRoot<DashboardId>
+public sealed class Dashboard : AggregateRoot<DashboardIdentifier>
 {
     public const int MaximumNameLength = 100;
 
@@ -283,7 +283,7 @@ public sealed class Dashboard : AggregateRoot<DashboardId>
     private DashboardName name;
 
     private Dashboard(
-        DashboardId id,
+        DashboardIdentifier id,
         DashboardOwner owner,
         DashboardName name)
         : base(id)
@@ -304,7 +304,7 @@ public sealed class Dashboard : AggregateRoot<DashboardId>
     /// breaks the rule a blank one does.
     /// </summary>
     public static Result<Dashboard, DomainError> Create(
-        DashboardId id,
+        DashboardIdentifier id,
         DashboardOwner owner,
         DashboardName? name,
         IReadOnlyList<DashboardWidget> widgets)

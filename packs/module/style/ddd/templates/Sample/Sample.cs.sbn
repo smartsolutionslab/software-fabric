@@ -8,10 +8,10 @@ namespace {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples;
 /// list and read back. Rename it after the module's first aggregate (<c>Invoice</c>) or delete it with everything named
 /// Sample (AGENTS.md).
 /// </summary>
-public sealed class Sample : AggregateRoot<SampleId>
+public sealed class Sample : AggregateRoot<SampleIdentifier>
 {
     private Sample(
-        SampleId id,
+        SampleIdentifier id,
         SampleName name)
         : base(id) => Name = name;
 
@@ -19,7 +19,7 @@ public sealed class Sample : AggregateRoot<SampleId>
 
     /// <summary>A new sample, raising <see cref="SampleCreated"/>.</summary>
     public static Sample Create(
-        SampleId id,
+        SampleIdentifier id,
         SampleName name)
     {
         {{ not_null "id" }}

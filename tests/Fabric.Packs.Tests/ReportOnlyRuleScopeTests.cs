@@ -13,7 +13,7 @@ public sealed class ReportOnlyRuleScopeTests
         var strict = Repository.Packs.Packs["module.ddd-depth.strict"];
         var reportOnlyStrict = strict with
         {
-            Gates = [.. strict.Gates.Select(gate => gate.File == "templates/AggregatesHaveNoPublicSetters.cs.sbn" ? gate with { EnforcedFrom = "99.0.0" } : gate)],
+            Gates = [.. strict.Gates.Select(gate => gate.File == "templates/AggregatesHaveNoPublicSetters.cs.sbn" ? gate with { EnforcedFrom = "99.0.0" } : gate with { EnforcedFrom = null })],
         };
         reportOnlyStrict.Gates.Count(gate => gate.EnforcedFrom is not null).ShouldBe(1);
         using var project = new GeneratedProject("saas-standard-react", [reportOnlyStrict]);
@@ -21,7 +21,7 @@ public sealed class ReportOnlyRuleScopeTests
         project.Write("src/Modules/Billing/Billing.Domain/Samples/Leaky.cs", """
             namespace Shop.Modules.Billing.Domain.Samples;
 
-            public sealed class Leaky(SampleId id) : Shop.BuildingBlocks.Domain.AggregateRoot<SampleId>(id)
+            public sealed class Leaky(SampleIdentifier id) : Shop.BuildingBlocks.Domain.AggregateRoot<SampleIdentifier>(id)
             {
                 public string Label { get; set; } = string.Empty;
             }

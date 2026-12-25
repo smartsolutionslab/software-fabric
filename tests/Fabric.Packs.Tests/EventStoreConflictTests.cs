@@ -23,13 +23,13 @@ public sealed class EventStoreConflictTests
 
         namespace Shop.Modules.Billing.Domain.Invoices;
 
-        public sealed record InvoiceId(Guid Value) : IAggregateId;
+        public sealed record InvoiceIdentifier(Guid Value) : IAggregateIdentifier;
 
         public sealed record InvoiceIssued(Guid Invoice, decimal Amount) : IDomainEvent;
 
         public sealed record InvoicePaid(Guid Invoice) : IDomainEvent;
 
-        public sealed class Invoice : EventSourcedAggregate<InvoiceId>
+        public sealed class Invoice : EventSourcedAggregate<InvoiceIdentifier>
         {
             private Invoice()
             {
@@ -39,7 +39,7 @@ public sealed class EventStoreConflictTests
 
             public bool IsPaid { get; private set; }
 
-            public static Invoice Issue(InvoiceId id, decimal amount)
+            public static Invoice Issue(InvoiceIdentifier id, decimal amount)
             {
                 Ensure.That(id).IsNotNull();
 
@@ -52,7 +52,7 @@ public sealed class EventStoreConflictTests
 
             private void Apply(InvoiceIssued issued)
             {
-                Id = new InvoiceId(issued.Invoice);
+                Id = new InvoiceIdentifier(issued.Invoice);
                 Amount = issued.Amount;
             }
 
@@ -80,14 +80,14 @@ public sealed class EventStoreConflictTests
             {
                 endpoints.MapPost("/invoices/{id}", async (Guid id, IBillingAggregateStore invoices, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
                 {
-                    await invoices.SaveAsync(Invoice.Issue(new InvoiceId(id), 42m), cancellationToken);
+                    await invoices.SaveAsync(Invoice.Issue(new InvoiceIdentifier(id), 42m), cancellationToken);
                     await unitOfWork.CommitAsync(cancellationToken);
                     return Results.NoContent();
                 }).AllowAnonymous();
                 endpoints.MapPost("/invoices/{id}/pay-twice", async (Guid id, IBillingAggregateStore invoices, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
                 {
-                    var first = (await invoices.LoadAsync<Invoice>(new InvoiceId(id), cancellationToken)).Value;
-                    var second = (await invoices.LoadAsync<Invoice>(new InvoiceId(id), cancellationToken)).Value;
+                    var first = (await invoices.LoadAsync<Invoice>(new InvoiceIdentifier(id), cancellationToken)).Value;
+                    var second = (await invoices.LoadAsync<Invoice>(new InvoiceIdentifier(id), cancellationToken)).Value;
                     first.Pay();
                     await invoices.SaveAsync(first, cancellationToken);
                     await unitOfWork.CommitAsync(cancellationToken);

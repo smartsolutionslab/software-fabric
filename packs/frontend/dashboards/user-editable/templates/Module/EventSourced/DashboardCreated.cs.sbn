@@ -6,7 +6,7 @@ namespace {{ namespace }}.Modules.Dashboards.Domain.Dashboards.Events;
 /// <summary>The owner saved a dashboard under an id that had none, or none since it was removed.</summary>
 {{~ if strict ~}}
 public sealed record DashboardCreated(
-    DashboardId Id,
+    DashboardIdentifier Id,
     DashboardOwner Owner,
     DashboardName Name,
     IReadOnlyList<DashboardWidget> Widgets) : IDomainEvent;
