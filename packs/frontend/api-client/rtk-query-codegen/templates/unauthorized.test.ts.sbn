@@ -142,3 +142,13 @@ test('a late 401 to a token renewed meanwhile is asked again with the new token,
   expect(identity.signIn).not.toHaveBeenCalled();
   expect(host).toHaveBeenCalledTimes(4);
 });
+
+test('a 401 from a base query that does not say what it sent renews the token', async () => {
+  {{ store_access_token "'refused'" }};
+  const { send, query } = asking(refused);
+  identity.renew.mockResolvedValue(true);
+
+  await expect(ask(query)).resolves.toEqual(answered);
+  expect(identity.renew).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledTimes(2);
+});
