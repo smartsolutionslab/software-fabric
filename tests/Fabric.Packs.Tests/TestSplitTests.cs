@@ -594,16 +594,15 @@ public sealed class TestSplitTests : IDisposable
         Needs(jobs, "plan").ShouldBe(["profiles"]);
         Scalar((YamlMappingNode)jobs["plan"], "if").ShouldNotBeNull().ShouldContain("!cancelled()", Case.Sensitive, "a failed profiles job does not skip the plan.");
         var checkout = plan.First(step => Scalar(step, "uses")?.StartsWith("actions/checkout@", StringComparison.Ordinal) == true);
-        Scalar((YamlMappingNode)checkout["with"], "fetch-depth").ShouldBe("0", "the fingerprint is the head's diff against the commit it shares with the base, and of earlier heads too.");
+        Scalar((YamlMappingNode)checkout["with"], "fetch-depth").ShouldBe("0", "the fingerprint is the head's diff against the commit it shares with the base, and of earlier heads too; and the pack record is of an earlier commit of main (#1033).");
         string[] restored = [.. plan.Where(step => Scalar(step, "uses")?.StartsWith("actions/cache/restore@", StringComparison.Ordinal) == true)
             .Select(step => Scalar((YamlMappingNode)step["with"], "restore-keys")!)];
         restored.ShouldBe(["test-times-v2-"], "a cache entry decides nothing that is skipped: only the test times come from the cache.");
         text.ShouldContain("build/diff-fingerprint.sh HEAD^1 HEAD^2");
         text.ShouldNotContain("| sha256sum", Case.Sensitive, "the fingerprint is build/diff-fingerprint.sh's.");
-        text.ShouldContain("build/test-inputs.sh HEAD^1");
+        text.ShouldNotContain("build/test-inputs.sh", Case.Sensitive, "whether the pack record holds is decided by the paths changed since its commit, not by the base's fingerprint (#1033).");
         text.ShouldContain("build/ci-plan.sh");
         text.ShouldContain("--changed");
-        text.ShouldContain("--inputs");
         text.ShouldContain("--fingerprint");
         text.ShouldContain("--passed");
         text.ShouldContain("--draft");
@@ -622,6 +621,12 @@ public sealed class TestSplitTests : IDisposable
         {
             Scalar(plan[lookup], "if").ShouldNotBeNull($"a push to main keeps and selects nothing: {plan[lookup]}").ShouldContain("github.event_name == 'pull_request'");
         }
+
+        // The record is of a commit of main in the base's history, and the plan reads what changed since it (#1033).
+        Scalar(plan[packs], "run").ShouldNotBeNull().ShouldContain("build/test-packs-fetch.sh \"$RUNNER_TEMP/test-packs\" HEAD^1");
+        Scalar(plan[planning], "run")!.ShouldContain("--since \"$RUNNER_TEMP/test-packs/since.txt\"");
+        Text(plan[planning]).ShouldNotContain("--inputs");
+        Environment(plan[planning]).ShouldNotContainKey("INPUTS");
 
         Text(plan[passed]).ShouldContain("github.event.pull_request.number");
         Text(plan[passed]).ShouldContain("HEAD^1");

@@ -1,8 +1,9 @@
 namespace Fabric.Packs.Tests;
 
 /// <summary>
-/// The pack record says which packs each test class used (#987, rule 5); it holds only for the state of the repository
-/// it was recorded from. build/test-inputs.sh prints the fingerprint of everything that can change which packs a class
+/// The pack record says which packs each test class used (#987, rule 5), and its first line which state of the
+/// repository it was recorded from: build/test-packs-fetch.sh uses it only when that is the state of its run's commit
+/// (#1033). build/test-inputs.sh prints that state, the fingerprint of everything that can change which packs a class
 /// uses: every tracked file but documentation, the Markdown files at the root and the option packs, whose changes the
 /// record itself answers. An option pack's manifest (pack.yaml) is in it all the same: it decides which other packs a
 /// selection brings, which the record of an earlier state cannot answer. Each case commits one change in a repository

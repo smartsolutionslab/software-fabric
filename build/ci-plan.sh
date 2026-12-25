@@ -2,7 +2,7 @@
 # What a run of ci.yml owes (#987), worked out once in its plan job so every later job reads the same answer. Prints
 # lines for $GITHUB_OUTPUT on stdout and messages on stderr, like build/complete-profiles.sh:
 #   selection  everything, selected or nothing: the Fabric.Packs.Tests classes the change can alter
-#              (build/test-select.sh, from --changed, --inputs and the pack record). A selection without test times
+#              (build/test-select.sh, from --changed, --since and the pack record). A selection without test times
 #              cannot be split, and becomes everything.
 #   reason     why, in one line.
 #   selected   the selected classes, one per line; empty unless selection is selected.
@@ -19,8 +19,8 @@
 #   kept-run   that run, the first such line's, when kept.
 # --passed names build/ci-passed.sh's answer: a line "<digest> <run url>" per earlier run of this diff that passed,
 # newest first. --fingerprint is build/diff-fingerprint.sh's, of the pull request's own diff. --affected is the
-# profiles job's list of affected profiles, as text; --repository, --changed and --inputs are build/test-select.sh's.
-# Usage: build/ci-plan.sh [--repository <dir>] [--changed <file>] [--inputs <sha256>] [--fingerprint <sha256>]
+# profiles job's list of affected profiles, as text; --repository, --changed and --since are build/test-select.sh's.
+# Usage: build/ci-plan.sh [--repository <dir>] [--changed <file>] [--since <file>] [--fingerprint <sha256>]
 #                         [--affected <json>] [--draft] [--passed <file>] <history> <pack record> <build/test-shards.txt>
 set -euo pipefail
 export LC_ALL=C
@@ -33,7 +33,7 @@ draft=""
 passed=""
 while [ "$#" -gt 3 ]; do
   case "$1" in
-    --repository | --changed | --inputs) selecting+=("$1" "$2"); shift 2 ;;
+    --repository | --changed | --since) selecting+=("$1" "$2"); shift 2 ;;
     --fingerprint) fingerprint="$2"; shift 2 ;;
     --affected) affected="$2"; shift 2 ;;
     --passed) passed="$2"; shift 2 ;;
@@ -42,7 +42,7 @@ while [ "$#" -gt 3 ]; do
   esac
 done
 if [ "$#" -ne 3 ]; then
-  echo "Usage: build/ci-plan.sh [--repository <dir>] [--changed <file>] [--inputs <sha256>] [--fingerprint <sha256>] [--affected <json>] [--draft] [--passed <file>] <history> <pack record> <build/test-shards.txt>" >&2
+  echo "Usage: build/ci-plan.sh [--repository <dir>] [--changed <file>] [--since <file>] [--fingerprint <sha256>] [--affected <json>] [--draft] [--passed <file>] <history> <pack record> <build/test-shards.txt>" >&2
   exit 2
 fi
 history="$1"

@@ -138,3 +138,23 @@ the tiers are decided there, never by a pull request's selective run.
 `docs/` (`OwnBoardTests`, `ProfileCiTests` and a few others do) after a
 change to documentation alone, is found by the run on `main` after the
 merge, not on the pull request.
+
+## Amendment (2026-12-23, #1033)
+
+The owner's decision on which pack record counts as "of another state of the
+repository" in the amendment of 2026-12-10; the rest of it stands.
+
+**A pack record of an older commit of `main` is used while nothing since can
+have changed it.** The record is that of the newest commit of `main` in the
+history of the pull request's base that has one, among the last 20 completed
+runs on `main`; when it is rejected, no older one is tried. It holds for the base when
+every path changed between the two is documentation, a file of an option's
+pack other than its manifest (`pack.yaml`), or a test class's file. The
+classes a change to such a test class's file would run (the class, the
+classes that name it and the classes that read the test sources or the test
+assembly) count as unknown to the record, and run with any changed pack.
+Any other path, and a record that cannot be shown to hold, runs every class
+for a changed pack.
+
+The commit is the one GitHub's record names for the run, and the paths are
+read from git; what the artifact says of itself can only reject it.
