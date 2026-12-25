@@ -1,0 +1,42 @@
+using System.Reflection;
+using Microsoft.AspNetCore.OpenApi;
+using Microsoft.OpenApi;
+
+namespace Microsoft.Extensions.DependencyInjection;
+
+public static class OpenApiValueObjects
+{
+    extension(OpenApiOptions options)
+    {
+        /// <summary>
+        /// Describes a route or query parameter that is a value object as the type behind its <c>Value</c>, an identifier
+        /// as a uuid, where the OpenAPI generator would call any type it parses a string; the frontend's generated client
+        /// is the same as for the plain value.
+        /// </summary>
+        public OpenApiOptions DescribeValueObjects()
+        {
+            {{ not_null "options" }}
+
+            return options.AddOperationTransformer(async (operation, context, cancellationToken) =>
+            {
+                foreach (var description in context.Description.ParameterDescriptions)
+                {
+                    if (Backing(description.Type) is not { } backing) continue;
+
+                    var schema = await context.GetOrCreateSchemaAsync(backing, cancellationToken: cancellationToken);
+                    foreach (var parameter in (operation.Parameters ?? []).OfType<OpenApiParameter>().Where(parameter => parameter.Name == description.Name))
+                    {
+                        parameter.Schema = schema;
+                    }
+                }
+            });
+        }
+    }
+
+    /// <summary>The type of the <c>Value</c> of a type that parses itself; null for any other type.</summary>
+    private static Type? Backing(Type? type)
+    {
+        var parses = type?.GetMethods(BindingFlags.Public | BindingFlags.Static).Any(method => method.Name == "TryParse") ?? false;
+        return parses ? type?.GetProperty("Value", BindingFlags.Public | BindingFlags.Instance)?.PropertyType : null;
+    }
+}

@@ -16,13 +16,18 @@ internal sealed class RunningHost(Process process, Uri address) : IDisposable
     /// A POST as soon as the host listens, for a host outside Development, which maps no /alive to wait for; a host that
     /// exits fails it with the connection's error.
     /// </summary>
-    public async Task<HttpResponseMessage> PostOnceListeningAsync(string path)
+    public Task<HttpResponseMessage> PostOnceListeningAsync(string path) =>
+        SendOnceListeningAsync(() => new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative)));
+
+    /// <summary>Any request as soon as the host listens, made anew for every attempt; as <see cref="PostOnceListeningAsync"/>.</summary>
+    public async Task<HttpResponseMessage> SendOnceListeningAsync(Func<HttpRequestMessage> request)
     {
         for (var attempt = 0; attempt < 60; attempt++)
         {
             try
             {
-                return await client.PostAsync(new Uri(path, UriKind.Relative), null);
+                using var message = request();
+                return await client.SendAsync(message);
             }
             catch (HttpRequestException) when (!process.HasExited)
             {

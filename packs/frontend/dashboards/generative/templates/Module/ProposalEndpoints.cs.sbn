@@ -1,7 +1,12 @@
+{{~ strict = object.has_key(module.values, "module.ddd-depth") && module.values["module.ddd-depth"] == "strict" ~}}
+{{~ key = strict ? "WidgetKey" : "string" ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
 using {{ namespace }}.BuildingBlocks.Api;
 using {{ namespace }}.BuildingBlocks.Messaging;
 using {{ namespace }}.Modules.Dashboards.Application.Queries.ProposeWidget;
+{{~ if strict ~}}
+using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
+{{~ end ~}}
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -20,13 +25,13 @@ public sealed class ProposalEndpoints : IEndpoint
 
         endpoints.MapGet(
             "/widget-proposals",
-            async (string source, string visual, string? replaces, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+            async ({{ if strict }}WidgetSource{{ else }}string{{ end }} source, {{ if strict }}WidgetVisual{{ else }}string{{ end }} visual, {{ key }}? replaces, IDispatcher dispatcher, CancellationToken cancellationToken) =>
 {{~ if option ~}}
                 (await dispatcher.QueryAsync(
                 new ProposeWidget(
                     source,
                     visual,
-                    replaces is null ? Option<string>.None : Option<string>.Some(replaces)),
+                    replaces is null ? Option<{{ key }}>.None : Option<{{ key }}>.Some(replaces)),
                 cancellationToken)).ToHttpResult())
 {{~ else ~}}
             (await dispatcher.QueryAsync(

@@ -54,4 +54,12 @@ public class SampleNameTests
         {{ `SampleName.TryFrom(new string(
             'a',
             SampleName.MaxLength + 1), out _)` | should_be_false }};
+
+    {{ test_attribute }}
+    public void A_name_parses_itself_by_the_same_rules()
+    {
+        {{ `SampleName.TryParse("Ada", null, out var name)` | should_be_true }};
+        {{ `name` | should_be `SampleName.From("Ada")` }};
+        {{ `SampleName.TryParse("   ", null, out _)` | should_be_false }};
+    }
 }
