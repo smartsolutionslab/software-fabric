@@ -166,8 +166,13 @@ public static class Upgrader
 
         foreach (var module in regeneration.Modules)
         {
-            if (Read(directory).Choices.Modules.ContainsKey(module.Name))
+            if (Read(directory).Choices.Modules.TryGetValue(module.Name, out var brought))
             {
+                if (ChangeBrought(old, record, directory, module.Name, brought) is { } changeError)
+                {
+                    return (null, changeError);
+                }
+
                 continue;
             }
 
@@ -212,6 +217,32 @@ public static class Upgrader
         }
 
         return (directory, null);
+    }
+
+    /// <summary>
+    /// Has the old fabric change a module its packs brought to the choices the project records, in the one
+    /// <c>fabric change --module</c> that leads there (ADR-0016 C4). Only a fabric that lets such a module change records
+    /// other choices for it than its packs' own.
+    /// </summary>
+    private static string? ChangeBrought(
+        OldGenerator old,
+        FabricRecord record,
+        string directory,
+        string module,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> brought)
+    {
+        List<string> assignments = [.. PackModules.ChangedSince(brought, record.Choices.Modules[module])
+            .SelectMany(entry => (string[])["--set", $"{entry.Key}={string.Join(',', entry.Value)}"])];
+        if (assignments.Count == 0)
+        {
+            return null;
+        }
+
+        GitRepository.CommitScratch(directory);
+        var changed = old.Run(Path.GetDirectoryName(directory)!, ["change", "--project", directory, "--module", module, .. assignments]);
+        return changed.ExitCode == 0
+            ? null
+            : $"fabric {record.Generator} could not regenerate {FabricFile.FileName}: {changed.Printed}";
     }
 
     private static FabricRecord Read(string directory)

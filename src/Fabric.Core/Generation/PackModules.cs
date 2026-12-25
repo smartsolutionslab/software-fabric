@@ -32,10 +32,13 @@ internal static class PackModules
     }
 
     /// <summary>Every declared module with its resolved values, in name order, or the errors naming the packs.</summary>
+    /// <param name="recorded">The modules a regenerated project records: one a pack brings keeps the choices the catalog's
+    /// transitions led it to from the pack's (ADR-0016 C4). <c>null</c> for a new project.</param>
     public static (OrderedDictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string>>> Modules, List<string> Errors) Resolve(
         CatalogModel catalog,
         IEnumerable<PackManifest> selected,
-        ProjectChoices choices)
+        ProjectChoices choices,
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string>>>? recorded)
     {
         Dictionary<string, (List<string> Packs, OrderedDictionary<string, (string Pack, IReadOnlyList<string> Options)> Pins)> declared =
             new(StringComparer.Ordinal);
@@ -73,6 +76,13 @@ internal static class PackModules
         {
             var pinned = pins.ToDictionary(pin => pin.Key, pin => pin.Value.Options, StringComparer.Ordinal);
             var resolution = ChoiceResolver.ResolveModule(catalog, choices, pinned);
+            if (resolution.Values is { } brought
+                && recorded?.GetValueOrDefault(module) is { } own
+                && ChangedSince(brought, own).Any())
+            {
+                resolution = Changed(catalog, choices, pinned, brought, own);
+            }
+
             if (resolution.Values is { } values)
             {
                 modules.Add(module, values);
@@ -84,6 +94,53 @@ internal static class PackModules
         }
 
         return (modules, errors);
+    }
+
+    /// <summary>
+    /// The recorded choices of a module a pack brings that are not what the pack brings it with: what
+    /// <c>fabric change --module</c> changed, or set where the pack's choices left a dimension inactive. A dimension the
+    /// catalog added since is not recorded, and is none of them.
+    /// </summary>
+    public static IEnumerable<KeyValuePair<string, IReadOnlyList<string>>> ChangedSince(
+        IReadOnlyDictionary<string, IReadOnlyList<string>> brought,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> recorded) =>
+        recorded.Where(entry => !brought.TryGetValue(entry.Key, out var value) || !value.SequenceEqual(entry.Value, StringComparer.Ordinal));
+
+    /// <summary>
+    /// The module with its recorded choices, and the pack's for what it does not record; or an error per recorded choice
+    /// no listed transition leads to from the pack's.
+    /// </summary>
+    private static ModuleResolution Changed(
+        CatalogModel catalog,
+        ProjectChoices choices,
+        Dictionary<string, IReadOnlyList<string>> pinned,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> brought,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> recorded)
+    {
+        List<string> errors = [];
+        foreach (var (dimension, options) in ChangedSince(brought, recorded).Where(entry => brought.ContainsKey(entry.Key)))
+        {
+            var (from, to) = (string.Join(',', brought[dimension]), string.Join(',', options));
+            if (!catalog.Dimensions[dimension].Leads(from, to))
+            {
+                errors.Add(
+                    $"records {dimension}={to}, but the pack brings it with {dimension}={from}, and the catalog lists no " +
+                    $"transition from {from} to {to} (ADR-0016 C4), so it cannot be regenerated.");
+            }
+        }
+
+        if (errors.Count > 0)
+        {
+            return new ModuleResolution(null, errors);
+        }
+
+        Dictionary<string, IReadOnlyList<string>> own = new(pinned, StringComparer.Ordinal);
+        foreach (var (dimension, options) in recorded)
+        {
+            own[dimension] = options;
+        }
+
+        return ChoiceResolver.ResolveModule(catalog, choices, own);
     }
 
     /// <summary>A multi-select dimension's options are a set; any other pin must match exactly, so a bad list is not hidden.</summary>
