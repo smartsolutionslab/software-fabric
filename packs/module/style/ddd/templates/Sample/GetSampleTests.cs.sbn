@@ -24,7 +24,7 @@ public class GetSampleTests
             {{ test_cancellation_token }});
 
         var sample = await new GetSampleHandler(store).HandleAsync(
-            new GetSample(SampleId.From({{ created }})),
+            new GetSample(SampleIdentifier.From({{ created }})),
             {{ test_cancellation_token }});
 
         {{ (found + ".Id") | should_be created }};
@@ -37,7 +37,7 @@ public class GetSampleTests
         var handler = new GetSampleHandler(new InMemorySampleStore());
 
         var unknown = await handler.HandleAsync(
-            new GetSample(SampleId.New()),
+            new GetSample(SampleIdentifier.New()),
             {{ test_cancellation_token }});
 
         {{ (unknown + ".Code") | should_be ('"' + module.name + '.sample-not-found"') }};

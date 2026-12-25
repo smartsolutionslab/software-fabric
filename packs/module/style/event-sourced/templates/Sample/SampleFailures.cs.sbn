@@ -5,5 +5,5 @@ namespace {{ namespace }}.Modules.{{ module.namespace }}.Application;
 /// <summary>Everything the sample's use cases refuse, each with its own code.</summary>
 public static class SampleFailures
 {
-    public static ApiError NotFound(SampleId id) => new SampleNotFound(id.Value);
+    public static ApiError NotFound(SampleIdentifier id) => new SampleNotFound(id.Value);
 }

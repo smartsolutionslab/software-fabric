@@ -15,7 +15,7 @@ public sealed class ChangeModuleCommandTests : IDisposable
 
     private const string OldRule = "tests/Architecture.Tests/Rules/OrdersHasOneModel.cs";
 
-    private const string NewSample = "src/Modules/Orders/Orders.Domain/Samples/SampleId.cs";
+    private const string NewSample = "src/Modules/Orders/Orders.Domain/Samples/SampleIdentifier.cs";
 
     private static readonly string[] ToStrictDdd = ["--set", "module.style=ddd", "--set", "module.ddd-depth=strict", "--set", "module.cqrs=logical"];
 

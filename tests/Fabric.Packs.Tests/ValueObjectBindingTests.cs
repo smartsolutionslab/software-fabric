@@ -32,14 +32,14 @@ public sealed class ValueObjectBindingTests
         namespace Shop.Modules.Billing.Api.Endpoints;
 
         public sealed record RenameSampleRequest(
-            SampleId Sample,
+            SampleIdentifier Sample,
             SampleName Name);
 
         public sealed class ProbeEndpoints : IEndpoint
         {
             public void Map(IEndpointRouteBuilder endpoints)
             {
-                endpoints.MapGet("/probes/{id}", (SampleId id, SampleName? name) => $"{id.Value} {name?.Value}").AllowAnonymous();
+                endpoints.MapGet("/probes/{id}", (SampleIdentifier id, SampleName? name) => $"{id.Value} {name?.Value}").AllowAnonymous();
                 endpoints.MapPost("/probes", (RenameSampleRequest request) => request).AllowAnonymous();
                 endpoints.MapGet(
                     "/probes",
@@ -60,11 +60,11 @@ public sealed class ValueObjectBindingTests
         var files = WithBilling(profile, overrides);
 
         files.Keys.ShouldContain("src/Kernel/ValueParsing.cs");
-        files[Domain + "SampleId.cs"].ShouldContain("ValueParsing.TryParse<Guid, SampleId>(value, provider, TryFrom, out result);");
+        files[Domain + "SampleIdentifier.cs"].ShouldContain("ValueParsing.TryParse<Guid, SampleIdentifier>(value, provider, TryFrom, out result);");
         files[Domain + "SampleName.cs"].ShouldContain("ValueParsing.TryParse<string, SampleName>(value, provider, TryFrom, out result);");
-        files[Application + "Queries/GetSample/GetSample.cs"].ShouldContain("public sealed record GetSample(SampleId Id)");
+        files[Application + "Queries/GetSample/GetSample.cs"].ShouldContain("public sealed record GetSample(SampleIdentifier Id)");
         files[Endpoints].ShouldContain("\"/samples/{id}\"");
-        files[Endpoints].ShouldContain("async (SampleId id, IDispatcher dispatcher, CancellationToken cancellationToken) =>");
+        files[Endpoints].ShouldContain("async (SampleIdentifier id, IDispatcher dispatcher, CancellationToken cancellationToken) =>");
         files["tests/Integration.Tests/BillingSamplesTests.cs"].ShouldContain("An_id_that_is_malformed_or_empty_is_refused_before_the_endpoint_runs");
     }
 

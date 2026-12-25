@@ -40,7 +40,7 @@ public sealed class SampleEndpoints : IEndpoint
                 cancellationToken)).ToHttpResult());
         endpoints.MapGet(
             "/samples/{id}",
-            async (SampleId id, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+            async (SampleIdentifier id, IDispatcher dispatcher, CancellationToken cancellationToken) =>
                 (await dispatcher.QueryAsync(new GetSample(id), cancellationToken)).ToHttpResult());
     }
 

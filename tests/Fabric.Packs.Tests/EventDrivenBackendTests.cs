@@ -46,7 +46,7 @@ public sealed class EventDrivenBackendTests
 
         namespace Shop.Modules.Billing.Domain.Invoices;
 
-        public sealed record InvoiceId(Guid Value) : IAggregateId;
+        public sealed record InvoiceIdentifier(Guid Value) : IAggregateIdentifier;
 
         public sealed record InvoiceIssued(
             Guid Invoice,
@@ -54,7 +54,7 @@ public sealed class EventDrivenBackendTests
 
         public sealed record InvoicePaid(Guid Invoice) : IDomainEvent;
 
-        public sealed class Invoice : EventSourcedAggregate<InvoiceId>
+        public sealed class Invoice : EventSourcedAggregate<InvoiceIdentifier>
         {
             private Invoice()
             {
@@ -65,7 +65,7 @@ public sealed class EventDrivenBackendTests
             public bool IsPaid { get; private set; }
 
             public static Invoice Issue(
-                InvoiceId id,
+                InvoiceIdentifier id,
                 decimal amount)
             {
                 Ensure.That(id).IsNotNull();
@@ -79,7 +79,7 @@ public sealed class EventDrivenBackendTests
 
             private void Apply(InvoiceIssued issued)
             {
-                Id = new InvoiceId(issued.Invoice);
+                Id = new InvoiceIdentifier(issued.Invoice);
                 Amount = issued.Amount;
             }
 
@@ -143,7 +143,7 @@ public sealed class EventDrivenBackendTests
             {
                 var cancellationToken = TestContext.Current.CancellationToken;
                 await using var provider = Provider();
-                var id = new InvoiceId(Guid.CreateVersion7());
+                var id = new InvoiceIdentifier(Guid.CreateVersion7());
 
                 await using (var scope = provider.CreateAsyncScope())
                 {
@@ -174,7 +174,7 @@ public sealed class EventDrivenBackendTests
             {
                 var cancellationToken = TestContext.Current.CancellationToken;
                 await using var provider = Provider();
-                var id = new InvoiceId(Guid.CreateVersion7());
+                var id = new InvoiceIdentifier(Guid.CreateVersion7());
 
                 await using (var scope = provider.CreateAsyncScope())
                 {
@@ -210,7 +210,7 @@ public sealed class EventDrivenBackendTests
                 await using var scope = provider.CreateAsyncScope();
 
                 var loaded = await scope.ServiceProvider.GetRequiredService<IBillingAggregateStore>()
-                    .LoadAsync<Invoice>(new InvoiceId(Guid.CreateVersion7()), TestContext.Current.CancellationToken);
+                    .LoadAsync<Invoice>(new InvoiceIdentifier(Guid.CreateVersion7()), TestContext.Current.CancellationToken);
 
                 loaded.HasValue.ShouldBeFalse();
             }
@@ -220,7 +220,7 @@ public sealed class EventDrivenBackendTests
             {
                 var cancellationToken = TestContext.Current.CancellationToken;
                 await using var provider = Provider();
-                var id = new InvoiceId(Guid.CreateVersion7());
+                var id = new InvoiceIdentifier(Guid.CreateVersion7());
 
                 await using (var scope = provider.CreateAsyncScope())
                 {

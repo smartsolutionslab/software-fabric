@@ -13,7 +13,7 @@ public interface ISampleStore
 
     /// <summary>The sample as it is stored, for a query: nothing that changes it is saved.</summary>
     Task<{{ if option }}Option<Sample>{{ else }}Sample?{{ end }}> FindAsync(
-        SampleId id,
+        SampleIdentifier id,
         CancellationToken cancellationToken);
 
     /// <summary>One page of the samples, by name.</summary>

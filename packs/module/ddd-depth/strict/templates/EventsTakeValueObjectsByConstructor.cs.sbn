@@ -320,7 +320,7 @@ public sealed class {{ module.namespace }}EventsTakeValueObjectsByConstructor : 
         /// </summary>
         private void Reach(Type type)
         {
-            // A value object is stored as its backing value: what its type arguments name (TypedId<Invoice>) is never read.
+            // A value object is stored as its backing value: what its type arguments name (TypedIdentifier<Invoice>) is never read.
             if (IsValueObject(type) || type.IsEnum) return;
 
             var first = First(type);

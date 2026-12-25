@@ -39,7 +39,7 @@ public sealed class ConversionMappingsTests
         {
             extension(Guid id)
             {
-                public SampleId ToSampleId() => SampleId.From(id);
+                public SampleIdentifier ToSampleIdentifier() => SampleIdentifier.From(id);
             }
         }
 
@@ -49,7 +49,7 @@ public sealed class ConversionMappingsTests
                 endpoints.MapPost(
                     "/samples/imported/{id:guid}",
                     (Guid id, ImportSampleRequest request) =>
-                        $"{id.ToSampleId().Value}: {request.ToCreateSample().Name.Value}").RequireAuthorization();
+                        $"{id.ToSampleIdentifier().Value}: {request.ToCreateSample().Name.Value}").RequireAuthorization();
         }
 
         public sealed class InlineSampleEndpoints : IEndpoint
@@ -88,7 +88,7 @@ public sealed class ConversionMappingsTests
             public void Map(IEndpointRouteBuilder endpoints) =>
                 endpoints.MapGet(
                     "/samples/ids/{id:guid}",
-                    (Guid id) => SampleId.From(id).Value).RequireAuthorization();
+                    (Guid id) => SampleIdentifier.From(id).Value).RequireAuthorization();
         }
         """;
 
@@ -399,7 +399,7 @@ public sealed class ConversionMappingsTests
                 public void Map(IEndpointRouteBuilder endpoints) =>
                     endpoints.MapGet(
                         "/probes/inner/{id:guid}",
-                        (Guid id) => SampleId.From(id).Value).RequireAuthorization();
+                        (Guid id) => SampleIdentifier.From(id).Value).RequireAuthorization();
             }
         }
 
@@ -419,7 +419,7 @@ public sealed class ConversionMappingsTests
             public static void Map(IEndpointRouteBuilder endpoints) =>
                 endpoints.MapGet(
                     "/probes/static/{id:guid}",
-                    (Guid id) => SampleId.From(id).Value).RequireAuthorization();
+                    (Guid id) => SampleIdentifier.From(id).Value).RequireAuthorization();
         }
 
         public sealed class LocalFunctionSampleEndpoints : IEndpoint
@@ -625,7 +625,7 @@ public sealed class ConversionMappingsTests
         const string Endpoints = "src/Modules/Dashboards/Dashboards.Api/Endpoints/";
 
         files[Endpoints + "SaveDashboardRequestMappings.cs"].ShouldContain("extension(SaveDashboardRequest request)");
-        files[Endpoints + "SaveDashboardRequestMappings.cs"].ShouldContain("public SaveDashboard ToSaveDashboard(DashboardId id)");
+        files[Endpoints + "SaveDashboardRequestMappings.cs"].ShouldContain("public SaveDashboard ToSaveDashboard(DashboardIdentifier id)");
         files.Keys.ShouldNotContain(Endpoints + "DashboardRouteMappings.cs");
         files[Endpoints + "SaveDashboardRequest.cs"].ShouldNotContain("From(");
         files[Endpoints + "DashboardEndpoints.cs"].ShouldContain("request.ToSaveDashboard(id)");
@@ -768,9 +768,9 @@ public sealed class ConversionMappingsTests
         [
             "Api.Routes+NestedSampleEndpoints calls SampleName.From;",
             "Api.ExpressionSampleEndpoints calls SampleName.From;",
-            "Api.OuterSampleEndpoints+InnerSampleEndpoints calls SampleId.From;",
+            "Api.OuterSampleEndpoints+InnerSampleEndpoints calls SampleIdentifier.From;",
             "Api.DerivedSampleEndpoints calls SampleName.From;",
-            "Api.StaticSampleRoutes calls SampleId.From;",
+            "Api.StaticSampleRoutes calls SampleIdentifier.From;",
             "Api.LocalFunctionSampleEndpoints calls SampleName.From;",
             "Api.MethodGroupSampleEndpoints calls SampleName.From;",
             "Api.ClosureSampleEndpoints calls SampleName.From;",
@@ -798,7 +798,7 @@ public sealed class ConversionMappingsTests
         output.ShouldContain("Shop.Modules.Billing.Api.Endpoints.InlineSampleEndpoints calls SampleName.From;", customMessage: output);
         output.ShouldContain("Shop.Modules.Billing.Api.Endpoints.TryingSampleEndpoints calls SampleName.TryFrom;", customMessage: output);
         output.ShouldContain("Shop.Modules.Billing.Api.Endpoints.ConvertingSampleRequest calls SampleName.From;", customMessage: output);
-        output.ShouldContain("Shop.Modules.Billing.Api.LooseSampleEndpoints calls SampleId.From;", customMessage: output);
+        output.ShouldContain("Shop.Modules.Billing.Api.LooseSampleEndpoints calls SampleIdentifier.From;", customMessage: output);
         output.ShouldContain("Shop.Modules.Billing.Application.Consumers.SampleRetitledConsumer calls SampleName.From;", customMessage: output);
         output.ShouldNotContain("Mappings calls", customMessage: output);
         output.ShouldNotContain("MappedSampleEndpoints calls", customMessage: output);

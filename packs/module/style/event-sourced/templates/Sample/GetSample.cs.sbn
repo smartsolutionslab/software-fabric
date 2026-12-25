@@ -6,4 +6,4 @@ using {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples;
 namespace {{ namespace }}.Modules.{{ module.namespace }}.Application.Queries.GetSample;
 
 /// <summary>One sample by its id.</summary>
-public sealed record GetSample(SampleId Id) : IQuery<Result<{{ module.namespace }}SampleDto{{ api_error }}>>;
+public sealed record GetSample(SampleIdentifier Id) : IQuery<Result<{{ module.namespace }}SampleDto{{ api_error }}>>;

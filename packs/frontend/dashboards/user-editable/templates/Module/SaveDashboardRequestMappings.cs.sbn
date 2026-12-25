@@ -13,7 +13,7 @@ public static class SaveDashboardRequestMappings
         /// missing name, widget or widget's field is passed on as none, for the dashboard or the use case to refuse
         /// with its own code, and so is a missing list of widgets.
         /// </summary>
-        public SaveDashboard ToSaveDashboard(DashboardId id)
+        public SaveDashboard ToSaveDashboard(DashboardIdentifier id)
         {
             {{ not_null "request" }}
 

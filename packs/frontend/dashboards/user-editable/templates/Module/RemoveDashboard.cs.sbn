@@ -12,5 +12,5 @@ using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
 
 namespace {{ namespace }}.Modules.Dashboards.Application.Commands.RemoveDashboard;
 
-public sealed record RemoveDashboard(DashboardId Id) : ICommand<Result<Unit{{ api_error }}>>;
+public sealed record RemoveDashboard(DashboardIdentifier Id) : ICommand<Result<Unit{{ api_error }}>>;
 {{ end ~}}

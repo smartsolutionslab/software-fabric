@@ -17,7 +17,7 @@ public sealed class CreateSampleHandler(
     {
         {{ not_null "command" }}
 
-        var sample = Sample.Create(SampleId.New(), command.Name);
+        var sample = Sample.Create(SampleIdentifier.New(), command.Name);
         samples.Add(sample);
         await unitOfWork.CommitAsync(cancellationToken);
         return {{ if union }}sample.Id.Value{{ else if typed }}Success(sample.Id.Value){{ else }}Result<Guid, ApiError>.Success(sample.Id.Value){{ end }};

@@ -10,4 +10,4 @@ using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
 
 namespace {{ namespace }}.Modules.Dashboards.Application.Queries.GetDashboard;
 
-public sealed record GetDashboard({{ if ddd }}DashboardId{{ else }}Guid{{ end }} Id) : IQuery<Result<DashboardDto{{ api_error }}>>;
+public sealed record GetDashboard({{ if ddd }}DashboardIdentifier{{ else }}Guid{{ end }} Id) : IQuery<Result<DashboardDto{{ api_error }}>>;

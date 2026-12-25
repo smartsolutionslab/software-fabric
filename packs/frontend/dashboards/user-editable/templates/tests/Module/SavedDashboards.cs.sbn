@@ -38,7 +38,7 @@ internal static class SavedDashboards
         var id = Guid.CreateVersion7();
         var placements = DashboardMother.Charts(widgets);
         var saved = await module.SendAsync(
-            new SaveDashboardRequest(name, placements).ToSaveDashboard(DashboardId.From(id)),
+            new SaveDashboardRequest(name, placements).ToSaveDashboard(DashboardIdentifier.From(id)),
             cancellationToken);
         return {{ if union }}{{ "saved.Value" | should_be_of_type "Guid" }}{{ else }}saved.Value{{ end }};
     }

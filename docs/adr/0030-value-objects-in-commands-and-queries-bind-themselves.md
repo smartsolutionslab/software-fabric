@@ -21,7 +21,7 @@ agent's tool whose request holds one was refused at every call, because its fact
   the wire contract and what the OpenAPI document describes.
 - **D2. A value object binds itself.** Each identifier and value object declares
   `public static bool TryParse(string? value, IFormatProvider? provider, out T result)`, one line that delegates to a
-  Kernel helper over the type's own `TryFrom`. An endpoint takes `InvoiceId id`; a malformed value, or one the factory
+  Kernel helper over the type's own `TryFrom`. An endpoint takes `InvoiceIdentifier id`; a malformed value, or one the factory
   refuses, answers 400 `invalid-argument` without any code in the endpoint. Minimal APIs look for a public static
   `TryParse` on the type itself and do not find an interface's default, so the line stays on each type.
 - **D3. One JSON converter for every `IValueObject<T>`,** in the Kernel. The host's JSON options, the event store and
@@ -35,8 +35,8 @@ agent's tool whose request holds one was refused at every call, because its fact
 
 - **`ValueParsing.TryParse<TValue, TResult>`** (`src/Kernel`, with its delegate `TryFrom<TValue, TResult>`) parses the
   backing value (any `IParsable<TValue>`) and hands it to `TryFrom`. Every project gets it, at light depth too: the
-  ddd and event-sourced samples' `SampleId` and `SampleName` declare `TryFrom` and `TryParse` at both depths, and so
-  does the dashboards module's `DashboardId`. A CRUD module has no value objects and keeps `Guid id` with its `:guid`
+  ddd and event-sourced samples' `SampleIdentifier` and `SampleName` declare `TryFrom` and `TryParse` at both depths, and so
+  does the dashboards module's `DashboardIdentifier`. A CRUD module has no value objects and keeps `Guid id` with its `:guid`
   route constraint.
 - **What changes for a caller.** The route constraint `:guid` goes where an identifier binds, so a malformed id answers
   400 where no route used to match (404), and the empty Guid answers 400 where the sample's handler answered 404 and
@@ -65,9 +65,9 @@ agent's tool whose request holds one was refused at every call, because its fact
   rule of its own so that queries alone are report-only until 0.15.0 (ADR-0021) and aggregates, commands and events
   stay enforced. It walks from every `IQuery<TResult>` with the same walk. `Page` and `PageSize` are the Kernel's types,
   not primitives.
-- **What fabric generates meets it:** `GetSample(SampleId Id)`; `AskTheModel(Question Question)` in a strict module with
+- **What fabric generates meets it:** `GetSample(SampleIdentifier Id)`; `AskTheModel(Question Question)` in a strict module with
   a model; and in a strict dashboards module `GetDashboard`, `DescribeWidget`, `RunWidget` and `ProposeWidget`, over
-  `DashboardId`, `WidgetSource`, `WidgetVisual` and `WidgetKey`. At light depth only the queries behind a bound
+  `DashboardIdentifier`, `WidgetSource`, `WidgetVisual` and `WidgetKey`. At light depth only the queries behind a bound
   identifier change (`GetSample`, `GetDashboard`).
 - **Tests.** The base's integration test of the sample asks for a malformed, an empty and an unknown id. A token without
   a person is refused by authorization with `<module>.identity-incomplete` before anything binds (#928), a malformed id

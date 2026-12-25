@@ -8,31 +8,31 @@ using {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples;
 
 namespace {{ namespace }}.Modules.{{ module.namespace }}.Tests.Samples;
 
-public class SampleIdTests
+public class SampleIdentifierTests
 {
     {{ test_attribute }}
     public void A_new_identifier_is_a_version_7_guid() =>
-        {{ `SampleId.New().Value.Version` | should_be `7` }};
+        {{ `SampleIdentifier.New().Value.Version` | should_be `7` }};
 
     {{ test_attribute }}
     public void An_identifier_comes_back_from_its_value()
     {
-        var identifier = SampleId.New();
+        var identifier = SampleIdentifier.New();
 
-        {{ `SampleId.From(identifier.Value)` | should_be `identifier` }};
+        {{ `SampleIdentifier.From(identifier.Value)` | should_be `identifier` }};
         {{ `identifier.ToString()` | should_be `identifier.Value.ToString()` }};
     }
 
     {{ test_attribute }}
     public void An_empty_guid_is_not_an_identifier() =>
-        {{ should_throw (guard_exception "ArgumentException") `() => SampleId.From(Guid.Empty)` }};
+        {{ should_throw (guard_exception "ArgumentException") `() => SampleIdentifier.From(Guid.Empty)` }};
 
     {{ test_attribute }}
     public void A_callers_text_of_a_guid_becomes_an_identifier()
     {
-        var identifier = SampleId.New();
+        var identifier = SampleIdentifier.New();
 
-        {{ `SampleId.TryParse(identifier.ToString(), null, out var parsed)` | should_be_true }};
+        {{ `SampleIdentifier.TryParse(identifier.ToString(), null, out var parsed)` | should_be_true }};
         {{ `parsed` | should_be `identifier` }};
     }
 
@@ -42,7 +42,7 @@ public class SampleIdTests
     {{ test_case_attribute `"00000000-0000-0000-0000-000000000000"` }}
     public void A_callers_malformed_or_empty_guid_is_no_identifier_and_no_exception(string? value)
     {
-        {{ `SampleId.TryParse(value, null, out var parsed)` | should_be_false }};
+        {{ `SampleIdentifier.TryParse(value, null, out var parsed)` | should_be_false }};
         {{ `parsed` | should_be_null }};
     }
 }

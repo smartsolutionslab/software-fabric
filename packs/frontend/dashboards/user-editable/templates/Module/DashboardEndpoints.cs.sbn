@@ -66,15 +66,15 @@ public sealed class DashboardEndpoints : IEndpoint
             "/",
             async (Page page, PageSize pageSize, IDispatcher dispatcher, CancellationToken cancellationToken) =>
                 (await dispatcher.QueryAsync(new ListDashboards(page, pageSize), cancellationToken)).ToHttpResult());
-        endpoints.MapGet("/{id}", async (DashboardId id, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+        endpoints.MapGet("/{id}", async (DashboardIdentifier id, IDispatcher dispatcher, CancellationToken cancellationToken) =>
             (await dispatcher.QueryAsync(new GetDashboard(id), cancellationToken)).ToHttpResult());
         endpoints.MapPut(
             "/{id}",
-            async (DashboardId id, SaveDashboardRequest request, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+            async (DashboardIdentifier id, SaveDashboardRequest request, IDispatcher dispatcher, CancellationToken cancellationToken) =>
                 (await dispatcher.SendAsync(request.ToSaveDashboard(id), cancellationToken)).ToHttpResult());
         endpoints.MapDelete(
             "/{id}",
-            async (DashboardId id, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+            async (DashboardIdentifier id, IDispatcher dispatcher, CancellationToken cancellationToken) =>
                 (await dispatcher.SendAsync(new RemoveDashboard(id), cancellationToken)).ToHttpResult());
     }
 }

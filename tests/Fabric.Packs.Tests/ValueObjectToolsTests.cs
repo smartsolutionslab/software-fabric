@@ -15,16 +15,16 @@ public sealed class ValueObjectToolsTests
 
         namespace Shop.{0};
 
-        public sealed record CrateId : IValueObject<Guid>
+        public sealed record CrateIdentifier : IValueObject<Guid>
         {
-            private CrateId(Guid value) => Value = value;
+            private CrateIdentifier(Guid value) => Value = value;
 
             public Guid Value { get; }
 
-            public static CrateId From(Guid value)
+            public static CrateIdentifier From(Guid value)
             {
                 Ensure.That(value).IsNotEmpty();
-                return new CrateId(value);
+                return new CrateIdentifier(value);
             }
         }
 
@@ -43,7 +43,7 @@ public sealed class ValueObjectToolsTests
 
         [McpTool("Finds a crate.")]
         public sealed record FindCrate(
-            CrateId Crate,
+            CrateIdentifier Crate,
             [property: Description("The code painted on it.")] CrateCode Code,
             Option<CrateCode> Shelf,
             IReadOnlyList<CrateCode> Labels) : IQuery<Result<string, ApiError>>;

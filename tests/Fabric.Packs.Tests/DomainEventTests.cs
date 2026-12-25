@@ -12,15 +12,15 @@ public sealed class DomainEventTests
 
         namespace Shop.Modules.Billing.Domain.Invoices;
 
-        public sealed record InvoiceId(Guid Value);
+        public sealed record InvoiceIdentifier(Guid Value);
 
-        public sealed record InvoicePaid(InvoiceId Invoice) : IDomainEvent;
+        public sealed record InvoicePaid(InvoiceIdentifier Invoice) : IDomainEvent;
 
-        public sealed record InvoiceVoided(InvoiceId Invoice) : IDomainEvent;
+        public sealed record InvoiceVoided(InvoiceIdentifier Invoice) : IDomainEvent;
 
-        public sealed record InvoiceSettled(InvoiceId Invoice) : IDomainEvent;
+        public sealed record InvoiceSettled(InvoiceIdentifier Invoice) : IDomainEvent;
 
-        public sealed class Invoice(InvoiceId id) : AggregateRoot<InvoiceId>(id)
+        public sealed class Invoice(InvoiceIdentifier id) : AggregateRoot<InvoiceIdentifier>(id)
         {
             public bool IsPaid { get; private set; }
 
@@ -59,7 +59,7 @@ public sealed class DomainEventTests
             {
                 builder.ToTable("invoices");
                 builder.HasKey(invoice => invoice.Id);
-                builder.Property(invoice => invoice.Id).HasConversion(id => id.Value, value => new InvoiceId(value));
+                builder.Property(invoice => invoice.Id).HasConversion(id => id.Value, value => new InvoiceIdentifier(value));
                 builder.Property(invoice => invoice.IsPaid);
                 builder.Property(invoice => invoice.IsVoided);
             }
@@ -79,7 +79,7 @@ public sealed class DomainEventTests
         {
             public static ConcurrentBag<(InvoicePaid Event, IServiceProvider Services)> Paid { get; } = [];
 
-            public static ConcurrentBag<(InvoiceId Settled, InvoiceId Receipt)> Settled { get; } = [];
+            public static ConcurrentBag<(InvoiceIdentifier Settled, InvoiceIdentifier Receipt)> Settled { get; } = [];
 
             public static ConcurrentBag<InvoiceVoided> Voided { get; } = [];
         }
@@ -136,7 +136,7 @@ public sealed class DomainEventTests
                     "Shop.Modules.Billing.Infrastructure.Persistence.BillingDbContext, Shop.Modules.Billing.Infrastructure",
                     throwOnError: true)!;
                 var context = (DbContext)services.GetRequiredService(contextType);
-                var receipt = new Invoice(new InvoiceId(Guid.CreateVersion7()));
+                var receipt = new Invoice(new InvoiceIdentifier(Guid.CreateVersion7()));
                 context.Add(receipt);
                 receipt.Pay();
                 await context.SaveChangesAsync(cancellationToken);
@@ -408,7 +408,7 @@ public sealed class DomainEventTests
 
             private static Invoice Add(BillingDbContext context)
             {
-                var invoice = new Invoice(new InvoiceId(Guid.CreateVersion7()));
+                var invoice = new Invoice(new InvoiceIdentifier(Guid.CreateVersion7()));
                 context.Add(invoice);
                 return invoice;
             }
@@ -423,7 +423,7 @@ public sealed class DomainEventTests
 
             private static async Task<int> CountAsync(
                 ServiceProvider provider,
-                InvoiceId invoice,
+                InvoiceIdentifier invoice,
                 CancellationToken cancellationToken)
             {
                 await using var scope = provider.CreateAsyncScope();
@@ -505,7 +505,7 @@ public sealed class DomainEventTests
                     var context = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
                     await context.Database.EnsureCreatedAsync(cancellationToken);
                     await Outbox.CreateTableAsync(context, cancellationToken);
-                    var invoice = new Invoice(new InvoiceId(Guid.CreateVersion7()));
+                    var invoice = new Invoice(new InvoiceIdentifier(Guid.CreateVersion7()));
                     context.Add(invoice);
                     await context.SaveChangesAsync(cancellationToken);
                     var unitOfWork = scope.ServiceProvider.GetRequiredService<IBillingUnitOfWork>();

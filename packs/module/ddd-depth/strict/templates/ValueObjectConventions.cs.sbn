@@ -14,7 +14,7 @@ public static class ValueObjectConventions
         /// Registers a <see cref="ValueObjectConverter{TValueObject, TValue}"/> for each <see cref="IValueObject{TValue}"/>
         /// in the Domain project of the module whose Infrastructure assembly holds the context
         /// (<c>Shop.Modules.Billing.Infrastructure</c> maps <c>Shop.Modules.Billing.Domain</c>). A generic value object is
-        /// registered as each closed type the Domain's properties and fields use (<c>TypedId&lt;Customer&gt;</c>), never as
+        /// registered as each closed type the Domain's properties and fields use (<c>TypedIdentifier&lt;Customer&gt;</c>), never as
         /// its open definition, which EF Core cannot convert. A context in an assembly that does not reference such a Domain,
         /// as a test project's own context does, has no module value objects to map.
         /// </summary>
@@ -50,7 +50,7 @@ public static class ValueObjectConventions
     /// <summary>
     /// The Domain's closed value-object types: those it declares, and those its types' properties and fields use,
     /// inside collections, arrays and other generic arguments too, and inside the closed Domain types they reach:
-    /// <c>Line&lt;Shipment&gt; : Entity&lt;TypedId&lt;Shipment&gt;&gt;</c> uses <c>TypedId&lt;Shipment&gt;</c>.
+    /// <c>Line&lt;Shipment&gt; : Entity&lt;TypedIdentifier&lt;Shipment&gt;&gt;</c> uses <c>TypedIdentifier&lt;Shipment&gt;</c>.
     /// </summary>
     private static HashSet<Type> ValueObjectsOf(Assembly domain)
     {
