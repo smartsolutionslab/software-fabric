@@ -98,7 +98,7 @@ unit of work.
 - Under `crud` a dashboard is a plain entity, and the save use case checks the
   request before it changes one.
 - Under `ddd` a dashboard is an aggregate root, `Dashboard :
-  AggregateRoot<DashboardId>`, changed only by `Dashboard.Create` and
+  AggregateRoot<DashboardIdentifier>`, changed only by `Dashboard.Create` and
   `Rearrange`. They keep its rules (a name of 1 to 100 characters, at most 50
   widgets, unique keys, the 12-column grid) and answer a broken one with a
   `DomainError`, which the Application turns into the same `400` and code the
@@ -109,7 +109,7 @@ unit of work.
   the value objects map by convention and the module's strict rules hold for
   it.
 - Under `event-sourced` a dashboard is `Dashboard :
-  EventSourcedAggregate<DashboardId>`, with the same rules, raising
+  EventSourcedAggregate<DashboardIdentifier>`, with the same rules, raising
   `DashboardCreated`, `DashboardRearranged` and `DashboardRemoved`; its stream,
   keyed by the dashboard's id, is loaded and saved through
   `IDashboardsAggregateStore`, on Marten or KurrentDB. Pages of dashboards and
