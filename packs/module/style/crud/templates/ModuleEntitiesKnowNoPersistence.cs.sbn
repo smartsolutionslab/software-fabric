@@ -1,0 +1,24 @@
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+public abstract class ModuleEntitiesKnowNoPersistence(string module) : IArchitectureRule
+{
+    private static readonly string[] Frameworks = ["Microsoft.EntityFrameworkCore", "Microsoft.AspNetCore"];
+
+    public string Description => $"The {module} module is CRUD: its Domain project references neither EF Core nor ASP.NET Core; entities are mapped in Infrastructure.";
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        var references = model.DomainOf(module)
+            .SelectMany(assembly => assembly.GetReferencedAssemblies())
+            .Select(reference => reference.Name!)
+            .Where(name => Frameworks.Any(framework => name.StartsWith(framework, StringComparison.Ordinal)))
+            .Order(StringComparer.Ordinal);
+
+        foreach (var reference in references)
+        {
+            yield return $"{ArchitectureModel.DomainName(module)} references {reference}; map entities in Infrastructure.";
+        }
+    }
+}

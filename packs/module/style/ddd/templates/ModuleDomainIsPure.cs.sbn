@@ -1,0 +1,25 @@
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>Checks one module that chose ddd: each has a class of its own, so another module may choose another style.</summary>
+public abstract class ModuleDomainIsPure(string module) : IArchitectureRule
+{
+    public string Description => $"The {module} module is domain-driven: its Domain project references nothing but the BCL, Kernel and BuildingBlocks.Domain.";
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        foreach (var reference in model.DomainOf(module)
+            .SelectMany(assembly => assembly.GetReferencedAssemblies())
+            .Select(reference => reference.Name!)
+            .Where(name => !IsAllowed(name))
+            .Order(StringComparer.Ordinal))
+        {
+            yield return $"{ArchitectureModel.DomainName(module)} references {reference}.";
+        }
+    }
+
+    private static bool IsAllowed(string name) =>
+        name is "netstandard" or "mscorlib" or "System" or "{{ namespace }}.Kernel" or "{{ namespace }}.BuildingBlocks.Domain"
+        || name.StartsWith("System.", StringComparison.Ordinal);
+}
