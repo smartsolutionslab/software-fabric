@@ -42,6 +42,17 @@ public static class UpgradeSummary
         "commit of the events or of the rows alone (docs/adr/fabric/, the event store's ADR). A commit also ends a transaction the use case " +
         "opened on the DbContext, where before its rows were lost.";
 
+    /// <summary>The test the shadcn-vue pack writes beside its useFocusAfter; React's packs write a <c>.tsx</c>.</summary>
+    public const string VueFocusAfterTest = "web/app/src/lib/useFocusAfter.test.ts";
+
+    /// <summary>The release whose Vue <c>useFocusAfter</c> moves no focus once the component that called it has gone (#1047).</summary>
+    private const string FocusAfterNeedsItsComponent = "0.14.0";
+
+    private const string FocusAfterNote =
+        "- that the project's own components call useFocusAfter where they stay: once the component that called it has gone it now moves no " +
+        "focus, without an error, where before it still did. Look for a dialog or row that calls it and is then removed (v-if, v-for); call it " +
+        "in the component that stays, the list or the one with the dialog's opener, when the dialog or row says it is done.";
+
     /// <summary>The result style whose results, from 0.14.0, refuse to be matched when nobody set them (#1054).</summary>
     public const string UnionResultStyle = "union";
 
@@ -59,6 +70,16 @@ public static class UpgradeSummary
     private const string RegisteredOnceRule = "tests/Architecture.Tests/Rules/EveryModuleServiceIsRegisteredOnce.cs";
 
     /// <summary>
+    /// The auth packs' <c>RequireAPerson()</c>, which every module's group calls. From <see cref="PersonRequired"/> until
+    /// <see cref="DefaultPolicyKept"/> it left the project's own default authorization policy out (#1046).
+    /// </summary>
+    private const string PersonEndpoints = "src/BuildingBlocks/Identity/Wiring/PersonEndpoints.cs";
+
+    private const string PersonRequired = "0.12.0";
+
+    private const string DefaultPolicyKept = "0.14.0";
+
+    /// <summary>
     /// Writes the summary. <paramref name="hasOpenApiDocument"/> and <paramref name="hasBaseApi"/> say whether the
     /// project's choices write <see cref="OpenApiDocument"/> and <see cref="BaseApi"/>, so the summary names each only
     /// for a project that has it. <paramref name="skippedProbeTests"/> are the probe tests the upgrade left out beside a
@@ -66,8 +87,9 @@ public static class UpgradeSummary
     /// that use the API for .NET projects Aspire 17 drops (#900), each named with what it uses. <paramref name="reportOnlyRules"/>
     /// are the rules the upgraded project's packs ship report-only at the new version (ADR-0021).
     /// <paramref name="hasIdentities"/> says whether the project's choices write strongly typed identities (ADR-0031).
-    /// <paramref name="hasMartenUnitOfWork"/> says whether they write <see cref="MartenUnitOfWork"/>.
-    /// <paramref name="hasUnionResults"/> says whether the project's results are unions (<see cref="UnionResultStyle"/>).
+    /// <paramref name="hasMartenUnitOfWork"/> says whether they write <see cref="MartenUnitOfWork"/>,
+    /// <paramref name="hasVueFocusAfter"/> whether they write <see cref="VueFocusAfterTest"/>,
+    /// and <paramref name="hasUnionResults"/> whether the project's results are unions (<see cref="UnionResultStyle"/>).
     /// </summary>
     public static string Write(
         string name,
@@ -81,6 +103,7 @@ public static class UpgradeSummary
         IReadOnlyList<ReportOnlyRule> reportOnlyRules,
         bool hasIdentities = false,
         bool hasMartenUnitOfWork = false,
+        bool hasVueFocusAfter = false,
         bool hasUnionResults = false)
     {
         ArgumentNullException.ThrowIfNull(outcome);
@@ -97,9 +120,11 @@ public static class UpgradeSummary
             [.. skippedProbeTests.Select(path =>
                 $"- that {path} is added: the project's page beside it differs from what fabric {oldVersion} wrote, and the test asserts " +
                 "the generated page; generate it with fabric and add it by hand if the page keeps a Manage section."),
+                .. DefaultPolicyNotes(oldVersion, outcome),
                 .. LegacyAspireNotes(legacyAspireCode),
                 .. hasIdentities && Releases.IsBefore(oldVersion, IdentifierNames) ? IdentityNotes(outcome) : [],
                 .. hasMartenUnitOfWork && Releases.IsBefore(oldVersion, MixedCommitsRefused) ? (string[])[MixedCommitNote] : [],
+                .. hasVueFocusAfter && Releases.IsBefore(oldVersion, FocusAfterNeedsItsComponent) ? (string[])[FocusAfterNote] : [],
                 .. hasUnionResults && Releases.IsBefore(oldVersion, UnsetResultsRefused) ? (string[])[UnsetResultNote] : []]);
         return WithReportOnlyRules(summary, reportOnlyRules);
     }
@@ -114,6 +139,28 @@ public static class UpgradeSummary
             "lists them, each as a skipped test (ADR-0021)",
             [.. rules.Select(rule => $"{rule.Name}: fails from fabric {rule.Release}")]);
         return text.ToString();
+    }
+
+    /// <summary>
+    /// The note that the module routes of a project written by fabric 0.12.0 or 0.13.0 did not enforce a default policy
+    /// of its own (#1046), where the upgrade brings the fix; nothing for any other project.
+    /// </summary>
+    private static IEnumerable<string> DefaultPolicyNotes(string oldVersion, UpgradeOutcome outcome)
+    {
+        var fixes = outcome.Taken.Concat(outcome.Merged).Select(file => file.Path)
+            .Concat(outcome.Conflicts.Select(conflict => conflict.Path))
+            .Contains(PersonEndpoints, StringComparer.Ordinal);
+        if (!fixes || Releases.IsBefore(oldVersion, PersonRequired) || !Releases.IsBefore(oldVersion, DefaultPolicyKept))
+        {
+            yield break;
+        }
+
+        yield return "- that a token your default authorization policy refuses was refused until now: with RequireAPerson() as fabric 0.12.0 and " +
+            "0.13.0 wrote it, the module routes did not enforce a DefaultPolicy of the project's own (an audience, scope or claim it asks for), " +
+            "nor the default of an IAuthorizationPolicyProvider of its own, only that the token names a person and the endpoint's named policy; " +
+            $"the host's GET /tenants, where there is one, asked for its named policy alone. {PersonEndpoints} and src/Host/Program.cs enforce " +
+            "the default now: keep that when you resolve a conflict there, and check what such tokens could reach. A project whose default " +
+            "policy is ASP.NET Core's own, a signed-in user, was not affected (fabric #1046).";
     }
 
     /// <summary>

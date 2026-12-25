@@ -173,6 +173,12 @@ fabric's identity types and its own identity types are renamed (ADR-0031);
 that, upgrading from before 0.14.0, no use case of a module on Marten asks for
 the commit its unit of work refuses from then on, one that would store events,
 rows and an announcement together (ADR-0024's amendment, #1045);
+that, upgrading from 0.12.0 or 0.13.0, a default authorization policy of the
+project's own was enforced on the module routes and on the host's
+`GET /tenants` until then (#1046);
+that, upgrading a project with shadcn-vue from before 0.14.0, its own components
+call `useFocusAfter` where they stay, since from then on it moves no focus once
+the component that called it has gone (#1047);
 that, upgrading a project with union results from before 0.14.0, neither its own
 code nor its tests match a result nobody set (a default one, an array element or
 a field never assigned, an unstubbed substitute's), which throws from then on

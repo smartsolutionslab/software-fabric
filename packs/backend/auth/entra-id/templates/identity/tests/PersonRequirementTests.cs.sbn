@@ -2,11 +2,13 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace {{ namespace }}.Identity.Tests;
 
@@ -83,7 +85,85 @@ public class PersonRequirementTests
         {{ `(await response.Content.ReadAsStringAsync(cancellationToken))` | should_not_contain `"identity-incomplete"` }};
     }
 
-    private static async Task<WebApplication> StartAsync(CancellationToken cancellationToken)
+    {{ test_attribute }}
+    public async Task A_person_whose_token_does_not_meet_the_default_policy_is_refused_and_not_as_incomplete()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var app = await StartAsync(cancellationToken, RequireTheApiAudienceByDefault);
+        using var client = Client(app, $"oid={Guid.CreateVersion7()}");
+
+        using var response = await client.GetAsync(new Uri("/orders/mine", UriKind.Relative), cancellationToken);
+
+        {{ `response.StatusCode` | should_be `HttpStatusCode.Forbidden` }};
+        {{ `(await response.Content.ReadAsStringAsync(cancellationToken))` | should_not_contain `"identity-incomplete"` }};
+    }
+
+    {{ test_attribute }}
+    public async Task The_default_policy_is_the_one_a_policy_provider_of_the_projects_own_answers()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var app = await StartAsync(
+            cancellationToken,
+            services => services.AddSingleton<IAuthorizationPolicyProvider, ApiAudienceByDefault>());
+        using var otherAudience = Client(app, $"oid={Guid.CreateVersion7()}");
+        using var apiAudience = Client(app, $"oid={Guid.CreateVersion7()};aud=api");
+        var mine = new Uri("/orders/mine", UriKind.Relative);
+
+        using var refused = await otherAudience.GetAsync(mine, cancellationToken);
+        using var admitted = await apiAudience.GetAsync(mine, cancellationToken);
+
+        {{ `refused.StatusCode` | should_be `HttpStatusCode.Forbidden` }};
+        {{ `admitted.StatusCode` | should_be `HttpStatusCode.OK` }};
+    }
+
+    {{ test_attribute }}
+    public async Task A_named_policy_is_required_beside_the_default_policy_and_not_instead_of_it()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var app = await StartAsync(cancellationToken, RequireTheApiAudienceByDefault);
+        using var defaultOnly = Client(app, $"oid={Guid.CreateVersion7()};aud=api");
+        using var namedOnly = Client(app, $"oid={Guid.CreateVersion7()};department=finance");
+        using var both = Client(app, $"oid={Guid.CreateVersion7()};aud=api;department=finance");
+        var approved = new Uri("/orders/approved", UriKind.Relative);
+
+        using var withoutNamed = await defaultOnly.GetAsync(approved, cancellationToken);
+        using var withoutDefault = await namedOnly.GetAsync(approved, cancellationToken);
+        using var withBoth = await both.GetAsync(approved, cancellationToken);
+
+        {{ `withoutNamed.StatusCode` | should_be `HttpStatusCode.Forbidden` }};
+        {{ `withoutDefault.StatusCode` | should_be `HttpStatusCode.Forbidden` }};
+        {{ `withBoth.StatusCode` | should_be `HttpStatusCode.OK` }};
+    }
+
+    {{ test_attribute }}
+    public async Task A_stricter_default_policy_leaves_the_other_answers_as_they_are()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var app = await StartAsync(cancellationToken, RequireTheApiAudienceByDefault);
+        using var anonymous = Client(app, null);
+        using var nobody = Client(app, "aud=api");
+        var mine = new Uri("/orders/mine", UriKind.Relative);
+
+        using var open = await anonymous.GetAsync(new Uri("/orders/open", UriKind.Relative), cancellationToken);
+        using var challenged = await anonymous.GetAsync(mine, cancellationToken);
+        using var incomplete = await nobody.GetAsync(mine, cancellationToken);
+
+        {{ `open.StatusCode` | should_be `HttpStatusCode.OK` }};
+        {{ `challenged.StatusCode` | should_be `HttpStatusCode.Unauthorized` }};
+        {{ `incomplete.StatusCode` | should_be `HttpStatusCode.Forbidden` }};
+        using var problem = JsonDocument.Parse(await incomplete.Content.ReadAsStringAsync(cancellationToken));
+        {{ `problem.RootElement.GetProperty("code").GetString()` | should_be `"orders.identity-incomplete"` }};
+    }
+
+    private static void RequireTheApiAudienceByDefault(IServiceCollection services) =>
+        services.AddAuthorizationBuilder().SetDefaultPolicy(ApiAudience());
+
+    private static AuthorizationPolicy ApiAudience() =>
+        new AuthorizationPolicyBuilder().RequireAuthenticatedUser().RequireClaim("aud", "api").Build();
+
+    private static async Task<WebApplication> StartAsync(
+        CancellationToken cancellationToken,
+        Action<IServiceCollection>? configure = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -91,6 +171,9 @@ public class PersonRequirementTests
         builder.Services.AddAuthentication(HeaderAuthentication.Name)
             .AddScheme<AuthenticationSchemeOptions, HeaderAuthentication>(HeaderAuthentication.Name, null);
         builder.Services.AddAuthorization().AddPersonRequirement();
+        builder.Services.AddAuthorizationBuilder()
+            .AddPolicy("orders.approve", policy => policy.RequireClaim("department", "finance"));
+        configure?.Invoke(builder.Services);
         var app = builder.Build();
         app.UseAuthentication();
         app.UseAuthorization();
@@ -98,6 +181,8 @@ public class PersonRequirementTests
         orders.MapGet("/mine", (Caller caller) => TypedResults.Ok(caller.Person));
         orders.MapGet("/managed", () => TypedResults.Ok())
             .RequireAuthorization(policy => policy.RequireAssertion(_ => false));
+        orders.MapGet("/approved", () => TypedResults.Ok()).RequireAuthorization("orders.approve");
+        orders.MapGet("/open", () => TypedResults.Ok()).AllowAnonymous();
         await app.StartAsync(cancellationToken);
         return app;
     }
@@ -113,5 +198,17 @@ public class PersonRequirementTests
         }
 
         return client;
+    }
+
+    /// <summary>A project's own policy provider, whose default policy is not the one in the options.</summary>
+    private sealed class ApiAudienceByDefault(IOptions<AuthorizationOptions> options) : IAuthorizationPolicyProvider
+    {
+        private readonly DefaultAuthorizationPolicyProvider configured = new(options);
+
+        public Task<AuthorizationPolicy> GetDefaultPolicyAsync() => Task.FromResult(ApiAudience());
+
+        public Task<AuthorizationPolicy?> GetFallbackPolicyAsync() => configured.GetFallbackPolicyAsync();
+
+        public Task<AuthorizationPolicy?> GetPolicyAsync(string policyName) => configured.GetPolicyAsync(policyName);
     }
 }

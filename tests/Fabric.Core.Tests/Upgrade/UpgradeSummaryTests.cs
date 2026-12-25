@@ -5,6 +5,8 @@ namespace Fabric.Core.Tests.Upgrade;
 
 public class UpgradeSummaryTests
 {
+    private const string PersonEndpoints = "src/BuildingBlocks/Identity/Wiring/PersonEndpoints.cs";
+
     private static readonly UpgradeOutcome Outcome = new([new ChangedFile('A', "tests/Architecture.Tests/Rules/NamesIdentifiers.cs")], [], [], ProjectEdited: true);
 
     [Fact]
@@ -76,6 +78,35 @@ public class UpgradeSummaryTests
         summary.ShouldNotContain("fabric's identity types");
     }
 
+    /// <summary>
+    /// #1046: 0.12.0 and 0.13.0 wrote a <c>RequireAPerson()</c> that left the project's own default policy out, silently;
+    /// a project upgraded from them hears that its module routes did not enforce it.
+    /// </summary>
+    [Theory]
+    [InlineData("0.11.0", 'A', false)]
+    [InlineData("0.12.0", 'M', true)]
+    [InlineData("0.13.0", 'M', true)]
+    [InlineData("0.14.0", 'M', false)]
+    public void An_upgrade_from_a_release_that_dropped_the_default_policy_on_module_routes_says_so(string recorded, char status, bool told)
+    {
+        var outcome = new UpgradeOutcome([new ChangedFile(status, PersonEndpoints)], [], [], ProjectEdited: false);
+
+        var summary = UpgradeSummary.Write("shop", recorded, "0.14.1", outcome, false, false, [], [], []);
+
+        summary.Contains("did not enforce a DefaultPolicy of the project's own", StringComparison.Ordinal).ShouldBe(told);
+    }
+
+    [Fact]
+    public void A_project_that_edited_the_person_requirement_hears_of_the_default_policy_and_one_without_it_does_not()
+    {
+        var conflict = new UpgradeOutcome([], [], [new UpgradeConflict(PersonEndpoints, ConflictKind.BothChanged)], ProjectEdited: true);
+        var merged = new UpgradeOutcome([], [new ChangedFile('M', PersonEndpoints)], [], ProjectEdited: true);
+
+        UpgradeSummary.Write("shop", "0.13.0", "0.14.0", conflict, false, false, [], [], []).ShouldContain("DefaultPolicy");
+        UpgradeSummary.Write("shop", "0.13.0", "0.14.0", merged, false, false, [], [], []).ShouldContain("DefaultPolicy");
+        UpgradeSummary.Write("shop", "0.13.0", "0.14.0", Outcome, false, false, [], [], []).ShouldNotContain("DefaultPolicy");
+    }
+
     /// <summary>#1045: from 0.14.0 a commit of a module on Marten that mixes events, rows and announcements throws.</summary>
     [Theory]
     [InlineData("0.13.0", true, true)]
@@ -86,6 +117,31 @@ public class UpgradeSummaryTests
         var summary = UpgradeSummary.Write("shop", recorded, "0.14.1", Outcome, false, false, [], [], [], hasMartenUnitOfWork: hasMartenUnitOfWork);
 
         summary.Contains("- that the project's own use cases avoid the commit a module on Marten refuses", StringComparison.Ordinal).ShouldBe(told);
+    }
+
+    /// <summary>#1047: from 0.14.0 Vue's useFocusAfter moves no focus once the component that called it has gone.</summary>
+    [Theory]
+    [InlineData("0.13.0", true, true)]
+    [InlineData("0.14.0", true, false)]
+    [InlineData("0.13.0", false, false)]
+    public void Only_a_project_with_shadcn_vue_from_before_0_14_0_hears_that_focus_moves_only_while_the_component_stays(
+        string recorded,
+        bool hasVueFocusAfter,
+        bool told)
+    {
+        var summary = UpgradeSummary.Write(
+            "shop",
+            recorded,
+            "0.14.1",
+            Outcome,
+            hasOpenApiDocument: false,
+            hasBaseApi: false,
+            skippedProbeTests: [],
+            legacyAspireCode: [],
+            reportOnlyRules: [],
+            hasVueFocusAfter: hasVueFocusAfter);
+
+        summary.Contains("- that the project's own components call useFocusAfter where they stay", StringComparison.Ordinal).ShouldBe(told);
     }
 
     /// <summary>#1054: from 0.14.0 matching a union result nobody set throws, where it passed as a success.</summary>
