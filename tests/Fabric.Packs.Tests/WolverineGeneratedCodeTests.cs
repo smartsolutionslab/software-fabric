@@ -65,16 +65,8 @@ public sealed class WolverineGeneratedCodeTests
 
         using var postgres = Container.Postgres(DatabasePassword);
         using var rabbitMq = Container.RabbitMq();
-        var environment = new Dictionary<string, string>
-        {
-            ["ConnectionStrings__database"] = $"Host=127.0.0.1;Port={postgres.Port};Database=postgres;Username=postgres;Password={DatabasePassword}",
-            ["ConnectionStrings__messaging"] = $"amqp://guest:guest@127.0.0.1:{rabbitMq.Port}",
-            // Outside development the authority must be HTTPS; nothing here signs in, so it is never asked.
-            ["Authentication__Authority"] = "https://127.0.0.1:1/realms/shop",
-            ["ASPNETCORE_ENVIRONMENT"] = "Production",
-        };
-        var (migrateExitCode, migrateOutput) = project.DotNetCommand(environment, $"src/MigrationRunner/bin/Release/{GeneratedProject.TargetFramework}/MigrationRunner.dll");
-        migrateExitCode.ShouldBe(0, migrateOutput);
+        var environment = ProductionEnvironment(postgres, rabbitMq);
+        Migrate(project, environment);
 
         // Nothing generated yet: in production the host compiles nothing, so it refuses to start without the code.
         using (var host = project.StartHost(environment))
@@ -100,10 +92,7 @@ public sealed class WolverineGeneratedCodeTests
         project.Build();
         using (var host = project.StartHost(environment))
         {
-            using var shouted = await host.PostOnceListeningAsync("/billing/shouts/fabric");
-            var body = await shouted.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-            shouted.StatusCode.ShouldBe(HttpStatusCode.OK, body);
-            body.ShouldBe("\"FABRIC\"");
+            await ShoutsAsync(host);
         }
 
         // A new handler makes the committed code stale, and CI says so.
@@ -134,6 +123,56 @@ public sealed class WolverineGeneratedCodeTests
         var (staleExitCode, staleOutput) = Shell.Run(project.ProjectDirectory, "bash", ".github/scripts/codegen.sh", "--verify-no-changes");
         staleExitCode.ShouldNotBe(0, staleOutput);
         staleOutput.ShouldContain(GeneratedCode);
+    }
+
+    /// <summary>
+    /// With an event-sourced module, Marten is registered first, from BuildingBlocks. The host still loads its handler code
+    /// from its own assembly, where codegen.sh wrote it (#1044): it starts as Production and runs a command from that code.
+    /// </summary>
+    [Fact]
+    public async Task Outside_development_a_modular_monolith_with_an_event_sourced_module_runs_the_committed_code_of_its_own_assembly()
+    {
+        using var project = EventSourcedProject();
+        project.Build("src/MigrationRunner");
+        project.Build("src/Host");
+
+        using var postgres = Container.Postgres(DatabasePassword);
+        using var rabbitMq = Container.RabbitMq();
+        var environment = ProductionEnvironment(postgres, rabbitMq);
+        Migrate(project, environment);
+
+        using var host = project.StartHost(environment);
+        await ShoutsAsync(host);
+    }
+
+    /// <summary>
+    /// The same with <c>backend.topology: services</c>, whose service hosts compile the same wiring, and the edge beside
+    /// them: it is on the broker without an event store, and starts as Production from its own committed code too.
+    /// </summary>
+    [Fact]
+    public async Task Outside_development_a_service_with_an_event_sourced_module_and_the_edge_run_the_committed_code_of_their_own_assemblies()
+    {
+        using var project = EventSourcedProject("backend.topology=services", "frontend.realtime=sse");
+        project.Build("src/MigrationRunner");
+        project.Build("src/Services/Billing/Host");
+        project.Build("src/Edge");
+
+        using var postgres = Container.Postgres(DatabasePassword);
+        using var rabbitMq = Container.RabbitMq();
+        var environment = ProductionEnvironment(postgres, rabbitMq);
+        environment["Migrations__Module"] = "billing";
+        Migrate(project, environment);
+
+        environment["Messaging__Queue"] = "host";
+        using (var edge = project.StartHost(environment, "src/Edge"))
+        {
+            using var answer = await edge.PostOnceListeningAsync("/no-such-endpoint");
+            answer.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        }
+
+        environment["Messaging__Queue"] = "billing";
+        using var service = project.StartHost(environment, "src/Services/Billing/Host", "Shop.Services.Billing.Host");
+        await ShoutsAsync(service);
     }
 
     [Theory]
@@ -292,5 +331,58 @@ public sealed class WolverineGeneratedCodeTests
 
         var (exitCode, output) = Shell.Run(project.ProjectDirectory, "bash", ".github/scripts/codegen.sh", "--verify-no-changes");
         exitCode.ShouldBe(0, output);
+    }
+
+    /// <summary>A project whose module billing is event-sourced on Marten, with the handler code codegen.sh wrote for its hosts.</summary>
+    private static GeneratedProject EventSourcedProject(params string[] overrides)
+    {
+        var project = new GeneratedProject(
+            Profile,
+            [
+                "backend.mediator=wolverine",
+                "backend.tenancy=none",
+                "backend.authorization=roles",
+                "module.style=event-sourced",
+                "module.event-store=marten",
+                .. overrides,
+            ]);
+        try
+        {
+            project.AddModule("billing");
+            project.WriteTypes("src/Modules/Billing/Billing.Application/Commands/Shout", Command);
+            project.Write("src/Modules/Billing/Billing.Api/Shouts.cs", Endpoints);
+            var (exitCode, output) = Shell.Run(project.ProjectDirectory, "bash", ".github/scripts/codegen.sh");
+            exitCode.ShouldBe(0, output);
+            return project;
+        }
+        catch
+        {
+            project.Dispose();
+            throw;
+        }
+    }
+
+    private static Dictionary<string, string> ProductionEnvironment(Container postgres, Container rabbitMq) => new()
+    {
+        ["ConnectionStrings__database"] = $"Host=127.0.0.1;Port={postgres.Port};Database=postgres;Username=postgres;Password={DatabasePassword}",
+        ["ConnectionStrings__messaging"] = $"amqp://guest:guest@127.0.0.1:{rabbitMq.Port}",
+        // Outside development the authority must be HTTPS; nothing here signs in, so it is never asked.
+        ["Authentication__Authority"] = "https://127.0.0.1:1/realms/shop",
+        ["ASPNETCORE_ENVIRONMENT"] = "Production",
+    };
+
+    private static void Migrate(GeneratedProject project, Dictionary<string, string> environment)
+    {
+        var (exitCode, output) = project.DotNetCommand(environment, $"src/MigrationRunner/bin/Release/{GeneratedProject.TargetFramework}/MigrationRunner.dll");
+        exitCode.ShouldBe(0, output);
+    }
+
+    /// <summary>The host runs the command Shout, whose handler Wolverine invokes through the generated code.</summary>
+    private static async Task ShoutsAsync(RunningHost host)
+    {
+        using var shouted = await host.PostOnceListeningAsync("/billing/shouts/fabric");
+        var body = await shouted.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        shouted.StatusCode.ShouldBe(HttpStatusCode.OK, body);
+        body.ShouldBe("\"FABRIC\"");
     }
 }
