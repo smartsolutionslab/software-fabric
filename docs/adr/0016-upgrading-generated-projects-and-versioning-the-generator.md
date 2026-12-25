@@ -587,7 +587,9 @@ The decision covers the behaviour; how it is built:
   catalog that does has to teach the upgrade to take them in steps (until
   then the old fabric refuses, and the project is left as it was).
 - **The pack's own files for its module follow the new style** (ADR-0006).
-  The dashboards' did already, since that module takes the project's style.
+  The dashboards module's own files did, since it takes the project's style;
+  its ADR and its integration tests, files of the project, took the style new
+  modules get and now take the module's.
   The assistant's are the same in `crud` and `ddd`; under
   `ddd-depth: strict`, whose queries hold no primitive (ADR-0030),
   `CountWords` takes a value object, `CountedText`, which the tool reads from
