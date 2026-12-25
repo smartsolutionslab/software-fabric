@@ -71,8 +71,10 @@ public static class Upgrader
 
             var baseTree = repository.WriteTree(baseDirectory, Path.Combine(scratch, "base.index"));
             var skipped = ProbeTests.Skipped(theirs.Files, repository, baseTree);
+            var skippedCallers = ModuleCallers.Skipped(theirs.Files, repository, projectDirectory, baseTree);
+            HashSet<string> leftOut = [.. skipped, .. skippedCallers, .. skippedCallers.Select(ModuleCallers.TestOf)];
             var theirsDirectory = Path.Combine(scratch, "theirs", record.Name);
-            if (ProjectWriter.Write(theirsDirectory, [.. theirs.Files.Where(file => !skipped.Contains(file.Path))]) is { } writeError)
+            if (ProjectWriter.Write(theirsDirectory, [.. theirs.Files.Where(file => !leftOut.Contains(file.Path))]) is { } writeError)
             {
                 return Failure(writeError);
             }
@@ -102,7 +104,8 @@ public static class Upgrader
                 legacyAspireCode,
                 reportOnlyRules,
                 hasIdentities,
-                hasMartenUnitOfWork);
+                hasMartenUnitOfWork,
+                skippedCallers);
             return new UpgradeResult(summary, [])
             {
                 Experimental = theirs.Experimental,

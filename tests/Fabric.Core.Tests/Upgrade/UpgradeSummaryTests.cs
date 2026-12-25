@@ -118,4 +118,29 @@ public class UpgradeSummaryTests
 
         summary.Contains("- that the project's own use cases avoid the commit a module on Marten refuses", StringComparison.Ordinal).ShouldBe(told);
     }
+
+    /// <summary>ADR-0030 D4: from 0.14.0 every module of a project with sign-in has a caller its endpoints take.</summary>
+    [Theory]
+    [InlineData("0.13.0", "src/Modules/Billing/Billing.Api/BillingCaller.cs", 'A', true)]
+    [InlineData("0.13.0", "src/Modules/Billing/Billing.Api/BillingCaller.cs", 'M', false)]
+    [InlineData("0.13.0", "src/Modules/Billing/Billing.Api/OrdersCaller.cs", 'A', false)]
+    public void An_upgrade_that_adds_a_modules_caller_says_what_the_projects_endpoints_do_with_it(string recorded, string path, char status, bool told)
+    {
+        var outcome = new UpgradeOutcome([new ChangedFile(status, path)], [], [], ProjectEdited: false);
+
+        var summary = UpgradeSummary.Write("shop", recorded, "0.14.0", outcome, false, false, [], [], []);
+
+        summary.Contains("- that the project's endpoints take the caller fabric now writes for every module", StringComparison.Ordinal).ShouldBe(told);
+    }
+
+    [Fact]
+    public void A_caller_left_out_beside_the_projects_own_is_named_with_what_to_do_about_it()
+    {
+        const string Caller = "src/Modules/Billing/Billing.Api/BillingCaller.cs";
+
+        var summary = UpgradeSummary.Write("shop", "0.13.0", "0.14.0", Outcome, false, false, [], [], [], skippedCallers: [Caller]);
+
+        summary.ShouldContain($"- that {Caller} is added: the project's module has a type of that name");
+        summary.ShouldContain("keep yours, or");
+    }
 }

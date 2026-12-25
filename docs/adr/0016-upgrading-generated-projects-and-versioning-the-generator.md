@@ -176,6 +176,9 @@ rows and an announcement together (ADR-0024's amendment, #1045);
 that, upgrading from 0.12.0 or 0.13.0, a default authorization policy of the
 project's own was enforced on the module routes and on the host's
 `GET /tenants` until then (#1046);
+that a `<Module>Caller` is added, when the module declares a type of that name
+already (the upgrade leaves fabric's out with its test and names it), and that
+the project's endpoints use the ones it adds (ADR-0030);
 and that the project's own ADRs and code agree with a changed pack ADR.
 
 The OpenAPI line is not a further choice: it is the same "may not build" that
