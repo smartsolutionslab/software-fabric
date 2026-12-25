@@ -79,6 +79,10 @@ public static class Messaging
 
             services.AddWolverine(options =>
             {
+                // The host's own assembly, which holds the code below. Unset, it is the first one a library of Wolverine's
+                // family was registered from: BuildingBlocks, with an event store on Marten.
+                options.ApplicationAssembly = typeof(Messaging).Assembly;
+
                 // In development the handler code is generated as the host starts. Anywhere else the host runs the code
                 // .github/scripts/codegen.sh wrote into Internal/Generated, which is committed, and compiles nothing
                 // (see docs/adr).
