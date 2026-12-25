@@ -173,9 +173,10 @@ fabric's identity types and its own identity types are renamed (ADR-0031);
 that, upgrading from before 0.14.0, no use case of a module on Marten asks for
 the commit its unit of work refuses from then on, one that would store events,
 rows and an announcement together (ADR-0024's amendment, #1045);
-that, upgrading a project with union results from before 0.14.0, no test of its
-own passes only because a substitute's result was never set, which throws from
-then on (ADR-0022's amendment, #1054);
+that, upgrading a project with union results from before 0.14.0, neither its own
+code nor its tests match a result nobody set (a default one, an array element or
+a field never assigned, an unstubbed substitute's), which throws from then on
+(ADR-0022's amendment, #1054);
 and that the project's own ADRs and code agree with a changed pack ADR.
 
 The OpenAPI line is not a further choice: it is the same "may not build" that

@@ -49,9 +49,10 @@ public static class UpgradeSummary
     private const string UnsetResultsRefused = "0.14.0";
 
     private const string UnsetResultNote =
-        "- that the project's own tests tell every substitute that answers a result what to answer: matching a result nobody set (default, what " +
-        "an unstubbed substitute or a loose mock answers) now throws InvalidOperationException, \"The result was never set\", where " +
-        "result is ApiError and IsFailure took it for a success. A test that passed only for that reason fails now; stub the call with a " +
+        "- that the project's own code and tests match no result nobody set: a default one, an array element or a field never assigned, what an " +
+        "unstubbed substitute or a loose mock answers. Matching it now throws InvalidOperationException, \"The result was never set\", where " +
+        "result is ApiError and IsFailure took it for a success. In src/, look for a result that starts as default and may stay so, such as " +
+        "one a loop over an empty list never assigns: its request answers 500 now; start it with a value. In tests, stub the call with a " +
         "value or an error (docs/adr/fabric/, the result style's ADR).";
 
     /// <summary>The ef-core pack's rule that fails on a store registered by hand and by AddModuleAdapters (#845).</summary>

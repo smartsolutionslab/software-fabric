@@ -97,6 +97,6 @@ public class UpgradeSummaryTests
     {
         var summary = UpgradeSummary.Write("shop", recorded, "0.14.1", Outcome, false, false, [], [], [], hasUnionResults: hasUnionResults);
 
-        summary.Contains("- that the project's own tests tell every substitute that answers a result what to answer", StringComparison.Ordinal).ShouldBe(told);
+        summary.Contains("- that the project's own code and tests match no result nobody set", StringComparison.Ordinal).ShouldBe(told);
     }
 }
