@@ -29,8 +29,31 @@ public static class UpgradeSummary
     /// <summary>The release whose packs name a strongly typed identity <c>…Identifier</c> (ADR-0031).</summary>
     private const string IdentifierNames = "0.14.0";
 
+    /// <summary>The marten pack's unit of work, which from 0.14.0 refuses a commit no one transaction can hold (#1045).</summary>
+    public const string MartenUnitOfWork = "src/BuildingBlocks/EventStore/MartenUnitOfWork.cs";
+
+    /// <summary>The release whose <see cref="MartenUnitOfWork"/> refuses that commit.</summary>
+    private const string MixedCommitsRefused = "0.14.0";
+
+    private const string MixedCommitNote =
+        "- that the project's own use cases avoid the commit a module on Marten refuses: CommitAsync now throws, before it stores anything, " +
+        "when a use case saved an aggregate, changed rows through the module's DbContext and published an integration event, since the event " +
+        "could be sent without the rows. Look for a use case or consumer that does all three; write the rows in a projection, or publish in a " +
+        "commit of the events or of the rows alone (docs/adr/fabric/, the event store's ADR). A commit also ends a transaction the use case " +
+        "opened on the DbContext, where before its rows were lost.";
+
     /// <summary>The ef-core pack's rule that fails on a store registered by hand and by AddModuleAdapters (#845).</summary>
     private const string RegisteredOnceRule = "tests/Architecture.Tests/Rules/EveryModuleServiceIsRegisteredOnce.cs";
+
+    /// <summary>
+    /// The auth packs' <c>RequireAPerson()</c>, which every module's group calls. From <see cref="PersonRequired"/> until
+    /// <see cref="DefaultPolicyKept"/> it left the project's own default authorization policy out (#1046).
+    /// </summary>
+    private const string PersonEndpoints = "src/BuildingBlocks/Identity/Wiring/PersonEndpoints.cs";
+
+    private const string PersonRequired = "0.12.0";
+
+    private const string DefaultPolicyKept = "0.14.0";
 
     /// <summary>
     /// Writes the summary. <paramref name="hasOpenApiDocument"/> and <paramref name="hasBaseApi"/> say whether the
@@ -40,6 +63,7 @@ public static class UpgradeSummary
     /// that use the API for .NET projects Aspire 17 drops (#900), each named with what it uses. <paramref name="reportOnlyRules"/>
     /// are the rules the upgraded project's packs ship report-only at the new version (ADR-0021).
     /// <paramref name="hasIdentities"/> says whether the project's choices write strongly typed identities (ADR-0031).
+    /// <paramref name="hasMartenUnitOfWork"/> says whether they write <see cref="MartenUnitOfWork"/>.
     /// </summary>
     public static string Write(
         string name,
@@ -51,7 +75,8 @@ public static class UpgradeSummary
         IReadOnlyList<string> skippedProbeTests,
         IReadOnlyList<LegacyAspireFile> legacyAspireCode,
         IReadOnlyList<ReportOnlyRule> reportOnlyRules,
-        bool hasIdentities = false)
+        bool hasIdentities = false,
+        bool hasMartenUnitOfWork = false)
     {
         ArgumentNullException.ThrowIfNull(outcome);
         ArgumentNullException.ThrowIfNull(skippedProbeTests);
@@ -67,8 +92,10 @@ public static class UpgradeSummary
             [.. skippedProbeTests.Select(path =>
                 $"- that {path} is added: the project's page beside it differs from what fabric {oldVersion} wrote, and the test asserts " +
                 "the generated page; generate it with fabric and add it by hand if the page keeps a Manage section."),
+                .. DefaultPolicyNotes(oldVersion, outcome),
                 .. LegacyAspireNotes(legacyAspireCode),
-                .. hasIdentities && Releases.IsBefore(oldVersion, IdentifierNames) ? IdentityNotes(outcome) : []]);
+                .. hasIdentities && Releases.IsBefore(oldVersion, IdentifierNames) ? IdentityNotes(outcome) : [],
+                .. hasMartenUnitOfWork && Releases.IsBefore(oldVersion, MixedCommitsRefused) ? (string[])[MixedCommitNote] : []]);
         return WithReportOnlyRules(summary, reportOnlyRules);
     }
 
@@ -82,6 +109,28 @@ public static class UpgradeSummary
             "lists them, each as a skipped test (ADR-0021)",
             [.. rules.Select(rule => $"{rule.Name}: fails from fabric {rule.Release}")]);
         return text.ToString();
+    }
+
+    /// <summary>
+    /// The note that the module routes of a project written by fabric 0.12.0 or 0.13.0 did not enforce a default policy
+    /// of its own (#1046), where the upgrade brings the fix; nothing for any other project.
+    /// </summary>
+    private static IEnumerable<string> DefaultPolicyNotes(string oldVersion, UpgradeOutcome outcome)
+    {
+        var fixes = outcome.Taken.Concat(outcome.Merged).Select(file => file.Path)
+            .Concat(outcome.Conflicts.Select(conflict => conflict.Path))
+            .Contains(PersonEndpoints, StringComparer.Ordinal);
+        if (!fixes || Releases.IsBefore(oldVersion, PersonRequired) || !Releases.IsBefore(oldVersion, DefaultPolicyKept))
+        {
+            yield break;
+        }
+
+        yield return "- that a token your default authorization policy refuses was refused until now: with RequireAPerson() as fabric 0.12.0 and " +
+            "0.13.0 wrote it, the module routes did not enforce a DefaultPolicy of the project's own (an audience, scope or claim it asks for), " +
+            "nor the default of an IAuthorizationPolicyProvider of its own, only that the token names a person and the endpoint's named policy; " +
+            $"the host's GET /tenants, where there is one, asked for its named policy alone. {PersonEndpoints} and src/Host/Program.cs enforce " +
+            "the default now: keep that when you resolve a conflict there, and check what such tokens could reach. A project whose default " +
+            "policy is ASP.NET Core's own, a signed-in user, was not affected (fabric #1046).";
     }
 
     /// <summary>

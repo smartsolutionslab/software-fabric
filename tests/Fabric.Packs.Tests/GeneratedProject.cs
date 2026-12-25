@@ -231,6 +231,13 @@ internal sealed partial class GeneratedProject : IDisposable
         exitCode.ShouldBe(0, output);
     }
 
+    /// <summary>Builds one project of the generated solution, and what it references, in Release.</summary>
+    public void Build(string projectDirectory)
+    {
+        var (exitCode, output) = DotNetCommand(new Dictionary<string, string>(), "build", projectDirectory, "-c", "Release");
+        exitCode.ShouldBe(0, output);
+    }
+
     public (int ExitCode, string Output) DotNetCommand(IReadOnlyDictionary<string, string> environment, params string[] arguments) =>
         DotNet.Run(ProjectDirectory, environment, arguments);
 
@@ -243,7 +250,8 @@ internal sealed partial class GeneratedProject : IDisposable
 
     /// <summary>Starts the built host on a free port, outside Aspire, with the given configuration.</summary>
     /// <param name="project">The host's project directory: src/Host, or src/Edge (whose assembly is named Host too).</param>
-    public RunningHost StartHost(IReadOnlyDictionary<string, string> environment, string project = "src/Host")
+    /// <param name="assembly">The host's assembly, where it is not named Host, as a service host's is not.</param>
+    public RunningHost StartHost(IReadOnlyDictionary<string, string> environment, string project = "src/Host", string assembly = "Host")
     {
         var port = FreePort();
         var start = new ProcessStartInfo("dotnet")
@@ -252,7 +260,7 @@ internal sealed partial class GeneratedProject : IDisposable
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
-        start.ArgumentList.Add("Host.dll");
+        start.ArgumentList.Add($"{assembly}.dll");
         start.Environment["ASPNETCORE_URLS"] = $"http://127.0.0.1:{port}";
         start.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
         foreach (var (key, value) in environment)
