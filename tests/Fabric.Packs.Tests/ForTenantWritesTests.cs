@@ -294,6 +294,143 @@ public sealed class ForTenantWritesTests
         }
     }
 
+    /// <summary>
+    /// The host's own endpoints are in no module's group, and ASP.NET Core leaves the default policy out where an
+    /// endpoint only names one, as the list of tenants did (#1046): a stricter default policy must hold there too.
+    /// </summary>
+    [Fact]
+    public void A_stricter_default_policy_holds_on_the_list_of_tenants_and_every_other_endpoint_of_the_host()
+    {
+        using var project = new GeneratedProject(Profile, Roles);
+        project.AddModule("billing");
+        project.Write("tests/Architecture.Tests/DefaultPolicyTests.cs", DefaultPolicyTests);
+        project.Build();
+
+        var (exitCode, output) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
+
+        exitCode.ShouldBe(0, output);
+        output.ShouldContain("failed: 0");
+    }
+
+    /// <summary>
+    /// The host with a default policy that asks for the audience <c>api</c>, and a caller with every role the endpoints'
+    /// named policies ask for: without the audience, nothing but an anonymous endpoint may admit them.
+    /// </summary>
+    private const string DefaultPolicyTests = """
+        using System.Net;
+        using System.Security.Claims;
+        using System.Text.Encodings.Web;
+        using Microsoft.AspNetCore.Authentication;
+        using Microsoft.AspNetCore.Authorization;
+        using Microsoft.AspNetCore.Hosting;
+        using Microsoft.AspNetCore.Mvc.Testing;
+        using Microsoft.AspNetCore.Routing;
+        using Microsoft.Extensions.DependencyInjection;
+        using Microsoft.Extensions.DependencyInjection.Extensions;
+        using Microsoft.Extensions.Hosting;
+        using Microsoft.Extensions.Logging;
+        using Microsoft.Extensions.Options;
+
+        namespace Shop.Architecture.Tests;
+
+        public sealed class DefaultPolicyTests
+        {
+            [Fact]
+            public async Task Staff_whose_token_does_not_meet_the_default_policy_cannot_list_the_tenants()
+            {
+                var cancellationToken = TestContext.Current.CancellationToken;
+                await using var host = new StrictHost();
+                using var client = host.CreateClient();
+                using var otherAudience = new HttpRequestMessage(HttpMethod.Get, "/tenants");
+                otherAudience.Headers.Add("X-Audience", "other");
+                using var apiAudience = new HttpRequestMessage(HttpMethod.Get, "/tenants");
+                apiAudience.Headers.Add("X-Audience", "api");
+
+                using var refused = await client.SendAsync(otherAudience, cancellationToken);
+                using var admitted = await client.SendAsync(apiAudience, cancellationToken);
+                using var challenged = await client.GetAsync(new Uri("/tenants", UriKind.Relative), cancellationToken);
+
+                refused.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+                admitted.StatusCode.ShouldBe(HttpStatusCode.OK);
+                challenged.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+            }
+
+            [Fact]
+            public async Task No_endpoint_admits_a_caller_who_does_not_meet_the_default_policy()
+            {
+                await using var host = new StrictHost();
+                var policies = host.Services.GetRequiredService<IAuthorizationPolicyProvider>();
+                var authorization = host.Services.GetRequiredService<IAuthorizationService>();
+                List<string> admitting = [];
+                var checkedEndpoints = 0;
+
+                foreach (var endpoint in host.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>())
+                {
+                    if (endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null) continue;
+
+                    checkedEndpoints++;
+                    var policy = await AuthorizationPolicy.CombineAsync(
+                        policies,
+                        endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>(),
+                        endpoint.Metadata.GetOrderedMetadata<AuthorizationPolicy>());
+                    var caller = StrictHost.Caller("other");
+                    if (policy is null || (await authorization.AuthorizeAsync(caller, null, policy)).Succeeded)
+                    {
+                        admitting.Add(endpoint.RoutePattern.RawText ?? string.Empty);
+                    }
+                }
+
+                checkedEndpoints.ShouldBeGreaterThan(5);
+                admitting.ShouldBeEmpty();
+            }
+
+            private sealed class StrictHost : WebApplicationFactory<Program>
+            {
+                public static ClaimsPrincipal Caller(string audience)
+                {
+                    var subject = new Claim("sub", Guid.CreateVersion7().ToString());
+                    var tokenAudience = new Claim("aud", audience);
+                    var staff = new Claim(ClaimTypes.Role, "staff");
+                    var manager = new Claim(ClaimTypes.Role, "manager");
+                    var identity = new ClaimsIdentity([subject, tokenAudience, staff, manager], "test");
+                    return new ClaimsPrincipal(identity);
+                }
+
+                protected override void ConfigureWebHost(IWebHostBuilder builder)
+                {
+                    MappedHosts.Configure(builder, Environments.Production);
+                    builder.ConfigureServices(services =>
+                    {
+                        services.RemoveAll<IHostedService>();
+                        services.AddAuthentication("test").AddScheme<AuthenticationSchemeOptions, AudienceHeader>("test", null);
+                        var policy = new AuthorizationPolicyBuilder();
+                        policy.RequireAuthenticatedUser().RequireClaim("aud", "api");
+                        services.AddAuthorizationBuilder().SetDefaultPolicy(policy.Build());
+                    });
+                }
+            }
+
+            /// <summary>Signs in a request with the header X-Audience, as a caller whose token has that audience.</summary>
+            private sealed class AudienceHeader(
+                IOptionsMonitor<AuthenticationSchemeOptions> options,
+                ILoggerFactory logger,
+                UrlEncoder encoder)
+                : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+            {
+                protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+                {
+                    if (!Request.Headers.TryGetValue("X-Audience", out var audience))
+                    {
+                        return Task.FromResult(AuthenticateResult.NoResult());
+                    }
+
+                    var ticket = new AuthenticationTicket(StrictHost.Caller(audience.ToString()), "test");
+                    return Task.FromResult(AuthenticateResult.Success(ticket));
+                }
+            }
+        }
+        """;
+
     private const string NoteEntity = """
         using Shop.BuildingBlocks.Domain;
 

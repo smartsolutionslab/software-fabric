@@ -161,7 +161,7 @@ public sealed class CallerIdentityTests
         var (identityExitCode, identityOutput) = project.Test("tests/Identity.Tests/Identity.Tests.csproj");
         identityExitCode.ShouldBe(0, identityOutput);
         identityOutput.ShouldContain("failed: 0");
-        identityOutput.ShouldContain("succeeded: 11");
+        identityOutput.ShouldContain("succeeded: 15");
 
         var (moduleExitCode, moduleOutput) = project.Test("tests/Modules/Billing.Tests/Billing.Tests.csproj");
         moduleExitCode.ShouldBe(0, moduleOutput);
@@ -187,7 +187,21 @@ public sealed class CallerIdentityTests
 
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
-        output.ShouldContain("succeeded: 18");
+        output.ShouldContain("succeeded: 22");
+    }
+
+    /// <summary>Entra ID names the person by another claim, so its requirement and the default policy beside it have tests of their own.</summary>
+    [Fact]
+    public void An_entra_id_project_requires_a_person_and_the_default_policy_on_a_modules_group()
+    {
+        using var project = new GeneratedProject(Profile, "backend.auth=entra-id");
+        project.Build();
+
+        var (exitCode, output) = project.Test("tests/Identity.Tests/Identity.Tests.csproj");
+
+        exitCode.ShouldBe(0, output);
+        output.ShouldContain("failed: 0");
+        output.ShouldContain("succeeded: 16");
     }
 
     private static Dictionary<string, string> Files(params string[] overrides)
