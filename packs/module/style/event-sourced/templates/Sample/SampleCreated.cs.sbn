@@ -6,7 +6,7 @@ namespace {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples.Events;
 /// <summary>A sample was created with this name. A stored event is never edited: a change is a new event.</summary>
 public sealed record SampleCreated(
 {{~ if strict ~}}
-    SampleId Id,
+    SampleIdentifier Id,
     SampleName Name) : IDomainEvent;
 {{~ else ~}}
     Guid Id,

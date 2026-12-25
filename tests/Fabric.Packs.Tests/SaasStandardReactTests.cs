@@ -121,9 +121,9 @@ public sealed class SaasStandardReactTests
 
             namespace Shop.Modules.Billing.Domain.Invoices;
 
-            public sealed record InvoiceId(Guid Value);
+            public sealed record InvoiceIdentifier(Guid Value);
 
-            public sealed class Invoice(InvoiceId id) : AggregateRoot<InvoiceId>(id);
+            public sealed class Invoice(InvoiceIdentifier id) : AggregateRoot<InvoiceIdentifier>(id);
             """);
         project.Build();
 
@@ -143,18 +143,18 @@ public sealed class SaasStandardReactTests
 
             namespace Shop.Modules.Billing.Domain.Invoices;
 
-            public sealed record InvoiceId(Guid Value);
+            public sealed record InvoiceIdentifier(Guid Value);
 
-            public sealed record InvoiceAlreadyPaid(InvoiceId Invoice) : DomainError(
+            public sealed record InvoiceAlreadyPaid(InvoiceIdentifier Invoice) : DomainError(
                 "billing.invoice-already-paid",
                 "The invoice is already paid.");
 
             public static class InvoiceErrors
             {
-                public static DomainError AlreadyPaid(InvoiceId invoice) => new InvoiceAlreadyPaid(invoice);
+                public static DomainError AlreadyPaid(InvoiceIdentifier invoice) => new InvoiceAlreadyPaid(invoice);
             }
 
-            public sealed class Invoice(InvoiceId id) : AggregateRoot<InvoiceId>(id)
+            public sealed class Invoice(InvoiceIdentifier id) : AggregateRoot<InvoiceIdentifier>(id)
             {
                 public bool IsPaid { get; private set; }
 
@@ -193,7 +193,7 @@ public sealed class SaasStandardReactTests
                 {
                     Ensure.That(command).IsNotNull();
 
-                    var invoice = new Invoice(new InvoiceId(command.Invoice));
+                    var invoice = new Invoice(new InvoiceIdentifier(command.Invoice));
                     return Task.FromResult(invoice.Pay().MapError(InvoiceFailures.From));
                 }
             }

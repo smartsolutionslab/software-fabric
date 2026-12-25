@@ -31,7 +31,7 @@ public class RemoveDashboardTests
         var id = await SavedDashboards.SaveAsync(module, "Sales", 1, {{ test_cancellation_token }});
 
         var result = await module.SendAsync(
-            new RemoveDashboard({{ if ddd }}DashboardId.From(id){{ else }}id{{ end }}),
+            new RemoveDashboard({{ if ddd }}DashboardIdentifier.From(id){{ else }}id{{ end }}),
             {{ test_cancellation_token }});
 
         {{ if union }}{{ value_of "result" "Unit" }}{{ else }}{{ `result.IsSuccess` | should_be_true }}{{ end }};
@@ -44,7 +44,7 @@ public class RemoveDashboardTests
         await using var module = new DashboardsModuleUnderTest();
 
         var result = await module.SendAsync(
-            new RemoveDashboard({{ if ddd }}DashboardId.New(){{ else }}Guid.CreateVersion7(){{ end }}),
+            new RemoveDashboard({{ if ddd }}DashboardIdentifier.New(){{ else }}Guid.CreateVersion7(){{ end }}),
             {{ test_cancellation_token }});
 
         {{ (error_of("result") + `.Code`) | should_be `"dashboards.dashboard-not-found"` }};
@@ -58,7 +58,7 @@ public class RemoveDashboardTests
         var id = await SavedDashboards.SaveAsync(other, "Sales", 1, {{ test_cancellation_token }});
 
         var result = await module.SendAsync(
-            new RemoveDashboard({{ if ddd }}DashboardId.From(id){{ else }}id{{ end }}),
+            new RemoveDashboard({{ if ddd }}DashboardIdentifier.From(id){{ else }}id{{ end }}),
             {{ test_cancellation_token }});
 
         {{ (error_of("result") + `.Code`) | should_be `"dashboards.dashboard-not-found"` }};
@@ -71,7 +71,7 @@ public class RemoveDashboardTests
         await using var module = new DashboardsModuleUnderTest(null);
 
         var result = await module.SendAsync(
-            new RemoveDashboard({{ if ddd }}DashboardId.New(){{ else }}Guid.CreateVersion7(){{ end }}),
+            new RemoveDashboard({{ if ddd }}DashboardIdentifier.New(){{ else }}Guid.CreateVersion7(){{ end }}),
             {{ test_cancellation_token }});
 
         {{ (error_of("result") + `.Code`) | should_be `"dashboards.not-signed-in"` }};

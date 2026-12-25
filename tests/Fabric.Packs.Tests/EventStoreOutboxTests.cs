@@ -20,13 +20,13 @@ public sealed class EventStoreOutboxTests
 
         namespace Shop.Modules.Billing.Domain.Invoices;
 
-        public sealed record InvoiceId(Guid Value) : IAggregateId;
+        public sealed record InvoiceIdentifier(Guid Value) : IAggregateIdentifier;
 
         public sealed record InvoiceIssued(Guid Invoice, decimal Amount) : IDomainEvent;
 
         public sealed record InvoiceAmended(decimal Amount) : IDomainEvent;
 
-        public sealed class Invoice : EventSourcedAggregate<InvoiceId>
+        public sealed class Invoice : EventSourcedAggregate<InvoiceIdentifier>
         {
             private Invoice()
             {
@@ -34,7 +34,7 @@ public sealed class EventStoreOutboxTests
 
             public decimal Amount { get; private set; }
 
-            public static Invoice Issue(InvoiceId id, decimal amount)
+            public static Invoice Issue(InvoiceIdentifier id, decimal amount)
             {
                 Ensure.That(id).IsNotNull();
 
@@ -47,7 +47,7 @@ public sealed class EventStoreOutboxTests
 
             private void Apply(InvoiceIssued issued)
             {
-                Id = new InvoiceId(issued.Invoice);
+                Id = new InvoiceIdentifier(issued.Invoice);
                 Amount = issued.Amount;
             }
 
@@ -84,7 +84,7 @@ public sealed class EventStoreOutboxTests
             {
                 endpoints.MapPost("/invoices/{id}", async (Guid id, bool? fail, bool? retry, bool? publish, bool? ledger, bool? archive, bool? interleave, bool? unregistered, IServiceProvider services, IBillingAggregateStore invoices, IInvoiceLedger invoiceLedger, IInvoiceArchive invoiceArchive, IBillingUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
                 {
-                    var invoice = Invoice.Issue(new InvoiceId(id), 42m);
+                    var invoice = Invoice.Issue(new InvoiceIdentifier(id), 42m);
                     if (ledger == true)
                     {
                         await invoiceLedger.RecordAsync(invoice, cancellationToken);
@@ -139,10 +139,10 @@ public sealed class EventStoreOutboxTests
                     return Results.NoContent();
                 }).AllowAnonymous();
                 endpoints.MapGet("/invoices/{id}", async (Guid id, IBillingAggregateStore invoices, CancellationToken cancellationToken) =>
-                    (await invoices.LoadAsync<Invoice>(new InvoiceId(id), cancellationToken)).HasValue ? Results.NoContent() : Results.NotFound())
+                    (await invoices.LoadAsync<Invoice>(new InvoiceIdentifier(id), cancellationToken)).HasValue ? Results.NoContent() : Results.NotFound())
                     .AllowAnonymous();
                 endpoints.MapGet("/invoices/{id}/amount", async (Guid id, IBillingAggregateStore invoices, CancellationToken cancellationToken) =>
-                    (await invoices.LoadAsync<Invoice>(new InvoiceId(id), cancellationToken)).Match(invoice => Results.Ok(invoice.Amount), () => Results.NotFound()))
+                    (await invoices.LoadAsync<Invoice>(new InvoiceIdentifier(id), cancellationToken)).Match(invoice => Results.Ok(invoice.Amount), () => Results.NotFound()))
                     .AllowAnonymous();
             }
         }

@@ -13,7 +13,7 @@ namespace Fabric.Core.Rendering;
 
 /// <summary>
 /// Renders a composition with Scriban. Templates see <c>name</c>, <c>namespace</c> (the root namespace), <c>project</c>,
-/// <c>module_defaults</c>, <c>modules</c>, <c>settings</c> (chosen options' numbers, by <c>dimension.option.setting</c>), <c>report_only_rules</c> (ADR-0021), <c>module</c> (with its own <c>report_only_rules</c>) (per-module files only) and <c>slots</c> (files only). Nothing from the clock or the machine is
+/// <c>module_defaults</c>, <c>modules</c>, <c>settings</c> (chosen options' numbers, by <c>dimension.option.setting</c>), <c>report_only_rules</c> (ADR-0021), <c>module</c> (with its own <c>report_only_rules</c>, and <c>removed_samples</c>, ADR-0029) (per-module files only) and <c>slots</c> (files only). Nothing from the clock or the machine is
 /// available, unknown variables are errors, and output uses LF, so the same input always renders the same bytes.
 /// A file's <c>when</c> condition sees the same names as its template; the file is written only when it is <c>true</c>.
 /// </summary>
@@ -48,7 +48,7 @@ public static partial class Renderer
             var scope = new ScriptObject { ["slots"] = slots };
             if (file.Module is { } module)
             {
-                scope["module"] = Module(catalog, module, choices.Modules[module], reportOnlyRules);
+                scope["module"] = Module(catalog, choices, module, reportOnlyRules);
             }
 
             if (file.File.When is { } condition && !Holds(file, condition, errors, model, scope))
@@ -178,7 +178,7 @@ public static partial class Renderer
 
     private static ScriptObject Scope(CatalogModel catalog, ProjectChoices choices, ComposedFile file, ScriptObject slots) =>
         file.Module is { } module
-            ? new ScriptObject { ["slots"] = slots, ["module"] = Module(catalog, module, choices.Modules[module], []) }
+            ? new ScriptObject { ["slots"] = slots, ["module"] = Module(catalog, choices, module, []) }
             : new ScriptObject { ["slots"] = slots };
 
     /// <summary>
@@ -253,9 +253,9 @@ public static partial class Renderer
     {
 
         var modules = new ScriptArray();
-        foreach (var (moduleName, values) in choices.Modules)
+        foreach (var moduleName in choices.Modules.Keys)
         {
-            modules.Add(Module(catalog, moduleName, values, reportOnlyRules));
+            modules.Add(Module(catalog, choices, moduleName, reportOnlyRules));
         }
 
         return new ScriptObject
@@ -272,14 +272,15 @@ public static partial class Renderer
 
     private static ScriptObject Module(
         CatalogModel catalog,
+        ProjectChoices choices,
         string name,
-        IReadOnlyDictionary<string, IReadOnlyList<string>> values,
         IReadOnlyList<ReportOnlyRule> reportOnlyRules) =>
         new()
         {
             ["name"] = name,
             ["namespace"] = Names.ToPascalCase(name),
-            ["values"] = Values(catalog, values),
+            ["values"] = Values(catalog, choices.Modules[name]),
+            ["removed_samples"] = new ScriptArray(choices.SamplesRemovedFrom(name)),
             ["report_only_rules"] = Rules(reportOnlyRules, name),
         };
 

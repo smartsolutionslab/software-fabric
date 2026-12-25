@@ -34,6 +34,16 @@ dotnet_diagnostic.IDE0303.severity = warning
 dotnet_diagnostic.IDE0304.severity = warning
 dotnet_diagnostic.IDE0305.severity = none
 
+# A tuple is deconstructed where it is received: var (low, high) = Bounds(value); (IDE0042). What is kept whole is read
+# by its names, never Item1 (IDE0033). A field that only guards a lock is a System.Threading.Lock, not an object
+# (IDE0330).
+csharp_style_deconstructed_variable_declaration = true:warning
+dotnet_diagnostic.IDE0042.severity = warning
+dotnet_style_explicit_tuple_names = true:warning
+dotnet_diagnostic.IDE0033.severity = warning
+csharp_prefer_system_threading_lock = true:warning
+dotnet_diagnostic.IDE0330.severity = warning
+
 # File-scoped namespaces (IDE0161), braces on every block that spans lines (IDE0011), namespaces that match the folder
 # (IDE0130). A guard, an if whose only statement is a return, throw, continue or break, stands on one line without
 # braces when it fits in 120 characters; the architecture rule GuardClausesStandOnOneLine asks for that.

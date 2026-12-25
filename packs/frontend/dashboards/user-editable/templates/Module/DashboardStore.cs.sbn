@@ -98,7 +98,7 @@ public sealed class DashboardStore(DashboardsDbContext context) : IDashboardStor
 {
 {{~ if option ~}}
     public async Task<Option<Dashboard>> FindAsync(
-        DashboardId id,
+        DashboardIdentifier id,
         DashboardOwner owner,
         CancellationToken cancellationToken) =>
         Found(await context.Set<Dashboard>().SingleOrDefaultAsync(
@@ -106,7 +106,7 @@ public sealed class DashboardStore(DashboardsDbContext context) : IDashboardStor
             cancellationToken));
 
     public async Task<Option<Dashboard>> ReadAsync(
-        DashboardId id,
+        DashboardIdentifier id,
         DashboardOwner owner,
         CancellationToken cancellationToken) =>
         Found(await context.Set<Dashboard>().AsNoTracking().SingleOrDefaultAsync(
@@ -114,7 +114,7 @@ public sealed class DashboardStore(DashboardsDbContext context) : IDashboardStor
             cancellationToken));
 {{~ else ~}}
     public Task<Dashboard?> FindAsync(
-        DashboardId id,
+        DashboardIdentifier id,
         DashboardOwner owner,
         CancellationToken cancellationToken) =>
         context.Set<Dashboard>().SingleOrDefaultAsync(
@@ -122,7 +122,7 @@ public sealed class DashboardStore(DashboardsDbContext context) : IDashboardStor
             cancellationToken);
 
     public Task<Dashboard?> ReadAsync(
-        DashboardId id,
+        DashboardIdentifier id,
         DashboardOwner owner,
         CancellationToken cancellationToken) =>
         context.Set<Dashboard>().AsNoTracking().SingleOrDefaultAsync(

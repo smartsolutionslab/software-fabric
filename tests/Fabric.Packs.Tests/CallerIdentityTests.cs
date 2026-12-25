@@ -47,6 +47,23 @@ public sealed class CallerIdentityTests
             }
 
             [Fact]
+            public async Task A_token_that_names_no_person_is_refused_before_the_endpoint_binds_a_malformed_id()
+            {
+                var cancellationToken = TestContext.Current.CancellationToken;
+                await using var app = await StartAsync(cancellationToken);
+                using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+                client.DefaultRequestHeaders.Add("X-Signed-In", "yes");
+
+                using var response = await client.GetAsync(
+                    new Uri("/billing/samples/not-a-guid", UriKind.Relative),
+                    cancellationToken);
+
+                response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+                using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+                problem.RootElement.GetProperty("code").GetString().ShouldBe("billing.identity-incomplete");
+            }
+
+            [Fact]
             public async Task The_modules_group_still_challenges_a_caller_without_a_token()
             {
                 var cancellationToken = TestContext.Current.CancellationToken;
@@ -88,7 +105,9 @@ public sealed class CallerIdentityTests
                 {
                     if (!Request.Headers.ContainsKey("X-Signed-In")) return Task.FromResult(AuthenticateResult.NoResult());
 
-                    var user = new ClaimsPrincipal(new ClaimsIdentity([new Claim("name", "developer")], "test"));
+                    var name = new Claim("name", "developer");
+                    var identity = new ClaimsIdentity([name], "test");
+                    var user = new ClaimsPrincipal(identity);
                     return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(user, "test")));
                 }
             }
@@ -142,7 +161,7 @@ public sealed class CallerIdentityTests
         var (identityExitCode, identityOutput) = project.Test("tests/Identity.Tests/Identity.Tests.csproj");
         identityExitCode.ShouldBe(0, identityOutput);
         identityOutput.ShouldContain("failed: 0");
-        identityOutput.ShouldContain("succeeded: 11");
+        identityOutput.ShouldContain("succeeded: 15");
 
         var (moduleExitCode, moduleOutput) = project.Test("tests/Modules/Billing.Tests/Billing.Tests.csproj");
         moduleExitCode.ShouldBe(0, moduleOutput);
@@ -168,7 +187,21 @@ public sealed class CallerIdentityTests
 
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
-        output.ShouldContain("succeeded: 18");
+        output.ShouldContain("succeeded: 22");
+    }
+
+    /// <summary>Entra ID names the person by another claim, so its requirement and the default policy beside it have tests of their own.</summary>
+    [Fact]
+    public void An_entra_id_project_requires_a_person_and_the_default_policy_on_a_modules_group()
+    {
+        using var project = new GeneratedProject(Profile, "backend.auth=entra-id");
+        project.Build();
+
+        var (exitCode, output) = project.Test("tests/Identity.Tests/Identity.Tests.csproj");
+
+        exitCode.ShouldBe(0, output);
+        output.ShouldContain("failed: 0");
+        output.ShouldContain("succeeded: 16");
     }
 
     private static Dictionary<string, string> Files(params string[] overrides)

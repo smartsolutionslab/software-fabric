@@ -39,10 +39,35 @@ public static partial class Composer
 
         List<string> errors = [];
         var selected = Select(catalog, packs, choices, errors);
+        errors.AddRange(UnknownSamples(packs, choices));
         var files = ComposeFiles(catalog, selected, choices, errors);
         var (slots, separators) = ComposeSlots(selected, errors);
 
         return new Composition(selected, files, slots, errors, separators) { ReportOnlyRules = ReportOnlyRules(files) };
+    }
+
+    /// <summary>
+    /// The files of <paramref name="module"/> that are part of a sample (ADR-0029) it has not removed, whether or not their
+    /// <c>when</c> writes them.
+    /// </summary>
+    internal static IReadOnlyList<ComposedFile> SampleFiles(
+        CatalogModel catalog,
+        IReadOnlyDictionary<string, PackManifest> packs,
+        ProjectChoices choices,
+        string module) =>
+        [.. Compose(catalog, packs, choices).Files.Where(file => file.Module == module && file.File.Sample is not null)];
+
+    /// <summary>
+    /// The removed samples no pack declares (ADR-0029). A sample of a pack the project did not choose is not an error: the
+    /// module has nothing of it to leave out.
+    /// </summary>
+    private static IEnumerable<string> UnknownSamples(IReadOnlyDictionary<string, PackManifest> packs, ProjectChoices choices)
+    {
+        SortedSet<string> known = new(packs.Values.SelectMany(pack => pack.Files).Select(file => file.Sample).OfType<string>(), StringComparer.Ordinal);
+        return choices.RemovedSamples.SelectMany(module => module.Value
+            .Where(sample => !known.Contains(sample))
+            .Select(sample => $"{FabricFile.FileName}: module '{module.Key}' records the removed sample '{sample}', which no pack has; " +
+                $"the samples are {string.Join(", ", known)}."));
     }
 
     /// <summary>
@@ -128,7 +153,7 @@ public static partial class Composer
                 }
 
                 IEnumerable<string?> modules = file.PerModule ? ModulesUsing(catalog, pack, choices) : ProjectOnly;
-                foreach (var module in modules)
+                foreach (var module in modules.Where(module => module is null || !HasRemoved(choices, module, file)))
                 {
                     var target = module is null ? file.Target : ModulePlaceholder().Replace(file.Target, match => match.Groups[1].Value == "name" ? module : Names.ToPascalCase(module));
                     Claim(claims, files, new ComposedFile(pack, file, target, module), errors);
@@ -156,6 +181,9 @@ public static partial class Composer
         claims.Add(file.Target, file.Pack);
         files.Add(file);
     }
+
+    private static bool HasRemoved(ProjectChoices choices, string module, PackFile file) =>
+        file.Sample is { } sample && choices.SamplesRemovedFrom(module).Contains(sample);
 
     /// <summary>A module option's per-module files render for the modules that chose it; any other pack's for every module.</summary>
     private static IEnumerable<string?> ModulesUsing(CatalogModel catalog, PackManifest pack, ProjectChoices choices) =>

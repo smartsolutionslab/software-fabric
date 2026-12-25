@@ -10,7 +10,7 @@ namespace {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples;
 /// sample's endpoints create, list and read back. Rename it after the module's first aggregate (<c>Invoice</c>) or
 /// delete it with everything named Sample (AGENTS.md).
 /// </summary>
-public sealed class Sample : EventSourcedAggregate<SampleId>
+public sealed class Sample : EventSourcedAggregate<SampleIdentifier>
 {
     // Filled by the sample's first event, which loading replays before anything reads it.
     [AllowNull]
@@ -25,7 +25,7 @@ public sealed class Sample : EventSourcedAggregate<SampleId>
 
     /// <summary>A new sample: what happened is raised as <see cref="SampleCreated"/> and applied by <see cref="Apply"/>.</summary>
     public static Sample Create(
-        SampleId id,
+        SampleIdentifier id,
         SampleName name)
     {
         {{ not_null "id" }}
@@ -42,7 +42,7 @@ public sealed class Sample : EventSourcedAggregate<SampleId>
         Id = created.Id;
         name = created.Name;
 {{~ else ~}}
-        Id = SampleId.From(created.Id);
+        Id = SampleIdentifier.From(created.Id);
         name = SampleName.From(created.Name);
 {{~ end ~}}
     }

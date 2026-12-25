@@ -5,6 +5,8 @@ namespace Fabric.Core.Tests.Upgrade;
 
 public class UpgradeSummaryTests
 {
+    private const string PersonEndpoints = "src/BuildingBlocks/Identity/Wiring/PersonEndpoints.cs";
+
     private static readonly UpgradeOutcome Outcome = new([new ChangedFile('A', "tests/Architecture.Tests/Rules/NamesIdentifiers.cs")], [], [], ProjectEdited: true);
 
     [Fact]
@@ -35,5 +37,85 @@ public class UpgradeSummaryTests
         var summary = UpgradeSummary.Write("shop", "0.11.0", "0.12.0", Outcome, false, false, [], [], []);
 
         summary.ShouldNotContain("report-only");
+    }
+
+    /// <summary>ADR-0031: fabric 0.14.0 renames its identity types; a project older than that hears what changed and what is up to it.</summary>
+    [Fact]
+    public void An_upgrade_from_before_the_identity_names_changed_names_fabrics_renamed_types_and_leaves_the_projects_own_to_the_project()
+    {
+        var outcome = new UpgradeOutcome(
+            [
+                new ChangedFile('D', "src/Modules/Billing/Billing.Domain/Samples/SampleId.cs"),
+                new ChangedFile('A', "src/Modules/Billing/Billing.Domain/Samples/SampleIdentifier.cs"),
+                new ChangedFile('A', "src/Modules/Orders/Orders.Domain/Samples/SampleIdentifier.cs"),
+                new ChangedFile('A', "src/BuildingBlocks.EventSourcing/IAggregateIdentifier.cs"),
+                new ChangedFile('A', "src/Modules/Orders/Orders.Domain/OrderIdentifier.cs"),
+            ],
+            [],
+            [
+                new UpgradeConflict("src/BuildingBlocks.EventSourcing/IAggregateId.cs", ConflictKind.DeletedByGenerator),
+                new UpgradeConflict("src/Modules/Orders/Orders.Domain/Samples/SampleId.cs", ConflictKind.DeletedByGenerator),
+            ],
+            ProjectEdited: true);
+
+        var summary = UpgradeSummary.Write("shop", "0.13.0", "0.14.0", outcome, false, false, [], [], [], hasIdentities: true);
+
+        summary.ShouldContain("IAggregateId is IAggregateIdentifier, SampleId is SampleIdentifier;");
+        summary.ShouldNotContain("OrderId ");
+        summary.ShouldContain("- that the project's own identity types are renamed: fabric renames none of them");
+    }
+
+    [Theory]
+    [InlineData("0.13.0", true, true)]
+    [InlineData("0.13.4", true, true)]
+    [InlineData("0.14.0", true, false)]
+    [InlineData("0.13.0", false, false)]
+    public void Only_a_project_with_identities_from_before_0_14_0_hears_of_their_names(string recorded, bool hasIdentities, bool told)
+    {
+        var summary = UpgradeSummary.Write("shop", recorded, "0.14.1", Outcome, false, false, [], [], [], hasIdentities);
+
+        summary.Contains("the project's own identity types", StringComparison.Ordinal).ShouldBe(told);
+        summary.ShouldNotContain("fabric's identity types");
+    }
+
+    /// <summary>
+    /// #1046: 0.12.0 and 0.13.0 wrote a <c>RequireAPerson()</c> that left the project's own default policy out, silently;
+    /// a project upgraded from them hears that its module routes did not enforce it.
+    /// </summary>
+    [Theory]
+    [InlineData("0.11.0", 'A', false)]
+    [InlineData("0.12.0", 'M', true)]
+    [InlineData("0.13.0", 'M', true)]
+    [InlineData("0.14.0", 'M', false)]
+    public void An_upgrade_from_a_release_that_dropped_the_default_policy_on_module_routes_says_so(string recorded, char status, bool told)
+    {
+        var outcome = new UpgradeOutcome([new ChangedFile(status, PersonEndpoints)], [], [], ProjectEdited: false);
+
+        var summary = UpgradeSummary.Write("shop", recorded, "0.14.1", outcome, false, false, [], [], []);
+
+        summary.Contains("did not enforce a DefaultPolicy of the project's own", StringComparison.Ordinal).ShouldBe(told);
+    }
+
+    [Fact]
+    public void A_project_that_edited_the_person_requirement_hears_of_the_default_policy_and_one_without_it_does_not()
+    {
+        var conflict = new UpgradeOutcome([], [], [new UpgradeConflict(PersonEndpoints, ConflictKind.BothChanged)], ProjectEdited: true);
+        var merged = new UpgradeOutcome([], [new ChangedFile('M', PersonEndpoints)], [], ProjectEdited: true);
+
+        UpgradeSummary.Write("shop", "0.13.0", "0.14.0", conflict, false, false, [], [], []).ShouldContain("DefaultPolicy");
+        UpgradeSummary.Write("shop", "0.13.0", "0.14.0", merged, false, false, [], [], []).ShouldContain("DefaultPolicy");
+        UpgradeSummary.Write("shop", "0.13.0", "0.14.0", Outcome, false, false, [], [], []).ShouldNotContain("DefaultPolicy");
+    }
+
+    /// <summary>#1045: from 0.14.0 a commit of a module on Marten that mixes events, rows and announcements throws.</summary>
+    [Theory]
+    [InlineData("0.13.0", true, true)]
+    [InlineData("0.14.0", true, false)]
+    [InlineData("0.13.0", false, false)]
+    public void Only_a_project_on_marten_from_before_0_14_0_hears_of_the_commits_that_are_refused(string recorded, bool hasMartenUnitOfWork, bool told)
+    {
+        var summary = UpgradeSummary.Write("shop", recorded, "0.14.1", Outcome, false, false, [], [], [], hasMartenUnitOfWork: hasMartenUnitOfWork);
+
+        summary.Contains("- that the project's own use cases avoid the commit a module on Marten refuses", StringComparison.Ordinal).ShouldBe(told);
     }
 }

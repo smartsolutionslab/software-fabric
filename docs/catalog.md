@@ -27,6 +27,7 @@ resolved choices contain it: set by the profile or one it extends, or taken as a
 
 - Scope: project
 - Default: `option`
+- Changeable after generation: `fabric change --set backend.absence=nullable`, from `option` only (ADR-0016 C5)
 
 | Option | Tier | Requires | Conflicts | Profiles | Note |
 |---|---|---|---|---|---|
@@ -255,6 +256,7 @@ Settings:
 - Scope: project
 - Active when: `backend.errors == result`
 - Default: `typed-outcomes`
+- Changeable after generation: `fabric change --set backend.result-style=union`, from `typed-outcomes` only (ADR-0016 C5)
 
 | Option | Tier | Requires | Conflicts | Profiles | Note |
 |---|---|---|---|---|---|

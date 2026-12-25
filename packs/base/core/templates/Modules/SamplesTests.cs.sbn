@@ -106,6 +106,42 @@ public class {{ module.namespace }}SamplesTests({{ integration_fixture }})
 
         {{ status "response" "BadRequest" }}
     }
+{{~ if !checked_by_the_use_case ~}}
+
+    /// <summary>A sample's id binds itself from the route, so the host answers for what it refuses (docs/adr/fabric).</summary>
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `"not-a-guid"` }}
+    {{ test_case_attribute `"00000000-0000-0000-0000-000000000000"` }}
+    public async Task An_id_that_is_malformed_or_empty_is_refused_before_the_endpoint_runs(string id)
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        using var client = {{ client "developer" }};
+
+        using var refused = await client.GetAsync(
+            new Uri(
+                $"/{{ module.name }}/samples/{id}",
+                UriKind.Relative),
+            cancellationToken);
+
+        {{ status "refused" "BadRequest" }}
+        {{ `(await refused.Content.ReadFromJsonAsync<Problem>(cancellationToken))!.Code` | should_be `"invalid-argument"` }};
+    }
+
+    {{ test_attribute }}
+    public async Task An_id_no_sample_has_is_not_found()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        using var client = {{ client "developer" }};
+
+        using var unknown = await client.GetAsync(
+            new Uri(
+                $"/{{ module.name }}/samples/{Guid.CreateVersion7()}",
+                UriKind.Relative),
+            cancellationToken);
+
+        {{ status "unknown" "NotFound" }}
+    }
+{{~ end ~}}
 {{~ if authorization ~}}
 
     {{ test_attribute }}
@@ -172,8 +208,6 @@ public class {{ module.namespace }}SamplesTests({{ integration_fixture }})
         int TotalCount,
         int Page,
         int PageSize);
-{{~ if !name_is_the_hosts_error ~}}
 
     private sealed record Problem(string Code);
-{{~ end ~}}
 }

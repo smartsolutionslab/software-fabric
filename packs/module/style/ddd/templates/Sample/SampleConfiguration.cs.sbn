@@ -19,7 +19,7 @@ public sealed class SampleConfiguration : IEntityTypeConfiguration<Sample>
         builder.Property(sample => sample.Name).HasColumnName("name").HasMaxLength(SampleName.MaxLength).IsRequired();
 {{~ else ~}}
         builder.Property(sample => sample.Id).HasColumnName("id").ValueGeneratedNever()
-            .HasConversion(id => id.Value, value => SampleId.From(value));
+            .HasConversion(id => id.Value, value => SampleIdentifier.From(value));
         builder.Property(sample => sample.Name).HasColumnName("name").HasMaxLength(SampleName.MaxLength).IsRequired()
             .HasConversion(name => name.Value, value => SampleName.From(value));
 {{~ end ~}}

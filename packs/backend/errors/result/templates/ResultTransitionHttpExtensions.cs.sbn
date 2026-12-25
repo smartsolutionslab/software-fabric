@@ -1,0 +1,31 @@
+using Microsoft.AspNetCore.Http.HttpResults;
+
+namespace Microsoft.AspNetCore.Http;
+
+/// <summary>
+/// The answers of a result that still names its error type, <c>Result&lt;T, ApiError&gt;</c>, for code moved from
+/// <c>typed-outcomes</c>; fabric 0.14.0 removes them. New code returns <c>Result&lt;T&gt;</c>.
+/// </summary>
+public static class ResultTransitionHttpExtensions
+{
+    extension<TValue, TError>(Result<TValue, TError> result)
+        where TValue : notnull
+        where TError : ApiError
+    {
+        /// <summary>200 with the value, or the error's problem answer.</summary>
+        public Results<Ok<TValue>, ProblemHttpResult> ToHttpResult() =>
+            result.Match<Results<Ok<TValue>, ProblemHttpResult>>(
+                value => TypedResults.Ok(value),
+                error => error.ToProblem());
+
+        /// <summary>201 with the value and its location, or the error's problem answer: for a create.</summary>
+        public Results<Created<TValue>, ProblemHttpResult> ToCreatedHttpResult(Func<TValue, string> location)
+        {
+            {{ not_null "location" }}
+
+            return result.Match<Results<Created<TValue>, ProblemHttpResult>>(
+                value => TypedResults.Created(location(value), value),
+                error => error.ToProblem());
+        }
+    }
+}

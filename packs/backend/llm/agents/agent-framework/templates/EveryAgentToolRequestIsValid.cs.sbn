@@ -19,7 +19,7 @@ public sealed class EveryAgentToolRequestIsValid : IArchitectureRule
         .Select(field => (OpCode)field.GetValue(null)!)
         .ToDictionary(code => code.Value);
 
-    public string Description => "Every command or query a module makes an agent's tool of is one DispatcherTool accepts: a command or query{{ if project["backend.absence"] == "option" }}, with no Option inside a collection or dictionary{{ end }}.";
+    public string Description => "Every command or query a module makes an agent's tool of is one DispatcherTool accepts: a command or query, with no Option inside a collection or dictionary.";
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {

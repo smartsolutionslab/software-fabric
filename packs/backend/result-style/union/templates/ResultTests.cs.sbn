@@ -43,8 +43,9 @@ public class ResultTests
         Result<Unit, DomainError> paid = Unit.Value;
         Result<Unit, DomainError> overdue = new InvoiceOverdue();
 
-        {{ (`paid.Value` | should_be_of_type `Unit`) | should_be `Unit.Value` }};
-        {{ ((`overdue.Value` | should_be_of_type `InvoiceOverdue`) + `.Code`) | should_be `"billing.invoice-overdue"` }};
+        {{ `(paid is Unit)` | should_be_true }};
+        {{ `(paid is DomainError)` | should_be_false }};
+        {{ `(overdue is InvoiceOverdue { Code: "billing.invoice-overdue" })` | should_be_true }};
     }
 
     {{ test_attribute }}

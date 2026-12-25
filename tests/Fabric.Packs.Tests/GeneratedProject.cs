@@ -2,7 +2,9 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.RegularExpressions;
+using Fabric.Core.Codemod;
 using Fabric.Core.Generation;
+using Fabric.Core.Upgrade;
 
 namespace Fabric.Packs.Tests;
 
@@ -84,6 +86,48 @@ internal sealed partial class GeneratedProject : IDisposable
         regenerated.Errors.ShouldBeEmpty();
         Directory.Delete(ProjectDirectory, recursive: true);
         ProjectWriter.Write(ProjectDirectory, regenerated.Files).ShouldBeNull();
+    }
+
+    /// <summary>
+    /// Writes the project again from its <c>fabric.yaml</c> with these samples recorded as removed from the module
+    /// (ADR-0029), which is what <c>fabric remove-sample</c> leaves in a project nobody edited.
+    /// </summary>
+    public void RemoveSamples(string module, params string[] samples)
+    {
+        var fabricYaml = File.ReadAllText(Path.Combine(ProjectDirectory, FabricFile.FileName));
+        var recorded = FabricFile.Read(
+            new StringReader(RemovedSamples.Recorded(fabricYaml, module, samples)),
+            FabricFile.FileName);
+        var regenerated = Generator.Regenerate(
+            Repository.Catalog,
+            packs,
+            recorded);
+        regenerated.Errors.ShouldBeEmpty();
+        Directory.Delete(ProjectDirectory, recursive: true);
+        ProjectWriter.Write(ProjectDirectory, regenerated.Files).ShouldBeNull();
+    }
+
+    /// <summary>Commits the project as it is, in a git repository of its own.</summary>
+    public void Commit(string message)
+    {
+        foreach (var arguments in new string[][] { ["init", "--quiet"], ["add", "--all"], ["-c", "user.name=fabric", "-c", "user.email=fabric@example.com", "commit", "--quiet", "-m", message] })
+        {
+            var (exitCode, output) = Shell.Run(ProjectDirectory, "git", arguments);
+            exitCode.ShouldBe(0, output);
+        }
+    }
+
+    /// <summary>Changes the committed project's choices as <c>fabric change</c> does, and answers with its summary.</summary>
+    public string Change(params string[] assignments) =>
+        Summary(ChoiceChanger.Change(ProjectDirectory, assignments, Repository.Catalog, packs));
+
+    /// <summary>Rewrites the committed project's own code as <c>fabric codemod</c> does, and answers with its summary.</summary>
+    public string Codemod() => Summary(ProjectCodemod.Run(ProjectDirectory, Repository.Catalog, packs));
+
+    private static string Summary(UpgradeResult result)
+    {
+        result.Errors.ShouldBeEmpty();
+        return result.Summary.ShouldNotBeNull();
     }
 
     /// <summary>
@@ -187,6 +231,13 @@ internal sealed partial class GeneratedProject : IDisposable
         exitCode.ShouldBe(0, output);
     }
 
+    /// <summary>Builds one project of the generated solution, and what it references, in Release.</summary>
+    public void Build(string projectDirectory)
+    {
+        var (exitCode, output) = DotNetCommand(new Dictionary<string, string>(), "build", projectDirectory, "-c", "Release");
+        exitCode.ShouldBe(0, output);
+    }
+
     public (int ExitCode, string Output) DotNetCommand(IReadOnlyDictionary<string, string> environment, params string[] arguments) =>
         DotNet.Run(ProjectDirectory, environment, arguments);
 
@@ -199,7 +250,8 @@ internal sealed partial class GeneratedProject : IDisposable
 
     /// <summary>Starts the built host on a free port, outside Aspire, with the given configuration.</summary>
     /// <param name="project">The host's project directory: src/Host, or src/Edge (whose assembly is named Host too).</param>
-    public RunningHost StartHost(IReadOnlyDictionary<string, string> environment, string project = "src/Host")
+    /// <param name="assembly">The host's assembly, where it is not named Host, as a service host's is not.</param>
+    public RunningHost StartHost(IReadOnlyDictionary<string, string> environment, string project = "src/Host", string assembly = "Host")
     {
         var port = FreePort();
         var start = new ProcessStartInfo("dotnet")
@@ -208,7 +260,7 @@ internal sealed partial class GeneratedProject : IDisposable
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
-        start.ArgumentList.Add("Host.dll");
+        start.ArgumentList.Add($"{assembly}.dll");
         start.Environment["ASPNETCORE_URLS"] = $"http://127.0.0.1:{port}";
         start.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
         foreach (var (key, value) in environment)

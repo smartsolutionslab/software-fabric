@@ -10,12 +10,12 @@ public sealed class GuidVersion7Tests
     {
         using var project = new GeneratedProject(Profile);
         project.AddModule("billing");
-        project.Write("src/Modules/Billing/Billing.Domain/InvoiceId.cs", """
+        project.Write("src/Modules/Billing/Billing.Domain/InvoiceIdentifier.cs", """
             namespace Shop.Modules.Billing.Domain;
 
-            public sealed record InvoiceId(Guid Value)
+            public sealed record InvoiceIdentifier(Guid Value)
             {
-                public static InvoiceId New() => new(Guid.NewGuid());
+                public static InvoiceIdentifier New() => new(Guid.NewGuid());
             }
             """);
 
@@ -59,12 +59,12 @@ public sealed class GuidVersion7Tests
     {
         using var project = new GeneratedProject(Profile);
         project.AddModule("billing");
-        project.Write("src/Modules/Billing/Billing.Domain/InvoiceId.cs", """
+        project.Write("src/Modules/Billing/Billing.Domain/InvoiceIdentifier.cs", """
             namespace Shop.Modules.Billing.Domain;
 
-            public sealed record InvoiceId(Guid Value)
+            public sealed record InvoiceIdentifier(Guid Value)
             {
-                public static InvoiceId New() => new(Guid.CreateVersion7());
+                public static InvoiceIdentifier New() => new(Guid.CreateVersion7());
             }
             """);
         project.Write("tests/Modules/Billing.Tests/InvoiceIdTests.cs", """
@@ -77,7 +77,7 @@ public sealed class GuidVersion7Tests
                 [Fact]
                 public void A_new_invoice_id_is_a_version_7_guid()
                 {
-                    InvoiceId.New().Value.Version.ShouldBe(7);
+                    InvoiceIdentifier.New().Value.Version.ShouldBe(7);
                 }
 
                 [Fact]
@@ -85,7 +85,7 @@ public sealed class GuidVersion7Tests
                 {
                     var value = Guid.CreateVersion7();
 
-                    new InvoiceId(value).Value.ShouldBe(value);
+                    new InvoiceIdentifier(value).Value.ShouldBe(value);
                 }
             }
             """);

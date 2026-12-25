@@ -51,11 +51,28 @@ public class CatalogLinterTests
     }
 
     [Fact]
-    public void Changeable_from_on_a_project_scoped_dimension_is_reported()
+    public void A_project_option_changeable_from_another_of_its_options_is_consistent()
     {
         Lint("""
               x.y: { scope: project, default: o, options: { o: { tier: supported }, p: { tier: supported, changeable-from: [o] } } }
-            """).ShouldBe(["x.y=p: changeable-from is on a project-scoped dimension; a project's dimension is changeable with changeable: true (ADR-0016 C2, C4)."]);
+            """).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Changeable_from_on_a_dimension_that_is_changeable_in_every_direction_is_reported()
+    {
+        Lint("""
+              x.y: { scope: project, changeable: true, default: o, options: { o: { tier: supported }, p: { tier: supported, changeable-from: [o] } } }
+            """).ShouldBe(["x.y=p: changeable-from beside changeable: true, which allows every change of x.y already; keep one of the two (ADR-0016 C2, C5)."]);
+    }
+
+    [Fact]
+    public void A_project_dimension_with_a_transition_that_another_dimension_depends_on_is_reported()
+    {
+        Lint("""
+              x.y: { scope: project, default: o, options: { o: { tier: supported }, p: { tier: supported, changeable-from: [o] } } }
+              x.z: { scope: project, active-when: "x.y == p", default: q, options: { q: { tier: supported } } }
+            """).ShouldBe(["x.y: is changeable, but x.z active-when names it; changing it could change what else is chosen, so it cannot be changeable (ADR-0016 C2)."]);
     }
 
     [Fact]
@@ -71,7 +88,7 @@ public class CatalogLinterTests
     {
         Lint("""
               x.y: { scope: module, default: o, options: { o: { tier: supported }, p: { tier: supported, changeable-from: [p] } } }
-            """).ShouldBe(["x.y=p: changeable-from names p itself; a module changes from one option to another (ADR-0016 C4)."]);
+            """).ShouldBe(["x.y=p: changeable-from names p itself; a change is from one option to another (ADR-0016 C4)."]);
     }
 
     [Fact]

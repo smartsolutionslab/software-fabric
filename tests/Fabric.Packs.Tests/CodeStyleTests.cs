@@ -130,6 +130,51 @@ public sealed class CodeStyleTests
                 }
                 """
         },
+        {
+            "IDE0042", "KeptTuple.cs", """
+                namespace Shop.Modules.Billing.Domain;
+
+                public static class KeptTuple
+                {
+                    public static int Sum(int value)
+                    {
+                        var bounds = Bounds(value);
+                        return bounds.low + bounds.high;
+                    }
+
+                    private static (int low, int high) Bounds(int value) => (value - 1, value + 1);
+                }
+                """
+        },
+        {
+            "IDE0033", "TupleItemNames.cs", """
+                namespace Shop.Modules.Billing.Domain;
+
+                public static class TupleItemNames
+                {
+                    public static int Low((int low, int high) bounds) => bounds.Item1;
+                }
+                """
+        },
+        {
+            "IDE0330", "ObjectLock.cs", """
+                namespace Shop.Modules.Billing.Domain;
+
+                public sealed class ObjectLock
+                {
+                    private readonly object gate = new();
+                    private int count;
+
+                    public int Next()
+                    {
+                        lock (gate)
+                        {
+                            return ++count;
+                        }
+                    }
+                }
+                """
+        },
     };
 
     [Theory]
@@ -334,6 +379,31 @@ public sealed class CodeStyleTests
     {
         using var project = new GeneratedProject(profile, FormattingTests.FrontendStandIns.GetValueOrDefault(profile, []));
         project.AddModule("billing");
+
+        project.Build();
+    }
+
+    /// <summary>
+    /// The options whose templates hold tuples and locks and which no profile chooses (#938): NUnit's and Testcontainers'
+    /// fixtures lock, and the rules of strict depth, awesome-assertions, SMTP and the MCP clients pass tuples around.
+    /// </summary>
+    [Theory]
+    [InlineData(
+        "saas-ai-react",
+        new[] { "backend.test.framework=nunit", "backend.test.integration=testcontainers", "module.ddd-depth=strict", "backend.mcp=client" },
+        new[] { "tests/TestRun/RunFixtures.cs", "tests/Integration.Tests/ContainerFixture.cs" })]
+    [InlineData(
+        "industrial-event-driven-mfe",
+        new[] { "backend.test.framework=tunit", "backend.test.assertions=awesome-assertions", "module.ddd-depth=strict", "backend.email=smtp" },
+        new string[0])]
+    public void A_project_whose_templates_hold_tuples_and_locks_builds_in_release(string profile, string[] choices, string[] locks)
+    {
+        using var project = new GeneratedProject(profile, [.. FormattingTests.FrontendStandIns.GetValueOrDefault(profile, []), .. choices]);
+        project.AddModule("billing");
+        foreach (var file in locks)
+        {
+            File.ReadAllText(Path.Combine(project.ProjectDirectory, file)).ShouldContain("lock (", Case.Sensitive, file);
+        }
 
         project.Build();
     }

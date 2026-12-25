@@ -1,12 +1,16 @@
+{{~ strict = object.has_key(module.values, "module.ddd-depth") && module.values["module.ddd-depth"] == "strict" ~}}
 {{~ union = project["backend.result-style"] == "union" ~}}
 {{~ api_error = union ? "" : ", ApiError" ~}}
 using {{ namespace }}.BuildingBlocks.Dashboards;
 using {{ namespace }}.BuildingBlocks.Messaging;
+{{~ if strict ~}}
+using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
+{{~ end ~}}
 
 namespace {{ namespace }}.Modules.Dashboards.Application.Queries.RunWidget;
 
 /// <summary>Runs a declared widget's query as the caller; a table widget reads the given page.</summary>
 public sealed record RunWidget(
-    string Id,
+    {{ if strict }}WidgetSource{{ else }}string{{ end }} Id,
     Page Page,
     PageSize PageSize) : IQuery<Result<WidgetData{{ api_error }}>>;

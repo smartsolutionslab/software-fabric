@@ -1,3 +1,5 @@
+{{~ strict = object.has_key(module.values, "module.ddd-depth") && module.values["module.ddd-depth"] == "strict" ~}}
+{{~ id = strict ? "query.Id.Value" : "query.Id" ~}}
 {{~ union = project["backend.result-style"] == "union" ~}}
 {{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
@@ -40,9 +42,9 @@ public sealed class RunWidgetHandler(
     {
         {{ not_null "query" }}
 
-        if (!catalog.TryFind(query.Id, out var widget) || !await access.AllowsAsync(widget, cancellationToken))
+        if (!catalog.TryFind({{ id }}, out var widget) || !await access.AllowsAsync(widget, cancellationToken))
         {
-            return {{ fail "WidgetData" "DashboardsFailures.WidgetNotFound(query.Id)" }};
+            return {{ fail "WidgetData" ("DashboardsFailures.WidgetNotFound(" + id + ")") }};
         }
 
         return await widget.Run(dispatcher, query.Page, query.PageSize, cancellationToken);

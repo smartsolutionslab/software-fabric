@@ -348,6 +348,25 @@ public sealed class GrpcTests
         }
     }
 
+    /// <summary>Until fabric 0.14.0, for a service moved from <c>typed-outcomes</c>, whose <c>Result&lt;T, ApiError&gt;</c> stays (ADR-0016 C5).</summary>
+    [Fact]
+    public void With_union_results_a_service_whose_query_still_names_its_error_answers_as_before_and_is_counted()
+    {
+        using var project = NewProject(Grpc, "backend.result-style=union");
+        WriteBilling(project, InvoicesService);
+        project.WriteTypes("tests/GrpcServices.Tests", BillingInProcessTests);
+        project.Build();
+
+        var (grpcExitCode, grpcOutput) = project.Test(GrpcServicesTests);
+        grpcExitCode.ShouldBe(0, grpcOutput);
+        grpcOutput.ShouldContain("failed: 0");
+        grpcOutput.ShouldContain("succeeded: 5");
+
+        var (architectureExitCode, architectureOutput) = project.Test(ArchitectureTests);
+        architectureExitCode.ShouldBe(0, architectureOutput);
+        architectureOutput.ShouldContain("Shop.Modules.Billing.Api.GrpcServices.InvoicesService uses ToGrpcReply of ResultTransitionGrpcExtensions");
+    }
+
     [Fact]
     public void Without_authentication_and_with_minimal_results_the_generated_grpc_tests_pass()
     {

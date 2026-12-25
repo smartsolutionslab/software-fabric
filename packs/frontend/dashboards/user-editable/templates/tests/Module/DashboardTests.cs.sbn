@@ -22,7 +22,7 @@ public class DashboardTests
     public void Rearranging_with_the_dashboards_own_widgets_renames_it_and_keeps_them()
     {
         var dashboard = Dashboard.Create(
-            DashboardId.From(Guid.CreateVersion7()),
+            DashboardIdentifier.From(Guid.CreateVersion7()),
             DashboardOwner.From("owner"),
             DashboardName.From("Sales"),
             [DashboardWidget.From("w-1", "dashboards.widget-counts", "pie", 2, 3, 4, 5), DashboardWidget.From(

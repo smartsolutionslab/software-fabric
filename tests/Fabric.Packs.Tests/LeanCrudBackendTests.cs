@@ -1002,12 +1002,23 @@ public sealed class LeanCrudBackendTests
                 public string TenantId { get; set; } = string.Empty;
             }
             """);
+        project.Write("src/Modules/Billing/Billing.Domain/Receipt.cs", """
+            namespace Shop.Modules.Billing.Domain;
+
+            public sealed class Receipt
+            {
+                public Guid Id { get; set; }
+
+                public string TenantIdentifier { get; set; } = string.Empty;
+            }
+            """);
         project.Build();
 
         var (exitCode, output) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
 
         exitCode.ShouldNotBe(0, output);
         output.ShouldContain("Shop.Modules.Billing.Domain.Invoice has a TenantId, but this project has no tenancy.");
+        output.ShouldContain("Shop.Modules.Billing.Domain.Receipt has a TenantIdentifier, but this project has no tenancy.");
     }
 
     [Fact]
