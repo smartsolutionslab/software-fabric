@@ -127,8 +127,10 @@ public static class UpgradeSummary
 
         yield return "- that a token your default authorization policy refuses was refused until now: with RequireAPerson() as fabric 0.12.0 and " +
             "0.13.0 wrote it, the module routes did not enforce a DefaultPolicy of the project's own (an audience, scope or claim it asks for), " +
-            $"only that the token names a person and the endpoint's named policy. {PersonEndpoints} enforces it now: keep that when you resolve a " +
-            "conflict there, and check what such tokens could reach. A project that never set a DefaultPolicy was not affected (fabric #1046).";
+            "nor the default of an IAuthorizationPolicyProvider of its own, only that the token names a person and the endpoint's named policy; " +
+            $"the host's GET /tenants, where there is one, asked for its named policy alone. {PersonEndpoints} and src/Host/Program.cs enforce " +
+            "the default now: keep that when you resolve a conflict there, and check what such tokens could reach. A project whose default " +
+            "policy is ASP.NET Core's own, a signed-in user, was not affected (fabric #1046).";
     }
 
     /// <summary>

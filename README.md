@@ -81,13 +81,18 @@ recorded version does not write is refused, because the tree that generated
 it cannot be reproduced.
 
 **Upgrading from 0.12.0 or 0.13.0 with a default authorization policy of your
-own:** those releases' `RequireAPerson()` left `AuthorizationOptions.DefaultPolicy`
-out on every module route (#1046). A token that names a person was admitted
-there without meeting what your default policy asks for beyond a signed-in user
-(an audience, a scope, a claim); policies an endpoint names were enforced.
-0.14.0 enforces the default policy again, and the upgrade's summary says so.
-Until you upgrade, change `src/BuildingBlocks/Identity/Wiring/PersonEndpoints.cs`
-as 0.14.0 writes it. A project that never set a default policy is not affected.
+own,** set as `AuthorizationOptions.DefaultPolicy` or answered by an
+`IAuthorizationPolicyProvider`: those releases' `RequireAPerson()` left it out on
+every module route (#1046). A token that names a person was admitted there
+without meeting what your default policy asks for beyond a signed-in user (an
+audience, a scope, a claim); policies an endpoint names were enforced. The host's
+`GET /tenants`, which a project with a tenant column and roles has, asked for its
+named policy alone in every release before 0.14.0. 0.14.0 enforces the default
+policy on both, and the upgrade's summary says so. Until you upgrade, change
+`src/BuildingBlocks/Identity/Wiring/PersonEndpoints.cs` as 0.14.0 writes it, and
+add a bare `.RequireAuthorization()` to `/tenants` in `src/Host/Program.cs`. A
+project whose default policy is ASP.NET Core's own, a signed-in user, is not
+affected.
 
 `fabric change --set frontend.color-scheme=orange` changes a choice the
 catalog marks `changeable` (ADR-0016 C1 to C3) in a project this fabric and
