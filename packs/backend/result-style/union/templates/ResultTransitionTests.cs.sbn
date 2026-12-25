@@ -76,13 +76,13 @@ public class ResultTransitionTests
         var unset = Unset<Result<int>>();
         var nothing = Unset<Result<Unit>>();
 
-        {{ should_throw `InvalidOperationException` `() => unset.IsSuccess` }};
-        {{ should_throw `InvalidOperationException` `() => unset.IsFailure` }};
-        {{ should_throw `InvalidOperationException` `() => unset.Error` }};
-        {{ should_throw `InvalidOperationException` `() => unset.Match(_ => 1, _ => 0)` }};
-        {{ should_throw `InvalidOperationException` `() => unset.MapError(_ => "")` }};
-        {{ should_throw `InvalidOperationException` `() => nothing.IsSuccess` }};
-        {{ should_throw `InvalidOperationException` `() => nothing.IsFailure` }};
+        IsRefused(() => unset.IsSuccess);
+        IsRefused(() => unset.IsFailure);
+        IsRefused(() => unset.Error);
+        IsRefused(() => unset.Match(_ => 1, _ => 0));
+        IsRefused(() => unset.MapError(_ => ""));
+        IsRefused(() => nothing.IsSuccess);
+        IsRefused(() => nothing.IsFailure);
     }
 
     {{ test_attribute }}
@@ -92,10 +92,18 @@ public class ResultTransitionTests
 
         {{ `unset.IsSuccess` | should_be_false }};
         {{ `unset.IsFailure` | should_be_true }};
-        {{ should_throw `InvalidOperationException` `() => unset.Value` }};
-        {{ should_throw `InvalidOperationException` `() => unset.Error` }};
-        {{ should_throw `InvalidOperationException` `() => unset.Match(_ => 1, _ => 0)` }};
-        {{ should_throw `InvalidOperationException` `() => unset.MapError(_ => "")` }};
+        IsRefused(() => unset.Value);
+        IsRefused(() => unset.Error);
+        IsRefused(() => unset.Match(_ => 1, _ => 0));
+        IsRefused(() => unset.MapError(_ => ""));
+    }
+
+    /// <summary>Asks the message too: the exception of a switch no arm matches derives from this one.</summary>
+    private static void IsRefused(Func<object?> question)
+    {
+        var refusal = {{ should_throw `InvalidOperationException` `question` }};
+
+        {{ `refusal.Message` | should_be `"The result was never set: it holds neither a value nor an error."` }};
     }
 
     private static TResult Unset<TResult>()

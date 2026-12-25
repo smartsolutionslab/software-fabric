@@ -140,20 +140,25 @@ anything. It matters most for `Result<Unit>`, whose value is often never read. O
 - **D2.** `Result<T>` keeps its two cases and stays a union declaration, and gets a body: `bool HasValue`,
   `bool TryGetValue(out T)` and `bool TryGetValue(out ApiError)`. The compiler matches every pattern on the result with
   them, and `TryGetValue` throws `InvalidOperationException`, "The result was never set: it holds neither a value nor
-  an error.", for a result nobody set: `is`, `is not`, a derived error, a `switch`, and the transition members built
-  on them. `result is null` is the one question such a result answers, with true.
+  an error.", for a result nobody set: a pattern on the value's type, on `ApiError` or on a derived error, negated or
+  not, a `switch`, and the transition members built on them. Patterns that ask for no case do not throw: `is null` and
+  `is { }` are true for such a result, `is not null` is false. A result made from a value or an error that is null holds
+  neither case either, and is refused the same way.
 - **D2, `Result<T, TError>`.** Its declaration gets the same body. While it is the struct written by hand (0.13.0's
-  deviation, removed by #942), its `IUnionMembers.Value` throws instead, which every pattern reads, `is null` too. The
+  deviation, removed by #942), its `IUnionMembers.Value` throws instead, which a pattern on a case reads, and `is null` too. The
   struct's own `IsSuccess` and `IsFailure` stay false and true for such a result, as in `typed-outcomes`: code moved
-  from there takes the failure path, and reading `Error` on it throws.
+  from there takes the failure path, and reading `Error` there throws with the same message, as `Value`, `Match` and
+  `MapError` do.
 - **O2.** It said that non-boxing members, `IUnionMembers` with `TryGetValue`, are what the proposal removes.
   `TryGetValue` is back, for this refusal and not against boxing: the value is still stored as an `object`, and O2's
   cost stands. `IUnionMembers` and its static abstract `Create`, where #817 came from, stay removed.
 
 **What it costs.** Three public members on a permanent type, which projects should not call: they write the pattern. A
 type check more per match. A result nobody set that is serialized throws, where it was written as `null`; what a set
-one is written as, and its OpenAPI schema, stay the same, without `HasValue`. An existing test that passed only
-because a stub was never set fails after the upgrade, and the upgrade's summary says so.
+one is written as, and its OpenAPI schema, stay the same, without `HasValue`. A project that upgrades may
+meet the refusal in its own code: a result that starts as `default` and that a loop over an empty list never assigns
+passed as a success, and answers 500 from 0.14.0 on. A test that passed only because a stub was never set fails. The
+upgrade's summary says both.
 
 **What was not chosen.** Substitutes that answer an error for an unset result cover NSubstitute alone and depend on
 its internals. Transition members that throw go with them in 0.14.0 (#942). A rule on code that asks only for the
