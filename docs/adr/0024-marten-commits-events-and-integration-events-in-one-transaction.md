@@ -104,9 +104,10 @@ broker of the other module styles still refuses one.
 The third row is refused because the announcement can share only one of the two transactions. "DbContext changes" are
 those it tracks and those a statement (`ExecuteUpdate`, SQL) wrote in the transaction the use case opened, which
 PostgreSQL tells apart from one that only read or only holds an advisory lock by its transaction id
-(`pg_current_xact_id_if_assigned`); locking an aggregate's key, saving it and publishing therefore still works (a row lock, `select … for update`, counts as a write). What a
-statement wrote outside a transaction has already committed by itself and is not seen. No generated use case is
-refused: the sample and the dashboards module save events and record a row, and publish nothing.
+(`pg_current_xact_id_if_assigned`); locking an aggregate's key, saving it and publishing therefore still works. A row
+lock (`select … for update`) counts as a write. What a statement wrote outside a transaction has already committed by
+itself and is not seen. No generated use case is refused: the sample and the dashboards module save events and record a
+row, and publish nothing.
 
 Making the third row one transaction, by enlisting Marten's session in the DbContext's, would be a change of decision 1
 to 4 and is not made here. The last consequence above therefore stands for events with rows and no announcement.
