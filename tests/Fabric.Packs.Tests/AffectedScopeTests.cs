@@ -197,6 +197,7 @@ public sealed class AffectedScopeTests(ScopedProjects projects) : IClassFixture<
     [InlineData("var guide = \"billing-guideXmd\";")]
     [InlineData("// Says what docs/billing-guide.md says.")]
     [InlineData("var guide = \"my-billing-guide.md\";")]
+    [InlineData("const text = `Wrote ${images.map(({ size, data }) => `${size}`)} [and ^ (more){,`;")]
     public void A_test_that_reads_another_file_or_only_mentions_this_one_is_not_run(string source)
     {
         using var project = projects.Of(Monolith).PullRequest(

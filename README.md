@@ -104,7 +104,8 @@ own that `needs` one of them is skipped with it unless it runs under
 `if: ${{ always() }}` and reads their results, and a step of its own in
 `backend` takes `if: needs.changes.outputs.backend == 'true'`. The first pull
 request, whose base has no `.github/scripts/affected.sh`, still runs
-everything; so does one labelled `ci:full`, a label to create once.
+everything; so does one labelled `ci:full`, a label to create once, and one
+against any other branch than the default one.
 
 `fabric change --set frontend.color-scheme=orange` changes a choice the
 catalog marks `changeable` (ADR-0016 C1 to C3) in a project this fabric and

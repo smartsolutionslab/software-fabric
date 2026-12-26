@@ -14,12 +14,13 @@
 #   modules=[...]               modules, as named under src/Modules
 #   integration-classes=[...]   the Integration.Tests classes the change touches, by name
 #   e2e-specs=[...]             the end-to-end specs the change touches, by path; every one for a web change all see
-#   doc-tests=[...]             the test sources that read a changed file, by path; for rows 1 to 6 see below
+#   doc-tests=[...]             the test sources that read a changed file, by path
 # A list is compact JSON on one line, sorted and without duplicates, and names only files at HEAD. A full run sets every
 # flag, lists every module at HEAD and leaves the other lists empty, so read scope first. On stderr it names every
 # changed path and what it selects.
 #
-# The first row that matches a path decides; M is a directory of src/Modules at HEAD, never a name listed here:
+# The first row that matches a path decides, and the file's readers add to it; M is a directory of src/Modules at HEAD,
+# never a name listed here:
 #    0  a path with a control character         full
 #    1  src/Modules/M/...                       backend, e2e, modules += M
 #    2  src/Services/M/...                      backend, e2e, modules += M
@@ -27,20 +28,26 @@
 #    4  tests/Integration.Tests/<Name>Tests.cs  backend, integration-classes += <Name>Tests
 #    5  web/app/src/modules/<m>/...             web, e2e, modules += M, where <m> is M ignoring case and '-'
 #    6  web/app/e2e/<name>.spec.ts              e2e, e2e-specs += that spec, and web, whose lint and format checks it
-#    7  web/app/openapi.json                    web, and its readers
-#    8  any other path under web/               web, e2e, e2e-specs += every spec, and its readers
-#    9  *.md at the root or under docs/         its readers; nothing when it has none
+#    7  web/app/openapi.json                    web
+#    8  any other path under web/               web, e2e, e2e-specs += every spec
+#    9  *.md at the root or under docs/         nothing but its readers
 #   10  anything else                           full
 # No change at all is a full run too: a pull request without one is not what this table was written for.
 #
-# Rows 1 to 6 also select a file's readers in the other half of the repository: a web test that reads a module's file
-# sets web or e2e, a test under tests/ that reads a file of the web app sets backend.
-#
-# A file's readers are the test sources at HEAD that name it between quotes, alone or after a path
-# ("name", 'docs/name'), or that match it with a quoted pattern ("*.md"): one under tests/ sets backend, one under
-# web/app/e2e/ sets e2e, any other web test sets web, and doc-tests lists them. A mention outside quotes is no read. A
-# document that anything but a test, a script under .github/ or .claude/ names between quotes (an embedded resource, a
-# page's import) is part of what is built: full.
+# A file's readers are the sources at HEAD that name it between quotes, alone or at the end of a path ("name",
+# '../docs/name', "a;docs\name"), or hold a pattern that fits it ("*.md", '**/*.{md,mdx}'). A document's are also those
+# that quote its extension (".md"), and the tests that quote one of its folders ("docs") or list every file ("*"). What
+# a reader sets:
+#   tests/                 backend, doc-tests += it
+#   web/app/e2e/           e2e, doc-tests += it
+#   any other web test     web, doc-tests += it
+#   any other source       full for a document, which is then part of what is built; else both jobs of its half of the
+#                          repository (web/: web and e2e, all else: backend and e2e)
+# Rows 1 to 4 look for readers in web/ and rows 5 and 6 outside it: the row runs its own half whole. Rows 7 and 8 also
+# list the web tests. A document that src/ or web/ lists by its folder (docs/*, docs/**, "docs") is built too, and
+# anything a symbolic link leads to makes the run full. Sources under .github/ and .claude/ and Markdown read nothing.
+# Unseen: a name put together at run time, a folder outside docs/ listed without a pattern, the repository's root listed
+# without a pattern or ".md", a name without quotes. Name such a file in the test.
 #
 # A path no row knows makes the run full, so a new kind of path is safe until it has a row here. CI runs the base
 # branch's copy of this script: a change to it takes effect once it is merged.
@@ -153,45 +160,21 @@ select_full() {
   note "$1" "full ($2)"
 }
 
-# The test sources, as pathspecs of the tree at HEAD ('*' also matches '/').
-test_sources=(tests/ 'web/*.test.*' 'web/*.spec.*' web/app/e2e/)
-
-# What opens and closes a name in a source: a quote, or before it the last separator of a path between quotes, and
-# after it the query or fragment of a module's import ('terms.md?raw').
-opens='["'\''`/\\]'
-closes='["'\''`?#]'
-
-# git grep over the tree at HEAD, NUL after each file name, into the file $1; 1 is git grep finding nothing.
-search() {
-  local into="$1" status=0
-  shift
-  git grep -I -z --no-color --full-name "$@" > "$into" || status=$?
-  [ "$status" -le 1 ] || fail "git grep could not search the sources at HEAD."
-}
-
-# The quoted patterns in the test sources ("*.md", './**/*Page.vue'), each beside the source that holds it: a test that
-# reads every file of a kind names none of them.
-patterns_read=false
-pattern_sources=()
-patterns=()
-read_patterns() {
-  local source pattern part='[^"'\''`/\\[:space:]]*'
-  [ "$patterns_read" = false ] || return 0
-  patterns_read=true
-  search "$work/patterns" -o -E -e "$opens$part\\*$part\\.$part$closes" HEAD -- "${test_sources[@]}"
-  while IFS= read -r -d '' source && IFS= read -r pattern; do
-    pattern="${pattern#?}"
-    pattern_sources+=("${source#HEAD:}")
-    patterns+=("${pattern%?}")
-  done < "$work/patterns"
+# The changed paths whose readers are wanted, each after its class: M (rows 1 to 4), W (5 and 6), X (7 and 8) or D (9).
+# Read all at once below, so the search costs the same for one path as for a thousand.
+wanted=0
+read_by() {
+  wanted=$((wanted + 1))
+  printf '%s\037%s\n' "$1" "$2" >> "$work/wanted"
 }
 
 # Adds the test source $1, and what runs it, to the selection.
 reader() {
+  local runs
   case "$1" in
     tests/*)
       backend=true
-      readers="$readers${readers:+, }backend for $(q "$1")"
+      runs="backend"
       ;;
     web/app/e2e/*)
       e2e=true
@@ -199,67 +182,30 @@ reader() {
         *.spec.ts | *.screenshot.ts) specs+=("$1") ;;
         *) every_spec=true ;;
       esac
-      readers="$readers${readers:+, }e2e for $(q "$1")"
+      runs="e2e"
       ;;
     *)
       web=true
-      readers="$readers${readers:+, }web for $(q "$1")"
+      runs="web"
       ;;
   esac
   doc_tests+=("$1")
+  note "$1" "$runs (a test that reads a changed file)"
 }
 
-# The readers of the file $1, added to the row's own selection: all of them, or with $2 only those under tests/ or web/,
-# where the row itself runs the others. Sets readers to what they select, for the path's line on stderr, or to nothing
-# when no test reads the file.
-readers=""
-select_readers() {
-  local name="${1##*/}" under="${2:-}" escaped source index=0
-  readers=""
-  # A full run runs every test already.
-  [ "$full" = false ] || return 0
-  escaped="$(printf '%s' "$name" | sed 's/[][\.^$*+?(){}|]/\\&/g')"
-  search "$work/readers" -l -E -e "$opens$escaped$closes" HEAD -- "${test_sources[@]}"
-  while IFS= read -r -d '' source; do
-    source="${source#HEAD:}"
-    [[ "$source" != "$under"* ]] || reader "$source"
-  done < "$work/readers"
-  read_patterns
-  while [ "$index" -lt "${#patterns[@]}" ]; do
-    source="${pattern_sources[$index]}"
-    # Unquoted on purpose: the pattern a test holds is matched as one.
-    # shellcheck disable=SC2254
-    case "$name" in
-      ${patterns[$index]}) [[ "$source" != "$under"* ]] || reader "$source" ;;
-    esac
-    index=$((index + 1))
-  done
-}
-
-# Row 8: the web app's own code, its build and its end-to-end helpers reach every page; a test may read the file too.
+# Row 8: the web app's own code, its build and its end-to-end helpers reach every page.
 web_path() {
   web=true
   e2e=true
   every_spec=true
-  select_readers "$1"
-  note "$1" "web, e2e, every end-to-end spec${readers:+, and }$readers"
+  read_by X "$1"
+  note "$1" "web, e2e, every end-to-end spec"
 }
 
-# Row 9: a document runs what reads it, and everything when the code itself does.
+# Row 9: a document runs what reads it.
 document() {
-  local name="${1##*/}" escaped
-  if [ "$full" = false ]; then
-    escaped="$(printf '%s' "$name" | sed 's/[][\.^$*+?(){}|]/\\&/g')"
-    search "$work/builds" -l -E -e "$opens$escaped$closes" HEAD -- . \
-      ':(exclude)*.md' ':(exclude).github' ':(exclude).claude' \
-      ':(exclude)tests' ':(exclude)web/*.test.*' ':(exclude)web/*.spec.*' ':(exclude)web/app/e2e'
-    if [ -s "$work/builds" ]; then
-      select_full "$1" "the code names it"
-      return
-    fi
-  fi
-  select_readers "$1"
-  note "$1" "${readers:-nothing (no test reads it)}"
+  read_by D "$1"
+  note "$1" "nothing but its readers"
 }
 
 classify() {
@@ -279,8 +225,8 @@ classify() {
       backend=true
       e2e=true
       selected+=("$module")
-      select_readers "$path" web/
-      note "$path" "backend, e2e, module $(q "$module")${readers:+, and }$readers"
+      read_by M "$path"
+      note "$path" "backend, e2e, module $(q "$module")"
       ;;
     tests/Modules/*/*)
       rest="${path#tests/Modules/}"
@@ -292,8 +238,8 @@ classify() {
       fi
       backend=true
       selected+=("$module")
-      select_readers "$path" web/
-      note "$path" "backend, module $(q "$module") (its tests)${readers:+, and }$readers"
+      read_by M "$path"
+      note "$path" "backend, module $(q "$module") (its tests)"
       ;;
     tests/Integration.Tests/*Tests.cs)
       rest="${path#tests/Integration.Tests/}"
@@ -304,12 +250,12 @@ classify() {
           ;;
       esac
       backend=true
-      select_readers "$path" web/
+      read_by M "$path"
       if at_head "$path"; then
         classes+=("${rest%.cs}")
-        note "$path" "backend, integration class $(q "${rest%.cs}")${readers:+, and }$readers"
+        note "$path" "backend, integration class $(q "${rest%.cs}")"
       else
-        note "$path" "backend (gone at HEAD, so no class is listed)${readers:+, and }$readers"
+        note "$path" "backend (gone at HEAD, so no class is listed)"
       fi
       ;;
     web/app/src/modules/*/*)
@@ -321,8 +267,8 @@ classify() {
       web=true
       e2e=true
       selected+=("$page_module")
-      select_readers "$path" tests/
-      note "$path" "web, e2e, module $(q "$page_module") (its pages)${readers:+, and }$readers"
+      read_by W "$path"
+      note "$path" "web, e2e, module $(q "$page_module") (its pages)"
       ;;
     web/app/e2e/*.spec.ts)
       rest="${path#web/app/e2e/}"
@@ -334,18 +280,18 @@ classify() {
       esac
       web=true
       e2e=true
-      select_readers "$path" tests/
+      read_by W "$path"
       if at_head "$path"; then
         specs+=("$path")
-        note "$path" "web, e2e, this spec${readers:+, and }$readers"
+        note "$path" "web, e2e, this spec"
       else
-        note "$path" "web, e2e (gone at HEAD, so no spec is listed)${readers:+, and }$readers"
+        note "$path" "web, e2e (gone at HEAD, so no spec is listed)"
       fi
       ;;
     web/app/openapi.json)
       web=true
-      select_readers "$path"
-      note "$path" "web${readers:+, and }$readers"
+      read_by X "$path"
+      note "$path" "web"
       ;;
     web/*)
       web_path "$path"
@@ -374,7 +320,8 @@ else
     || fail "$(q "$base") is not a commit here. In CI the base is HEAD^1, which actions/checkout fetches with" \
       "fetch-depth: 2 only."
   # --no-renames lists a rename as its old path and its new one, so both count.
-  git -c core.quotePath=false diff --no-color --name-only --no-renames -z "$base" HEAD > "$work/changed" \
+  git -c core.quotePath=false diff --no-color --name-only --no-renames --ignore-submodules=none -z "$base" HEAD \
+    > "$work/changed" \
     || fail "git could not diff $(q "$base") and HEAD."
   while IFS= read -r -d '' path; do
     changed=$((changed + 1))
@@ -384,6 +331,187 @@ else
     full=true
     full_because="no changed path"
   fi
+fi
+
+# What a symbolic link at HEAD leads to is read wherever the link is, under a name no search finds.
+if [ "$full" = false ]; then
+  git ls-tree -r -z HEAD > "$work/tree" || fail "git could not list the files at HEAD."
+  while IFS= read -r -d '' entry; do
+    case "$entry" in
+      "120000 "*) ;;
+      *) continue ;;
+    esac
+    link="${entry#*$'\t'}"
+    target="$(git cat-file blob "HEAD:$link")" || fail "git could not read the symbolic link $(q "$link")."
+    while :; do
+      case "$target" in
+        ../*) target="${target#../}" ;;
+        ./*) target="${target#./}" ;;
+        *) break ;;
+      esac
+    done
+    target="${target%/}"
+    while IFS= read -r -d '' path; do
+      case "/$path/" in
+        *"/$target/"*) select_full "$path" "the symbolic link $(q "$link") leads to it" ;;
+      esac
+    done < "$work/changed"
+  done < "$work/tree"
+fi
+
+# The readers of every wanted path. git grep hands over the lines that hold a quote or list a folder; awk splits each at
+# quotes, path separators and ';', and looks up every piece that ends where a quoted name can end.
+if [ "$full" = false ] && [ "$wanted" -gt 0 ]; then
+  cat > "$work/readers.awk" << 'AWK'
+BEGIN {
+  FS = "\037"
+  marks = "[\"'`/\\\\?#;]"
+  ends = "\"'`?#;"
+}
+
+# The changed paths.
+FILENAME == ARGV[1] {
+  count = split($2, folders, "/")
+  name = folders[count]
+  names[$1, name] = $2
+  if ($1 == "D") {
+    if (match(name, /\.[^.]*$/)) extensions[substr(name, RSTART)] = $2
+    for (i = 1; i < count; i++) parents[folders[i]] = $2
+  }
+  next
+}
+
+{
+  if ($1 != file) {
+    file = $1
+    source = substr(file, 6)
+    web = source ~ /^web\//
+    test = source ~ /^tests\// || source ~ /^web\/app\/e2e\// || (web && source ~ /\.(test|spec)\./)
+    classes = "D" (web ? "M" : "W") (!web || test ? "X" : "")
+    lists = 0
+  }
+  line = substr($0, length($1) + 2)
+
+  # Which kind of listing a "*" after it belongs to; C# breaks a long call's arguments onto lines of their own.
+  if (line ~ /EnumerateFile|GetFile|FileSystem|AddInclude|readdir|[Gg]lob(Sync)?[(<]/) lists = 1
+  else if (line ~ /EnumerateDirector|GetDirector/) lists = 0
+
+  # '*' in C# is a character, not a pattern.
+  if (source ~ /\.cs$/) gsub(/'\*'/, "", line)
+
+  pieces = split(line, piece, marks)
+  at = length(piece[1]) + 1
+  folder = ""
+  for (p = 2; p < pieces; p++) {
+    before = substr(line, at, 1)
+    at += length(piece[p]) + 1
+    if (index(ends, before)) folder = ""
+    look(piece[p], substr(line, at, 1))
+  }
+}
+
+# A piece of a quoted string, and the mark after it.
+function look(text, after,    i, class, whole, extension) {
+  whole = index(ends, after) > 0
+
+  # The folder of a document, or everything in it.
+  if (text in parents && (test || text == "docs")) {
+    folder = parents[text]
+    if (whole) hit("D", folder)
+  }
+  if (whole && folder != "" && (text == "" || text == "*" || text == "**")) hit("D", folder)
+  if (text == "*" || text == "**" || text == "*.*") {
+    if (whole && test && lists) for (i in names) if (substr(i, 1, 1) == "D") hit("D", names[i])
+    return
+  }
+
+  # In JavaScript a regular expression's end is a '/': /\.md$/.
+  extension = text
+  if (sub(/\$$/, "", extension)) whole = whole || after == "/"
+  if (!whole || text == "") return
+  if (extension in extensions) hit("D", extensions[extension])
+  for (i = 1; i <= length(classes); i++) {
+    class = substr(classes, i, 1)
+    if ((class, text) in names) hit(class, names[class, text])
+  }
+  if ((text ~ /\*/ || text ~ /\{[^{}]*,[^{}]*\}/) && !((text, source) in seen)) {
+    seen[text, source]
+    patterns[++held] = text
+    holder[held] = source
+    ofTest[held] = test
+    inClasses[held] = classes
+  }
+}
+
+function hit(class, path,    result) {
+  result = test ? "test" FS source : class == "D" ? "built" FS path FS source : "code" FS source
+  if (!(result in printed)) print result
+  printed[result]
+}
+
+# A pattern as a regular expression: * is anything, {a,b} is a or b, [...] is any one character, the rest is itself.
+function expression(pattern,    i, one, out, depth, rest) {
+  for (i = 1; i <= length(pattern); i++) {
+    one = substr(pattern, i, 1)
+    rest = substr(pattern, i)
+    if (one == "*") out = out ".*"
+    else if (one == "{" && rest ~ /^\{[^{}]*,[^{}]*\}/) { out = out "("; depth++ }
+    else if (one == "}" && depth) { out = out ")"; depth-- }
+    else if (one == "," && depth) out = out "|"
+    else if (one == "[" && match(rest, /^\[[^]]+\]/)) { out = out "."; i += RLENGTH - 1 }
+    else if (one ~ /[A-Za-z0-9_ -]/) out = out one
+    else if (one == "^") out = out "\\^"
+    else if (one ~ /[[:punct:]]/) out = out "[" one "]"
+    else out = out one
+  }
+  return "^(" out ")$"
+}
+
+END {
+  for (p = 1; p <= held; p++) {
+    matcher = expression(patterns[p])
+    for (i in names) {
+      split(i, key, SUBSEP)
+      if (!index(inClasses[p], key[1]) || key[2] !~ matcher) continue
+      source = holder[p]
+      test = ofTest[p]
+      hit(key[1], names[i])
+    }
+  }
+}
+AWK
+
+  status=0
+  git grep -I -z --no-color --full-name -E \
+    -e "[\"'\`]|EnumerateFile|GetFile|FileSystem|AddInclude|readdir|[Gg]lob(Sync)?[(<]|EnumerateDirector|GetDirector" \
+    HEAD -- . \
+    ':(exclude)*.md' ':(exclude).github' ':(exclude).claude' ':(exclude)*-lock.*' ':(exclude)*.lock.json' \
+    > "$work/lines" || status=$?
+  # 1 is git grep finding nothing.
+  [ "$status" -le 1 ] || fail "git grep could not search the sources at HEAD."
+  tr '\000' '\037' < "$work/lines" > "$work/sources" || fail "tr could not read the sources at HEAD."
+  awk -f "$work/readers.awk" "$work/wanted" "$work/sources" > "$work/found" || fail "awk could not search the sources."
+  sort -u "$work/found" > "$work/readers" || fail "sort could not order the readers."
+  while IFS=$'\037' read -r kind source document_source; do
+    case "$kind" in
+      test) reader "$source" ;;
+      built) select_full "$source" "$(q "$document_source") names it, so it is built" ;;
+      *)
+        e2e=true
+        case "$source" in
+          web/*)
+            web=true
+            every_spec=true
+            note "$source" "web, e2e (it reads a changed file)"
+            ;;
+          *)
+            backend=true
+            note "$source" "backend, e2e (it reads a changed file)"
+            ;;
+        esac
+        ;;
+    esac
+  done < "$work/readers"
 fi
 
 if [ "$full" = false ] && [ "$every_spec" = true ]; then
