@@ -203,6 +203,11 @@ public sealed class UseCasesAreLoggedOnce : IArchitectureRule
                 violations.Add($"{name}: the entry is at {entry.Level} with the outcome {entry.Field("Outcome")} and the error code {entry.Field("ErrorCode")}; expected {level}, Threw and {exception.GetType().FullName}. The host answers it with a status, so UseCaseLog.StatusOf must map it (use-cases.exception-statuses).");
             }
 
+            if (string.IsNullOrEmpty(entry.Field("Status")))
+            {
+                violations.Add($"{name}: the entry has no Status; the host answers the exception with one, so the entry carries it.");
+            }
+
             if (entry.Exception is not null)
             {
                 violations.Add($"{name}: the entry has the exception attached; a mapped exception is not attached, since its message can quote the request.");

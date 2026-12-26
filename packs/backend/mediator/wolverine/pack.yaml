@@ -28,5 +28,5 @@ agents:
   agents-md: docs/agents.md
 adr: docs/adr.md
 gates:
-  - { kind: architecture-test, describes: "Every command and query sent through IDispatcher writes one entry and one Activity: a command at Information, a successful query at Debug, a failed Result at Warning for 401, 403 and 429, Information for any other status below 500 and Error from 500, an exception at Error and rethrown as itself with the exception attached, one the caller cancelled at Information and one the host answers with a status at that status's level, neither with the exception attached.", file: templates/UseCasesAreLoggedOnce.cs.sbn }
+  - { kind: architecture-test, describes: "Every command and query sent through IDispatcher writes one entry and one Activity: a command at Information, a successful query at Debug, a failed Result at Warning for 401, 403 and 429, Information for any other status below 500 and Error from 500, an exception at Error and rethrown as itself with the exception attached, one the caller cancelled at Information and one the host answers with a status at that status's level and with that status, neither with the exception attached.", file: templates/UseCasesAreLoggedOnce.cs.sbn }
   - { kind: architecture-test, describes: "Every command and query in an Application assembly has exactly one handler there.", file: templates/EveryRequestHasOneHandler.cs.sbn }
