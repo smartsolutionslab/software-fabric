@@ -19,10 +19,9 @@ public static class ModulePrecondition
             return null;
         }
 
-        if (record.Generator is { } newer && Releases.IsNewer(newer, GeneratorVersion.Current))
+        if (NewerFabric.Refusal(record) is { } refusal)
         {
-            return $"{FabricFile.FileName} was written by fabric {newer}, newer than this fabric {GeneratorVersion.Current}; " +
-                $"install fabric {newer} or later (ADR-0016 D4).";
+            return refusal;
         }
 
         var writer = record.Generator is { } version ? $"was written by fabric {version}" : "records no generator version";
