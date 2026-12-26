@@ -152,3 +152,46 @@ test('a 401 from a base query that does not say what it sent renews the token', 
   expect(identity.renew).toHaveBeenCalledTimes(1);
   expect(send).toHaveBeenCalledTimes(2);
 });
+
+// What a gateway in front of the host answers: a page, which fetchBaseQuery cannot parse as JSON.
+function page(status: number) {
+  return new Response('<!doctype html><title>Refused</title>', { status, headers: { 'Content-Type': 'text/html' } });
+}
+
+test('a 401 whose body is a page renews the token and asks once more', async () => {
+  {{ store_access_token "'refused'" }};
+  const host = vi.fn<typeof fetch>(async (input) =>
+    new Request(input).headers.get('Authorization') === 'Bearer renewed'
+      ? Response.json({ name: 'developer' })
+      : page(401),
+  );
+  identity.renew.mockImplementation(async () => {
+    {{ store_access_token "'renewed'" }};
+    return true;
+  });
+
+  expect((await askingTheHost(host)('/me')).data).toEqual({ name: 'developer' });
+  expect(identity.renew).toHaveBeenCalledTimes(1);
+  expect(identity.signIn).not.toHaveBeenCalled();
+  expect(host).toHaveBeenCalledTimes(2);
+});
+
+test('a 401 whose body is a page sends the user to sign in again when the renewal fails', async () => {
+  {{ store_access_token "'refused'" }};
+  const host = vi.fn<typeof fetch>(async () => page(401));
+  identity.renew.mockResolvedValue(false);
+
+  expect((await askingTheHost(host)('/me')).error).toEqual(expect.objectContaining({ originalStatus: 401 }));
+  expect(host).toHaveBeenCalledTimes(1);
+  expect(identity.signIn).toHaveBeenCalledTimes(1);
+});
+
+test.each([200, 403, 502])('a page answered with %i renews nothing', async (status) => {
+  {{ store_access_token "'valid'" }};
+  const host = vi.fn<typeof fetch>(async () => page(status));
+
+  expect((await askingTheHost(host)('/me')).error).toEqual(expect.objectContaining({ originalStatus: status }));
+  expect(identity.asked).not.toHaveBeenCalled();
+  expect(identity.signIn).not.toHaveBeenCalled();
+  expect(host).toHaveBeenCalledTimes(1);
+});
