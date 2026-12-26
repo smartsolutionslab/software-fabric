@@ -57,11 +57,23 @@ public static class AgentRuns
             return Problem("agents.invalid-input", "The body is not an AG-UI run.", HttpStatusCode.BadRequest);
         }
 
+        ChatRequestContext context;
+        try
+        {
+            context = input.ToChatRequestContext(Json);
+        }
+        catch (Exception exception) when (SaysTheInputIsMalformed(exception))
+        {
+            return Problem(
+                "agents.invalid-input",
+                "The conversation cannot be read: a message, a call's arguments or a file in it is malformed.",
+                HttpStatusCode.BadRequest);
+        }
+
         // The agent's own instructions are its module's: the browser's system and developer messages are not passed on,
         // and neither are the tools it declares, so the model reaches data only through the module's use cases.
-        var context = input.ToChatRequestContext(Json);
         List<ChatMessage> messages = [.. context.Messages.Where(message => message.Role != ChatRole.System && message.Role.Value != "developer")];
-        if (AgentRunLimits.Refusal(messages) is { } refusal) return Problem(refusal);
+        if (AgentRunLimits.Refusal(input.Messages.Count, messages) is { } refusal) return Problem(refusal);
 
         var result = await dispatcher.QueryAsync(conversation.Start(messages, input.State), cancellationToken);
 {{~ if project["backend.result-style"] == "union" ~}}
@@ -81,6 +93,17 @@ public static class AgentRuns
 
     /// <summary>The problem details every other endpoint answers an <c>ApiError</c> with: its status, its message and its code.</summary>
     internal static ProblemHttpResult Problem(ApiError error) => Problem(error.Code, error.Message, error.Status);
+
+    /// <summary>
+    /// What the SDK's conversion throws for content it cannot read. It checks nothing beforehand, so a null where a
+    /// message or a call belongs ends in a <see cref="NullReferenceException"/>.
+    /// </summary>
+    private static bool SaysTheInputIsMalformed(Exception exception) =>
+        exception is JsonException
+            or FormatException
+            or ArgumentException
+            or NotSupportedException
+            or NullReferenceException;
 
     private static ProblemHttpResult Problem(
         string code,

@@ -82,11 +82,13 @@ it cannot be reproduced.
 
 **Upgrading to 0.14.0 with an agent panel (`frontend.agent-ui: ag-ui`):** the
 host now refuses an agent run that holds anything but text, tool calls and
-their results, or more than 100 messages or 32,000 characters (#950). An agent
-of yours that takes images or longer conversations stops doing so until you
-change `src/Host/Agents/AgentRunLimits.cs`. If the project already bounds its
-runs, the upgrade leaves git conflicts where the two differ: keep your numbers
-and your texts.
+their results, or more than 100 messages, 200 texts, calls and results, or
+32,000 characters (#950). An agent of yours that takes images or longer
+conversations stops doing so until you change
+`src/Host/Agents/AgentRunLimits.cs`. If the project already bounds its runs,
+the upgrade leaves git conflicts where the two differ: keep your numbers and
+your texts. `tests/AgentRuns.Tests` compiles `src/Host/Agents/*.cs`: a file of
+your own there may need a reference in that project.
 
 **Upgrading from 0.12.0 or 0.13.0 with a default authorization policy of your
 own,** set as `AuthorizationOptions.DefaultPolicy` or answered by an

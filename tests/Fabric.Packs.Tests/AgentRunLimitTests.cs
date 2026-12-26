@@ -31,7 +31,7 @@ public sealed class AgentRunLimitTests
         var (exitCode, output) = BuildAndTest(project);
 
         exitCode.ShouldBe(0, output);
-        output.ShouldContain("succeeded: 26", customMessage: output);
+        output.ShouldContain("succeeded: 43", customMessage: output);
     }
 
     [Fact]
@@ -42,7 +42,7 @@ public sealed class AgentRunLimitTests
         var (exitCode, output) = BuildAndTest(project);
 
         exitCode.ShouldBe(0, output);
-        output.ShouldContain("succeeded: 25", customMessage: output);
+        output.ShouldContain("succeeded: 42", customMessage: output);
     }
 
     [Fact]
@@ -50,7 +50,7 @@ public sealed class AgentRunLimitTests
     {
         using var project = new GeneratedProject("lean-crud", Agents);
         Remove(project, Endpoints, ".LimitAgentRunBody()");
-        Remove(project, Runs, "if (AgentRunLimits.Refusal(messages) is { } refusal) return Problem(refusal);");
+        Remove(project, Runs, "if (AgentRunLimits.Refusal(input.Messages.Count, messages) is { } refusal) return Problem(refusal);");
 
         var (exitCode, output) = BuildAndTest(project);
 
@@ -64,13 +64,18 @@ public sealed class AgentRunLimitTests
             "An_image_a_link_or_a_hosted_file_is_refused_however_small(kind: \"image\")",
             "An_image_a_link_or_a_hosted_file_is_refused_however_small(kind: \"link\")",
             "An_image_a_link_or_a_hosted_file_is_refused_however_small(kind: \"file\")",
+            "Messages_the_host_merges_or_drops_and_contents_without_text_count_too(conversation: \"500 calls, each in a message of its own\")",
+            "Messages_the_host_merges_or_drops_and_contents_without_text_count_too(conversation: \"500 system messages\")",
+            "Messages_the_host_merges_or_drops_and_contents_without_text_count_too(conversation: \"1,500 calls without a name in one message\")",
+            "Messages_the_host_merges_or_drops_and_contents_without_text_count_too(conversation: \"4,501 empty parts in one message\")",
+            "A_cancelled_approval_is_told_what_an_agent_takes",
         ];
         foreach (var test in broken)
         {
             output.ShouldContain("failed Shop.AgentRuns.Tests.AgentRunTests." + test, customMessage: output);
         }
 
-        output.ShouldContain("failed: 7", customMessage: output);
+        output.ShouldContain("failed: 12", customMessage: output);
     }
 
     private static (int ExitCode, string Output) BuildAndTest(GeneratedProject project)

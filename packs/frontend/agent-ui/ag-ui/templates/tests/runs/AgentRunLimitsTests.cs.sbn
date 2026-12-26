@@ -29,7 +29,7 @@ public class AgentRunLimitsTests
             new ToolApprovalResponseContent("approval-1", true, call),
         ];
 
-        {{ `AgentRunLimits.Refusal(Conversation(contents))` | should_be_null }};
+        {{ `Refusal(Conversation(contents))` | should_be_null }};
     }
 
     {{ test_cases_attribute }}
@@ -46,7 +46,7 @@ public class AgentRunLimitsTests
         var text = new TextContent("x");
         var contents = Enumerable.Repeat<AIContent>(text, AgentRunLimits.MaxMessages).Append(Unsupported(kind));
 
-        var refusal = AgentRunLimits.Refusal(Conversation(contents));
+        var refusal = Refusal(Conversation(contents));
 
         {{ `refusal` | should_be `new AgentRunContentUnsupported()` }};
     }
@@ -68,7 +68,7 @@ public class AgentRunLimitsTests
             _ => new ToolApprovalResponseContent("approval-1", true, call),
         };
 
-        var refusal = AgentRunLimits.Refusal(Conversation([content]));
+        var refusal = Refusal(Conversation([content]));
 
         {{ `refusal` | should_be `new AgentRunTooLarge()` }};
     }
@@ -84,8 +84,45 @@ public class AgentRunLimitsTests
 
         var body = JsonSerializer.Serialize(run, AsTheBrowserWrites);
 
-        {{ `Encoding.UTF8.GetByteCount(body)` | should_be_in_range `AgentRunLimits.MaxCharacters * 3` `AgentRunLimits.MaxBodyBytes` }};
+        var bytes = Encoding.UTF8.GetByteCount(body);
+
+        {{ `bytes` | should_be_in_range `AgentRunLimits.MaxCharacters * 3` `AgentRunLimits.MaxBodyBytes` }};
     }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `200, false` }}
+    {{ test_case_attribute `201, true` }}
+    public void All_messages_together_have_at_most_200_contents(
+        int contents,
+        bool refused)
+    {
+        AIContent[] empty = [.. Enumerable.Range(0, contents).Select(_ => new TextContent(""))];
+        var message = new ChatMessage(ChatRole.User, empty);
+
+        var tooLarge = Refusal([message]) is AgentRunTooLarge;
+
+        {{ `tooLarge` | should_be `refused` }};
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `100, false` }}
+    {{ test_case_attribute `101, true` }}
+    public void Messages_count_as_they_arrived_and_as_the_agent_gets_them(
+        int messages,
+        bool refused)
+    {
+        var text = new TextContent("x");
+        var one = Conversation([text]);
+        var all = Conversation(Enumerable.Repeat<AIContent>(text, messages));
+
+        var tooManyArrived = AgentRunLimits.Refusal(messages, one) is AgentRunTooLarge;
+        var tooManyForTheAgent = AgentRunLimits.Refusal(1, all) is AgentRunTooLarge;
+
+        {{ `tooManyArrived` | should_be `refused` }};
+        {{ `tooManyForTheAgent` | should_be `refused` }};
+    }
+
+    private static ApiError? Refusal(List<ChatMessage> messages) => AgentRunLimits.Refusal(messages.Count, messages);
 
     /// <summary>A conversation with each content in a message of its own.</summary>
     private static List<ChatMessage> Conversation(IEnumerable<AIContent> contents) =>

@@ -3,10 +3,10 @@ using System.Net;
 namespace {{ namespace }}.BuildingBlocks.Agents;
 
 /// <summary>
-/// A run's conversation holds something an agent does not take, such as an image, a link or a file, whatever its size.
-/// Nothing was sent to the model.
+/// A run's conversation holds something an agent does not take, whatever its size: an image, a link or a file, or an
+/// answer to an approval that does not name its call, as a cancelled one. Nothing was sent to the model.
 /// </summary>
 public sealed record AgentRunContentUnsupported() : ApiError(
     "agents.unsupported-content",
-    "An agent takes text only; the conversation holds something else, such as an image or a file.",
+    "An agent takes text, tool calls, their results and approvals that name their call; this holds something else.",
     HttpStatusCode.BadRequest);
