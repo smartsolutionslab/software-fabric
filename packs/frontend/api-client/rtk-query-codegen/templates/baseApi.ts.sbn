@@ -11,6 +11,9 @@ import {
 {{~ else ~}}
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 {{~ end ~}}
+{{~ if unauthorized != "" ~}}
+import { httpStatus } from './httpStatus';
+{{~ end ~}}
 {{ slots["web.api-imports"] }}
 
 /** Sets what every request carries. */
@@ -29,11 +32,6 @@ type BaseQuery = BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError, o
 function renewedSince(sent: Headers | undefined) {
   const current = prepareHeaders(new Headers()).get('Authorization');
   return sent !== undefined && current !== null && current !== sent.get('Authorization');
-}
-
-/** The status the host answered with; fetchBaseQuery reports a body it cannot parse under one of its own names. */
-function httpStatus(error: FetchBaseQueryError | undefined) {
-  return error?.status === 'PARSING_ERROR' ? error.originalStatus : error?.status;
 }
 
 /**

@@ -6,6 +6,7 @@ files:
   - { template: templates/openapi-config.json.sbn, target: web/app/openapi-config.json }
   - { template: templates/openapi.json.sbn, target: web/app/openapi.json }
   - { template: templates/baseApi.ts.sbn, target: web/app/src/api/baseApi.ts }
+  - { template: templates/httpStatus.ts.sbn, target: web/app/src/api/httpStatus.ts, when: 'project["backend.auth"] != "none"' }
   - { template: templates/unauthorized.test.ts.sbn, target: web/app/src/api/unauthorized.test.ts, when: 'project["backend.auth"] != "none"' }
   - { template: templates/gitignore.sbn, target: web/app/src/api/.gitignore }
   - { template: templates/OpenApiDocumentTests.cs.sbn, target: tests/Integration.Tests/OpenApiDocumentTests.cs }
