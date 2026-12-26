@@ -608,7 +608,8 @@ The decision covers the behaviour; how it is built:
   The assistant's are the same in `crud` and `ddd`; under
   `ddd-depth: strict`, whose queries hold no primitive (ADR-0030),
   `CountWords` takes a value object, `CountedText`, which the tool reads from
-  the same JSON text, so the model sees the same tool. What the project wrote
+  the same JSON text, and answers one, `WordCount`, written as the same number,
+  so the model sees the same tool. What the project wrote
   or edited in the module is its own to migrate, as the summary says.
 
 ## Amendment (owner, 2026-12-09): changing the result style and absence (#921)

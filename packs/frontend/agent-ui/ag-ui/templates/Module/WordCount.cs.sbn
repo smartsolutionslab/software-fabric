@@ -1,0 +1,13 @@
+namespace {{ namespace }}.Modules.Assistant.Application.Queries.CountWords;
+
+/// <summary>How many words a text has.</summary>
+public sealed record WordCount : IValueObject<int>
+{
+    private WordCount(int value) => Value = value;
+
+    public int Value { get; }
+
+    public static WordCount From(int value) => new(value);
+
+    public override string ToString() => Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+}
