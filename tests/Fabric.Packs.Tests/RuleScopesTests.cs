@@ -156,7 +156,7 @@ public sealed partial class RuleScopesTests
 
         passed.ShouldBe(0, unmapped);
         Findings(unmapped).ShouldBe(
-            ["EveryEndpointDeclaresItsAuthorization looks at nothing of src/Modules/Shipping: its endpoints are not in the host's endpoint table."],
+            ["EveryEndpointDeclaresItsAuthorization looks at nothing of src/Modules/Shipping: none of its endpoints is in a host's endpoint table, neither in Development nor in Production; one mapped only under a condition counts as missing, so map it always and answer 404 while its condition does not hold."],
             customMessage: unmapped);
 
         Move(project, "src/Modules/Billing/Billing.Application", "src/Modules/Billing/Billing.UseCases");
@@ -188,9 +188,61 @@ public sealed partial class RuleScopesTests
         Move(project, "src/Modules", "src/Moved");
         var (_, moved) = project.Test(Tests);
 
-        foreach (var rule in new[] { "HandlersReturnResults", "ModulesDoNotReferenceEachOther" })
+        foreach (var rule in new[] { "HandlersReturnResults", "ModulesDoNotReferenceEachOther", "EveryEndpointDeclaresItsAuthorization", "BillingDomainIsPure" })
         {
             Findings(moved).ShouldContain($"{rule} looks at nothing: there is no src/Modules, which is there before the first module.", customMessage: moved);
+        }
+    }
+
+    /// <summary>
+    /// An endpoint belongs to its module whatever its handler is: a <c>RequestDelegate</c> leaves no method in the
+    /// endpoint's metadata, and a method may be another assembly's. The rules check such an endpoint like any other. One
+    /// environment that maps an endpoint is enough.
+    /// </summary>
+    [Fact]
+    public void An_endpoint_whose_handler_is_not_a_method_of_the_module_is_the_modules_and_is_checked()
+    {
+        using var project = new GeneratedProject("saas-ai-react", "backend.authorization=roles");
+        File.Exists(Path.Combine(project.ProjectDirectory, "tests/Architecture.Tests/Rules/TenantScopeBeginsOnlyOutsideRequests.cs")).ShouldBeTrue();
+        project.AddModule("billing");
+        project.AddModule("shipping");
+        project.AddModule("orders");
+        OnlyEndpoint(project, "Billing", """
+            endpoints.MapGet("/label", Label).RequireAuthorization("billing.nobody");
+            """);
+        OnlyEndpoint(project, "Shipping", "endpoints.MapGet(\"/version\", (Func<string>)Path.GetTempPath).RequireAuthorization();");
+        OnlyEndpoint(project, "Orders", """
+            if (endpoints.ServiceProvider.GetRequiredService<IHostEnvironment>().IsProduction())
+                    {
+                        endpoints.MapGet("/orders", Label).RequireAuthorization();
+                    }
+            """);
+        project.Build("tests/Architecture.Tests");
+
+        var (exitCode, output) = project.Test(Tests);
+
+        exitCode.ShouldNotBe(0, output);
+        output.ShouldContain("GET /billing/label requires the policy billing.nobody, which the module Billing does not register.", customMessage: output);
+        Findings(output).ShouldBeEmpty(output);
+
+        // The scopes read the project's files, so a layer is gone for them once its project file is.
+        Move(project, "src/Modules/Orders/Orders.Application/Orders.Application.csproj", "src/Modules/Orders/Orders.Application/Orders.UseCases.csproj");
+        Move(project, "src/Modules/Orders/Orders.Api/Orders.Api.csproj", "src/Modules/Orders/Orders.Api/Orders.Web.csproj");
+        var (_, renamed) = project.Test(Tests);
+
+        foreach (var (rule, layer) in new[]
+        {
+            ("ProviderSdksStayOutOfDomainAndApplication", "Application"),
+            ("TenantScopeBeginsOnlyOutsideRequests", "Api"),
+            ("EndpointsAndConsumersMakeNoValueObjects", "Api"),
+            ("EveryModuleServiceIsRegisteredOnce", "Application"),
+            ("EveryModuleServiceIsRegisteredOnce", "Api"),
+        })
+        {
+            Findings(renamed).ShouldContain(
+                finding => finding.StartsWith($"{rule} ", StringComparison.Ordinal)
+                    && finding.Contains($" of src/Modules/Orders/Orders.{layer}/Orders.{layer}.csproj: there is no such project", StringComparison.Ordinal),
+                renamed);
         }
     }
 
@@ -235,6 +287,36 @@ public sealed partial class RuleScopesTests
         Findings(report).ShouldContain(
             "MartenWritesAreCommitted looks at nothing of src/Modules/Billing: it uses Marten, but has no src/Modules/Billing/Billing.Infrastructure/EventStore/IBillingEventStore.cs, by which the rule finds it.",
             customMessage: report);
+    }
+
+    /// <summary>The module maps one endpoint class, whose <c>Map</c> is <paramref name="body"/>, and nothing else.</summary>
+    private static void OnlyEndpoint(
+        GeneratedProject project,
+        string module,
+        string body)
+    {
+        var endpoints = $"src/Modules/{module}/{module}.Api/Endpoints";
+        Directory.Delete(Path.Combine(project.ProjectDirectory, endpoints), recursive: true);
+        project.Write($"{endpoints}/Labels.cs", $$"""
+            using Microsoft.AspNetCore.Builder;
+            using Microsoft.AspNetCore.Http;
+            using Microsoft.AspNetCore.Routing;
+            using Microsoft.Extensions.DependencyInjection;
+            using Microsoft.Extensions.Hosting;
+            using Shop.BuildingBlocks.Api;
+
+            namespace Shop.Modules.{{module}}.Api.Endpoints;
+
+            public sealed class Labels : IEndpoint
+            {
+                public void Map(IEndpointRouteBuilder endpoints)
+                {
+                    {{body}}
+                }
+
+                private static Task Label(HttpContext context) => context.Response.WriteAsync("label");
+            }
+            """);
     }
 
     private static void Move(
