@@ -4,13 +4,19 @@
   <PropertyGroup>
     <RootNamespace>{{ namespace }}.Tests.Fakes</RootNamespace>
     <OutputType>Library</OutputType>
-    <!-- Not a test project: the test runner's packages and usings are conditioned on IsTestProject, so this one only holds the fakes. -->
+    <!-- Not a test project: it gets the test framework's types from tests/Directory.Build.props, never its runner. -->
     <IsTestProject>false</IsTestProject>
   </PropertyGroup>
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../../src/BuildingBlocks/BuildingBlocks.csproj" />
+  </ItemGroup>
+
+  <!-- A fake may be internal: every project under tests/ sees it, as it did while each compiled the fakes itself. -->
+  <ItemGroup>
+    <TestProject Include="../**/*.csproj" Exclude="../Fakes/Fakes.csproj" />
+    <InternalsVisibleTo Include="@(TestProject->'%(Filename)')" />
   </ItemGroup>
 
 </Project>

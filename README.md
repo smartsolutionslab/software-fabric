@@ -109,6 +109,14 @@ add a bare `.RequireAuthorization()` to `/tenants` in `src/Host/Program.cs`. A
 project whose default policy is ASP.NET Core's own, a signed-in user, is not
 affected.
 
+**`tests/Fakes` is a class library from 0.14.0** (#926), which the generated
+test projects reference instead of compiling its sources. A fake of your own
+stays where it is, internal or not, and a line of yours that compiles one source
+of the folder beside the reference is ignored. A fake that uses a module's types
+no longer compiles there: move it to that module's test project. One that uses
+another project or package needs its reference in `tests/Fakes/Fakes.csproj`. A
+test project of your own that compiles the folder keeps working.
+
 **Upgrade to 0.14.0 before you add a module with it.** From 0.14.0 `fabric
 add-module` refuses a project another fabric version wrote, whatever the
 module: it names both versions, says to run `fabric upgrade` first, and writes
