@@ -26,5 +26,7 @@ public static class PersonEndpoints
             });
             return builder.RequireAuthorization();
         }
+
+        public TBuilder AllowApplications() => builder;
     }
 }

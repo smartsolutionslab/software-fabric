@@ -1,0 +1,117 @@
+using System.Security.Claims;
+using {{ namespace }}.BuildingBlocks.Agents;
+using {{ namespace }}.BuildingBlocks.Messaging;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace {{ namespace }}.Agents.Tests;
+
+/// <summary>
+/// An application that runs an agent through an endpoint admitting it, such as the agent panel's: a tool still requires
+/// what the endpoint sending its request does, a person, or an application too where that endpoint says so.
+/// </summary>
+public sealed class ToolsForApplicationsTests
+{
+    // Marked every way an identity provider marks one: the building block of the project's own reads one of them.
+    private static readonly (string Type, string Value)[] Application =
+    [
+        ("sub", "0198c8a8-6a4e-7d0c-9c55-0c4f3a1e2b7d"),
+        ("oid", "0198c8a8-6a4e-7d0c-9c55-0c4f3a1e2b7d"),
+        ("idtyp", "app"),
+        ("client_id", "billing-sync"),
+        ("preferred_username", "service-account-billing-sync"),
+    ];
+
+    private static readonly (string Type, string Value)[] Person =
+    [
+        ("sub", "0198c8a8-6a4e-7d0c-9c55-0c4f3a1e2b7e"),
+        ("oid", "0198c8a8-6a4e-7d0c-9c55-0c4f3a1e2b7e"),
+        ("scp", "access"),
+    ];
+
+    {{ test_attribute }}
+    public async Task An_application_is_refused_a_tool_whose_endpoint_serves_people_only()
+    {
+        var (answer, dispatcher) = await CountAsync(Application, allowApplications: false);
+
+        {{ `answer` | should_start_with `"Refused: "` }};
+        {{ `dispatcher.Requests` | should_be_empty }};
+    }
+
+    {{ test_attribute }}
+    public async Task An_application_gets_the_answer_of_a_tool_whose_endpoint_allows_applications()
+    {
+        var (answer, _) = await CountAsync(Application, allowApplications: true);
+
+        {{ `answer` | should_be `"3"` }};
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `true` }}
+    {{ test_case_attribute `false` }}
+    public async Task A_person_gets_the_answer_whether_the_endpoint_allows_applications_or_not(bool allowApplications)
+    {
+        var (answer, _) = await CountAsync(Person, allowApplications);
+
+        {{ `answer` | should_be `"3"` }};
+    }
+
+    /// <summary>
+    /// What the tool for <see cref="CountWords"/> answers in a request of this caller to the agent's own endpoint, which
+    /// allows anyone signed in, while a module's group maps the endpoint that sends the tool's request.
+    /// </summary>
+    private static async Task<(string? Answer, RecordingDispatcher Dispatcher)> CountAsync(
+        (string Type, string Value)[] claims,
+        bool allowApplications)
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Services.AddAuthorization();
+        await using var host = builder.Build();
+        var words = host.MapGroup("/words").RequireAuthorization().RequireAPerson();
+        var count = words.MapGet("/count", () => TypedResults.Ok()).Sends<CountWords>();
+        if (allowApplications)
+        {
+            count.AllowApplications();
+        }
+
+        await using var request = new ServiceCollection()
+            .AddLogging()
+            .AddAuthorizationCore()
+            .AddSingleton<EndpointDataSource>(new CompositeEndpointDataSource(((IEndpointRouteBuilder)host).DataSources))
+            .BuildServiceProvider();
+        var caller = new ClaimsIdentity(claims.Select(claim => new Claim(claim.Type, claim.Value)), "Test");
+        var context = new DefaultHttpContext { User = new ClaimsPrincipal(caller), RequestServices = request };
+        context.SetEndpoint(new Endpoint(_ => Task.CompletedTask, EndpointMetadataCollection.Empty, "The agent's own"));
+        var current = new HttpContextAccessor { HttpContext = context };
+        try
+        {
+            var dispatcher = new RecordingDispatcher(new Counting());
+            var tool = DispatcherTool.For<CountWords>(dispatcher, "Counts the words of a text.");
+            Dictionary<string, object?> arguments = new() { ["text"] = "one two three" };
+            var answer = await tool.InvokeAsync(
+                [with(arguments)],
+                {{ test_cancellation_token }});
+            return (answer?.ToString(), dispatcher);
+        }
+        finally
+        {
+            current.HttpContext = null;
+        }
+    }
+
+    /// <summary>A dispatcher with the one handler these tests reach, whichever mediator the project has.</summary>
+    private sealed class Counting : IDispatcher
+    {
+        public Task<TResult> SendAsync<TResult>(
+            ICommand<TResult> command,
+            CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("These tests send a query.");
+
+        public Task<TResult> QueryAsync<TResult>(
+            IQuery<TResult> query,
+            CancellationToken cancellationToken) =>
+            (Task<TResult>)(object)new CountWordsHandler().HandleAsync((CountWords)(object)query, cancellationToken);
+    }
+}

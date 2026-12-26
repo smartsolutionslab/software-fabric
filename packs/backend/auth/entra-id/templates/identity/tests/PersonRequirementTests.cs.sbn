@@ -18,13 +18,17 @@ namespace {{ namespace }}.Identity.Tests;
 /// </summary>
 public class PersonRequirementTests
 {
+    /// <summary>An application's own token, as Entra ID issues it with the optional claim idtyp.</summary>
+    private static readonly string AnApplicationsClaims =
+        $"oid={Guid.CreateVersion7()};idtyp=app";
+
     {{ test_attribute }}
     public async Task A_token_naming_a_person_reaches_the_endpoint_with_its_caller()
     {
         var cancellationToken = {{ test_cancellation_token }};
         var person = Guid.CreateVersion7();
         await using var app = await StartAsync(cancellationToken);
-        using var client = Client(app, $"oid={person}");
+        using var client = Client(app, $"oid={person};scp=access");
 
         using var response = await client.GetAsync(new Uri("/orders/mine", UriKind.Relative), cancellationToken);
 
@@ -37,7 +41,7 @@ public class PersonRequirementTests
     {
         var cancellationToken = {{ test_cancellation_token }};
         await using var app = await StartAsync(cancellationToken);
-        using var client = Client(app, "name=developer");
+        using var client = Client(app, "name=developer;scp=access");
 
         using var response = await client.GetAsync(new Uri("/orders/mine", UriKind.Relative), cancellationToken);
 
@@ -53,7 +57,7 @@ public class PersonRequirementTests
     {
         var cancellationToken = {{ test_cancellation_token }};
         await using var app = await StartAsync(cancellationToken);
-        using var client = Client(app, "oid=developer");
+        using var client = Client(app, "oid=developer;scp=access");
 
         using var response = await client.GetAsync(new Uri("/orders/mine", UriKind.Relative), cancellationToken);
 
@@ -77,7 +81,7 @@ public class PersonRequirementTests
     {
         var cancellationToken = {{ test_cancellation_token }};
         await using var app = await StartAsync(cancellationToken);
-        using var client = Client(app, $"oid={Guid.CreateVersion7()}");
+        using var client = Client(app, $"oid={Guid.CreateVersion7()};scp=access");
 
         using var response = await client.GetAsync(new Uri("/orders/managed", UriKind.Relative), cancellationToken);
 
@@ -90,7 +94,7 @@ public class PersonRequirementTests
     {
         var cancellationToken = {{ test_cancellation_token }};
         await using var app = await StartAsync(cancellationToken, RequireTheApiAudienceByDefault);
-        using var client = Client(app, $"oid={Guid.CreateVersion7()}");
+        using var client = Client(app, $"oid={Guid.CreateVersion7()};scp=access");
 
         using var response = await client.GetAsync(new Uri("/orders/mine", UriKind.Relative), cancellationToken);
 
@@ -105,8 +109,8 @@ public class PersonRequirementTests
         await using var app = await StartAsync(
             cancellationToken,
             services => services.AddSingleton<IAuthorizationPolicyProvider, ApiAudienceByDefault>());
-        using var otherAudience = Client(app, $"oid={Guid.CreateVersion7()}");
-        using var apiAudience = Client(app, $"oid={Guid.CreateVersion7()};aud=api");
+        using var otherAudience = Client(app, $"oid={Guid.CreateVersion7()};scp=access");
+        using var apiAudience = Client(app, $"oid={Guid.CreateVersion7()};scp=access;aud=api");
         var mine = new Uri("/orders/mine", UriKind.Relative);
 
         using var refused = await otherAudience.GetAsync(mine, cancellationToken);
@@ -121,9 +125,9 @@ public class PersonRequirementTests
     {
         var cancellationToken = {{ test_cancellation_token }};
         await using var app = await StartAsync(cancellationToken, RequireTheApiAudienceByDefault);
-        using var defaultOnly = Client(app, $"oid={Guid.CreateVersion7()};aud=api");
-        using var namedOnly = Client(app, $"oid={Guid.CreateVersion7()};department=finance");
-        using var both = Client(app, $"oid={Guid.CreateVersion7()};aud=api;department=finance");
+        using var defaultOnly = Client(app, $"oid={Guid.CreateVersion7()};scp=access;aud=api");
+        using var namedOnly = Client(app, $"oid={Guid.CreateVersion7()};scp=access;department=finance");
+        using var both = Client(app, $"oid={Guid.CreateVersion7()};scp=access;aud=api;department=finance");
         var approved = new Uri("/orders/approved", UriKind.Relative);
 
         using var withoutNamed = await defaultOnly.GetAsync(approved, cancellationToken);
@@ -141,7 +145,7 @@ public class PersonRequirementTests
         var cancellationToken = {{ test_cancellation_token }};
         await using var app = await StartAsync(cancellationToken, RequireTheApiAudienceByDefault);
         using var anonymous = Client(app, null);
-        using var nobody = Client(app, "aud=api");
+        using var nobody = Client(app, "aud=api;scp=access");
         var mine = new Uri("/orders/mine", UriKind.Relative);
 
         using var open = await anonymous.GetAsync(new Uri("/orders/open", UriKind.Relative), cancellationToken);
@@ -153,6 +157,72 @@ public class PersonRequirementTests
         {{ `incomplete.StatusCode` | should_be `HttpStatusCode.Forbidden` }};
         using var problem = JsonDocument.Parse(await incomplete.Content.ReadAsStringAsync(cancellationToken));
         {{ `problem.RootElement.GetProperty("code").GetString()` | should_be `"orders.identity-incomplete"` }};
+    }
+
+    {{ test_attribute }}
+    public async Task An_applications_own_token_is_refused_with_the_modules_code_where_a_person_is_required()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var app = await StartAsync(cancellationToken);
+        using var client = Client(app, AnApplicationsClaims);
+
+        using var response = await client.GetAsync(new Uri("/orders/mine", UriKind.Relative), cancellationToken);
+
+        {{ `response.StatusCode` | should_be `HttpStatusCode.Forbidden` }};
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        {{ `problem.RootElement.GetProperty("code").GetString()` | should_be `"orders.identity-incomplete"` }};
+        {{ `problem.RootElement.GetProperty("title").GetString()!` | should_contain `"application"` }};
+    }
+
+    {{ test_attribute }}
+    public async Task An_endpoint_that_allows_applications_admits_an_application_and_a_person()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var app = await StartAsync(cancellationToken);
+        using var application = Client(app, AnApplicationsClaims);
+        using var person = Client(app, $"oid={Guid.CreateVersion7()};scp=access");
+        var sync = new Uri("/orders/sync", UriKind.Relative);
+
+        using var forTheApplication = await application.GetAsync(sync, cancellationToken);
+        using var forThePerson = await person.GetAsync(sync, cancellationToken);
+
+        {{ `forTheApplication.StatusCode` | should_be `HttpStatusCode.OK` }};
+        {{ `forThePerson.StatusCode` | should_be `HttpStatusCode.OK` }};
+    }
+
+    {{ test_attribute }}
+    public async Task An_endpoint_that_allows_applications_refuses_a_token_that_is_neither_ones_nor_a_persons()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var app = await StartAsync(cancellationToken);
+        using var nobody = Client(app, "scp=access");
+        using var anonymous = Client(app, null);
+        var sync = new Uri("/orders/sync", UriKind.Relative);
+
+        using var refused = await nobody.GetAsync(sync, cancellationToken);
+        using var challenged = await anonymous.GetAsync(sync, cancellationToken);
+
+        {{ `refused.StatusCode` | should_be `HttpStatusCode.Forbidden` }};
+        {{ `challenged.StatusCode` | should_be `HttpStatusCode.Unauthorized` }};
+    }
+
+    {{ test_attribute }}
+    public async Task An_application_an_endpoint_allows_still_has_to_meet_the_default_policy_and_the_named_one()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var app = await StartAsync(cancellationToken, RequireTheApiAudienceByDefault);
+        using var defaultOnly = Client(app, $"{AnApplicationsClaims};aud=api");
+        using var namedOnly = Client(app, $"{AnApplicationsClaims};department=finance");
+        using var both = Client(app, $"{AnApplicationsClaims};aud=api;department=finance");
+        var approved = new Uri("/orders/sync/approved", UriKind.Relative);
+
+        using var withoutNamed = await defaultOnly.GetAsync(approved, cancellationToken);
+        using var withoutDefault = await namedOnly.GetAsync(approved, cancellationToken);
+        using var withBoth = await both.GetAsync(approved, cancellationToken);
+
+        {{ `withoutNamed.StatusCode` | should_be `HttpStatusCode.Forbidden` }};
+        {{ `withoutDefault.StatusCode` | should_be `HttpStatusCode.Forbidden` }};
+        {{ `withBoth.StatusCode` | should_be `HttpStatusCode.OK` }};
     }
 
     private static void RequireTheApiAudienceByDefault(IServiceCollection services) =>
@@ -183,6 +253,10 @@ public class PersonRequirementTests
             .RequireAuthorization(policy => policy.RequireAssertion(_ => false));
         orders.MapGet("/approved", () => TypedResults.Ok()).RequireAuthorization("orders.approve");
         orders.MapGet("/open", () => TypedResults.Ok()).AllowAnonymous();
+        orders.MapGet("/sync", () => TypedResults.Ok()).AllowApplications();
+        orders.MapGet("/sync/approved", () => TypedResults.Ok())
+            .AllowApplications()
+            .RequireAuthorization("orders.approve");
         await app.StartAsync(cancellationToken);
         return app;
     }
