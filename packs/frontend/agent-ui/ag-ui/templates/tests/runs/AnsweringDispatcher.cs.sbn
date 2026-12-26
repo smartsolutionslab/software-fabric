@@ -1,0 +1,41 @@
+{{~ style = project["backend.result-style"] ~}}
+{{~ api_error = style == "union" ? "" : ", ApiError" ~}}
+using {{ namespace }}.BuildingBlocks.Messaging;
+using Microsoft.Extensions.AI;
+
+namespace {{ namespace }}.AgentRuns.Tests;
+
+/// <summary>Answers every run with one word, and keeps the runs it was sent: a refused run is not among them.</summary>
+public sealed class AnsweringDispatcher : IDispatcher
+{
+    private readonly List<object> runs = [];
+
+    public IReadOnlyList<object> Runs => runs;
+
+    public Task<TResult> SendAsync<TResult>(
+        ICommand<TResult> command,
+        CancellationToken cancellationToken) =>
+        throw new InvalidOperationException("An agent run sends no command.");
+
+    public Task<TResult> QueryAsync<TResult>(
+        IQuery<TResult> query,
+        CancellationToken cancellationToken)
+    {
+        runs.Add(query);
+        object answer = Answer();
+        return Task.FromResult((TResult)answer);
+    }
+
+    private static Result<IAsyncEnumerable<ChatResponseUpdate>{{ api_error }}> Answer()
+    {
+        ChatResponseUpdate[] updates = [new ChatResponseUpdate(ChatRole.Assistant, "Counted.")];
+        var stream = updates.ToAsyncEnumerable();
+{{~ if style == "union" ~}}
+        return new Result<IAsyncEnumerable<ChatResponseUpdate>>(stream);
+{{~ else if style == "typed-outcomes" ~}}
+        return Success(stream);
+{{~ else ~}}
+        return Result<IAsyncEnumerable<ChatResponseUpdate>, ApiError>.Success(stream);
+{{~ end ~}}
+    }
+}

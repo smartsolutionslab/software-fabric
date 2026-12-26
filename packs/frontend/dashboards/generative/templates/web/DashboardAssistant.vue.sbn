@@ -60,6 +60,7 @@ throw new Error('The generative dashboards pack builds the Vue assistant from sh
 {%{<script setup lang="ts">
 import { contentToText } from '@ag-ui/client';
 }%}{{~ if formkit ~}}
+import type { FormKitNode } from '@formkit/core';
 import { FormKit } from '@formkit/vue';
 {{~ if valibot ~}}
 import * as v from 'valibot';
@@ -86,7 +87,7 @@ import { useForm } from 'vee-validate';
 import { computed, useId, watch } from 'vue';
 import { z } from 'zod';
 {{~ end ~}}
-{%{import { useAgent } from '@/agents/useAgent';
+{%{import { putBack, useAgent } from '@/agents/useAgent';
 }%}{{ button_import }}
 {{~ if formkit ~}}
 import { schemaSubmit } from '@/forms/schemaSubmit';
@@ -121,12 +122,19 @@ const questionSchema = v.object({ question: v.pipe(v.string(), v.trim(), v.minLe
 const questionSchema = z.object({ question: z.string().trim().min(1, 'Ask for a widget first.') });
 {{~ end ~}}
 {%{
-const { messages, running, failure, send } = useAgent('dashboards', () => draftState(widgets));
+const { messages, running, failure, send, startOver } = useAgent('dashboards', () => draftState(widgets));
 }%}{{~ if formkit ~}}
-{%{// The run is started, not awaited: FormKit would hold the form disabled until it ended.
-const submit = schemaSubmit(questionSchema, ({ question }, form) => {
+{%{async function ask(question: string, form: FormKitNode) {
   form.reset();
-  void send(question);
+  if (!(await send(question))) {
+    const typed = form.at('question')?.value;
+    await form.input({ question: putBack(question, typeof typed === 'string' ? typed : '') });
+  }
+}
+
+// The run is started, not awaited: FormKit would hold the form disabled until it ended.
+const submit = schemaSubmit(questionSchema, ({ question }, form) => {
+  void ask(question, form);
 });
 }%}{{~ else if tanstack ~}}
 const form = useForm({
@@ -136,7 +144,9 @@ const form = useForm({
   onSubmit: async ({ value, formApi }) => {
     const { question } = {{ if valibot }}v.parse(questionSchema, value){{ else }}questionSchema.parse(value){{ end }};
     formApi.reset();
-    await send(question);
+    if (!(await send(question))) {
+      formApi.setFieldValue('question', (typed) => putBack(question, typed));
+    }
   },
 });
 const errors = form.useStore((state) => ({ question: state.fieldMeta.question?.errors[0]?.message }));
@@ -159,7 +169,9 @@ const [question, questionAttributes] = defineField('question');
 
 const submit = handleSubmit(async (values) => {
   resetForm();
-  await send(values.question);
+  if (!(await send(values.question))) {
+    question.value = putBack(values.question, question.value);
+  }
 });
 }%}{{~ end ~}}
 {%{
@@ -206,7 +218,10 @@ const entries = computed(() =>
 <template>
   <section aria-label="Dashboard assistant" }%}{{ class_of "flex flex-col gap-2 rounded border p-2" "assistant" "d-flex flex-column ga-2 rounded border pa-2" }}{%{>
     <h2 }%}{{ class_of "text-sm font-medium" "heading" "text-title-small" }}{%{>Assistant</h2>
-    <ol aria-label="Conversation" }%}{{ class_of "flex flex-col gap-2 text-sm" "conversation" "d-flex flex-column ga-2 text-body-medium" }}{%{>
+}%}    <{{ button }} type="button" variant="{{ secondary }}" :disabled="running" {{ class_of "self-end" "newConversation" "align-self-end" }} @click="startOver">
+      New conversation
+    </{{ button }}>
+{%{    <ol aria-label="Conversation" }%}{{ class_of "flex flex-col gap-2 text-sm" "conversation" "d-flex flex-column ga-2 text-body-medium" }}{%{>
       <template v-for="entry in entries" :key="entry.key">
         <li v-if="entry.kind === 'user'" }%}{{ themed "self-end rounded-md bg-primary px-3 py-2 text-primary-foreground" "self-end rounded-md bg-slate-900 px-3 py-2 text-white" "user" "align-self-end rounded bg-primary px-3 py-2" }}{%{>
           <p }%}{{ class_of "text-xs font-medium" "speaker" "text-label-small" }}{%{>You</p>

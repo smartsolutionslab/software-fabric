@@ -4,6 +4,8 @@ public sealed class ErrorsDeriveFromApiError : IArchitectureRule
 {
     public string Description => "Every type named *Error in a module's Application project derives from ApiError.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model, "Application");
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

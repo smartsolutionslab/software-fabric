@@ -35,6 +35,9 @@ public sealed class UseCasesAreLoggedOnce : IArchitectureRule
 {
     public string Description => "Every command and query sent through IDispatcher writes one entry and one Activity: a command at Information, a successful query at Debug,{{ if result }} a failed Result at Warning for 401, 403 and 429, Information for other 4xx, Error for 5xx,{{ end }} an exception at Error and rethrown, one the caller cancelled at Information, and one the host answers with a status at that status's level, without the exception attached.";
 
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.MayBeEmpty("it searches no part of the project: it sends requests of its own through the dispatcher");
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

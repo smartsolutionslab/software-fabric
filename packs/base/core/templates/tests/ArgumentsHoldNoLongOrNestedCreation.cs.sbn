@@ -22,6 +22,11 @@ public sealed class ArgumentsHoldNoLongOrNestedCreation : IArchitectureRule
 
     public string Description => "A long or nested object creation is built before the call it is passed to.";
 
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.Of(
+            "the C# sources under src and tests",
+            Sources.All.Where(tree => !GeneratedCode.Holds(tree.FilePath)));
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

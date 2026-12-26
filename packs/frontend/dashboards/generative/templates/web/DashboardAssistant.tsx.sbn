@@ -60,7 +60,7 @@ import { useEffect, useId, useMemo, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 {{~ end ~}}
-import { useAgent } from '@/agents/useAgent';
+import { putBack, useAgent } from '@/agents/useAgent';
 {{~ if !mui ~}}
 import { Button } from '@/components/ui/button';
 {{~ end ~}}
@@ -96,7 +96,7 @@ interface DashboardAssistantProps {
  * widget, and each widget it proposes goes to the canvas, which shows it pending. The agent saves nothing.
  */
 export function DashboardAssistant({ widgets, onProposal }: DashboardAssistantProps) {
-  const { messages, running, failure, send } = useAgent('dashboards', () => draftState(widgets));
+  const { messages, running, failure, send, startOver } = useAgent('dashboards', () => draftState(widgets));
 {{~ if tanstack ~}}
   const form = useForm({
     defaultValues: { question: '' },
@@ -105,14 +105,18 @@ export function DashboardAssistant({ widgets, onProposal }: DashboardAssistantPr
     onSubmit: async ({ value, formApi }) => {
       const { question } = {{ if valibot }}v.parse(questionSchema, value){{ else }}questionSchema.parse(value){{ end }};
       formApi.reset();
-      await send(question);
+      if (!(await send(question))) {
+        formApi.setFieldValue('question', (typed) => putBack(question, typed));
+      }
     },
   });
 {{~ else ~}}
   const {
     register,
     handleSubmit,
+    getValues,
     reset,
+    setValue,
     formState: { errors },
   } = useForm<QuestionForm>({ resolver: {{ if valibot }}valibotResolver{{ else }}zodResolver{{ end }}(questionSchema), defaultValues: { question: '' } });
 {{~ end ~}}
@@ -136,7 +140,9 @@ export function DashboardAssistant({ widgets, onProposal }: DashboardAssistantPr
 
   const onSubmit = handleSubmit(async ({ question }) => {
     reset();
-    await send(question);
+    if (!(await send(question))) {
+      setValue('question', putBack(question, getValues('question')));
+    }
   });
 {{~ end ~}}
 
@@ -147,6 +153,16 @@ export function DashboardAssistant({ widgets, onProposal }: DashboardAssistantPr
         <Typography component="h2" variant="subtitle2">
           Assistant
         </Typography>
+        <Button
+          type="button"
+          variant="outlined"
+          size="small"
+          disabled={running}
+          onClick={startOver}
+          sx={{ alignSelf: 'flex-end' }}
+        >
+          New conversation
+        </Button>
         <Stack component="ol" aria-label="Conversation" spacing={1} sx={{ listStyle: 'none', m: 0, p: 0 }}>
           {messages.flatMap((message) => entries(message, results))}
         </Stack>
@@ -292,6 +308,9 @@ const nativeControl = {
   return (
     <section aria-label="Dashboard assistant" {{ class_of "flex flex-col gap-2 rounded border p-2" "assistant" }}>
       <h2 {{ class_of "text-sm font-medium" "heading" }}>Assistant</h2>
+      <Button type="button" variant="{{ secondary }}" disabled={running} onClick={startOver} {{ class_of "self-end" "newConversation" }}>
+        New conversation
+      </Button>
       <ol aria-label="Conversation" {{ class_of "flex flex-col gap-2 text-sm" "conversation" }}>
         {messages.flatMap((message) => entries(message, results))}
       </ol>

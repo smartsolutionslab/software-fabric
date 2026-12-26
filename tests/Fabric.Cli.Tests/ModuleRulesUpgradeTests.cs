@@ -86,7 +86,8 @@ public sealed partial class ModuleRulesUpgradeTests : IDisposable
 
     /// <summary>
     /// Code the 0.13.0 copies failed on fails the upgraded rules by the same names, with the same findings; so does code
-    /// written after the upgrade, since the class a project already has is the one that runs.
+    /// written after the upgrade, since the class a project already has is the one that runs. A rule of the project's own
+    /// that knows no scope still compiles, and is only listed (its name is not among the failed).
     /// </summary>
     [Fact]
     public void The_upgraded_rules_fail_on_what_the_copies_failed_on_under_the_same_names()
@@ -112,6 +113,16 @@ public sealed partial class ModuleRulesUpgradeTests : IDisposable
 
             public sealed record EntryReadModel(Guid Id);
             """);
+        Write($"{Rules}/OwnRule.cs", """
+            namespace Shop.Architecture.Tests.Rules;
+
+            public sealed class OwnRule : IArchitectureRule
+            {
+                public string Description => "Was written before rules declared a scope.";
+
+                public IEnumerable<string> Violations(ArchitectureModel model) => [];
+            }
+            """);
         Git.Commit(project, "the project's own code");
 
         var run = Upgrade();
@@ -129,6 +140,7 @@ public sealed partial class ModuleRulesUpgradeTests : IDisposable
         output.ShouldContain("Shop.Modules.Billing.Domain.Invoices.Invoice.Note holds String", customMessage: output);
         output.ShouldContain("Shop.Modules.Ledger.Domain.Invoices.Box`1 does not constrain its type parameter T", customMessage: output);
         output.ShouldContain("Shop.Modules.Notes.Application.EntryReadModel is a separate read model;", customMessage: output);
+        output.ShouldContain("OwnRule declares no scope", customMessage: output);
     }
 
     private static void Generate(string directory, Action<string[]> fabric)

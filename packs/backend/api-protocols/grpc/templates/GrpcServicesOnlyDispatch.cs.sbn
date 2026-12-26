@@ -13,6 +13,8 @@ public sealed class GrpcServicesOnlyDispatch : IArchitectureRule
 
     public string Description => "A gRPC service lives in a module's Api project and takes only IDispatcher.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

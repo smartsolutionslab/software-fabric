@@ -115,6 +115,7 @@ end ~}}
   border-color: {{ colour "destructive" "#dc2626" }};
 }
 
+.newConversation,
 .send {
   align-self: flex-end;
 }

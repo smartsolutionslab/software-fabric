@@ -2,7 +2,7 @@ namespace {{ namespace }}.Architecture.Tests;
 
 /// <summary>
 /// The project's root: the directory above the test output that holds build.proj. Every rule that reads the project's
-/// files starts from it, so the lookup is written once.
+/// files starts from it, so the lookup is written once, as is which folders are modules.
 /// </summary>
 public static class Repository
 {
@@ -10,6 +10,22 @@ public static class Repository
 
     /// <summary>The absolute path of the project root, looked up once per test run.</summary>
     public static string Root => Found.Value;
+
+    /// <summary>The modules by name: every folder of src/Modules that holds a project, in ordinal order.</summary>
+    public static IReadOnlyList<string> Modules =>
+        [.. Directory.EnumerateDirectories(Path.Combine(Root, "src", "Modules"))
+            .Select(folder => Path.GetFileName(folder))
+            .Where(module => ProjectsOf(module).Any())
+            .Order(StringComparer.Ordinal)];
+
+    /// <summary>The project files under a module's folder, relative to <see cref="Root"/> with <c>/</c>, in ordinal order.</summary>
+    public static IEnumerable<string> ProjectsOf(string module) =>
+        Directory.EnumerateFiles(
+            Path.Combine(Root, "src", "Modules", module),
+            "*.csproj",
+            SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(Root, path).Replace('\\', '/'))
+            .Order(StringComparer.Ordinal);
 
     private static string Find()
     {
