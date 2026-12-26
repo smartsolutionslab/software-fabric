@@ -28,6 +28,8 @@ public abstract class ModuleTypeParametersExcludeNull(string module) : IArchitec
     public string Description =>
         $"The {module} module is strict: every type parameter of a generic type in its Domain is constrained to exclude null.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModule(model, module, "Domain");
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

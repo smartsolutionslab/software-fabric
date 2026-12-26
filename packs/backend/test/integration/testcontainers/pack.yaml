@@ -4,6 +4,8 @@ files:
   - { template: templates/ContainerFixture.cs.sbn, target: tests/Integration.Tests/ContainerFixture.cs }
   - { template: templates/ContainerResources.cs.sbn, target: tests/Integration.Tests/ContainerResources.cs }
   - { template: templates/HostTests.cs.sbn, target: tests/Integration.Tests/HostTests.cs }
+  # How the test framework's test.sh measures coverage where the host runs in the test process (#1073).
+  - { template: templates/coverage.settings.xml.sbn, target: tests/coverage.settings.xml }
   # The shared test doubles' library, which every project under tests/ using a fake references (#926).
   - { template: templates/fakes/Fakes.csproj.sbn, target: tests/Fakes/Fakes.csproj }
   # A loopback HTTP server for a test to stand in for a service with (#928), in the fakes' library.

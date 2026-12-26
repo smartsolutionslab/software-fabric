@@ -21,6 +21,8 @@ public sealed class EveryAgentToolRequestIsValid : IArchitectureRule
 
     public string Description => "Every command or query a module makes an agent's tool of is one DispatcherTool accepts: a command or query, with no Option inside a collection or dictionary.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

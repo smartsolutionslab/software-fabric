@@ -31,6 +31,9 @@ public sealed class ConsumersAreLoggedOnce : IArchitectureRule
 
     public string Description => "Every consumer run writes one entry and one Activity, at Information, or at Error with the exception when it throws, and the exception still reaches Wolverine's retry.{{ if mediator }} A command sent through IDispatcher is logged once, not also as a consumer.{{ end }}";
 
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.Of("the calls of UseWolverine or AddWolverine under src", WolverineStarts());
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
@@ -38,11 +41,15 @@ public sealed class ConsumersAreLoggedOnce : IArchitectureRule
         return [.. Unwired(), .. ProbeAsync().GetAwaiter().GetResult()];
     }
 
-    private static IEnumerable<string> Unwired() =>
+    private static IEnumerable<InvocationExpressionSyntax> WolverineStarts() =>
         Sources.All
             .Where(tree => tree.FilePath.StartsWith("src/", StringComparison.Ordinal))
             .SelectMany(tree => Calls(tree.GetRoot()))
-            .Where(call => Starts.Contains(NameOf(call)) && !LogsConsumers(call.ArgumentList, []))
+            .Where(call => Starts.Contains(NameOf(call)));
+
+    private static IEnumerable<string> Unwired() =>
+        WolverineStarts()
+            .Where(call => !LogsConsumers(call.ArgumentList, []))
             .Select(call => $"{call.SyntaxTree.FilePath}:{LineOf(call)}: {NameOf(call)} starts Wolverine without {Wiring}(), so its consumer runs are not logged; call options.{Wiring}() in this configuration, after the handler discovery.");
 
     /// <summary>Whether the code calls <c>LogConsumers()</c>, itself or in a method of its file that it names.</summary>

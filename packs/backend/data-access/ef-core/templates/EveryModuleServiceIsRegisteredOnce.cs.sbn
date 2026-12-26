@@ -20,6 +20,8 @@ public sealed class EveryModuleServiceIsRegisteredOnce : IArchitectureRule
 
     public string Description => "Each module registers every service its Application project declares once, by convention or by hand, never both.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model, "Application", "Api");
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

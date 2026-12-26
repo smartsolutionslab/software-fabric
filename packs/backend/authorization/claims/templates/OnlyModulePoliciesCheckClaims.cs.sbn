@@ -18,6 +18,11 @@ public sealed class OnlyModulePoliciesCheckClaims : IArchitectureRule
 
     public string Description => "Claims are checked only in a module's IModulePolicies (RequireClaim); everything else names a policy.";
 
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.Of(
+            "the sources under src",
+            Sources.All.Where(tree => IsChecked(tree.FilePath)));
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

@@ -22,6 +22,8 @@ public sealed class AcrossTenantsRequiresTheCrossTenantRole : IArchitectureRule
 {
     public string Description => $"Every endpoint mapped with AcrossTenants() requires the role {CrossTenantRole.Name} (CrossTenantRole.Name).";
 
+    public RuleScope Scope(ArchitectureModel model) => MappedHosts.EndpointsOf(model, typeof(Program));
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

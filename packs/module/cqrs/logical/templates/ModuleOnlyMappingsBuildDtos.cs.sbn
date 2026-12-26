@@ -16,6 +16,8 @@ public abstract class ModuleOnlyMappingsBuildDtos(string module) : IArchitecture
 
     public string Description => $"No type of the {module} module outside its *Mappings classes builds a *Dto itself: no handler, endpoint, consumer or infrastructure adapter, in a lambda or in a helper of its own; a model becomes a DTO through the To<Name>Dto() extensions of its <Model>Mappings class.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModule(model, module);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

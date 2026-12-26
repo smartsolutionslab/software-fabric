@@ -20,7 +20,8 @@ fi
 
 for project in "$@"; do
   dotnet test --project "$project" -c Release --no-build \
-    --coverage --coverage-output-format cobertura --coverage-output "$work/$(basename "$project" .csproj).cobertura.xml"
+    --coverage --coverage-output-format cobertura --coverage-output "$work/$(basename "$project" .csproj).cobertura.xml"{{ if project["backend.test.integration"] == "testcontainers" }} \
+    --coverage-settings "$PWD/tests/coverage.settings.xml"{{ end }}
 done
 
 dotnet msbuild .github/scripts/coverage-gate.proj -nologo -p:CoverageDirectory="$work"
