@@ -86,8 +86,11 @@ agent's tool whose request holds one was refused at every call, because its fact
     identity pack now tells it by the provider's own mark (`IsApplication()`), `SubjectId()` answers null for it, and the
     group's requirement refuses it with 403. An endpoint for applications is mapped with `AllowApplications()`. With
     Entra ID a token without a mark is an application's when it has no scope; with Keycloak and generic OIDC it is a
-    person's, which their ADRs name as the limit. MCP, gRPC and AG-UI endpoints ask for a signed-in caller only, as
-    before; an agent's tool asks for what the endpoint that sends its request asks.
+    person's, which their ADRs name as the limit. Only a module's routes and an agent's tools (which ask for
+    what the endpoint that sends their request asks) refuse it. Every route of the host's own asks for a signed-in caller,
+    as before, and an application's token reaches it: MCP, gRPC and AG-UI, `/me`, `/me/tenant`, `GET /tenants` (which
+    also asks for its policy) and the realtime stream (`/hubs/events` or `GET /server-events`). **Open, for the owner:**
+    whether the realtime stream, which exists for browsers, should require a person.
   - **Never a tool.** A request that holds an identifier made from the caller is not given to an agent or marked as an MCP
     tool: the model fills a tool's arguments. AGENTS.md says so; no rule checks it.
   - **No generated endpoint takes it yet:** none reads the person. The dashboards module's use cases read their owner

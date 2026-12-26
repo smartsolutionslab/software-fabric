@@ -37,6 +37,7 @@ public sealed class ToolsForApplicationsTests
         var (answer, dispatcher) = await CountAsync(Application, allowApplications: false);
 
         {{ `answer` | should_start_with `"Refused: "` }};
+        {{ `answer!` | should_contain `"requires a signed-in person"` }};
         {{ `dispatcher.Requests` | should_be_empty }};
     }
 

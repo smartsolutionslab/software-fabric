@@ -161,7 +161,7 @@ public sealed class CallerIdentityTests
         var (identityExitCode, identityOutput) = project.Test("tests/Identity.Tests/Identity.Tests.csproj");
         identityExitCode.ShouldBe(0, identityOutput);
         identityOutput.ShouldContain("failed: 0");
-        identityOutput.ShouldContain("succeeded: 22");
+        identityOutput.ShouldContain("succeeded: 23");
 
         var (moduleExitCode, moduleOutput) = project.Test("tests/Modules/Billing.Tests/Billing.Tests.csproj");
         moduleExitCode.ShouldBe(0, moduleOutput);
@@ -187,7 +187,7 @@ public sealed class CallerIdentityTests
 
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
-        output.ShouldContain("succeeded: 29");
+        output.ShouldContain("succeeded: 30");
     }
 
     /// <summary>Entra ID names the person by another claim, so its requirement and the default policy beside it have tests of their own.</summary>
@@ -201,7 +201,7 @@ public sealed class CallerIdentityTests
 
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
-        output.ShouldContain("succeeded: 25");
+        output.ShouldContain("succeeded: 27");
     }
 
     private static Dictionary<string, string> Files(params string[] overrides)

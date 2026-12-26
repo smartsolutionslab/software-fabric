@@ -13,6 +13,8 @@ public static class SubjectClaims
 
     private const string ApplicationToken = "app";
 
+    private const string UserToken = "user";
+
     private static readonly string[] Types = ["oid", "http://schemas.microsoft.com/identity/claims/objectidentifier"];
 
     private static readonly string[] ScopeClaims = ["scp", "http://schemas.microsoft.com/identity/claims/scope"];
@@ -21,9 +23,9 @@ public static class SubjectClaims
     {
         /// <summary>
         /// Whether the token is an application's own, which names no person although its <c>oid</c> is a Guid too: the
-        /// service principal's. The optional claim <c>idtyp</c> says so with <c>app</c>; without it, a token without a
-        /// scope (<c>scp</c>) is one, since Entra ID puts <c>scp</c> into every user's access token and into no
-        /// application's.
+        /// service principal's. The optional claim <c>idtyp</c> says <c>app</c> or <c>user</c>; without it, or with any
+        /// other value, a token without a scope (<c>scp</c>) is one, since Entra ID puts <c>scp</c> into every user's
+        /// access token and into no application's.
         /// </summary>
         public bool IsApplication()
         {
@@ -32,10 +34,8 @@ public static class SubjectClaims
             if (user.Identity?.IsAuthenticated != true) return false;
 
             var type = user.FindFirst(TokenTypeClaim)?.Value;
-            if (!string.IsNullOrWhiteSpace(type))
-            {
-                return string.Equals(type, ApplicationToken, StringComparison.OrdinalIgnoreCase);
-            }
+            if (string.Equals(type, ApplicationToken, StringComparison.OrdinalIgnoreCase)) return true;
+            if (string.Equals(type, UserToken, StringComparison.OrdinalIgnoreCase)) return false;
 
             return !ScopeClaims.Any(scope => !string.IsNullOrWhiteSpace(user.FindFirst(scope)?.Value));
         }

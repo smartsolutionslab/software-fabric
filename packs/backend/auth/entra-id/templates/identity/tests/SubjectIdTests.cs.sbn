@@ -50,6 +50,7 @@ public class SubjectIdTests
 
     {{ test_cases_attribute }}
     {{ test_case_attribute `"idtyp", "app"` }}
+    {{ test_case_attribute `"idtyp", "device"` }}
     {{ test_case_attribute `"name", "billing-sync"` }}
     public void An_applications_own_token_names_no_person(
         string type,

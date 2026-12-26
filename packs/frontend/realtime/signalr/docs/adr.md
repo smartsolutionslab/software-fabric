@@ -7,7 +7,7 @@
 
 ## Decision
 
-The host pushes events to the browsers over ASP.NET Core SignalR. There is one hub, `/hubs/events` (`src/Host/Realtime/EventsHub.cs`); browsers only listen on it. {{ if signed_in }}It requires a signed-in user, like every other route.{{ else }}It is open to anyone, like every other route (`backend.auth: none`).{{ end }}{{ if tenanted }} A connection joins its user's tenant group, so a browser receives its own tenant's events and no other's.{{ end }}
+The host pushes events to the browsers over ASP.NET Core SignalR. There is one hub, `/hubs/events` (`src/Host/Realtime/EventsHub.cs`); browsers only listen on it. {{ if signed_in }}It requires a signed-in caller, whoever that is: it is the host's route, not a module's, so an application's own token (client credentials) reaches it too.{{ else }}It is open to anyone, like every other route (`backend.auth: none`).{{ end }}{{ if tenanted }} A connection joins its user's tenant group, so a browser receives its own tenant's events and no other's.{{ end }}
 
 Server code sends through `IBrowserEvents` (`src/BuildingBlocks/Realtime`), never through the hub itself: `SendAsync(event, cancellationToken)` sends {{ if tenanted }}to the current tenant's browsers, and throws without a tenant{{ else }}to every connected browser{{ end }}. The event's type name is what the browser listens for. A module shows an integration event in the browser by forwarding it from a consumer.
 

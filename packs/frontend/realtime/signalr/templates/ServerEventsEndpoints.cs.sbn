@@ -12,7 +12,7 @@ public static class ServerEventsEndpoints
         /// The browsers' hub on the edge, open to anyone (backend.auth: none). What reaches it comes from the services, over
         /// the broker; each service maps its own Development test endpoint, under its module.
 {{~ else ~}}
-        /// The browsers' hub on the edge, for signed-in users. What reaches it comes from the services, over the broker; each
+        /// The browsers' hub on the edge, for signed-in callers. What reaches it comes from the services, over the broker; each
         /// service maps its own Development test endpoint, under its module.
 {{~ end ~}}
         /// </summary>
@@ -48,7 +48,7 @@ public static class ServerEventsEndpoints
         /// The browsers' hub, open to anyone (backend.auth: none), and in Development POST /hubs/events/test, which sends a
         /// <see cref="TestEvent"/> to every browser.
 {{~ else ~}}
-        /// The browsers' hub, for signed-in users, and in Development POST /hubs/events/test, which sends a
+        /// The browsers' hub, for signed-in callers, and in Development POST /hubs/events/test, which sends a
         /// <see cref="TestEvent"/> to the caller's browsers{{ if project["backend.tenancy"] != "none" }} and the rest of their tenant's{{ end }}.
 {{~ end ~}}
         /// </summary>

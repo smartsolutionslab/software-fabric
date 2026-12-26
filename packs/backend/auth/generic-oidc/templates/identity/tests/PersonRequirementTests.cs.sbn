@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using {{ namespace }}.BuildingBlocks.Identity;
 
 namespace {{ namespace }}.Identity.Tests;
 
@@ -239,6 +240,22 @@ public class PersonRequirementTests
         {{ `withBoth.StatusCode` | should_be `HttpStatusCode.OK` }};
     }
 
+    {{ test_attribute }}
+    public async Task An_application_is_refused_where_a_policy_would_admit_it_but_the_endpoint_does_not_say_so()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var app = await StartAsync(cancellationToken);
+        using var application = Client(app, AnApplicationsClaims);
+        using var person = Client(app, $"sub={Guid.CreateVersion7()}");
+        var unsaid = new Uri("/orders/unsaid", UriKind.Relative);
+
+        using var forTheApplication = await application.GetAsync(unsaid, cancellationToken);
+        using var forThePerson = await person.GetAsync(unsaid, cancellationToken);
+
+        {{ `forTheApplication.StatusCode` | should_be `HttpStatusCode.Forbidden` }};
+        {{ `forThePerson.StatusCode` | should_be `HttpStatusCode.OK` }};
+    }
+
     private static void RequireTheApiAudienceByDefault(IServiceCollection services) =>
         services.AddAuthorizationBuilder().SetDefaultPolicy(ApiAudience());
 
@@ -268,6 +285,8 @@ public class PersonRequirementTests
         orders.MapGet("/approved", () => TypedResults.Ok()).RequireAuthorization("orders.approve");
         orders.MapGet("/open", () => TypedResults.Ok()).AllowAnonymous();
         orders.MapGet("/sync", () => TypedResults.Ok()).AllowApplications();
+        orders.MapGet("/unsaid", () => TypedResults.Ok())
+            .RequireAuthorization(policy => policy.AddRequirements(TokenNamesAPerson.OrAnApplication));
         orders.MapGet("/sync/approved", () => TypedResults.Ok())
             .AllowApplications()
             .RequireAuthorization("orders.approve");
