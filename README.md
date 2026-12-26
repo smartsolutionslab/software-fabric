@@ -123,11 +123,33 @@ unmarked ones still pass for people. With `entra-id`, a user's token needs its
 scope (`scp`), which Entra ID always issues: an identity stand-in or a test token
 of your own has to carry it too.
 
+**Upgrading from before 0.14.0, where a branch protection requires CI's checks:**
+require `backend`. The generated CI now runs only what a pull request affects
+(#980), so `frontend` and `e2e` are skipped when a change does not reach them,
+and GitHub counts a skipped check as passed. `backend` always runs and fails
+when what the change affects could not be computed; required beside it,
+`frontend` and `e2e` still block when they run and fail. A job of the project's
+own that `needs` one of them is skipped with it unless it runs under
+`if: ${{ always() }}` and reads their results, and a step of its own in
+`backend` takes `if: needs.changes.outputs.backend == 'true'`. The first pull
+request, whose base has no `.github/scripts/affected.sh`, still runs
+everything; so does one labelled `ci:full`, a label to create once, and one
+against any other branch than the default one.
+
 **Upgrade to 0.14.0 before you add a module with it.** From 0.14.0 `fabric
 add-module` refuses a project another fabric version wrote, whatever the
 module: it names both versions, says to run `fabric upgrade` first, and writes
 nothing (ADR-0005, #1059). Before, it only refused when the module had to be
 merged.
+
+**Upgrading to 0.14.0 with a CI step of your own that reads `format.sh`:** on a
+pull request the generated CI now checks only the whitespace of the C# files
+the pull request changed (`format.sh --verify-no-changes --since HEAD^1`, #981),
+and its `backend` job checks out two commits for it. The code style is the
+Release build's, which now also reports `Int32` for `int` (SA1121). Where you
+changed the checkout or the "Check formatting" step, the upgrade leaves a git
+conflict: keep your own lines, with `fetch-depth: 2` if you take `--since`, or
+the step without it to check every file as before.
 
 **Architecture rules of your own declare a scope by 0.15.0.** From 0.14.0
 `IArchitectureRule` has a member `Scope`, what the rule searches, and
@@ -139,6 +161,10 @@ From 0.15.0 it also fails on a scope that is empty or throws, on a module withou
 one of the projects fabric gives it (`Billing.Application`), and on a project
 under `src/Modules` whose assembly the tests do not load: one of your own that is
 no part of a module, a seeder say, moves out of `src/Modules`.
+
+From 0.14.0 the architecture rule `LogPlaceholdersNameNoPersonalData` lists each
+`[LoggerMessage]` placeholder under `src/` named after personal data or a
+credential, such as `{Email}` or `{Token}`; 0.15.0 fails on them.
 
 **Upgrading to 0.14.0 with a changed wait in `web/app/e2e/agent-panel.spec.ts` or
 `web/app/e2e/remotes/<module>.spec.ts`:** the generated tests waited, after the

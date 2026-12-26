@@ -25,6 +25,7 @@ files:
   - { template: templates/build.proj.sbn, target: build.proj }
   - { template: templates/Solution.slnx.sbn, target: Solution.slnx }
   - { template: templates/ci.yml.sbn, target: ".github/workflows/ci.yml" }
+  - { template: templates/affected.sh.sbn, target: ".github/scripts/affected.sh" }
   - { template: templates/format.sh.sbn, target: ".github/scripts/format.sh" }
   - { template: templates/check-test-runner.sh.sbn, target: ".github/scripts/check-test-runner.sh" }
   - { template: templates/dependabot.yml.sbn, target: ".github/dependabot.yml" }
@@ -109,10 +110,13 @@ files:
   - { template: templates/tests/RetryEveryMethodOptsAClientBackIn.cs.sbn, target: tests/Architecture.Tests/Rules/RetryEveryMethodOptsAClientBackIn.cs }
   - { template: templates/tests/StandardResilienceHandlerOnlyInServiceDefaults.cs.sbn, target: tests/Architecture.Tests/Rules/StandardResilienceHandlerOnlyInServiceDefaults.cs }
   - { template: templates/tests/WorkflowActionsArePinned.cs.sbn, target: tests/Architecture.Tests/Rules/WorkflowActionsArePinned.cs }
+  - { template: templates/tests/Workflows.cs.sbn, target: tests/Architecture.Tests/Workflows.cs }
+  - { template: templates/tests/BackendFailsWithoutAScope.cs.sbn, target: tests/Architecture.Tests/Rules/BackendFailsWithoutAScope.cs }
   - { template: templates/tests/WorkflowsDeclareTheirPermissions.cs.sbn, target: tests/Architecture.Tests/Rules/WorkflowsDeclareTheirPermissions.cs }
   - { template: templates/tests/TheAppHostRunsWhatItBuilt.cs.sbn, target: tests/Architecture.Tests/Rules/TheAppHostRunsWhatItBuilt.cs }
   - { template: templates/tests/GlobalJsonSelectsTheTestingPlatform.cs.sbn, target: tests/Architecture.Tests/Rules/GlobalJsonSelectsTheTestingPlatform.cs }
   - { template: templates/tests/NoSecretInSettings.cs.sbn, target: tests/Architecture.Tests/Rules/NoSecretInSettings.cs }
+  - { template: templates/tests/LogPlaceholdersNameNoPersonalData.cs.sbn, target: tests/Architecture.Tests/Rules/LogPlaceholdersNameNoPersonalData.cs }
   - { template: templates/tests/PersonalDataIsErasedFromLogs.cs.sbn, target: tests/Architecture.Tests/Rules/PersonalDataIsErasedFromLogs.cs }
   - { template: templates/tests/ExtensionMembersAreDeclaredInExtensionBlocks.cs.sbn, target: tests/Architecture.Tests/Rules/ExtensionMembersAreDeclaredInExtensionBlocks.cs }
   - { template: templates/tests/EndpointsAndConsumersMakeNoValueObjects.cs.sbn, target: tests/Architecture.Tests/Rules/EndpointsAndConsumersMakeNoValueObjects.cs }
@@ -209,7 +213,7 @@ declares-slots:
   - { slot: tests.architecture.references, description: "<PackageReference> and <ProjectReference> lines for tests/Architecture.Tests, for a rule that looks at more than the module assemblies (the host, say)." }
   - { slot: tests.architecture.host-settings, description: "Lines of MappedHosts.Configure that set what a host a rule builds needs present but never reaches (builder.UseSetting(\"ConnectionStrings:database\", ...);), each indented eight spaces: the database's and the broker's connection strings, the identity provider's authority." }
   - { slot: pr-template.sections, description: "Sections every pull request description has, each starting with a ## heading.", separator: "\n\n" }
-  - { slot: ci.backend-steps, description: "Steps of the backend CI job, indented six spaces." }
+  - { slot: ci.backend-steps, description: "Steps of the backend CI job, indented six spaces, each with if: needs.changes.outputs.backend == 'true': the job runs whatever changed, its steps only where the change reaches the backend." }
   - { slot: ci.frontend-steps, description: "Steps of the frontend CI job, indented six spaces." }
   - { slot: dependabot.updates, description: "Entries of .github/dependabot.yml's updates list, indented two spaces: one per package ecosystem a pack adds (NuGet and GitHub Actions are the base's).", separator: "\n\n" }
   - { slot: dependabot.nuget-ignore, description: "Entries of the NuGet entry's ignore list in .github/dependabot.yml, indented six spaces: one per package version the contributing pack holds back on purpose, each under a comment saying why and naming the smartsolutionslab/software-fabric issue that lifts the hold (whose change removes the entry)." }
@@ -259,8 +263,12 @@ gates:
   - { kind: analyzer, describes: "Guid.NewGuid is banned (RS0030) in every project but the AppHost, tests included; every Guid is a time-ordered Guid.CreateVersion7().", file: templates/IdentifierBannedSymbols.txt.sbn }
   - { kind: analyzer, describes: "One top-level type per file, named after the type (StyleCop SA1402, SA1649); nested types and generated migrations excepted.", file: templates/stylecop.json.sbn }
   - { kind: ci-step, describes: "build.proj builds every project with warnings as errors.", file: templates/ci.yml.sbn }
+  - { kind: architecture-test, describes: "ci.yml's backend job needs the job that runs affected.sh, runs under always(), and has a step that names that job's result and holds an exit 1, neither with continue-on-error; and it needs every job its output gates.", file: templates/tests/BackendFailsWithoutAScope.cs.sbn }
+  - { kind: ci-step, describes: "The backend job runs whatever changed and fails when the changes job did not say what the change affects, so a job skipped by a broken scope never passes a run.", file: templates/ci.yml.sbn }
   - { kind: ci-step, describes: "Before any dotnet test --project (the test framework's test.sh, the evals workflow), .github/scripts/check-test-runner.sh fails naming global.json when its test.runner is missing or not Microsoft.Testing.Platform, instead of MSB1001: Unknown switch.", file: templates/check-test-runner.sh.sbn }
-  - { kind: ci-step, describes: "Every project under src/ and tests/ is formatted as dotnet format would format it (whitespace and code style).", file: templates/format.sh.sbn }
+  - { kind: ci-step, describes: "Every project under src/ and tests/ is formatted as dotnet format would format it (whitespace and code style); a pull request's check reads the whitespace of the C# files it changed, and the Release build its code style.", file: templates/format.sh.sbn }
   - { kind: architecture-test, describes: "With a backend.llm provider: no module's Domain or Application references a model client or provider SDK, only Microsoft.Extensions.AI.Abstractions (IChatClient).", file: templates/Llm/ProviderSdksStayOutOfDomainAndApplication.cs.sbn }
   - { kind: architecture-test, describes: "A [PersonalData] value (src/Compliance) logged through AddServiceDefaults()' logging, as a [LoggerMessage] parameter or a [LogProperties] member, is erased in Development and in Production, and the rest of the entry is kept.", file: templates/tests/PersonalDataIsErasedFromLogs.cs.sbn }
+  # Report-only for one minor release (ADR-0021): a project's own log messages of the release before may name such placeholders.
+  - { kind: architecture-test, describes: "No [LoggerMessage] under src/ has a placeholder named Email, Name, Address, Ip, UserName, Phone, FirstName, LastName, Password or Token, whole names in any case; code a tool writes is exempt. It reads a message written as a string or as strings joined with +, not one held in a constant. The violation names the file, the line and the placeholder.", file: templates/tests/LogPlaceholdersNameNoPersonalData.cs.sbn, enforced-from: 0.15.0 }
   - { kind: architecture-test, describes: "No appsettings*.json holds an API key, found by its name (with a backend.llm provider also by a provider key's sk- prefix), nor a secret, password or token, found by its name's ending, a connection string's Password= part or a URI's user-info; the violation names the file and the setting, never the value.", file: templates/tests/NoSecretInSettings.cs.sbn }

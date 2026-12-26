@@ -83,7 +83,7 @@ public class SmtpSettingsTests
     }
 
     {{ test_attribute }}
-    public void The_settings_name_the_user_but_never_show_the_password()
+    public void The_settings_text_shows_neither_the_user_nor_the_password()
     {
         var settings = SmtpSettings.From(Configuration(
             "smtps://relay.example.com:465",
@@ -92,8 +92,19 @@ public class SmtpSettingsTests
 
         var text = settings.ToString();
 
-        {{ `text` | should_contain `"portal"` }};
+        {{ `text` | should_not_contain `"portal"` }};
         {{ `text` | should_not_contain `"correct-horse"` }};
+    }
+
+    {{ test_attribute }}
+    public void The_text_of_an_email_leaves_its_recipient_out()
+    {
+        var message = new EmailMessage("jane.doe@example.com", "Your invoice", "It is due.");
+
+        var text = message.ToString();
+
+        {{ `text` | should_contain `"Your invoice"` }};
+        {{ `text` | should_not_contain `"jane.doe"` }};
     }
 
     private static IConfiguration Configuration(
