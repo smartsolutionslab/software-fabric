@@ -57,9 +57,13 @@ public static class AgentRuns
             return Problem("agents.invalid-input", "The body is not an AG-UI run.", HttpStatusCode.BadRequest);
         }
 
+        int arrived;
         ChatRequestContext context;
         try
         {
+            // The bounds count every message the browser sent, those left out here included.
+            arrived = input.Messages.Count;
+            input.Messages = WithoutReasoningAndActivities(input.Messages);
             context = input.ToChatRequestContext(Json);
         }
         catch (Exception exception) when (SaysTheInputIsMalformed(exception))
@@ -73,7 +77,7 @@ public static class AgentRuns
         // The agent's own instructions are its module's: the browser's system and developer messages are not passed on,
         // and neither are the tools it declares, so the model reaches data only through the module's use cases.
         List<ChatMessage> messages = [.. context.Messages.Where(message => message.Role != ChatRole.System && message.Role.Value != "developer")];
-        if (AgentRunLimits.Refusal(input.Messages.Count, messages) is { } refusal) return Problem(refusal);
+        if (AgentRunLimits.Refusal(arrived, messages) is { } refusal) return Problem(refusal);
 
         var result = await dispatcher.QueryAsync(conversation.Start(messages, input.State), cancellationToken);
 {{~ if project["backend.result-style"] == "union" ~}}
@@ -93,6 +97,13 @@ public static class AgentRuns
 
     /// <summary>The problem details every other endpoint answers an <c>ApiError</c> with: its status, its message and its code.</summary>
     internal static ProblemHttpResult Problem(ApiError error) => Problem(error.Code, error.Message, error.Status);
+
+    /// <summary>
+    /// The messages an agent can be sent. AG-UI's client keeps what a model streams as reasoning as a message and sends
+    /// it back with the next question; the SDK reads it, but cannot convert it, nor a message about an activity.
+    /// </summary>
+    private static List<AGUIMessage> WithoutReasoningAndActivities(IEnumerable<AGUIMessage> messages) =>
+        [.. messages.Where(message => message is not (AGUIReasoningMessage or AGUIActivityMessage))];
 
     /// <summary>
     /// What the SDK's conversion throws for content it cannot read. It checks nothing beforehand, so a null where a

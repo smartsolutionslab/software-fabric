@@ -2,7 +2,8 @@ namespace Fabric.Packs.Tests;
 
 /// <summary>
 /// frontend.agent-ui ag-ui bounds what one agent run holds and how much of its body the host reads (#950): the generated
-/// project's own tests against the endpoint pass, in the modular monolith and with services, and fail without the bounds.
+/// project's own tests against the endpoint pass, in the modular monolith and with services, and fail without the bounds
+/// or with what a model reasoned passed on to the conversion, which throws on it (#1068).
 /// </summary>
 public sealed class AgentRunLimitTests
 {
@@ -31,7 +32,7 @@ public sealed class AgentRunLimitTests
         var (exitCode, output) = BuildAndTest(project);
 
         exitCode.ShouldBe(0, output);
-        output.ShouldContain("succeeded: 43", customMessage: output);
+        output.ShouldContain("succeeded: 48", customMessage: output);
     }
 
     [Fact]
@@ -42,15 +43,16 @@ public sealed class AgentRunLimitTests
         var (exitCode, output) = BuildAndTest(project);
 
         exitCode.ShouldBe(0, output);
-        output.ShouldContain("succeeded: 42", customMessage: output);
+        output.ShouldContain("succeeded: 47", customMessage: output);
     }
 
     [Fact]
-    public void An_endpoint_without_the_body_limit_and_a_host_that_does_not_ask_the_bounds_fail_the_generated_tests()
+    public void An_endpoint_without_the_body_limit_and_a_host_that_asks_no_bounds_and_passes_reasoning_on_fail_the_generated_tests()
     {
         using var project = new GeneratedProject("lean-crud", Agents);
         Remove(project, Endpoints, ".LimitAgentRunBody()");
-        Remove(project, Runs, "if (AgentRunLimits.Refusal(input.Messages.Count, messages) is { } refusal) return Problem(refusal);");
+        Remove(project, Runs, "if (AgentRunLimits.Refusal(arrived, messages) is { } refusal) return Problem(refusal);");
+        Remove(project, Runs, ".Where(message => message is not (AGUIReasoningMessage or AGUIActivityMessage))");
 
         var (exitCode, output) = BuildAndTest(project);
 
@@ -66,8 +68,11 @@ public sealed class AgentRunLimitTests
             "An_image_a_link_or_a_hosted_file_is_refused_however_small(kind: \"file\")",
             "Messages_the_host_merges_or_drops_and_contents_without_text_count_too(conversation: \"500 calls, each in a message of its own\")",
             "Messages_the_host_merges_or_drops_and_contents_without_text_count_too(conversation: \"500 system messages\")",
+            "Messages_the_host_merges_or_drops_and_contents_without_text_count_too(conversation: \"101 messages of reasoning\")",
             "Messages_the_host_merges_or_drops_and_contents_without_text_count_too(conversation: \"1,500 calls without a name in one message\")",
             "Messages_the_host_merges_or_drops_and_contents_without_text_count_too(conversation: \"4,501 empty parts in one message\")",
+            "The_question_after_an_answer_that_streamed_reasoning_is_answered_without_the_reasoning",
+            "A_message_about_an_activity_is_left_out_of_the_run",
             "A_cancelled_approval_is_told_what_an_agent_takes",
         ];
         foreach (var test in broken)
@@ -75,7 +80,7 @@ public sealed class AgentRunLimitTests
             output.ShouldContain("failed Shop.AgentRuns.Tests.AgentRunTests." + test, customMessage: output);
         }
 
-        output.ShouldContain("failed: 12", customMessage: output);
+        output.ShouldContain("failed: 15", customMessage: output);
     }
 
     private static (int ExitCode, string Output) BuildAndTest(GeneratedProject project)

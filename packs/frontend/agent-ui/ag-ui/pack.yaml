@@ -39,6 +39,7 @@ files:
   # The endpoint on a Kestrel of its own: what a run may hold, and how much of it is read (#950).
   - { template: templates/tests/runs/AgentRuns.Tests.csproj.sbn, target: tests/AgentRuns.Tests/AgentRuns.Tests.csproj }
   - { template: templates/tests/runs/AgentHost.cs.sbn, target: tests/AgentRuns.Tests/AgentHost.cs }
+  - { template: templates/tests/runs/HostLog.cs.sbn, target: tests/AgentRuns.Tests/HostLog.cs }
   - { template: templates/tests/runs/AnsweringDispatcher.cs.sbn, target: tests/AgentRuns.Tests/AnsweringDispatcher.cs }
   - { template: templates/tests/runs/SampleConversation.cs.sbn, target: tests/AgentRuns.Tests/SampleConversation.cs }
   - { template: templates/tests/runs/SignedInByHeader.cs.sbn, target: tests/AgentRuns.Tests/SignedInByHeader.cs, when: 'project["backend.auth"] != "none"' }

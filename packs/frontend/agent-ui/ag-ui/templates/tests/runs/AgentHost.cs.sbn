@@ -15,25 +15,32 @@ public sealed class AgentHost : IAsyncDisposable
 {
     private readonly WebApplication app;
     private readonly AnsweringDispatcher dispatcher;
+    private readonly HostLog log;
 
     private AgentHost(
         WebApplication app,
-        AnsweringDispatcher dispatcher)
+        AnsweringDispatcher dispatcher,
+        HostLog log)
     {
         this.app = app;
         this.dispatcher = dispatcher;
+        this.log = log;
     }
 
     /// <summary>The runs that reached the dispatcher.</summary>
     public IReadOnlyList<object> Runs => dispatcher.Runs;
+
+    /// <summary>What the host logged so far.</summary>
+    public string Log => log.Text;
 
     private Uri Address => new(app.Urls.Single());
 
     public static async Task<AgentHost> StartAsync(CancellationToken cancellationToken)
     {
         var dispatcher = new AnsweringDispatcher();
+        var log = new HostLog();
         var builder = WebApplication.CreateSlimBuilder();
-        builder.Logging.ClearProviders();
+        builder.Logging.ClearProviders().AddProvider(log).SetMinimumLevel(LogLevel.Trace);
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         var sample = new AgentConversation(
             "sample",
@@ -50,7 +57,7 @@ public sealed class AgentHost : IAsyncDisposable
         var app = builder.Build();
         app.MapAgentUi();
         await app.StartAsync(cancellationToken);
-        return new AgentHost(app, dispatcher);
+        return new AgentHost(app, dispatcher, log);
     }
 
     /// <summary>
