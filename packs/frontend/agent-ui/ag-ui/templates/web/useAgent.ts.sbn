@@ -1,13 +1,16 @@
 {{~ if project["frontend.framework"] == "vue" ~}}
 import { randomUUID, type Message } from '@ag-ui/client';
 import { onScopeDispose, ref, shallowRef } from 'vue';
-import { connectAgent } from './connectAgent';
+import { connectAgent, startThread } from './connectAgent';
+import { runFailure } from './runFailure';
 
 /**
  * A conversation with one agent: its messages, updated as each answer streams in, whether a run is under way, and why
- * the last run failed. The agent keeps the conversation, so every run sends all of it. `state`, when given, is read as
- * each run starts and sent as the run's AG-UI state: what the page shows, which the agent's query reads as untrusted
- * context. Call it in a component's setup: the conversation ends with the component.
+ * the last run failed. The agent keeps the conversation, so every run sends all of it. `send` answers false when the run
+ * failed before anything came back; the message is then out of the conversation again, or every later run would be
+ * refused for it too. `startOver` empties the conversation. `state`, when given, is read as each run starts and sent as
+ * the run's AG-UI state: what the page shows, which the agent's query reads as untrusted context. Call it in a
+ * component's setup: the conversation ends with the component.
  */
 export function useAgent(name: string, state?: () => unknown) {
   const agent = connectAgent(name);
@@ -35,28 +38,48 @@ export function useAgent(name: string, state?: () => unknown) {
     if (state) {
       agent.setState(state());
     }
-    agent.addMessage({ id: randomUUID(), role: 'user', content: text });
+    const id = randomUUID();
+    agent.addMessage({ id, role: 'user', content: text });
     try {
       await agent.runAgent();
+      return true;
     } catch (error) {
-      failure.value = error instanceof Error ? error.message : String(error);
+      failure.value = runFailure(error);
+      const answered = agent.messages.at(-1)?.id !== id;
+      if (!answered) {
+        agent.setMessages(agent.messages.slice(0, -1));
+      }
+
+      return answered;
     } finally {
       running.value = false;
     }
   }
 
-  return { messages, running, failure, send };
+  function startOver() {
+    startThread(agent);
+    failure.value = undefined;
+  }
+
+  return { messages, running, failure, send, startOver };
+}
+
+/** The message that comes back to the field, before what the user typed there while it was on its way. */
+export function putBack(message: string, typed: string) {
+  return typed ? `${message}\n${typed}` : message;
 }
 {{~ else ~}}
 import { randomUUID, type Message } from '@ag-ui/client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { connectAgent } from './connectAgent';
+import { connectAgent, startThread } from './connectAgent';
+import { runFailure } from './runFailure';
 
 /**
  * A conversation with one agent: its messages, updated as each answer streams in, whether a run is under way, and why
- * the last run failed. The agent keeps the conversation, so every run sends all of it. `state`, when given, is read as
- * each run starts and sent as the run's AG-UI state: what the page shows, which the agent's query reads as untrusted
- * context.
+ * the last run failed. The agent keeps the conversation, so every run sends all of it. `send` answers false when the run
+ * failed before anything came back; the message is then out of the conversation again, or every later run would be
+ * refused for it too. `startOver` empties the conversation. `state`, when given, is read as each run starts and sent as
+ * the run's AG-UI state: what the page shows, which the agent's query reads as untrusted context.
  */
 export function useAgent(name: string, state?: () => unknown) {
   const [agent] = useState(() => connectAgent(name));
@@ -93,11 +116,19 @@ export function useAgent(name: string, state?: () => unknown) {
       if (read) {
         agent.setState(read());
       }
-      agent.addMessage({ id: randomUUID(), role: 'user', content: text });
+      const id = randomUUID();
+      agent.addMessage({ id, role: 'user', content: text });
       try {
         await agent.runAgent();
+        return true;
       } catch (error) {
-        setFailure(error instanceof Error ? error.message : String(error));
+        setFailure(runFailure(error));
+        const answered = agent.messages.at(-1)?.id !== id;
+        if (!answered) {
+          agent.setMessages(agent.messages.slice(0, -1));
+        }
+
+        return answered;
       } finally {
         setRunning(false);
       }
@@ -105,6 +136,16 @@ export function useAgent(name: string, state?: () => unknown) {
     [agent],
   );
 
-  return { messages, running, failure, send };
+  const startOver = useCallback(() => {
+    startThread(agent);
+    setFailure(undefined);
+  }, [agent]);
+
+  return { messages, running, failure, send, startOver };
+}
+
+/** The message that comes back to the field, before what the user typed there while it was on its way. */
+export function putBack(message: string, typed: string) {
+  return typed ? `${message}\n${typed}` : message;
 }
 {{~ end ~}}
