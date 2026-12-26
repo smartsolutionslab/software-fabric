@@ -697,7 +697,8 @@ public sealed class AgUiTests
         var (assistantExitCode, assistantOutput) = project.Test("tests/Modules/Assistant.Tests/Assistant.Tests.csproj");
         assistantExitCode.ShouldBe(0, assistantOutput);
         assistantOutput.ShouldContain("failed: 0");
-        assistantOutput.ShouldContain("succeeded: 4");
+        // The module's own 4 and the caller's 3 that every module has with sign-in (ADR-0030, CallerBindingTests).
+        assistantOutput.ShouldContain("succeeded: 7");
     }
 
     [Fact]
@@ -710,7 +711,8 @@ public sealed class AgUiTests
 
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
-        output.ShouldContain("succeeded: 4");
+        // The module's own 4 and the caller's 3 that every module has with sign-in (ADR-0030, CallerBindingTests).
+        output.ShouldContain("succeeded: 7");
     }
 
     [Fact]
