@@ -13,12 +13,14 @@ public static class AgentUiEndpoints
         /// as AG-UI events. Beside it, <c>GET /&lt;module&gt;/agents</c> lists the agents' names, which the edge reads once at
         /// startup to forward the browser's <c>POST /agents/{name}</c> to the service that owns the agent. Neither is described
         /// in the OpenAPI document: the panel speaks AG-UI, and the list is the edge's alone.
+        /// A run's body is read up to <see cref="AgentRunLimits.MaxBodyBytes"/>.
         /// </summary>
 {{~ else ~}}
         /// <summary>
         /// <c>POST /agents/{name}</c>, the agent panel's one endpoint{{ if project["backend.auth"] == "none" }}, open to anyone (backend.auth: none){{ else }}, for signed-in users{{ end }}: it reads the AG-UI
         /// input, sends the named agent's query through the dispatcher and streams the agent's updates back as AG-UI events.
         /// The panel speaks AG-UI rather than the OpenAPI document's REST, so the endpoint is not described there.
+        /// A run's body is read up to <see cref="AgentRunLimits.MaxBodyBytes"/>.
         /// </summary>
 {{~ end ~}}
         public WebApplication MapAgentUi()
@@ -30,6 +32,7 @@ public static class AgentUiEndpoints
 {{~ if project["backend.auth"] != "none" ~}}
                 .RequireAuthorization()
 {{~ end ~}}
+                .LimitAgentRunBody()
                 .ExcludeFromDescription();
             app.MapGet("/" + ServiceModule.Name + "/agents", (AgentConversations conversations) => conversations.Names)
 {{~ if project["backend.auth"] != "none" ~}}
@@ -41,6 +44,7 @@ public static class AgentUiEndpoints
 {{~ if project["backend.auth"] != "none" ~}}
                 .RequireAuthorization()
 {{~ end ~}}
+                .LimitAgentRunBody()
                 .ExcludeFromDescription();
 {{~ end ~}}
             return app;

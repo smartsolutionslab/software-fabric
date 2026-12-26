@@ -112,6 +112,7 @@ end ~}}
   border-color: {{ colour "destructive" "#dc2626" }};
 }
 
-.ask {
+.ask,
+.newConversation {
   align-self: flex-end;
 }
