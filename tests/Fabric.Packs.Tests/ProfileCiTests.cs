@@ -94,7 +94,8 @@ public sealed class ProfileCiTests
         expected.ShouldNotBeEmpty();
         expected.Length.ShouldBeLessThan(CatalogProfiles.Length, "the packs must leave a profile out, or the test proves nothing.");
         Listed(output, "affected").ShouldBe(expected, output);
-        Listed(output, "profiles").ShouldBe(CompleteProfiles, "every profile is still listed, so every profile job reports.");
+        output.Split('\n').ShouldContain($"::notice title=profile CI::No job runs for {string.Join(", ", CompleteProfiles.Except(expected))}: they select no pack this change touches.", output);
+        Listed(output, "profiles").ShouldBe(CompleteProfiles, "every profile is still generated and listed.");
     }
 
     [Fact]
@@ -149,26 +150,20 @@ public sealed class ProfileCiTests
     }
 
     [Fact]
-    public void The_workflow_lists_the_affected_profiles_and_an_unaffected_profile_job_runs_none_of_its_steps()
+    public void The_workflow_lists_the_affected_profiles_and_only_they_get_a_job()
     {
         var jobs = (YamlMappingNode)Workflow()["jobs"];
         var list = ((YamlSequenceNode)((YamlMappingNode)jobs["profiles"])["steps"]).Children.Cast<YamlMappingNode>()
             .Single(step => step.Children.TryGetValue(new YamlScalarNode("id"), out var id) && ((YamlScalarNode)id).Value == "list");
         var profile = (YamlMappingNode)jobs["profile"];
         var matrix = (YamlMappingNode)((YamlMappingNode)profile["strategy"])["matrix"];
-        var affected = ((YamlScalarNode)((YamlMappingNode)profile["env"])["AFFECTED"]).Value!;
         var steps = ((YamlSequenceNode)profile["steps"]).Children.Cast<YamlMappingNode>().ToList();
 
         ((YamlScalarNode)list["run"]).Value!.ShouldContain("build/complete-profiles.sh --changed ");
-        ((YamlScalarNode)matrix["profile"]).Value.ShouldBe("${{ fromJSON(needs.profiles.outputs.complete) }}", "every profile job appears, so every one reports.");
-        affected.ShouldBe("${{ contains(fromJSON(needs.profiles.outputs.affected), matrix.profile) }}");
-        foreach (var step in steps)
-        {
-            step.Children.ShouldContainKey(new YamlScalarNode("if"), $"a profile job step without an if runs for an unaffected profile: {step}");
-            ((YamlScalarNode)step["if"]).Value.ShouldStartWith("env.AFFECTED ");
-        }
-
-        steps.Count(step => ((YamlScalarNode)step["if"]).Value == "env.AFFECTED == 'true'").ShouldBe(steps.Count - 1);
+        ((YamlScalarNode)matrix["profile"]).Value.ShouldBe("${{ fromJSON(needs.profiles.outputs.affected) }}", "a job that runs no step still takes one of the organisation's 20 runners (#986).");
+        ((YamlScalarNode)profile["if"]).Value!.ShouldContain("needs.profiles.outputs.affected != '[]'", Case.Sensitive, "a matrix without a value fails the run.");
+        steps.ShouldAllBe(step => !step.Children.ContainsKey(new YamlScalarNode("if")), "every step of an affected profile's job runs.");
+        ((YamlMappingNode)jobs["profiles"]).Children.ShouldNotContainKey(new YamlScalarNode("if"), "the build job needs the list on every run.");
     }
 
     [Fact]
