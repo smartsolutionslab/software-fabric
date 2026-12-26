@@ -4,6 +4,8 @@ public sealed class RequestsLiveInCommandsOrQueries : IArchitectureRule
 {
     public string Description => "Commands live in a Commands namespace and queries in a Queries namespace.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

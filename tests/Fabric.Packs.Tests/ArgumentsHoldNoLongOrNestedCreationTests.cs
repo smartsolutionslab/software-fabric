@@ -28,7 +28,7 @@ public sealed class ArgumentsHoldNoLongOrNestedCreationTests
 
     private static readonly string[] SampleTestsWithACommand = ["CreateSampleTests.cs", "GetSampleTests.cs", "ListSamplesTests.cs"];
 
-    /// <summary>What the rule needs of its project besides its own files: the sources to read and a guard.</summary>
+    /// <summary>What the rule needs of its project besides its own files: the sources to read, a scope and a guard.</summary>
     private const string Surroundings = """
         global using System;
         global using System.Collections.Generic;
@@ -52,6 +52,13 @@ public sealed class ArgumentsHoldNoLongOrNestedCreationTests
         namespace Shop.Architecture.Tests
         {
             public sealed class ArchitectureModel;
+
+            public sealed class RuleScope
+            {
+                public static RuleScope Undeclared { get; } = new();
+
+                public static RuleScope Of<T>(string what, IEnumerable<T> searched) => new();
+            }
 
             public static class Sources
             {

@@ -18,6 +18,11 @@ public sealed class OnlyGuardsGoWithoutBraces : IArchitectureRule
 {
     public string Description => "Only a guard goes without braces; every other control-flow body is a block.";
 
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.Of(
+            "the C# sources under src and tests",
+            Sources.All.Where(tree => !GeneratedCode.Holds(tree.FilePath)));
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

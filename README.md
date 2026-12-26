@@ -115,6 +115,17 @@ module: it names both versions, says to run `fabric upgrade` first, and writes
 nothing (ADR-0005, #1059). Before, it only refused when the module had to be
 merged.
 
+**Architecture rules of your own declare a scope by 0.15.0.** From 0.14.0
+`IArchitectureRule` has a member `Scope`, what the rule searches, and
+`EveryRuleLooksAtSomething` names each rule whose scope is empty (#926). A rule
+you wrote compiles without it and is listed as declaring none; from 0.15.0 the
+finding fails the tests. Add `public RuleScope Scope(ArchitectureModel model)`
+to it, as fabric's own rules have it, or answer `RuleScope.MayBeEmpty("why")`.
+From 0.15.0 it also fails on a scope that is empty or throws, on a module without
+one of the projects fabric gives it (`Billing.Application`), and on a project
+under `src/Modules` whose assembly the tests do not load: one of your own that is
+no part of a module, a seeder say, moves out of `src/Modules`.
+
 **Upgrading to 0.14.0 with a changed wait in `web/app/e2e/agent-panel.spec.ts` or
 `web/app/e2e/remotes/<module>.spec.ts`:** the generated tests waited, after the
 click on a page's link, for a heading by part of its name, which a start page

@@ -28,6 +28,8 @@ public sealed class ModulesUseOnlyTheirOwnContainer : IArchitectureRule
 
     public string Description => "A module uses ModuleBlobStore<TModule> only with a type of its own, never over a generic parameter, and never names BlobContainers: no module reaches another module's container.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
