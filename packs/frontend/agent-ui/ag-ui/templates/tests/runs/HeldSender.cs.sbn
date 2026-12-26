@@ -1,0 +1,59 @@
+using System.Net.Sockets;
+using System.Text;
+
+namespace {{ namespace }}.AgentRuns.Tests;
+
+/// <summary>
+/// One request over a connection of its own, sent in the steps a test takes: what it proves about a sender that is still
+/// sending when the answer comes does not depend on which of the two is faster.
+/// </summary>
+public sealed class HeldSender : IDisposable
+{
+    private readonly TcpClient client = new();
+
+    public static async Task<HeldSender> ConnectAsync(
+        Uri address,
+        CancellationToken cancellationToken)
+    {
+        {{ not_null "address" }}
+
+        var sender = new HeldSender();
+        await sender.client.ConnectAsync(address.Host, address.Port, cancellationToken);
+        return sender;
+    }
+
+    public ValueTask SendAsync(
+        string text,
+        CancellationToken cancellationToken) =>
+        client.GetStream().WriteAsync(Encoding.UTF8.GetBytes(text), cancellationToken);
+
+    /// <summary>What comes until the text does, the connection ends or 20 seconds pass.</summary>
+    public async Task<string> ReadUntilAsync(
+        string text,
+        CancellationToken cancellationToken)
+    {
+        {{ not_null "text" }}
+
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        patience.CancelAfter(TimeSpan.FromSeconds(20));
+        var answer = new StringBuilder();
+        var buffer = new byte[4_096];
+        try
+        {
+            var read = -1;
+            while (read != 0 && !answer.ToString().Contains(text, StringComparison.Ordinal))
+            {
+                read = await client.GetStream().ReadAsync(buffer, patience.Token);
+                answer.Append(Encoding.UTF8.GetString(buffer, 0, read));
+            }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            answer.Append("(no more came in 20 seconds)");
+        }
+
+        return answer.ToString();
+    }
+
+    public void Dispose() => client.Dispose();
+}
