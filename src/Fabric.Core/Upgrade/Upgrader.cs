@@ -88,6 +88,9 @@ public static class Upgrader
             var hasBaseApi = theirs.Files.Any(file => file.Path == UpgradeSummary.BaseApi);
             var hasIdentities = theirs.Files.Any(file => UpgradeSummary.AggregateRoots.Contains(file.Path, StringComparer.Ordinal));
             var hasMartenUnitOfWork = theirs.Files.Any(file => file.Path == UpgradeSummary.MartenUnitOfWork);
+            var hasVueFocusAfter = theirs.Files.Any(file => file.Path == UpgradeSummary.VueFocusAfterTest);
+            var hasUnionResults = record.Choices.Project.TryGetValue("backend.result-style", out var resultStyle)
+                && resultStyle.Contains(UpgradeSummary.UnionResultStyle, StringComparer.Ordinal);
             var reportOnlyRules = theirs.ReportOnlyRules
                 .Where(rule => Releases.IsBefore(GeneratorVersion.Current, rule.Release))
                 .ToList();
@@ -102,7 +105,9 @@ public static class Upgrader
                 legacyAspireCode,
                 reportOnlyRules,
                 hasIdentities,
-                hasMartenUnitOfWork);
+                hasMartenUnitOfWork,
+                hasVueFocusAfter,
+                hasUnionResults);
             return new UpgradeResult(summary, [])
             {
                 Experimental = theirs.Experimental,
