@@ -39,6 +39,7 @@ files:
   - { template: templates/BuildingBlocks/BuildingBlocks.csproj.sbn, target: src/BuildingBlocks/BuildingBlocks.csproj }
   - { template: templates/BuildingBlocks/IModule.cs.sbn, target: src/BuildingBlocks/Modules/IModule.cs }
   - { template: templates/BuildingBlocks/ModuleDiscovery.cs.sbn, target: src/BuildingBlocks/Modules/ModuleDiscovery.cs }
+  - { template: templates/BuildingBlocks/MappedByModule.cs.sbn, target: src/BuildingBlocks/Modules/MappedByModule.cs }
   - { template: templates/BuildingBlocks/ModuleEndpoints.cs.sbn, target: src/BuildingBlocks/Modules/ModuleEndpoints.cs }
   - { template: templates/BuildingBlocks/ModuleAssemblies.cs.sbn, target: src/BuildingBlocks/Modules/ModuleAssemblies.cs }
   # Limits and durations from configuration, checked when the host starts (#928).

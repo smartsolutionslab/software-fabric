@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Reflection;
+using {{ namespace }}.BuildingBlocks.Modules;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -48,7 +50,8 @@ public static class MappedHosts
 
     /// <summary>
     /// The scope of a rule that reads the endpoints of the hosts (<c>Program</c> each): a host always maps some of its own,
-    /// so what has to be there is an endpoint of every module that declares one (<c>IEndpoint</c>).
+    /// so what has to be there is an endpoint of every module that declares one (<c>IEndpoint</c>), in Development or in
+    /// Production, the environments the rules read.
     /// </summary>
     public static RuleScope EndpointsOf(
         ArchitectureModel model,
@@ -56,15 +59,29 @@ public static class MappedHosts
     {
         {{ not_null "model" }}
 
-        var mapped = entryPoints
-            .Select(entryPoint => Of(entryPoint, Environments.Development))
+        string[] environments = [Environments.Development, Environments.Production];
+        var mapped = environments
+            .SelectMany(environment => entryPoints.Select(entryPoint => Of(entryPoint, environment)))
             .SelectMany(services => services.GetRequiredService<EndpointDataSource>().Endpoints)
-            .Select(endpoint => endpoint.Metadata.GetMetadata<MethodInfo>()?.DeclaringType?.Assembly.GetName().Name)
+            .Select(endpoint => MappedBy(endpoint)?.GetName().Name)
             .ToHashSet(StringComparer.Ordinal);
         return RuleScope.OfModules(model).And(RuleScope.Without(Repository.Modules
             .Where(module => model.AssembliesOf(module).SelectMany(assembly => assembly.GetTypes()).Any(IsEndpoint))
             .Where(module => !model.AssembliesOf(module).Any(assembly => mapped.Contains(assembly.GetName().Name)))
-            .Select(module => $"src/Modules/{module}: its endpoints are not in the host's endpoint table")));
+            .Select(module => $"src/Modules/{module}: none of its endpoints is in a host's endpoint table, neither in Development nor in Production; "
+                + "one mapped only under a condition counts as missing, so map it always and answer 404 while its condition does not hold")));
+    }
+
+    /// <summary>
+    /// The assembly that maps <paramref name="endpoint"/>: the module's whose route group it is in, whatever its handler
+    /// is, or its handler's for an endpoint outside every group. Null where neither says.
+    /// </summary>
+    public static Assembly? MappedBy(Endpoint endpoint)
+    {
+        {{ not_null "endpoint" }}
+
+        return endpoint.Metadata.GetMetadata<MappedByModule>()?.Api
+            ?? (endpoint.Metadata.GetMetadata<MethodInfo>() ?? endpoint.RequestDelegate?.Method)?.DeclaringType?.Assembly;
     }
 
     private static bool IsEndpoint(Type type) =>

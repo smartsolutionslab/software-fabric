@@ -533,8 +533,11 @@ names a rule whose scope is empty, undeclared or throws, and a project under
 src/Modules the tests do not load
 (`RuleScopesTests.A_rule_that_looks_at_nothing_is_named_and_fails_from_the_release_after_this_one`).
 A layer named in the scope has to exist in every module, and
-`MappedHosts.EndpointsOf` wants an endpoint of every module that declares one
+`MappedHosts.EndpointsOf` wants an endpoint of every module that declares one,
+in Development or in Production
 (`RuleScopesTests.An_unmapped_module_a_renamed_layer_and_a_moved_modules_folder_are_named`);
+an endpoint is the module's whose route group it is in, whatever its handler is
+(`RuleScopesTests.An_endpoint_whose_handler_is_not_a_method_of_the_module_is_the_modules_and_is_checked`);
 with services, every module has to have its host
 (`RuleScopesTests.A_service_host_that_moved_is_named`).
 
@@ -543,7 +546,7 @@ with services, every module has to have its host
   aggregate is no finding.
 - A rule that finds an assembly by its suffix names that layer in its scope: a
   scope wider than the rule's own filter hides the rename that empties it.
-  Two scopes are joined with `And`; parts a rule misses are named with
+  Two scopes are joined with `And`, which reports the problems of both; parts a rule misses are named with
   `RuleScope.Without`.
 - What fabric writes has no empty scope, with modules and without
   (`RuleScopesTests.Every_rule_of_a_generated_project_looks_at_something`).

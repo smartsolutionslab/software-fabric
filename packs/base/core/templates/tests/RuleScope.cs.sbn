@@ -8,31 +8,50 @@ public sealed class RuleScope
 {
     private const string Modules = "src/Modules";
 
-    private RuleScope(string? problem) => Problem = problem;
+    private readonly IReadOnlyList<string> problems;
+
+    private readonly IReadOnlyList<string> missing;
+
+    private RuleScope(
+        IReadOnlyList<string> problems,
+        IReadOnlyList<string> missing)
+    {
+        this.problems = problems;
+        this.missing = missing;
+    }
 
     /// <summary>The scope of a rule that does not declare one.</summary>
     public static RuleScope Undeclared { get; } =
-        new("declares no scope: implement Scope with what the rule searches, or with RuleScope.MayBeEmpty and the reason.");
+        With("declares no scope: implement Scope with what the rule searches, or with RuleScope.MayBeEmpty and the reason.");
+
+    /// <summary>The scope of a rule over the modules in a project whose modules folder was moved.</summary>
+    private static RuleScope NoModulesFolder { get; } =
+        With($"looks at nothing: there is no {Modules}, which is there before the first module.");
 
     /// <summary>Why the rule checks nothing, or null when it has something to look at or may have nothing.</summary>
-    public string? Problem { get; }
+    public string? Problem
+    {
+        get
+        {
+            var parts = missing.Count == 0 ? "" : $"looks at nothing of {string.Join("; of ", missing)}.";
+            var problem = string.Join(" It ", problems.Append(parts).Where(part => part.Length > 0));
+            return problem.Length == 0 ? null : problem;
+        }
+    }
 
     /// <summary>What the rule searches; an empty one is a problem. <paramref name="what"/> names it, as in "the sources under src".</summary>
     public static RuleScope Of<T>(
         string what,
         IEnumerable<T> searched) =>
-        new(searched.Any() ? null : $"looks at nothing: it found none of {what}.");
+        With(searched.Any() ? null : $"looks at nothing: it found none of {what}.");
 
     /// <summary>A scope that may be empty today, with the reason: a rule for something the project does not have yet.</summary>
     public static RuleScope MayBeEmpty(string reason) =>
-        new(string.IsNullOrWhiteSpace(reason) ? "may be empty, but does not say why: give RuleScope.MayBeEmpty the reason." : null);
+        With(string.IsNullOrWhiteSpace(reason) ? "may be empty, but does not say why: give RuleScope.MayBeEmpty the reason." : null);
 
     /// <summary>A scope with parts the rule does not find, each named as in "src/Modules/Billing: why"; none is no problem.</summary>
-    public static RuleScope Without(IEnumerable<string> missing)
-    {
-        var parts = string.Join("; of ", missing);
-        return new RuleScope(parts.Length == 0 ? null : $"looks at nothing of {parts}.");
-    }
+    public static RuleScope Without(IEnumerable<string> missing) =>
+        new([], [.. missing.Distinct(StringComparer.Ordinal)]);
 
     /// <summary>
     /// Every module's assemblies, or those of the layers the rule finds by name (<c>Domain</c>). Each project under a
@@ -44,19 +63,32 @@ public sealed class RuleScope
         params string[] layers) =>
         Directory.Exists(Path.Combine(Repository.Root, Modules))
             ? Without(Repository.Modules.SelectMany(module => Missing(model, module, layers)))
-            : new RuleScope($"looks at nothing: there is no {Modules}, which is there before the first module.");
+            : NoModulesFolder;
 
     /// <summary>One module's assemblies, or those of the layers named. The module has to be there.</summary>
     public static RuleScope OfModule(
         ArchitectureModel model,
         string module,
-        params string[] layers) =>
-        Repository.Modules.Contains(module, StringComparer.Ordinal)
-            ? Without(Missing(model, module, layers))
-            : new RuleScope($"looks at nothing: {Modules}/{module} has no project.");
+        params string[] layers)
+    {
+        if (!Directory.Exists(Path.Combine(Repository.Root, Modules))) return NoModulesFolder;
 
-    /// <summary>What the rule searches here and in <paramref name="other"/>: a problem of either is the scope's.</summary>
-    public RuleScope And(RuleScope other) => Problem is null ? other : this;
+        return Repository.Modules.Contains(module, StringComparer.Ordinal)
+            ? Without(Missing(model, module, layers))
+            : With($"looks at nothing: {Modules}/{module} has no project.");
+    }
+
+    /// <summary>What the rule searches here and in <paramref name="other"/>: every problem of either is the scope's.</summary>
+    public RuleScope And(RuleScope other)
+    {
+        {{ not_null "other" }}
+
+        return new RuleScope(
+            [.. problems.Union(other.problems, StringComparer.Ordinal)],
+            [.. missing.Union(other.missing, StringComparer.Ordinal)]);
+    }
+
+    private static RuleScope With(string? problem) => new(problem is null ? [] : [problem], []);
 
     /// <summary>The module's projects the tests do not load, and the layers it has no project for.</summary>
     private static IEnumerable<string> Missing(
