@@ -66,6 +66,12 @@ recorded one. It must be dotted C# names (ASCII letters, digits and
 underscores, each starting with a letter, none a keyword), not under
 `System` or `Microsoft`. Without it, nothing is recorded.
 
+`fabric add-module` adds a module to a project this fabric wrote. In one
+another version wrote it writes nothing and says what to do: run `fabric
+upgrade` first, or install the newer fabric that wrote it (ADR-0005). Only a
+module that brings a pack new to the project, another style or event store,
+is merged and needs a git repository with a clean working tree.
+
 `fabric upgrade` brings a generated project up to the running fabric
 (ADR-0016). In the project, the top of a git repository with a clean working
 tree, it writes the project again from `fabric.yaml` twice: with the running
@@ -79,6 +85,15 @@ each file and what the upgrade does not guarantee. A `fabric.yaml` without a
 generator version, with a `-dev` version, or with a catalog hash the
 recorded version does not write is refused, because the tree that generated
 it cannot be reproduced.
+
+**Upgrading to 0.14.0 with an agent panel (`frontend.agent-ui: ag-ui`):** the
+host now refuses an agent run that holds anything but text, tool calls and
+their results, or more than 100 messages, 200 texts, calls and results, or
+32,000 characters (#950). An agent of yours that takes images or longer
+conversations stops doing so until you change
+`src/Host/Agents/AgentRunLimits.cs`. If the project already bounds its runs,
+the upgrade leaves git conflicts where the two differ: keep your numbers and
+your texts.
 
 **Upgrading from 0.12.0 or 0.13.0 with a default authorization policy of your
 own,** set as `AuthorizationOptions.DefaultPolicy` or answered by an
@@ -94,14 +109,22 @@ add a bare `.RequireAuthorization()` to `/tenants` in `src/Host/Program.cs`. A
 project whose default policy is ASP.NET Core's own, a signed-in user, is not
 affected.
 
-**Upgrade to 0.14.0 before you add a module with it.** From 0.14.0 a module's
-architecture rules derive from rules the project has once (`BillingDomainIsPure`
-from `ModuleDomainIsPure`, #926), which `fabric upgrade` brings. `fabric
-add-module` does not check which fabric wrote the project: run with 0.14.0 in a
-project an earlier one wrote, it adds the module's rules without those they
-derive from, so `tests/Architecture.Tests` does not compile (CS0246), and
-`fabric.yaml` records 0.14.0. If that happened, undo the added module with git,
-`fabric.yaml` included, then upgrade and add it again.
+**Upgrade to 0.14.0 before you add a module with it.** From 0.14.0 `fabric
+add-module` refuses a project another fabric version wrote, whatever the
+module: it names both versions, says to run `fabric upgrade` first, and writes
+nothing (ADR-0005, #1059). Before, it only refused when the module had to be
+merged.
+
+**Architecture rules of your own declare a scope by 0.15.0.** From 0.14.0
+`IArchitectureRule` has a member `Scope`, what the rule searches, and
+`EveryRuleLooksAtSomething` names each rule whose scope is empty (#926). A rule
+you wrote compiles without it and is listed as declaring none; from 0.15.0 the
+finding fails the tests. Add `public RuleScope Scope(ArchitectureModel model)`
+to it, as fabric's own rules have it, or answer `RuleScope.MayBeEmpty("why")`.
+From 0.15.0 it also fails on a scope that is empty or throws, on a module without
+one of the projects fabric gives it (`Billing.Application`), and on a project
+under `src/Modules` whose assembly the tests do not load: one of your own that is
+no part of a module, a seeder say, moves out of `src/Modules`.
 
 **Upgrading to 0.14.0 with a changed wait in `web/app/e2e/agent-panel.spec.ts` or
 `web/app/e2e/remotes/<module>.spec.ts`:** the generated tests waited, after the
@@ -110,6 +133,17 @@ headed `my-assistant` or "AI assistant" has too (#1062). They now ask for
 `{ name: 'Assistant', level: 1, exact: true }`. Where you changed that line
 yourself, the upgrade leaves a git conflict: keep your own text for the name,
 and `level: 1, exact: true` beside it.
+
+**Upgrading to 0.14.0 with `backend.test.integration: testcontainers`:** the upgrade
+adds `tests/coverage.settings.xml` and `.github/scripts/test.sh` passes it to the
+coverage tool, whose run-time instrumentation it switches off. With the host in the
+test process that clashed with the one on disk in some builds, and every integration
+test failed with an `InvalidProgramException` (#1073). The MigrationRunner and the
+migrations it runs no longer count as covered; the coverage gate never checked them.
+A gated figure can fall slightly, since the two together also counted lines nothing
+ran: if a module or the Kernel falls below its threshold, add the missing test. Where you changed `test.sh`'s `dotnet test` call yourself, the upgrade
+leaves a git conflict: keep yours and add
+`--coverage-settings "$PWD/tests/coverage.settings.xml"`.
 
 `fabric change --set frontend.color-scheme=orange` changes a choice the
 catalog marks `changeable` (ADR-0016 C1 to C3) in a project this fabric and

@@ -34,6 +34,11 @@ public sealed class ServicesComeThroughTheConstructor : IArchitectureRule
 
     public string Description => "A type takes its services by constructor; only Wiring, Program.cs and a type marked [ResolvesAtRunTime] ask a provider.";
 
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.Of(
+            "the sources under src",
+            Sources.All.Where(tree => IsChecked(tree.FilePath)));
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

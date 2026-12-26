@@ -12,6 +12,8 @@ public abstract class ModuleValueObjectsHaveOneValue(string module) : IArchitect
     public string Description =>
         $"The {module} module is strict and event-sourced: every value object of its Domain is an IValueObject<T> over exactly one value.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModule(model, module, "Domain");
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

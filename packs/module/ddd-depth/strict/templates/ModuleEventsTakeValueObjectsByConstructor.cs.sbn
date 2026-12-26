@@ -27,6 +27,8 @@ public abstract class ModuleEventsTakeValueObjectsByConstructor(string module) :
     public string Description =>
         $"The {module} module is strict and event-sourced: every value object an event carries, itself or through a domain type it holds, is a required parameter of the constructor System.Text.Json selects.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModule(model, module, "Domain");
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

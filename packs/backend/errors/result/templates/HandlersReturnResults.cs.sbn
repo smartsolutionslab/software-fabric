@@ -7,6 +7,8 @@ public sealed class HandlersReturnResults : IArchitectureRule
 {
     public string Description => "Every handler in an Application assembly returns a Result.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model, "Application");
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

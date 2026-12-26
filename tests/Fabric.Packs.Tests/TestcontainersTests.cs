@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace Fabric.Packs.Tests;
 
@@ -17,6 +18,7 @@ public sealed partial class TestcontainersTests
     private const string Testcontainers = "backend.test.integration=testcontainers";
     private const string StandIn = "This option's pack is not written yet.";
     private const string TestcontainersVersion = "4.16.0";
+    private const string CoverageSettings = "tests/coverage.settings.xml";
 
     /// <summary>The test projects that start containers: the application's, and rag's database alone.</summary>
     private static readonly string[] ContainerTests = ["tests/Integration.Tests/Integration.Tests.csproj", "tests/Rag.Tests/Rag.Tests.csproj"];
@@ -190,6 +192,41 @@ public sealed partial class TestcontainersTests
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
         output.ShouldNotContain("succeeded: 0");
+    }
+
+    /// <summary>
+    /// The coverage tool instruments the host's assemblies on disk and, by default, a second time through a profiler at
+    /// run time; where the host runs in the test process the two clash in some builds and it does not start (#1073). Which
+    /// builds are hit depends on the assembly's layout, so the setting is pinned here:
+    /// <see cref="The_host_in_the_integration_tests_runs_under_code_coverage"/> can only catch a build that is.
+    /// </summary>
+    [Theory]
+    [InlineData("xunit")]
+    [InlineData("nunit")]
+    [InlineData("tunit")]
+    public void The_tests_are_measured_without_the_run_time_half_of_the_coverage_instrumentation(string framework)
+    {
+        using var project = NewProject("saas-standard-react", $"backend.test.framework={framework}");
+
+        var script = File.ReadAllText(Path.Combine(project.ProjectDirectory, ".github/scripts/test.sh"));
+        script.ShouldContain($"--coverage-settings \"$PWD/{CoverageSettings}\"", Case.Sensitive);
+        var settings = XDocument.Load(Path.Combine(project.ProjectDirectory, CoverageSettings)).Root.ShouldNotBeNull();
+        var measured = settings.Element("CodeCoverage").ShouldNotBeNull();
+        measured.Element("EnableStaticManagedInstrumentation").ShouldNotBeNull().Value.ShouldBe("True");
+        measured.Element("EnableDynamicManagedInstrumentation").ShouldNotBeNull().Value.ShouldBe("False");
+    }
+
+    /// <summary>With the Aspire fixture the host is a process of its own, which only the run-time half measures: it stays on.</summary>
+    [Theory]
+    [InlineData("xunit")]
+    [InlineData("nunit")]
+    [InlineData("tunit")]
+    public void With_the_aspire_fixture_the_coverage_tool_keeps_its_own_settings(string framework)
+    {
+        using var project = new GeneratedProject("saas-standard-react", $"backend.test.framework={framework}");
+
+        File.Exists(Path.Combine(project.ProjectDirectory, CoverageSettings)).ShouldBeFalse();
+        File.ReadAllText(Path.Combine(project.ProjectDirectory, ".github/scripts/test.sh")).ShouldNotContain("--coverage-settings");
     }
 
     /// <summary>

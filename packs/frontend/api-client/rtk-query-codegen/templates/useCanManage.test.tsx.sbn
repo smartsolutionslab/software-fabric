@@ -28,6 +28,14 @@ test('a 403 from the probe refuses Manage, which is no failure', () => {
   expect(permission({ error: { status: 403, data: '' }, isSuccess: false, isError: true })).toBe('refused');
 });
 
+test.each([
+  [403, 'refused'],
+  [502, 'failed'],
+])('a %i whose body is a page, which RTK Query cannot parse, leaves Manage %s', (originalStatus, expected) => {
+  const unparsable = { status: 'PARSING_ERROR', originalStatus, data: '<!doctype html>', error: 'SyntaxError' };
+  expect(permission({ error: unparsable, isSuccess: false, isError: true })).toBe(expected);
+});
+
 test('a 500 from the probe is a failure the page shows, not a refusal', () => {
   expect(permission({ error: { status: 500, data: 'boom' }, isSuccess: false, isError: true })).toBe('failed');
 });

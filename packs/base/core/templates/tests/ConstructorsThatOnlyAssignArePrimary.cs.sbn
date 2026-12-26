@@ -21,6 +21,11 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
 {
     public string Description => "A public constructor that only assigns its parameters is a primary constructor.";
 
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.Of(
+            "the C# sources under src and tests",
+            Sources.All.Where(tree => !GeneratedCode.Holds(tree.FilePath)));
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

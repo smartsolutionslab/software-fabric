@@ -1,0 +1,14 @@
+namespace {{ namespace }}.BuildingBlocks.Messaging;
+
+/// <summary>What kind of use case an entry of <see cref="UseCaseLog"/> is about.</summary>
+public enum UseCaseKind
+{
+    /// <summary>A command sent through <see cref="IDispatcher.SendAsync{TResult}"/>.</summary>
+    Command,
+
+    /// <summary>A query sent through <see cref="IDispatcher.QueryAsync{TResult}"/>.</summary>
+    Query,
+
+    /// <summary>An integration event handed to one consumer.</summary>
+    Consumer,
+}

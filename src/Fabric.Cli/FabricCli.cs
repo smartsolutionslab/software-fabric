@@ -170,7 +170,8 @@ public static class FabricCli
         };
         var command = new Command(
             "add-module",
-            "Add a module (bounded context) to a generated project. Creates its files; a module of a style or event store new to " +
+            "Add a module (bounded context) to a generated project this fabric wrote; run fabric upgrade first in one another " +
+            "version wrote. Creates its files; a module of a style or event store new to " +
             "the project is merged into it as fabric change merges a choice, in the top of a git repository with a clean working " +
             "tree (ADR-0005). Conflicts are left as git conflicts; nothing is committed.")
         {
@@ -194,6 +195,11 @@ public static class FabricCli
             using (var reader = File.OpenText(fabricYamlPath))
             {
                 record = FabricFile.Read(reader, fabricYamlPath);
+            }
+
+            if (ModulePrecondition.NotThisFabric(record) is { } refusal)
+            {
+                return Fail(error, [refusal]);
             }
 
             var catalogModel = CatalogReader.ReadFile(result.GetValue(catalog)!);

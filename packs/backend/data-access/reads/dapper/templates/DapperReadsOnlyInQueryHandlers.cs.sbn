@@ -8,6 +8,8 @@ public sealed class DapperReadsOnlyInQueryHandlers : IArchitectureRule
 
     public string Description => "Only a module's Application project references Dapper, and no command handler takes IReadConnection: Dapper reads are queries.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

@@ -8,6 +8,8 @@ public sealed class NoNullableReturns : IArchitectureRule
 
     public string Description => "No public method in a module's Domain or Application project returns a nullable reference; absence is an Option<T>.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model, "Domain", "Application");
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

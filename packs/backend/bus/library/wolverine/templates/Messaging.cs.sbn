@@ -192,6 +192,9 @@ public static class Messaging
                         module,
                         "Application"));
                 }
+
+                // Every consumer run writes the use case's entry and Activity; requests keep the dispatcher's.
+                options.LogConsumers();
 {{~ if slots["messaging.wolverine-options"] != "" ~}}
 {{ slots["messaging.wolverine-options"] | regex.replace "(?m)^(?=.)" "    " }}
 {{~ end ~}}

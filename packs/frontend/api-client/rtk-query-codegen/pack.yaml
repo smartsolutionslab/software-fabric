@@ -6,6 +6,7 @@ files:
   - { template: templates/openapi-config.json.sbn, target: web/app/openapi-config.json }
   - { template: templates/openapi.json.sbn, target: web/app/openapi.json }
   - { template: templates/baseApi.ts.sbn, target: web/app/src/api/baseApi.ts }
+  - { template: templates/httpStatus.ts.sbn, target: web/app/src/api/httpStatus.ts, when: 'project["backend.auth"] != "none"' }
   - { template: templates/unauthorized.test.ts.sbn, target: web/app/src/api/unauthorized.test.ts, when: 'project["backend.auth"] != "none"' }
   - { template: templates/gitignore.sbn, target: web/app/src/api/.gitignore }
   - { template: templates/OpenApiDocumentTests.cs.sbn, target: tests/Integration.Tests/OpenApiDocumentTests.cs }
@@ -36,4 +37,4 @@ agents:
 adr: docs/adr.md
 gates:
   - { kind: unit-test, describes: "An integration test compares web/app/openapi.json with the document the running host serves; a stale copy fails it (and is rewritten for the commit).", file: templates/OpenApiDocumentTests.cs.sbn }
-  - { kind: unit-test, describes: "With browser sign-in, the base query has the sign-in client renew a token the host answered 401 to and asks once more; a renewal that fails, or a 401 to the new token too, sends the user to sign in again; requests refused at once share one renewal (src/api/unauthorized.test.ts).", file: templates/unauthorized.test.ts.sbn }
+  - { kind: unit-test, describes: "With browser sign-in, the base query has the sign-in client renew a token the host answered 401 to and asks once more; a renewal that fails, or a 401 to the new token too, sends the user to sign in again; requests refused at once share one renewal; a 401 whose body is not JSON counts, and such a body with another status does not (src/api/unauthorized.test.ts).", file: templates/unauthorized.test.ts.sbn }

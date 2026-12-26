@@ -14,6 +14,8 @@ public sealed class EveryPolicyIsRegisteredByOneModule : IArchitectureRule
 
     public string Description => "Every policy name is registered by one module's IModulePolicies, and by no other module.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model, "Api");
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

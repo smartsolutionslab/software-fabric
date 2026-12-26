@@ -135,6 +135,29 @@ public class AgentUiTests({{ integration_fixture }})
         {{ `(await response.Content.ReadAsStringAsync(cancellationToken))` | should_contain `"agents.not-found"` }};
     }
 
+    {{ test_attribute }}
+    public async Task A_conversation_that_is_too_long_is_refused_with_its_code()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+{{~ if signed_in ~}}
+        using var caller = await {{ signed_in_host_client `"developer"` }};
+{{~ else ~}}
+        using var caller = {{ host_client }};
+{{~ end ~}}
+        var run = JsonNode.Parse(Run)!.AsObject();
+        var messages = run["messages"]!.AsArray();
+        var message = messages[0]!;
+        while (messages.Count <= 100)
+        {
+            messages.Add(message.DeepClone());
+        }
+
+        using var response = await PostAsync(caller, "/agents/assistant", run.ToJsonString(), cancellationToken);
+
+        {{ `response.StatusCode` | should_be `HttpStatusCode.RequestEntityTooLarge` }};
+        {{ `(await response.Content.ReadAsStringAsync(cancellationToken))` | should_contain `"agents.run-too-large"` }};
+    }
+
     private static async Task<HttpResponseMessage> PostAsync(
         HttpClient caller,
         string path,
