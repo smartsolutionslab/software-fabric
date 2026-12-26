@@ -28,14 +28,16 @@ public sealed partial class LogPlaceholdersNameNoPersonalData : IArchitectureRul
 
     public string Description => "No [LoggerMessage] under src/ has a placeholder named after personal data or a credential; an entry names an identifier instead.";
 
+    private static IEnumerable<SyntaxTree> Searched => Sources.All
+        .Where(tree => tree.FilePath.StartsWith("src/", StringComparison.Ordinal)
+            && !GeneratedCode.Holds(tree.FilePath));
+
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.Of("the sources under src", Searched);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
-        return Sources.All
-            .Where(tree => tree.FilePath.StartsWith("src/", StringComparison.Ordinal)
-                && !GeneratedCode.Holds(tree.FilePath))
-            .SelectMany(Violations)
-            .ToList();
+        return Searched.SelectMany(Violations).ToList();
     }
 
     private static IEnumerable<string> Violations(SyntaxTree tree) =>
