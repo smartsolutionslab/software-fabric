@@ -1,6 +1,7 @@
 option: module.style.crud
 files:
-  # Per module: the rule checks only the modules that chose CRUD, so another module may choose another style.
+  # The rule once, and a class per module that names it: it checks only the modules that chose CRUD, so another module may choose another style.
+  - { template: templates/ModuleEntitiesKnowNoPersistence.cs.sbn, target: tests/Architecture.Tests/Rules/ModuleEntitiesKnowNoPersistence.cs }
   - { template: templates/EntitiesKnowNoPersistence.cs.sbn, target: "tests/Architecture.Tests/Rules/{{ module.namespace }}EntitiesKnowNoPersistence.cs", per-module: true }
   # The module's sample (#734): a record to rename or delete, in every module but those a pack brings (dashboards, assistant), which come with use cases of their own.
   - { template: templates/Sample/Sample.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Domain/Samples/Sample.cs", per-module: true, sample: module-sample, when: 'module.name != "dashboards" && module.name != "assistant"' }

@@ -42,13 +42,19 @@ public readonly struct Result<T, TError> : Result<T, TError>.IUnionMembers
 
     public bool IsFailure => !isSuccess;
 
-    public T Value =>
-        isSuccess && held is T value ? value : throw new InvalidOperationException("Result is a failure; no value.");
+    public T Value => Held is T value && isSuccess
+        ? value
+        : throw new InvalidOperationException("Result is a failure; no value.");
 
-    public TError Error =>
-        !isSuccess && held is TError error ? error : throw new InvalidOperationException("Result is a success; no error.");
+    public TError Error => Held is TError error && !isSuccess
+        ? error
+        : throw new InvalidOperationException("Result is a success; no error.");
 
-    object? IUnionMembers.Value => held;
+    // What a pattern on the result reads: it throws for a result nobody set, which holds neither case.
+    object? IUnionMembers.Value => Held;
+
+    private object Held => held ?? throw new InvalidOperationException(
+        "The result was never set: it holds neither a value nor an error.");
 
     static Result<T, TError> IUnionMembers.Create(T value) => new(value, isSuccess: true);
 

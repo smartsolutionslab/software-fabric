@@ -6,6 +6,8 @@ public sealed class NoAgentFramework : IArchitectureRule
 
     public string Description => "No module references Microsoft Agent Framework: this project's use cases call the model directly, without agents.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

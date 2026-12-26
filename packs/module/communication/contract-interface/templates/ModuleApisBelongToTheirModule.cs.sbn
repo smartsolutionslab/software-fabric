@@ -11,6 +11,8 @@ public sealed class ModuleApisBelongToTheirModule : IArchitectureRule
 
     public string Description => "Every module API (an interface I<Module>Api in Contracts) lies in Contracts.<Module> and has exactly one implementation, in that module's Api project; no other module implements it.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

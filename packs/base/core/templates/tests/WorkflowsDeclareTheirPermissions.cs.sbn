@@ -13,6 +13,9 @@ public sealed class WorkflowsDeclareTheirPermissions : IArchitectureRule
 {
     public string Description => "Every workflow in .github/workflows declares its token's permissions at the top, contents: read unless a job needs more.";
 
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.MayBeEmpty("a project without a workflow under .github/workflows runs none, and GitHub reads no other folder");
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

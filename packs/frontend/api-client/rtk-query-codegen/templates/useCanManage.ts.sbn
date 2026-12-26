@@ -1,4 +1,5 @@
 import { useGet{{ module.namespace }}PermissionsManageQuery } from '@/api/generated';
+import { httpStatus } from '@/api/httpStatus';
 
 /** What the module's permission probe answered: 200 grants Manage, 403 refuses it, and anything else is a failure to show. */
 export type ManagePermission = 'checking' | 'granted' | 'refused' | 'failed';
@@ -12,5 +13,5 @@ export function useCanManage(): ManagePermission {
   if (error === undefined) {
     return 'checking';
   }
-  return 'status' in error && error.status === 403 ? 'refused' : 'failed';
+  return httpStatus(error) === 403 ? 'refused' : 'failed';
 }

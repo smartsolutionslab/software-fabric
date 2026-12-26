@@ -439,7 +439,8 @@ public sealed class DomainEventTests
     {
         using var project = new GeneratedProject(Profile);
         project.AddModule("billing");
-        // Only this test's own tests count below, without the module's sample's (#734).
+        // This test's own 9 count below, without the module's sample's (#734), and the caller's 3 that every module has with sign-in
+        // (ADR-0030, CallerBindingTests).
         project.DeleteSample("billing");
         project.WriteTypes("src/Modules/Billing/Billing.Domain/Invoices", Invoice);
         project.Write("src/Modules/Billing/Billing.Infrastructure/Persistence/Configurations/InvoiceConfiguration.cs", InvoiceConfiguration);
@@ -455,7 +456,7 @@ public sealed class DomainEventTests
 
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
-        output.ShouldContain("succeeded: 9");
+        output.ShouldContain("succeeded: 12");
     }
 
     /// <summary>

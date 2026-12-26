@@ -16,6 +16,9 @@ public sealed class GlobalJsonSelectsTheTestingPlatform : IArchitectureRule
 
     public string Description => "global.json's test.runner is Microsoft.Testing.Platform, which dotnet test --project needs.";
 
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.Of("global.json", Directory.EnumerateFiles(Repository.Root, "global.json"));
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

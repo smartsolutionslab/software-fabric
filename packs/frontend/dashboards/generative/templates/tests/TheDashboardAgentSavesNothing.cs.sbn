@@ -23,6 +23,8 @@ public sealed class TheDashboardAgentSavesNothing : IArchitectureRule
 
     public string Description => "No agent of the dashboards module is given a command as a tool: it proposes widgets, and only the user saves a dashboard.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModule(model, "Dashboards", "Application");
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

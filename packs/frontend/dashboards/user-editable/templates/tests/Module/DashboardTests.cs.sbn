@@ -1,3 +1,4 @@
+{{~ strict = object.has_key(module.values, "module.ddd-depth") && module.values["module.ddd-depth"] == "strict" ~}}
 {{~ union = project["backend.result-style"] == "union" ~}}
 {{~ func value_of(result, type)
   if union
@@ -40,4 +41,37 @@ public class DashboardTests
         {{ `dashboard.Name.Value` | should_be `"Renamed"` }};
         {{ `dashboard.Widgets.Select(widget => $"{widget.Key} {widget.Source} {widget.Visual} {widget.X},{widget.Y} {widget.Width}x{widget.Height}")` | should_be `["w-1 dashboards.widget-counts pie 2,3 4x5", "w-2 dashboards.my-dashboards table 0,8 12x6"]` }};
     }
+
+    {{ test_attribute }}
+    public void A_widget_whose_visual_the_dashboard_does_not_know_is_refused()
+    {
+        var result = Dashboard.Create(
+            DashboardIdentifier.New(),
+            DashboardOwner.From("owner"),
+            DashboardName.From("Sales"),
+            [DashboardWidget.From("w-1", "dashboards.widget-counts", "scatter", 0, 0, 1, 1)]);
+
+        {{ if union }}{{ `(result is MisplacedWidget)` | should_be_true }}{{ else }}{{ `result.Error` | should_be_of_type "MisplacedWidget" }}{{ end }};
+    }
+
+    {{ test_attribute }}
+    public void An_identifier_an_owner_and_a_name_print_their_values()
+    {
+        var identifier = DashboardIdentifier.New();
+
+        {{ `identifier.ToString()` | should_be `identifier.Value.ToString()` }};
+        {{ `DashboardOwner.From("owner").ToString()` | should_be `"owner"` }};
+        {{ `DashboardName.From("Sales").ToString()` | should_be `"Sales"` }};
+    }
+{{~ if strict ~}}
+
+    {{ test_attribute }}
+    public void A_callers_text_becomes_a_widgets_source_and_a_missing_one_does_not()
+    {
+        {{ `WidgetSource.TryParse("billing.revenue", null, out var source)` | should_be_true }};
+        {{ `source` | should_be `WidgetSource.From("billing.revenue")` }};
+        {{ `source!.ToString()` | should_be `"billing.revenue"` }};
+        {{ `WidgetSource.TryParse(null, null, out _)` | should_be_false }};
+    }
+{{~ end ~}}
 }

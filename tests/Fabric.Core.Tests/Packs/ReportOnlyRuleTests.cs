@@ -29,6 +29,19 @@ public class ReportOnlyRuleTests
     }
 
     [Theory]
+    [InlineData("0.14.0", "0.14.0-dev", true)]
+    [InlineData("0.15.0", "0.14.0", true)]
+    [InlineData("0.15.0-dev", "0.14.0", true)]
+    [InlineData("0.14.0-dev", "0.14.0", false)]
+    [InlineData("0.14.0", "0.14.0", false)]
+    [InlineData("0.9.0", "0.14.0", false)]
+    [InlineData("nightly", "0.14.0", false)]
+    public void A_release_is_newer_than_its_development_build_and_what_is_no_version_is_never_newer(string version, string other, bool newer)
+    {
+        Releases.IsNewer(version, other).ShouldBe(newer);
+    }
+
+    [Theory]
     [InlineData("0.12.0-dev", "0.13.0")]
     [InlineData("0.12.0", "0.13.0")]
     [InlineData("0.12.3", "0.13.0")]

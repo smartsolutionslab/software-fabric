@@ -24,9 +24,9 @@ public sealed partial class RadixHeadlessDashboardsTests
         ["web/app/src/dashboards/Failure.tsx"] = 1,
         ["web/app/src/dashboards/Pager.tsx"] = 2,
         ["web/app/src/dashboards/PlacedWidget.tsx"] = 1,
-        ["web/app/src/dashboards/DashboardAssistant.tsx"] = 1,
+        ["web/app/src/dashboards/DashboardAssistant.tsx"] = 2,
         ["web/app/src/dashboards/PendingWidget.tsx"] = 2,
-        ["web/app/src/agents/AgentPanel.tsx"] = 1,
+        ["web/app/src/agents/AgentPanel.tsx"] = 2,
     };
 
     /// <summary>shadcn/ui's theme colours; radix-headless projects define none of them.</summary>

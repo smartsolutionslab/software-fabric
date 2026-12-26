@@ -18,6 +18,11 @@ public sealed class NoSentinelStandsForAbsence : IArchitectureRule
 {
     public string Description => "No source under src/ lets Guid.Empty or an empty string stand for absence; what may be absent is a T?.";
 
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.Of(
+            "the sources under src",
+            Sources.All.Where(tree => IsChecked(tree.FilePath)));
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

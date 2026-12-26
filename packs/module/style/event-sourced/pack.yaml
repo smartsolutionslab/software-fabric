@@ -8,7 +8,8 @@ files:
   - { template: templates/IAggregateStore.cs.sbn, target: src/BuildingBlocks.EventSourcing/IAggregateStore.cs }
   - { template: templates/ModuleAggregateStore.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Application/I{{ module.namespace }}AggregateStore.cs", per-module: true }
   - { template: templates/EventsAreAppliedByAnAggregate.cs.sbn, target: tests/Architecture.Tests/Rules/EventsAreAppliedByAnAggregate.cs }
-  # Per module: the rule checks only the modules that chose this style, so another module may choose another (#734).
+  # The rule once, and a class per module that names it: it checks only the modules that chose this style, so another module may choose another (#734).
+  - { template: templates/ModuleEventSourcedDomainIsPure.cs.sbn, target: tests/Architecture.Tests/Rules/ModuleEventSourcedDomainIsPure.cs }
   - { template: templates/EventSourcedDomainIsPure.cs.sbn, target: "tests/Architecture.Tests/Rules/{{ module.namespace }}EventSourcedDomainIsPure.cs", per-module: true }
   # The module's sample (#734): a record to rename or delete, in every module but those a pack brings (dashboards, assistant), which come with use cases of their own.
   - { template: templates/Sample/SampleIdentifier.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Domain/Samples/SampleIdentifier.cs", per-module: true, sample: module-sample, when: 'module.name != "dashboards" && module.name != "assistant"' }

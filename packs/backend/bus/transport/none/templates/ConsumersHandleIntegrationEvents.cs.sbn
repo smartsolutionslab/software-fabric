@@ -7,6 +7,8 @@ public sealed class ConsumersHandleIntegrationEvents : IArchitectureRule
 {
     public string Description => "Every consumer's Handle or HandleAsync method is one the dispatcher delivers to (IntegrationEventConsumers.Problem): a public class in an Application project, not generic, taking a sealed integration event first, returning void (never async void) or Task.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

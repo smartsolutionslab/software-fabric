@@ -24,6 +24,8 @@ public sealed class QueriesReadOnlyReadModels : IArchitectureRule
 
     public string Description => "Nothing in a Queries namespace of a physical-CQRS module depends on the write side (aggregate stores, aggregates, DbContexts), even wrapped in a generic, an array or a delegate, or takes a service locator; queries read read models.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

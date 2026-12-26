@@ -185,13 +185,6 @@ board_open_dependencies() {
   done <<< "$references"
 }
 
-# Returns 0 when the issue is eligible in the lane now, 2 when it is not, 1 when it could not be read.
-board_eligible() {
-  local state
-  state="$(board_issue "$1")" || return 1
-  jq -e --arg lane "$2" "$board_eligible_jq" <<< "$state" > /dev/null || return 2
-}
-
 board_add_label() {
   gh api -X POST "repos/$repo/issues/$1/labels" -f "labels[]=$2" > /dev/null
 }

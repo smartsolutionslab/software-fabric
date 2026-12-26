@@ -10,6 +10,8 @@ public sealed class EventsAreAppliedByAnAggregate : IArchitectureRule
 
     public string Description => "Every domain event is applied by an aggregate, and an event-sourced aggregate changes only in its Apply methods.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model, "Domain");
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

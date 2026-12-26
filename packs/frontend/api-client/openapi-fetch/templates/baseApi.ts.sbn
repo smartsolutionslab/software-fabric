@@ -19,7 +19,10 @@ export class ApiError extends Error {
   }
 }
 
-/** The typed client for every call to the host, over the paths openapi-typescript generates (src/api/generated.ts); /api reaches the host. */
+/**
+ * The typed client for every call to the host, over the paths openapi-typescript generates (src/api/generated.ts); /api
+ * reaches the host.
+ */
 export const api = createClient<paths>({
   baseUrl: `${globalThis.location.origin}/api`,
   // fetch is looked up for every call, not once here, so a test that stubs it reaches this client too.
@@ -35,17 +38,32 @@ export const api = createClient<paths>({
 function prepareHeaders(headers: Headers) {
 {{ slots["web.api-headers"] }}
 }
+{{~ if unauthorized != "" ~}}
+
+/** Whether another request renewed the token while the one sent with these headers was under way. */
+function renewedSince(sent: Headers) {
+  const headers = new Headers();
+  prepareHeaders(headers);
+  const current = headers.get('Authorization');
+  return current !== null && current !== sent.get('Authorization');
+}
+{{~ end ~}}
 {{~ end ~}}
 {{~ if unauthorized != "" ~}}
 
 /**
  * Sends a request, and once more when the host answers 401 to a token that still looked valid here and the sign-in
- * client renews it.
+ * client renews it. One another request renewed meanwhile is not renewed again: that could fail and sign out a user
+ * whose token is valid.
  */
 async function send(request: Request) {
   const again = request.clone();
   const response = await fetch(request);
+{{~ if slots["web.api-headers"] != "" ~}}
+  if (response.status !== 401 || !(renewedSince(request.headers) || (await {{ unauthorized }}.renew()))) {
+{{~ else ~}}
   if (response.status !== 401 || !(await {{ unauthorized }}.renew())) {
+{{~ end ~}}
     return response;
   }
 {{~ if slots["web.api-headers"] != "" ~}}

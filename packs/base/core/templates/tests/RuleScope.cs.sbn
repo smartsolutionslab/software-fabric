@@ -1,0 +1,116 @@
+namespace {{ namespace }}.Architecture.Tests;
+
+/// <summary>
+/// What an architecture rule searches, not what it finds: the assemblies, sources or files it reads. A rule that reads
+/// nothing passes without checking anything, so <see cref="Rules.EveryRuleLooksAtSomething"/> reports an empty scope.
+/// </summary>
+public sealed class RuleScope
+{
+    private const string Modules = "src/Modules";
+
+    private readonly IReadOnlyList<string> problems;
+
+    private readonly IReadOnlyList<string> missing;
+
+    private RuleScope(
+        IReadOnlyList<string> problems,
+        IReadOnlyList<string> missing)
+    {
+        this.problems = problems;
+        this.missing = missing;
+    }
+
+    /// <summary>The scope of a rule that does not declare one.</summary>
+    public static RuleScope Undeclared { get; } =
+        With("declares no scope: implement Scope with what the rule searches, or with RuleScope.MayBeEmpty and the reason.");
+
+    /// <summary>The scope of a rule over the modules in a project whose modules folder was moved.</summary>
+    private static RuleScope NoModulesFolder { get; } =
+        With($"looks at nothing: there is no {Modules}, which is there before the first module.");
+
+    /// <summary>Why the rule checks nothing, or null when it has something to look at or may have nothing.</summary>
+    public string? Problem
+    {
+        get
+        {
+            var parts = missing.Count == 0 ? "" : $"looks at nothing of {string.Join("; of ", missing)}.";
+            var problem = string.Join(" It ", problems.Append(parts).Where(part => part.Length > 0));
+            return problem.Length == 0 ? null : problem;
+        }
+    }
+
+    /// <summary>What the rule searches; an empty one is a problem. <paramref name="what"/> names it, as in "the sources under src".</summary>
+    public static RuleScope Of<T>(
+        string what,
+        IEnumerable<T> searched) =>
+        With(searched.Any() ? null : $"looks at nothing: it found none of {what}.");
+
+    /// <summary>A scope that may be empty today, with the reason: a rule for something the project does not have yet.</summary>
+    public static RuleScope MayBeEmpty(string reason) =>
+        With(string.IsNullOrWhiteSpace(reason) ? "may be empty, but does not say why: give RuleScope.MayBeEmpty the reason." : null);
+
+    /// <summary>A scope with parts the rule does not find, each named as in "src/Modules/Billing: why"; none is no problem.</summary>
+    public static RuleScope Without(IEnumerable<string> missing) =>
+        new([], [.. missing.Distinct(StringComparer.Ordinal)]);
+
+    /// <summary>
+    /// Every module's assemblies, or those of the layers the rule finds by name (<c>Domain</c>). Each project under a
+    /// module's folder must be loaded, and each module must have the layers named: a renamed project or assembly is a
+    /// problem, and so is a missing src/Modules, which is there before the first module.
+    /// </summary>
+    public static RuleScope OfModules(
+        ArchitectureModel model,
+        params string[] layers) =>
+        Directory.Exists(Path.Combine(Repository.Root, Modules))
+            ? Without(Repository.Modules.SelectMany(module => Missing(model, module, layers)))
+            : NoModulesFolder;
+
+    /// <summary>One module's assemblies, or those of the layers named. The module has to be there.</summary>
+    public static RuleScope OfModule(
+        ArchitectureModel model,
+        string module,
+        params string[] layers)
+    {
+        if (!Directory.Exists(Path.Combine(Repository.Root, Modules))) return NoModulesFolder;
+
+        return Repository.Modules.Contains(module, StringComparer.Ordinal)
+            ? Without(Missing(model, module, layers))
+            : With($"looks at nothing: {Modules}/{module} has no project.");
+    }
+
+    /// <summary>What the rule searches here and in <paramref name="other"/>: every problem of either is the scope's.</summary>
+    public RuleScope And(RuleScope other)
+    {
+        {{ not_null "other" }}
+
+        return new RuleScope(
+            [.. problems.Union(other.problems, StringComparer.Ordinal)],
+            [.. missing.Union(other.missing, StringComparer.Ordinal)]);
+    }
+
+    private static RuleScope With(string? problem) => new(problem is null ? [] : [problem], []);
+
+    /// <summary>The module's projects the tests do not load, and the layers it has no project for.</summary>
+    private static IEnumerable<string> Missing(
+        ArchitectureModel model,
+        string module,
+        string[] layers)
+    {
+        var loaded = model.ModuleAssemblies.Select(assembly => assembly.GetName().Name!).ToHashSet(StringComparer.Ordinal);
+        var projects = layers.Length == 0
+            ? Repository.ProjectsOf(module)
+            : layers.Select(layer => $"{Modules}/{module}/{module}.{layer}/{module}.{layer}.csproj");
+        foreach (var project in projects)
+        {
+            var assembly = $"{{ namespace }}.Modules.{Path.GetFileNameWithoutExtension(project)}";
+            if (!File.Exists(Path.Combine(Repository.Root, project)))
+            {
+                yield return $"{project}: there is no such project, and the rule finds the module's layer by that name";
+            }
+            else if (!loaded.Contains(assembly))
+            {
+                yield return $"{Path.GetDirectoryName(project)!.Replace('\\', '/')}: the tests load no {assembly} (a project that is part of no module belongs outside {Modules})";
+            }
+        }
+    }
+}

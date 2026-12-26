@@ -20,6 +20,15 @@ public static class Releases
         return order < 0 || (order == 0 && prerelease && !releasePrerelease);
     }
 
+    /// <summary>Whether <paramref name="version"/> comes after <paramref name="other"/>; one that is no version does not.</summary>
+    public static bool IsNewer(string version, string other)
+    {
+        ArgumentNullException.ThrowIfNull(version);
+        ArgumentNullException.ThrowIfNull(other);
+
+        return Version.TryParse(version.Split('+', '-')[0], out _) && IsBefore(other, version);
+    }
+
     /// <summary>The minor release after the one <paramref name="version"/> belongs to: <c>0.13.0</c> for <c>0.12.0-dev</c> and <c>0.12.3</c>.</summary>
     public static string NextMinor(string version)
     {

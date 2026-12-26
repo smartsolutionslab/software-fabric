@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace {{ namespace }}.Kernel;
 
 /// <summary>
@@ -5,7 +7,38 @@ namespace {{ namespace }}.Kernel;
 /// in. Either case converts into the result (<c>return invoice.ToDto();</c>, <c>return InvoiceFailures.NotFound(id);</c>),
 /// and a <c>switch</c> on a result that misses a case does not compile. Bugs and broken infrastructure throw.
 /// </summary>
+/// <remarks>
+/// A default result, such as an unstubbed substitute answers, holds neither case. The compiler matches a pattern with
+/// the members below, so <c>result is ApiError error</c> throws for it instead of passing it as a success.
+/// </remarks>
 public union Result<T>(
     T,
     ApiError)
-    where T : notnull;
+    where T : notnull
+{
+    /// <summary>Whether the result holds a case; one nobody set holds none. <c>result is null</c> asks it.</summary>
+    public bool HasValue => Value is not null;
+
+    private object Held => Value ?? throw new InvalidOperationException(
+        "The result was never set: it holds neither a value nor an error.");
+
+    /// <summary>What <c>result is T value</c> asks: write that. Throws for a result nobody set.</summary>
+    public bool TryGetValue([MaybeNullWhen(false)] out T value)
+    {
+        if (Held is T held)
+        {
+            value = held;
+            return true;
+        }
+
+        value = default;
+        return false;
+    }
+
+    /// <summary>What <c>result is ApiError error</c> asks: write that. Throws for a result nobody set.</summary>
+    public bool TryGetValue([MaybeNullWhen(false)] out ApiError value)
+    {
+        value = Held as ApiError;
+        return value is not null;
+    }
+}

@@ -8,8 +8,6 @@ namespace Fabric.Core.Generation;
 
 public static class Generator
 {
-    private static readonly Dictionary<string, IReadOnlyList<string>> NothingRemoved = [];
-
     /// <summary>
     /// Adds a module to a generated project. A module whose packs the project already has only creates files; one that
     /// selects a pack new to the project, another style or event store, gives the whole project with the module instead,
@@ -202,7 +200,7 @@ public static class Generator
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(overrides);
 
-        return New(catalog, packs, name, profile, profile, overrides, rootNamespace: null, NothingRemoved);
+        return New(catalog, packs, name, profile, profile, overrides, rootNamespace: null, recorded: null);
     }
 
     /// <param name="rootNamespace">The namespace the project's code is in, recorded in <c>fabric.yaml</c>; <c>null</c> for the
@@ -220,13 +218,14 @@ public static class Generator
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(overrides);
 
-        return New(catalog, packs, name, profile, profile, overrides, rootNamespace, NothingRemoved);
+        return New(catalog, packs, name, profile, profile, overrides, rootNamespace, recorded: null);
     }
 
     /// <param name="profile">The profile the choices are resolved from, if any.</param>
     /// <param name="recordedProfile">The profile <c>fabric.yaml</c> names, which a regeneration keeps even when the
     /// catalog no longer has it.</param>
-    /// <param name="removedSamples">The samples the modules a pack brings are written without (ADR-0029).</param>
+    /// <param name="recorded">What the project records, when it is regenerated: the modules a pack brings are written with
+    /// the choices they changed to since (ADR-0016 C4) and without the samples they removed (ADR-0029).</param>
     private static GenerationResult New(
         CatalogModel catalog,
         IReadOnlyDictionary<string, PackManifest> packs,
@@ -235,9 +234,8 @@ public static class Generator
         string? recordedProfile,
         IReadOnlyList<string> overrides,
         string? rootNamespace,
-        IReadOnlyDictionary<string, IReadOnlyList<string>> removedSamples)
+        ProjectChoices? recorded)
     {
-
         if (!Names.IsValid(name))
         {
             return Failure([$"project name '{name}' must be lower-case letters, digits and hyphens, starting with a letter."]);
@@ -260,7 +258,7 @@ public static class Generator
             new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string>>>())
         {
             Settings = resolved.Settings,
-            RemovedSamples = removedSamples,
+            RemovedSamples = recorded?.RemovedSamples ?? new Dictionary<string, IReadOnlyList<string>>(),
         };
 
         // Only base and project-scoped packs bring modules (PackLoader), so the modules cannot change which packs bring them.
@@ -274,7 +272,7 @@ public static class Generator
         var bringing = Composer.Select(catalog, packs, choices).Where(pack => pack.Modules.Count > 0).ToList();
         if (bringing.Count > 0)
         {
-            var (modules, moduleErrors) = PackModules.Resolve(catalog, bringing, choices);
+            var (modules, moduleErrors) = PackModules.Resolve(catalog, bringing, choices, recorded?.Modules);
             if (moduleErrors.Count > 0)
             {
                 return Failure(moduleErrors);
@@ -340,7 +338,7 @@ public static class Generator
             regeneration.Profile,
             regeneration.Overrides,
             regeneration.Namespace,
-            removedSamples);
+            project.Choices);
         if (generated.Errors.Count > 0)
         {
             return generated;
@@ -352,17 +350,8 @@ public static class Generator
         foreach (var module in regeneration.Modules)
         {
             var current = FabricFile.Read(new StringReader(files[FabricFile.FileName].Content), FabricFile.FileName);
-            if (current.Choices.Modules.TryGetValue(module.Name, out var brought))
+            if (current.Choices.Modules.ContainsKey(module.Name))
             {
-                var recorded = project.Choices.Modules[module.Name];
-                if (!KeepsRecorded(recorded, brought))
-                {
-                    return Failure([
-                        $"module '{module.Name}' records {Describe(recorded)}, but a pack brings it with {Describe(brought)}; " +
-                        "a module's choices are fixed (ADR-0001), so it cannot be regenerated.",
-                    ]);
-                }
-
                 continue;
             }
 
@@ -413,16 +402,6 @@ public static class Generator
             ReportOnlyRules = [.. reportOnlyRules.Distinct().OrderBy(rule => rule.Name, StringComparer.Ordinal)],
         };
     }
-
-    /// <summary>
-    /// Whether the module a pack brings keeps every value the record holds. A dimension the catalog added since is not
-    /// recorded, and takes its value as it would in a module added by hand.
-    /// </summary>
-    private static bool KeepsRecorded(IReadOnlyDictionary<string, IReadOnlyList<string>> recorded, IReadOnlyDictionary<string, IReadOnlyList<string>> brought) =>
-        recorded.All(entry => brought.TryGetValue(entry.Key, out var value) && value.SequenceEqual(entry.Value));
-
-    private static string Describe(IReadOnlyDictionary<string, IReadOnlyList<string>> values) =>
-        string.Join(", ", values.Select(value => $"{value.Key}={string.Join(',', value.Value)}"));
 
     /// <summary>Puts the packs that bring a module in front of a rule violation reported for that module.</summary>
     private static List<string> NameDeclarers(IReadOnlyList<string> violations, Dictionary<string, List<string>> declarers) =>

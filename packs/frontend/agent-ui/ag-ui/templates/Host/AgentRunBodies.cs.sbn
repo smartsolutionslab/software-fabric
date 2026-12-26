@@ -1,0 +1,23 @@
+using {{ namespace }}.Host.Agents;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Microsoft.AspNetCore.Builder;
+
+public static class AgentRunBodies
+{
+    extension(RouteHandlerBuilder endpoint)
+    {
+        /// <summary>
+        /// Reads at most <see cref="AgentRunLimits.MaxBodyBytes"/> of a run's body, and answers a larger one 413 with the
+        /// code of a conversation that is too long.
+        /// </summary>
+        public RouteHandlerBuilder LimitAgentRunBody()
+        {
+            {{ not_null "endpoint" }}
+
+            return endpoint
+                .WithMetadata(new RequestSizeLimitAttribute(AgentRunLimits.MaxBodyBytes))
+                .AddEndpointFilter(new AgentRunBodyRefusal());
+        }
+    }
+}

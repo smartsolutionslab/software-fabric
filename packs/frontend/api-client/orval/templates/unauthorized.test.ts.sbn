@@ -114,6 +114,32 @@ test('requests the host refuses at once share one renewal', async () => {
   expect(identity.renew).toHaveBeenCalledTimes(1);
   expect(host).toHaveBeenCalledTimes(4);
 });
+
+test('a late 401 to a token renewed meanwhile is asked again with the new token, without a renewal', async () => {
+  {{ store_access_token "'refused'" }};
+  let refuse = () => {};
+  const refused = new Promise<void>((resolve) => (refuse = resolve));
+  host.mockImplementation(async (url, init) => {
+    if (new Headers(init?.headers).get('Authorization') === 'Bearer renewed') {
+      return Response.json({ name: 'developer' });
+    }
+    if (url === '/api/late') {
+      await refused;
+    }
+    return new Response('Expired', { status: 401 });
+  });
+  renewing();
+
+  const late = apiFetch('/late', { method: 'GET' });
+  await apiFetch('/me', { method: 'GET' });
+  identity.renew.mockResolvedValue(false);
+  refuse();
+
+  await expect(late).resolves.toEqual({ name: 'developer' });
+  expect(identity.renew).toHaveBeenCalledTimes(1);
+  expect(identity.signIn).not.toHaveBeenCalled();
+  expect(host).toHaveBeenCalledTimes(4);
+});
 {{~ else ~}}
 
 test('without a sign-in client a 401 is reported like any other failure, asked once', async () => {

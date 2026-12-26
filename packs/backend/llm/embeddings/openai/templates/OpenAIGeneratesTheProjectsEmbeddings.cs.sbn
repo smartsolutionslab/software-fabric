@@ -30,6 +30,13 @@ public sealed class OpenAIGeneratesTheProjectsEmbeddings : IArchitectureRule
 
     public string Description => "{{ if project["backend.topology"] == "services" }}Every service host calls{{ else }}The host calls{{ end }} AddOpenAIEmbeddingGenerator, which registers OpenAI's embeddings behind logging and OpenTelemetry, with the AppHost's key and embedding model; a missing key fails naming its parameter.";
 
+{{~ if project["backend.topology"] == "services" ~}}
+    public RuleScope Scope(ArchitectureModel model) => ServiceHostEntryPoints.Scope;
+{{~ else ~}}
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.Of("the host's program", Sources.All.Where(tree => tree.FilePath == HostProgram));
+{{~ end ~}}
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

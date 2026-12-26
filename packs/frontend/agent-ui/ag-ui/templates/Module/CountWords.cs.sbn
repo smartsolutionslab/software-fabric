@@ -1,3 +1,4 @@
+{{~ strict = object.has_key(module.values, "module.ddd-depth") && module.values["module.ddd-depth"] == "strict" ~}}
 {{~ union = project["backend.result-style"] == "union" ~}}
 {{~ api_error = union ? "" : ", ApiError" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
@@ -5,4 +6,4 @@ using {{ namespace }}.BuildingBlocks.Messaging;
 namespace {{ namespace }}.Modules.Assistant.Application.Queries.CountWords;
 
 /// <summary>How many words a text has: the assistant's tool <c>count_words</c>, a use case like any other.</summary>
-public sealed record CountWords(string Text) : IQuery<Result<int{{ api_error }}>>;
+public sealed record CountWords({{ if strict }}CountedText{{ else }}string{{ end }} Text) : IQuery<Result<int{{ api_error }}>>;

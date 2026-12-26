@@ -63,6 +63,10 @@ public sealed class ProblemExceptionHandlerTests
             document.RootElement.GetProperty("detail").GetString().ShouldNotBeNullOrWhiteSpace(problem);
         }
 
+        // The caller reads why; the log does not, since a guard's message can quote what the caller sent (ADR-0025).
+        problem.ShouldContain("got -1");
+        (await host.OutputLineAsync("A guard rejected")).Trim().ShouldBe("A guard rejected the request's amount; answered 400");
+
         using var broken = await host.PostAsync("/billing/broken");
         var failure = await broken.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         broken.StatusCode.ShouldBe(HttpStatusCode.InternalServerError, failure);

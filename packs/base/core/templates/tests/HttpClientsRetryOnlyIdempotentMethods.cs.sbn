@@ -20,6 +20,8 @@ public sealed class HttpClientsRetryOnlyIdempotentMethods : IArchitectureRule
 
     public string Description => "HttpClients from AddServiceDefaults() retry GET, HEAD, PUT, DELETE, OPTIONS and TRACE, never POST or PATCH.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.Of("the failures it provokes", Cases);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

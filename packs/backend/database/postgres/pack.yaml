@@ -25,6 +25,9 @@ slots:
   - { slot: buildingblocks.packages, template: templates/buildingblocks-package.sbn }
   # A write that lost to a concurrent one answers 409 concurrency-conflict (#925).
   - { slot: host.services, template: templates/host-services.sbn }
+  # The use cases' entry logs a use case that throws a lost concurrent write at the level of the 409 it answers.
+  - { slot: use-cases.exception-statuses, template: templates/use-cases-exception-statuses.sbn }
+  - { slot: use-cases.exception-status-probes, template: templates/use-cases-exception-status-probes.sbn }
   - { slot: persistence.options, template: templates/persistence-options.sbn }
   # In the hosts and the MigrationRunner the one data source (#925); dotnet ef's design-time factory keeps persistence.options.
   - { slot: persistence.host-options, template: templates/persistence-host-options.sbn }

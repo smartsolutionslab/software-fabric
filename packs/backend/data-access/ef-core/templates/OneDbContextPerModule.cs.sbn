@@ -4,6 +4,8 @@ public sealed class OneDbContextPerModule : IArchitectureRule
 {
     public string Description => "Each module has at most one DbContext, in its Infrastructure project, deriving from ModuleDbContext.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

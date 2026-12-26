@@ -54,6 +54,21 @@ internal sealed class RunningHost(Process process, Uri address) : IDisposable
         return await process.StandardOutput.ReadToEndAsync() + await process.StandardError.ReadToEndAsync();
     }
 
+    /// <summary>The next line the running host writes that contains the text; fails when none comes within 30 seconds.</summary>
+    public async Task<string> OutputLineAsync(string text)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        while (await process.StandardOutput.ReadLineAsync(timeout.Token) is { } line)
+        {
+            if (line.Contains(text, StringComparison.Ordinal))
+            {
+                return line;
+            }
+        }
+
+        throw new InvalidOperationException($"The host at {address} ended without writing '{text}'.");
+    }
+
     /// <summary>Once the host is alive, a GET that returns as soon as the headers arrive, for a stream that does not end.</summary>
     public async Task<HttpResponseMessage> OpenStreamAsync(string path)
     {

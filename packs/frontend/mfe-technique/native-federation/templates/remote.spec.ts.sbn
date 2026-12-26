@@ -39,7 +39,7 @@ test("the page comes from its own remote, with the shell's {{ fw }} and design s
 
   await page.getByRole('link', { name: '{{ module.namespace }}' }).click();
 
-  await expect(page.getByRole('heading', { name: '{{ module.namespace }}' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '{{ module.namespace }}', level: 1, exact: true })).toBeVisible();
   // Loaded from the remote's own server, not bundled into the shell.
   const shell = new URL(page.url()).origin;
   expect(entries.some((origin) => origin !== shell)).toBe(true);
@@ -70,7 +70,7 @@ test('the page loads again once its remote is back, without a reload', { tag }, 
   await page.getByRole('link', { name: 'Home' }).click();
   await page.getByRole('link', { name: '{{ module.namespace }}' }).click();
 
-  await expect(page.getByRole('heading', { name: '{{ module.namespace }}' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '{{ module.namespace }}', level: 1, exact: true })).toBeVisible();
 });
 
 test('the page loads again once its failed module is back', { tag }, async ({ page, baseURL }) => {
@@ -96,5 +96,5 @@ test('the page loads again once its failed module is back', { tag }, async ({ pa
   await page.getByRole('link', { name: 'Home' }).click();
   await page.getByRole('link', { name: '{{ module.namespace }}' }).click();
 
-  await expect(page.getByRole('heading', { name: '{{ module.namespace }}' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '{{ module.namespace }}', level: 1, exact: true })).toBeVisible();
 });

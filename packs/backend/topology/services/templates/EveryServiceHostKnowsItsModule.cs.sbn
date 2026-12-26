@@ -10,6 +10,8 @@ public sealed class EveryServiceHostKnowsItsModule : IArchitectureRule
 {
     public string Description => "Every service host knows its module's route name: its assembly carries ModuleName metadata.";
 
+    public RuleScope Scope(ArchitectureModel model) => ServiceHostEntryPoints.Scope;
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

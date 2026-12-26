@@ -14,6 +14,11 @@ public sealed class ExtensionMembersAreDeclaredInExtensionBlocks : IArchitecture
 {
     public string Description => "Extension members are declared in extension(...) blocks, never with a this parameter.";
 
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.Of(
+            "the C# sources under src and tests",
+            Sources.All.Where(tree => !GeneratedCode.Holds(tree.FilePath)));
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

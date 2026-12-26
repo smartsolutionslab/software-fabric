@@ -19,6 +19,8 @@ public sealed class RetryEveryMethodOptsAClientBackIn : IArchitectureRule
 
     public string Description => "An HttpClient with RetryEveryMethod() retries its POSTs and PATCHes on transient failures, and only on those.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.Of("the failures it provokes", Cases);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

@@ -6,6 +6,8 @@ public sealed class ConsumersHandleIntegrationEvents : IArchitectureRule
 {
     public string Description => "Every consumer handles integration events and nothing else.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
