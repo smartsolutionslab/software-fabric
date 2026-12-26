@@ -66,6 +66,12 @@ recorded one. It must be dotted C# names (ASCII letters, digits and
 underscores, each starting with a letter, none a keyword), not under
 `System` or `Microsoft`. Without it, nothing is recorded.
 
+`fabric add-module` adds a module to a project this fabric wrote. In one
+another version wrote it writes nothing and says what to do: run `fabric
+upgrade` first, or install the newer fabric that wrote it (ADR-0005). Only a
+module that brings a pack new to the project, another style or event store,
+is merged and needs a git repository with a clean working tree.
+
 `fabric upgrade` brings a generated project up to the running fabric
 (ADR-0016). In the project, the top of a git repository with a clean working
 tree, it writes the project again from `fabric.yaml` twice: with the running
@@ -94,14 +100,11 @@ add a bare `.RequireAuthorization()` to `/tenants` in `src/Host/Program.cs`. A
 project whose default policy is ASP.NET Core's own, a signed-in user, is not
 affected.
 
-**Upgrade to 0.14.0 before you add a module with it.** From 0.14.0 a module's
-architecture rules derive from rules the project has once (`BillingDomainIsPure`
-from `ModuleDomainIsPure`, #926), which `fabric upgrade` brings. `fabric
-add-module` does not check which fabric wrote the project: run with 0.14.0 in a
-project an earlier one wrote, it adds the module's rules without those they
-derive from, so `tests/Architecture.Tests` does not compile (CS0246), and
-`fabric.yaml` records 0.14.0. If that happened, undo the added module with git,
-`fabric.yaml` included, then upgrade and add it again.
+**Upgrade to 0.14.0 before you add a module with it.** From 0.14.0 `fabric
+add-module` refuses a project another fabric version wrote, whatever the
+module: it names both versions, says to run `fabric upgrade` first, and writes
+nothing (ADR-0005, #1059). Before, it only refused when the module had to be
+merged.
 
 **Upgrading to 0.14.0 with a changed wait in `web/app/e2e/agent-panel.spec.ts` or
 `web/app/e2e/remotes/<module>.spec.ts`:** the generated tests waited, after the
