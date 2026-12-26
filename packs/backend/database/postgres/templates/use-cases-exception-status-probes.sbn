@@ -1,0 +1,8 @@
+            (
+                "A write that lost to a concurrent one, answered with 409",
+                new Npgsql.PostgresException(
+                    "The probe's write lost.",
+                    "ERROR",
+                    "ERROR",
+                    Npgsql.PostgresErrorCodes.SerializationFailure),
+                LogLevel.Information),

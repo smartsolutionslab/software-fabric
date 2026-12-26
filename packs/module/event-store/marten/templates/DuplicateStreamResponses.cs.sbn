@@ -19,6 +19,12 @@ public static partial class DuplicateStreamResponses
     }
 
     /// <summary>
+    /// Whether the event store refused a stream that had to be new. The use cases' entry reads it too, to log a use case
+    /// that throws it at the level of the 409 it answers.
+    /// </summary>
+    internal static bool IsDuplicateStream(Exception exception) => exception is ExistingStreamIdCollisionException;
+
+    /// <summary>
     /// The backstop for two creates of one aggregate id, the event store's counterpart of a unique index. Both can find
     /// no aggregate before either saves; Marten then refuses the second stream (<see cref="ExistingStreamIdCollisionException"/>,
     /// JasperFx's, which Marten throws since version 10), and this answers <c>409</c> instead of <c>500</c>.
@@ -34,7 +40,7 @@ public static partial class DuplicateStreamResponses
         /// Only a stream that had to be new: an append that loses to another on a stream that exists
         /// (<see cref="EventStreamUnexpectedMaxEventIdException"/>) is a lost update, not a duplicate, and stays a <c>500</c>.
         /// </summary>
-        protected override bool Recognises(Exception exception) => exception is ExistingStreamIdCollisionException;
+        protected override bool Recognises(Exception exception) => IsDuplicateStream(exception);
 
         /// <summary>Nothing from the exception reaches the caller: its message names the stream.</summary>
         protected override Problem Describe(Exception exception)
