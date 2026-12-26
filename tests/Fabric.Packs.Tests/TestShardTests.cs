@@ -111,7 +111,7 @@ public sealed class TestShardTests : IDisposable
 
         shard.ShouldNotBeNull("the shards are the plan job's matrix, not a list in the workflow.");
         shard.Value.ShouldBe("${{ fromJSON(needs.plan.outputs.matrix) }}");
-        Scalar(strategy, "max-parallel").ShouldBe("${{ fromJSON(vars.CI_TEST_MAX_PARALLEL || '12') }}", "a run leaves runners to other runs and other repositories, how many the owner sets without a pull request (#986).");
+        Scalar(strategy, "max-parallel").ShouldBe("${{ fromJSON(vars.CI_TEST_MAX_PARALLEL || '10') }}", "a run leaves runners to other runs and other repositories, how many the owner sets without a pull request (#986).");
         Scalar(tests, "name").ShouldBe("test-${{ matrix.shard }}");
         Needs(jobs, "build").ShouldBe(["fast", "plan", "tests", "profiles", "profile"], ignoreOrder: true);
         File.ReadAllText(Path.Combine(Repository.Root, ".github", "workflows", "ci.yml")).ShouldContain("build/tests-all-ran.sh");
