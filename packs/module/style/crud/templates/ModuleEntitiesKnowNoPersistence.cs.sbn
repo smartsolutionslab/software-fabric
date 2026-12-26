@@ -6,6 +6,8 @@ public abstract class ModuleEntitiesKnowNoPersistence(string module) : IArchitec
 
     public string Description => $"The {module} module is CRUD: its Domain project references neither EF Core nor ASP.NET Core; entities are mapped in Infrastructure.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModule(model, module, "Domain");
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

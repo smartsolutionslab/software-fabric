@@ -17,6 +17,11 @@ public sealed class AbsenceIsANullableReference : IArchitectureRule
 
     public string Description => "Nothing under src/ declares an Option<T> of its own; absence is a nullable reference (T?).";
 
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.Of(
+            "the sources under src",
+            Sources.All.Where(tree => IsChecked(tree.FilePath)));
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

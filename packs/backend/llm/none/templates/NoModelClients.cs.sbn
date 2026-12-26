@@ -6,6 +6,8 @@ public sealed class NoModelClients : IArchitectureRule
 
     public string Description => "No module references a model client or a provider SDK: this project calls no language model.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

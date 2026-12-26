@@ -4,6 +4,8 @@ public sealed class ErrorsAreSealedRecords : IArchitectureRule
 {
     public string Description => "Every error in a module derives from ApiError and is a sealed record.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

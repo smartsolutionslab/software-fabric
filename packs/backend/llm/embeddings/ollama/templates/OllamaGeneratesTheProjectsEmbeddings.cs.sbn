@@ -29,6 +29,13 @@ public sealed class OllamaGeneratesTheProjectsEmbeddings : IArchitectureRule
 
     public string Description => "{{ if project["backend.topology"] == "services" }}Every service host calls{{ else }}The host calls{{ end }} AddOllamaEmbeddingGenerator, which registers the Ollama server's embedding model behind logging and OpenTelemetry, with the AppHost's endpoint and model; a missing endpoint fails naming its AppHost resource.";
 
+{{~ if project["backend.topology"] == "services" ~}}
+    public RuleScope Scope(ArchitectureModel model) => ServiceHostEntryPoints.Scope;
+{{~ else ~}}
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.Of("the host's program", Sources.All.Where(tree => tree.FilePath == HostProgram));
+{{~ end ~}}
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

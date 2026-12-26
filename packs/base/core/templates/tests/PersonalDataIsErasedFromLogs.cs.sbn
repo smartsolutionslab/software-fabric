@@ -19,6 +19,9 @@ public sealed partial class PersonalDataIsErasedFromLogs : IArchitectureRule
 
     public string Description => "A [PersonalData] value logged through AddServiceDefaults()' logging is erased in every environment; the rest of the entry is kept.";
 
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.MayBeEmpty("it searches no part of the project: it logs entries of its own through the service defaults");
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
