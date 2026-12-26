@@ -163,10 +163,11 @@ public sealed class GenerativeDashboardsTests
         moduleOutput.ShouldContain("failed: 0");
 
         // The module's own test and the sample model test, the agent's 8 and the proposal's 9, then the user-editable pack's 37,
-        // and its 7 that only a ddd or event-sourced module has (a removed id saved again, a missing widget list, a widget
+        // and its 9 that only a ddd or event-sourced module has (a removed id saved again, a missing widget list, a widget
         // missing its fields; #608; the dashboard rearranged with its own widgets, #643; a missing name, #920; the two ids
-        // a caller cannot name a dashboard by, ADR-0030), and the caller's 3 that every module has with sign-in (ADR-0030, CallerBindingTests).
-        moduleOutput.ShouldContain("succeeded: 66");
+        // a caller cannot name a dashboard by, ADR-0030; an unknown visual, and the values the value objects print, #1056), and
+        // the caller's 3 that every module has with sign-in (ADR-0030, CallerBindingTests).
+        moduleOutput.ShouldContain("succeeded: 68");
 
         var (architectureExitCode, architectureOutput) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
         architectureExitCode.ShouldBe(0, architectureOutput);
@@ -183,7 +184,7 @@ public sealed class GenerativeDashboardsTests
 
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
-        // The 66 above without the 7 that only a ddd or event-sourced module has.
+        // The 68 above without the 9 that only a ddd or event-sourced module has.
         output.ShouldContain("succeeded: 59");
     }
 
@@ -201,8 +202,8 @@ public sealed class GenerativeDashboardsTests
 
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
-        // 66 under ddd (#608, #643, #920, ADR-0030), and the module's CanManage handler test that roles bring (#609).
-        output.ShouldContain("succeeded: 67");
+        // 68 under ddd (#608, #643, #920, ADR-0030, #1056), and the module's CanManage handler test that roles bring (#609).
+        output.ShouldContain("succeeded: 69");
     }
 
     /// <summary>

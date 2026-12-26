@@ -49,8 +49,10 @@ own, a dashboards module for example. Such a pack declares the module in
   module defaults, as `fabric validate` checks it without packs, so a
   brought module cannot satisfy it. Two packs that bring the same module and
   pin a dimension differently fail, naming both.
-- `add-module` refuses a name a selected pack brings: that module's choices
-  belong to the pack, and add-module would otherwise take the module defaults.
+- `add-module` refuses a name a selected pack brings: that module starts with
+  the pack's choices, and add-module would otherwise take the module defaults.
+  The project changes them later with `fabric change --module` (ADR-0016 C4,
+  amended 2026-12-25).
 - Only a base or project-scoped pack may bring a module. Which module-scoped
   packs are selected follows from the modules, so a module-scoped pack that
   brought one would decide its own selection.
