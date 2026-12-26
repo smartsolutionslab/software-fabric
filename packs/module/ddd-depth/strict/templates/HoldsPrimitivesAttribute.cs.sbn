@@ -1,0 +1,12 @@
+namespace {{ namespace }}.Kernel;
+
+/// <summary>
+/// Says that a type of a strict module's Infrastructure project holds primitives on purpose, and why: another service's
+/// answer, or bookkeeping no use case reads. The mark holds in the Infrastructure project only; anywhere else, or with a
+/// blank reason, the rule that keeps primitives out names the type.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Interface, Inherited = false)]
+public sealed class HoldsPrimitivesAttribute(string why) : Attribute
+{
+    public string Why { get; } = why;
+}

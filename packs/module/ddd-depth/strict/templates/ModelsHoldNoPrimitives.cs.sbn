@@ -1,0 +1,9 @@
+{{~ building_blocks = module.values["module.style"] == "event-sourced" ? "EventSourcing" : "Domain" ~}}
+{{~ aggregate_root = module.values["module.style"] == "event-sourced" ? "EventSourcedAggregate" : "AggregateRoot" ~}}
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+public sealed class {{ module.namespace }}ModelsHoldNoPrimitives()
+    : ModuleModelsHoldNoPrimitives(
+        "{{ module.namespace }}",
+        "{{ namespace }}.BuildingBlocks.{{ building_blocks }}.{{ aggregate_root }}`1",
+        "{{ namespace }}.BuildingBlocks.{{ building_blocks }}.IDomainEvent");

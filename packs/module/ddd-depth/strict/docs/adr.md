@@ -19,9 +19,37 @@ identity changes no contract and needs no migration.
 - its commands;
 - its domain events;
 - its queries: a caller's values become value objects before a handler sees them. This has a rule of its own, which
-  reports until fabric 0.15.0 and fails the build from then on.
+  reports until fabric 0.15.0 and fails the build from then on;
+- every other type of its Domain, Application and Infrastructure projects (a read model, a copy of another module's
+  data, an error, an application model), and the parameters and answers of their public methods: `Result<Guid>` is
+  `Result<InvoiceIdentifier>`. This has a rule of its own too, `<Module>ModelsHoldNoPrimitives`, on the same terms.
 
-DTOs, request bodies included, are not covered: they are the JSON boundary, where primitives belong.
+The Api project is not covered: request bodies are the JSON boundary, where primitives belong. An endpoint answers a
+value object's own value (`ToHttpResult(id => id.Value)`), so the HTTP contract is what it was.
+
+**Where a primitive belongs.** The last rule leaves out, wherever they stand:
+
+| Kind | How it is told | Why |
+| --- | --- | --- |
+| DTO | its name ends in `Dto` | what a query answers is JSON |
+| Mapping | its class's name ends in `Mappings` | it turns one shape into the other, a foreign service's answer included |
+| Settings | its name ends in `Settings` or `Options`, or a constructor takes it as `IOptions<T>`; and what it holds | configuration binds primitives |
+| Value object | it implements `IValueObject` | it is where the primitive went |
+| Answer of a method | the whole answer is a `bool`, in a task, a result or an option too, or in a delegate a method takes | a yes or no has no unit to confuse |
+| Enum, constant, static field, attribute | by what they are | a named set of values, a limit, an argument the language limits to primitives |
+| A foreign member | a type outside the project declares it, and the module implements or overrides it | its signature is not the module's to choose |
+| Written by a tool | the compiler or a source generator wrote it | nobody can change it |
+{{~ if object.has_key(module_defaults, "module.event-store") && module_defaults["module.event-store"] == "marten" ~}}
+| The `Guid Id` of a read model a Marten projection stores | a `SingleStreamProjection` or `MultiStreamProjection` of the module names the type | Marten takes a `Guid` or a struct as a document's id, never a value object, which is a class |
+{{~ end ~}}
+
+Another service's answer and bookkeeping no use case reads have no name to be told by. Such a type of the
+Infrastructure project is marked `[HoldsPrimitives("why")]` (`src/Kernel`); the rule names the mark without a reason,
+and the mark in any other project, where it does not hold.
+
+**An error is not left out.** It is a type of the domain or the application like any other, and what it holds is read by
+the code that maps it: its key is the value object, its limit the constant the check uses, and its reason an enum whose
+words the error writes. Its code and message, the caller's contract, stay.
 
 **A value object binds itself.** One an endpoint takes from the route or the query declares a public static `TryParse`,
 one line over its `TryFrom` (`ValueParsing`, `src/Kernel`); minimal APIs look for the method on the type itself. A
@@ -133,8 +161,10 @@ several values is decided; then the rule can be lifted.
 
 An architecture rule per strict module walks from its aggregates, commands and domain events, through public
 properties and public fields, and fails on each primitive it reaches, naming the type and member. Another walks from
-the module's queries the same way. A second rule per
-strict module fails on each public setter of an aggregate root: strict is light and more. A third fails on each type parameter of a generic
+the module's queries the same way, and a third from every other type, with the exemptions above; it reads the
+signatures of public methods too, and names nothing the first two name. It does not check that another service's answer
+is mapped in a `*Mappings` class: reflection does not tell such an answer from another marked type. Another rule per
+strict module fails on each public setter of an aggregate root: strict is light and more. Another fails on each type parameter of a generic
 type in the Domain that is not constrained to exclude null, naming the definition and the parameter
 (``Node`1 does not constrain its type parameter T``). One rule for the whole project fails on each `IValueObject<Guid>`
 of a module whose name ends in `Id`, nested and generic types included.

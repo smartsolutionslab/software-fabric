@@ -1,4 +1,7 @@
+using System.CodeDom.Compiler;
+using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace {{ namespace }}.Architecture.Tests;
 
@@ -64,6 +67,257 @@ public static class PrimitiveBoundary
         return Violations(assemblies, IsQuery);
     }
 
+    /// <summary>
+    /// The same walk from every other type of the module's Domain, Application and Infrastructure projects (a read
+    /// model, a copy of another module's data, an error, an application model), and the parameters and answers of their
+    /// public methods. What the two walks above name is left to them. Not walked are the kinds of type where a primitive
+    /// belongs (docs/adr has the list) and a type of the Infrastructure project marked <see cref="HoldsPrimitivesAttribute"/>.
+    /// </summary>
+    /// <param name="assemblies">The module's assemblies; its Api project is the JSON boundary and is left out.</param>
+    /// <param name="aggregateRoot">The full name of the aggregate roots' generic base type definition.</param>
+    /// <param name="domainEvent">The full name of the domain event interface.</param>
+    public static IReadOnlyList<string> ModelViolations(
+        IReadOnlyList<Assembly> assemblies,
+        string aggregateRoot,
+        string domainEvent)
+    {
+        {{ not_null "assemblies" }}
+
+        List<Type> declared =
+        [
+            .. assemblies.Where(assembly => !IsLayer(assembly, "Api")).SelectMany(assembly => assembly.GetTypes()),
+        ];
+        var settings = Settings(declared);
+        List<Type> types = [.. declared.Where(type => IsModel(type) && !settings.Contains(type) && !IsMarked(type))];
+
+        // An aggregate, event, command or query with the marker is no value object, as in the walks above.
+        bool IsValueObject(Type type) =>
+            typeof(IValueObject).IsAssignableFrom(type)
+            && !(DerivesFrom(type, aggregateRoot) || Implements(type, domainEvent) || IsCommand(type) || IsQuery(type));
+
+        List<Type> models = [.. types.Where(type => !IsValueObject(type))];
+        List<string> found =
+        [
+            .. new Walk(types, types.ToHashSet(), IsValueObject).From(models),
+            .. models.SelectMany(type => SignatureViolations(type, IsValueObject)),
+        ];
+        HashSet<string> elsewhere =
+        [
+            .. Violations(assemblies, aggregateRoot, domainEvent),
+            .. QueryViolations(assemblies),
+            .. Documents(declared).Select(document => Message(document, "Id", typeof(Guid))),
+            .. models.SelectMany(type => ForeignState(type, IsValueObject)),
+        ];
+        return
+        [
+            .. found
+                .Where(violation => !elsewhere.Contains(violation))
+                .Concat(declared.SelectMany(MarkerViolations))
+                .Distinct()
+                .Order(StringComparer.Ordinal),
+        ];
+    }
+
+    private static bool IsLayer(
+        Assembly assembly,
+        string layer) =>
+        assembly.GetName().Name!.EndsWith($".{layer}", StringComparison.Ordinal);
+
+    /// <summary>Whether a type is marked, with a reason and in the one project where the mark holds.</summary>
+    private static bool IsMarked(Type type) =>
+        type.IsDefined(typeof(HoldsPrimitivesAttribute), inherit: false) && !MarkerViolations(type).Any();
+
+    private static IEnumerable<string> MarkerViolations(Type type)
+    {
+        if (type.GetCustomAttribute<HoldsPrimitivesAttribute>(inherit: false) is not { } marker)
+        {
+            yield break;
+        }
+
+        if (!IsLayer(type.Assembly, "Infrastructure"))
+        {
+            yield return $"{type.FullName} is marked [HoldsPrimitives] outside the Infrastructure project, the only one where the mark holds; introduce value objects (IValueObject<T>).";
+        }
+
+        if (string.IsNullOrWhiteSpace(marker.Why))
+        {
+            yield return $"{type.FullName} is marked [HoldsPrimitives] without a reason; say why its values have no value object.";
+        }
+    }
+
+    /// <summary>
+    /// The primitives a type's public methods take and answer. An answer of <c>bool</c> is one. Left out are the
+    /// members the compiler writes, a property's accessors, whose property the walk reads, a mapping, whose target may
+    /// be a DTO, and what a type outside the project declares and the method only implements or overrides.
+    /// </summary>
+    private static IEnumerable<string> SignatureViolations(
+        Type type,
+        Func<Type, bool> isValueObject)
+    {
+        if (type.Name.EndsWith("Mappings", StringComparison.Ordinal))
+        {
+            yield break;
+        }
+
+        const BindingFlags Declared = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        var foreign = ForeignMethods(type);
+        foreach (var method in type.GetMethods(Declared).Where(method => !IsAccessor(method) && !IsGenerated(method)))
+        {
+            // A delegate's BeginInvoke and the like are the runtime's.
+            if (IsDelegate(type) && method.Name != "Invoke") continue;
+
+            if (foreign.Contains(method) || !IsTheProjects(method.GetBaseDefinition().DeclaringType!)) continue;
+
+            foreach (var parameter in method.GetParameters())
+            {
+                foreach (var primitive in Values(parameter.ParameterType, isValueObject).Where(IsPrimitive))
+                {
+                    yield return $"{type.FullName}.{method.Name} takes {primitive.Name} as {parameter.Name}; take a value object (IValueObject<T>).";
+                }
+            }
+
+            foreach (var primitive in Answers(method.ReturnType, isValueObject).Where(IsPrimitive))
+            {
+                yield return $"{type.FullName}.{method.Name} answers {primitive.Name}; answer a value object (IValueObject<T>) or a DTO.";
+            }
+        }
+    }
+
+    /// <summary>What a method implements of an interface declared outside the project, whose signature is not the module's to choose.</summary>
+    private static HashSet<MethodInfo> ForeignMethods(Type type) =>
+        type.IsInterface
+            ? []
+            :
+            [
+                .. type.GetInterfaces()
+                    .Where(contract => !IsTheProjects(contract))
+                    .SelectMany(contract => type.GetInterfaceMap(contract).TargetMethods),
+            ];
+
+    /// <summary>
+    /// What the walk would name of the properties a type outside the project declares and a model only implements or
+    /// overrides, as a migration's model snapshot does.
+    /// </summary>
+    private static IEnumerable<string> ForeignState(
+        Type type,
+        Func<Type, bool> isValueObject)
+    {
+        var foreign = ForeignMethods(type);
+        return type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(property => property.GetMethod is { } getter
+                && (foreign.Contains(getter) || !IsTheProjects(getter.GetBaseDefinition().DeclaringType!)))
+            .SelectMany(property => Constituents(property.PropertyType, isValueObject, [])
+                .Where(IsPrimitive)
+                .Select(primitive => Message(type, property.Name, primitive)));
+    }
+
+    private static bool IsTheProjects(Type type) =>
+        type.Namespace?.StartsWith("{{ namespace }}.", StringComparison.Ordinal) == true;
+
+    private static bool IsAccessor(MethodInfo method) =>
+        method.IsSpecialName && !method.Name.StartsWith("op_", StringComparison.Ordinal);
+
+    private static bool IsDelegate(Type type) => typeof(Delegate).IsAssignableFrom(type);
+
+    /// <summary>What a method answers, less a <c>bool</c> that is the whole answer, inside a task, a result or an option too.</summary>
+    private static IEnumerable<Type> Answers(
+        Type type,
+        Func<Type, bool> isValueObject) =>
+        type == typeof(bool) || (type.IsGenericType && type.Name is "Task`1" or "ValueTask`1" or "Option`1" or "Result`1" or "Result`2" && type.GetGenericArguments()[0] == typeof(bool))
+            ? []
+            : type.IsGenericType && type.Name is "Task`1" or "ValueTask`1"
+                ? Answers(type.GetGenericArguments()[0], isValueObject)
+                : Values(type, isValueObject);
+
+    /// <summary>
+    /// What a value of the type holds: its constituents, and for a delegate what it takes and answers, where a
+    /// <c>bool</c> is an answer again (<c>Func&lt;Invoice, bool&gt;</c>).
+    /// </summary>
+    private static IEnumerable<Type> Values(
+        Type type,
+        Func<Type, bool> isValueObject)
+    {
+        if (type.IsByRef) return Values(type.GetElementType()!, isValueObject);
+
+        if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Expression<>))
+        {
+            return Values(type.GetGenericArguments()[0], isValueObject);
+        }
+
+        if (!IsDelegate(type) || type.GetMethod("Invoke") is not { } invoke)
+        {
+            return Constituents(type, isValueObject, []);
+        }
+
+        return invoke.GetParameters()
+            .SelectMany(parameter => Values(parameter.ParameterType, isValueObject))
+            .Concat(Answers(invoke.ReturnType, isValueObject));
+    }
+
+    /// <summary>
+    /// Whether a type is one a primitive has to be kept out of. An attribute's arguments are constants the language
+    /// limits to primitives, and an enum is a named set of values.
+    /// </summary>
+    private static bool IsModel(Type type) =>
+        !type.IsEnum
+        && !type.Name.EndsWith("Dto", StringComparison.Ordinal)
+        && !typeof(Attribute).IsAssignableFrom(type)
+        && !IsGenerated(type);
+
+    private static bool IsGenerated(MemberInfo member) =>
+        member.Name.Contains('<', StringComparison.Ordinal)
+        || member.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false)
+        || member.IsDefined(typeof(GeneratedCodeAttribute), inherit: false)
+        || (member.DeclaringType is { } declaring && IsGenerated(declaring));
+
+    /// <summary>
+    /// What the module binds from configuration: a class named <c>*Settings</c> or <c>*Options</c>, one a constructor
+    /// takes as <c>IOptions&lt;T&gt;</c>, and the types such a class holds.
+    /// </summary>
+    private static HashSet<Type> Settings(List<Type> declared)
+    {
+        Queue<Type> pending = new(declared
+            .Where(type => type.Name.EndsWith("Settings", StringComparison.Ordinal)
+                || type.Name.EndsWith("Options", StringComparison.Ordinal))
+            .Concat(declared
+                .SelectMany(type => type.GetConstructors())
+                .SelectMany(constructor => constructor.GetParameters())
+                .Select(parameter => parameter.ParameterType)
+                .Where(type => type.IsGenericType && type.Namespace == "Microsoft.Extensions.Options")
+                .SelectMany(type => type.GetGenericArguments())));
+        var own = declared.ToHashSet();
+        HashSet<Type> settings = [];
+        while (pending.TryDequeue(out var type))
+        {
+            if (!own.Contains(type) || !settings.Add(type)) continue;
+
+            foreach (var held in State(type, own).SelectMany(member => Constituents(member.Type, _ => false, [])))
+            {
+                pending.Enqueue(held);
+            }
+        }
+
+        return settings;
+    }
+
+    /// <summary>
+    /// The read models a Marten projection of the module stores. Marten takes a raw <c>Guid</c> or a struct as a
+    /// document's <c>Id</c>, never a value object, which is a class.
+    /// </summary>
+    private static IEnumerable<Type> Documents(List<Type> declared)
+    {
+        foreach (var type in declared)
+        {
+            for (var current = type.BaseType; current is not null; current = current.BaseType)
+            {
+                if (current.IsGenericType && current.Name is "SingleStreamProjection`2" or "MultiStreamProjection`2")
+                {
+                    yield return current.GetGenericArguments()[0];
+                }
+            }
+        }
+    }
+
     private static IReadOnlyList<string> Violations(
         IReadOnlyList<Assembly> assemblies,
         Func<Type, bool> isRoot)
@@ -85,11 +339,19 @@ public static class PrimitiveBoundary
     private static IEnumerable<(string Name, Type Type, MemberInfo Member)> State(
         Type type,
         HashSet<Type> own) =>
-        type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(property => !IsBuildingBlockState(property, own) && !IsComputedAnswer(property))
-            .Select(property => (property.Name, property.PropertyType, (MemberInfo)property))
-            .Concat(type.GetFields(BindingFlags.Public | BindingFlags.Instance)
-                .Select(field => (field.Name, field.FieldType, (MemberInfo)field)));
+        IsUnion(type)
+            ? type.GetConstructors()
+                .Where(constructor => constructor.GetParameters().Length == 1)
+                .Select(constructor => ("Value", constructor.GetParameters()[0].ParameterType, (MemberInfo)constructor))
+            : type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Where(property => !IsBuildingBlockState(property, own) && !IsComputedAnswer(property))
+                .Select(property => (property.Name, property.PropertyType, (MemberInfo)property))
+                .Concat(type.GetFields(BindingFlags.Public | BindingFlags.Instance)
+                    .Select(field => (field.Name, field.FieldType, (MemberInfo)field)));
+
+    /// <summary>A union's one property is an <c>object</c> whatever its cases are; its constructors take the cases themselves.</summary>
+    private static bool IsUnion(Type type) =>
+        type.CustomAttributes.Any(attribute => attribute.AttributeType.FullName == "System.Runtime.CompilerServices.UnionAttribute");
 
     /// <summary>
     /// The module's generic definitions that can recur forever, and every one of the module's generic definitions they

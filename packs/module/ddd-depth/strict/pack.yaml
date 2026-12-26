@@ -2,6 +2,7 @@ option: module.ddd-depth.strict
 files:
   - { template: templates/IValueObject.cs.sbn, target: src/Kernel/IValueObject.cs }
   - { template: templates/IValueObjectOfValue.cs.sbn, target: "src/Kernel/IValueObject{TValue}.cs" }
+  - { template: templates/HoldsPrimitivesAttribute.cs.sbn, target: src/Kernel/HoldsPrimitivesAttribute.cs }
   - { template: templates/ValueObjectConverter.cs.sbn, target: src/BuildingBlocks/Persistence/ValueObjectConverter.cs }
   - { template: templates/ValueObjectConventions.cs.sbn, target: src/BuildingBlocks/Persistence/ValueObjectConventions.cs }
   # One converter for the host, the event store (through module.event-store's role slot, ADR-0008) and every tool (ADR-0030).
@@ -20,6 +21,8 @@ files:
   - { template: templates/HoldsNoPrimitives.cs.sbn, target: "tests/Architecture.Tests/Rules/{{ module.namespace }}HoldsNoPrimitives.cs", per-module: true }
   - { template: templates/ModuleQueriesHoldNoPrimitives.cs.sbn, target: tests/Architecture.Tests/Rules/ModuleQueriesHoldNoPrimitives.cs }
   - { template: templates/QueriesHoldNoPrimitives.cs.sbn, target: "tests/Architecture.Tests/Rules/{{ module.namespace }}QueriesHoldNoPrimitives.cs", per-module: true }
+  - { template: templates/ModuleModelsHoldNoPrimitives.cs.sbn, target: tests/Architecture.Tests/Rules/ModuleModelsHoldNoPrimitives.cs }
+  - { template: templates/ModelsHoldNoPrimitives.cs.sbn, target: "tests/Architecture.Tests/Rules/{{ module.namespace }}ModelsHoldNoPrimitives.cs", per-module: true }
   - { template: templates/ModuleAggregatesHaveNoPublicSetters.cs.sbn, target: tests/Architecture.Tests/Rules/ModuleAggregatesHaveNoPublicSetters.cs }
   - { template: templates/AggregatesHaveNoPublicSetters.cs.sbn, target: "tests/Architecture.Tests/Rules/{{ module.namespace }}AggregatesHaveNoPublicSetters.cs", per-module: true }
   - { template: templates/ModuleTypeParametersExcludeNull.cs.sbn, target: tests/Architecture.Tests/Rules/ModuleTypeParametersExcludeNull.cs }
@@ -41,6 +44,7 @@ adr: docs/adr.md
 gates:
   - { kind: architecture-test, describes: "No aggregate of a strict module, nor an entity or value object reachable from it, nor a command or domain event, holds state, in a public property or a public field, typed as a keyword type (string, int, bool, decimal, object, ...) or as Guid, DateTime, DateTimeOffset, DateOnly, TimeOnly, TimeSpan or Uri, collections and arrays included; a value object (IValueObject) that is not itself an aggregate, command or domain event is exempt for its own backing values, and a generic one (Positive<int>) is not looked into for them; private fields are out of scope, and a computed bool whose getter does more than return a field is not state.", file: templates/HoldsNoPrimitives.cs.sbn }
   - { kind: architecture-test, describes: "No query of a strict module, nor an entity reachable from one, holds a primitive, by the same walk and with the same exemptions as its aggregates, commands and domain events.", file: templates/QueriesHoldNoPrimitives.cs.sbn, enforced-from: 0.15.0 }
+  - { kind: architecture-test, describes: "No other type of a strict module's Domain, Application and Infrastructure projects (a read model, a copy of another module's data, an error, an application model) holds a primitive, by the same walk, and no public method of a type there takes or answers one, a bool answer excepted. Allowed where a primitive belongs: a DTO (*Dto) and a mapping (*Mappings), settings bound from configuration (*Settings, *Options, or taken as IOptions<T>, and the types they hold), a value object's own members, an enum, a constant or static field, an attribute, generated code, what a type outside the project declares, the Guid Id of a read model a Marten projection stores, and in the Infrastructure project a type marked [HoldsPrimitives] with a reason; the mark elsewhere, or without a reason, is named. What the rules for aggregates, commands, events and queries name is not named again.", file: templates/ModelsHoldNoPrimitives.cs.sbn, enforced-from: 0.15.0 }
   - { kind: unit-test, describes: "The JSON converter of value objects writes one as its backing value, alone and as a dictionary key, reads it back through From, and lets a value From refuses fail; a value object without a From is named.", file: templates/tests/ValueObjectJsonConverterTests.cs.sbn }
   - { kind: unit-test, describes: "A tool's schema describes a value object as its backing value, alone and as the element of a list or a dictionary, keeps the member's description and says where it may be null.", file: templates/tests/ValueObjectJsonSchemaTests.cs.sbn }
   - { kind: architecture-test, describes: "No aggregate root of a strict module exposes a public setter (light's rule, so strict is a superset of light).", file: templates/AggregatesHaveNoPublicSetters.cs.sbn }
