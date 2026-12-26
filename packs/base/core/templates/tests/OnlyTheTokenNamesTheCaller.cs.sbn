@@ -1,0 +1,107 @@
+using System.Reflection;
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// A module's caller binds itself from the token only as a bare parameter. Anywhere else a request fills it, and a
+/// client would choose whom it acts for.
+/// </summary>
+public sealed class OnlyTheTokenNamesTheCaller : IArchitectureRule
+{
+    private const string Instead = "a request could fill it: take the caller as a parameter of its own.";
+
+    private const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+
+    public string Description => "A module's caller (<Module>Caller) is only a bare parameter of an endpoint or a mapping: never a member of another type, never inside another parameter's type, and never bound with [AsParameters] or a [From...] attribute.";
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        return model.ModuleAssemblies
+            .SelectMany(assembly => assembly.GetTypes())
+            .Where(type => !IsCaller(type))
+            .SelectMany(type => HeldBy(type).Concat(TakenBy(type)))
+            .Distinct()
+            .Order(StringComparer.Ordinal);
+    }
+
+    /// <summary>Its members and base type. A lambda's closure and an async method hold what their parameters are.</summary>
+    private static IEnumerable<string> HeldBy(Type type)
+    {
+        if (IsCompilerWritten(type))
+        {
+            yield break;
+        }
+
+        if (type.GetInterfaces().Append(type.BaseType).OfType<Type>().Any(Holds))
+        {
+            yield return $"{Name(type)} derives from a type that holds a caller; {Instead}";
+        }
+
+        var fields = type.GetFields(Declared)
+            .Where(field => !IsCompilerWritten(field) && Holds(field.FieldType))
+            .Select(field => field.Name);
+        var properties = type.GetProperties(Declared)
+            .Where(property => Holds(property.PropertyType))
+            .Select(property => property.Name);
+        foreach (var member in fields.Concat(properties))
+        {
+            yield return $"{Name(type)}.{member} holds a caller; {Instead}";
+        }
+    }
+
+    /// <summary>The parameters of its methods, lambdas and local functions among them, and of its constructors.</summary>
+    private static IEnumerable<string> TakenBy(Type type)
+    {
+        var parameters = type.GetMethods(Declared)
+            .Cast<MethodBase>()
+            .Concat(type.GetConstructors(Declared))
+            .SelectMany(method => method.GetParameters());
+        foreach (var parameter in parameters)
+        {
+            var taken = parameter.ParameterType.IsByRef ? parameter.ParameterType.GetElementType()! : parameter.ParameterType;
+            if (!IsCaller(taken))
+            {
+                if (Holds(taken))
+                {
+                    yield return $"{Name(type)} takes {parameter.Name}, whose type holds a caller; {Instead}";
+                }
+
+                continue;
+            }
+
+            foreach (var source in parameter.GetCustomAttributesData().Select(Source).OfType<string>())
+            {
+                yield return $"{Name(type)} takes {parameter.Name} with [{source}]; without it the caller binds itself from the token.";
+            }
+        }
+    }
+
+    /// <summary>The attribute's name when it says where in the request a parameter comes from.</summary>
+    private static string? Source(CustomAttributeData attribute)
+    {
+        var name = attribute.AttributeType.Name.Replace("Attribute", string.Empty, StringComparison.Ordinal);
+        var binds = attribute.AttributeType.GetInterfaces()
+            .Any(contract => contract.Name.StartsWith("IFrom", StringComparison.Ordinal));
+        return binds || name is "AsParameters" || name.StartsWith("From", StringComparison.Ordinal) ? name : null;
+    }
+
+    /// <summary>Whether the type is a caller or has one inside it: an element, or a type argument at any depth.</summary>
+    private static bool Holds(Type type) =>
+        IsCaller(type)
+        || (type.HasElementType && Holds(type.GetElementType()!))
+        || type.GetGenericArguments().Any(argument => !argument.IsGenericParameter && Holds(argument));
+
+    /// <summary>A type named after its module, in the module's Api project, that binds itself from the request.</summary>
+    private static bool IsCaller(Type type) =>
+        type.Name.EndsWith("Caller", StringComparison.Ordinal)
+        && type.Assembly.GetName().Name == $"{{ namespace }}.Modules.{type.Name[..^"Caller".Length]}.Api"
+        && type.GetMethod("BindAsync", BindingFlags.Public | BindingFlags.Static) is not null;
+
+    private static bool IsCompilerWritten(MemberInfo member) => member.Name.Contains('<', StringComparison.Ordinal);
+
+    /// <summary>The type the project wrote, for one the compiler nests in it.</summary>
+    private static string Name(Type type) =>
+        IsCompilerWritten(type) && type.DeclaringType is { } outer ? Name(outer) : type.FullName!;
+}

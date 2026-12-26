@@ -195,8 +195,8 @@ public static class UpgradeSummary
             yield return "- that the project's endpoints take the caller fabric now writes for every module, <Module>Caller(Guid Person) in its Api " +
                 "project: fabric changes none of them, and code that reads the person from the token by hand keeps working. Move an endpoint by " +
                 "taking the caller as a parameter and making the module's identifier of caller.Person in the request's mapping (ADR-0030). Where a " +
-                "module binds its caller with a type of its own under another name, keep one of the two; a later upgrade " +
-                "does not bring back a <Module>Caller deleted with its test.";
+                "module binds its caller with a type of its own under another name, keep one of the two; a " +
+                "<Module>Caller deleted with its test stays deleted until a release changes fabric's, when the upgrade asks.";
         }
 
         foreach (var path in skippedCallers)

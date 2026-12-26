@@ -77,13 +77,25 @@ agent's tool whose request holds one was refused at every call, because its fact
     #1046). Where it binds nothing, on an endpoint mapped with `.AllowAnonymous()`, the framework answers 400 for the
     missing parameter and the host's problem details give it `invalid-argument`, as for any binding. The OpenAPI document
     describes no parameter and no schema for it, so the generated client does not change.
+  - **Only a bare parameter binds from the token.** In a request record, with `[FromBody]` or with `[AsParameters]`, the
+    client would fill it and choose whom it acts for. The architecture rule `OnlyTheTokenNamesTheCaller` finds every such
+    place, report-only until 0.15.0 (ADR-0021), and `NotFromJson` refuses the type from JSON at run time, with 400.
+    `[AsParameters]` reads the query without JSON, so the rule alone stands against it.
+  - **A person is whoever the subject names, an application included.** A token an application gets for itself (client
+    credentials: Entra ID's `oid` with `idtyp=app`, the `sub` of a Keycloak service account) carries a Guid too, so it
+    passes the group's requirement and becomes a caller, as `SubjectId()` has read it since #928. Telling the two apart is
+    a decision of its own, not made here.
+  - **Never a tool.** A request that holds an identifier made from the caller is not given to an agent or marked as an MCP
+    tool: the model fills a tool's arguments. AGENTS.md says so; no rule checks it.
   - **No generated endpoint takes it yet:** none reads the person. The dashboards module's use cases read their owner
     through `ICurrentUser` (ADR-0015), and stay so: a widget's query runs for the user without an endpoint handing it
     one, and a stored owner is the token's raw `sub`, which `SubjectId()` is not with every provider (Entra ID's `oid`, a
     derived Guid for an opaque subject), so moving them would hide saved dashboards from their owners.
   - **An upgrade never replaces a project's own.** Where a module declares a type named `<Module>Caller`, in any of its
     projects or its tests, whatever its kind, fabric's is left out with its test, and the summary says so and what to do
-    (ADR-0016 D1). Everywhere else the new file is unused until the project's endpoints take it.
+    (ADR-0016 D1). Everywhere else the new file is unused until the project's endpoints take it. One a
+    project deletes after that stays deleted while fabric's is unchanged, as any generated file does; a release that
+    changes it makes the upgrade ask.
 - **Tests.** The base's integration test of the sample asks for a malformed, an empty and an unknown id. A token without
   a person is refused by authorization with `<module>.identity-incomplete` before anything binds (#928), a malformed id
   included.

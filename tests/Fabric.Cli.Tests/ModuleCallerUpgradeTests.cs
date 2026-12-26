@@ -4,7 +4,7 @@ namespace Fabric.Cli.Tests;
 /// The upgrade that gives every module its <c>&lt;Module&gt;Caller</c> (ADR-0030 D4). A project that never had one takes
 /// it without conflict; where a module already has a type of that name, wherever it is and whatever its shape, the
 /// project's stays as it is, fabric's is left out with its test, and the summary says so. The old generator is this
-/// build with the real packs minus those two files.
+/// build with the real packs minus the caller's files.
 /// </summary>
 public sealed class ModuleCallerUpgradeTests : IDisposable
 {
@@ -15,6 +15,9 @@ public sealed class ModuleCallerUpgradeTests : IDisposable
     private const string CallerTests = "tests/Modules/Billing.Tests/BillingCallerBindingTests.cs";
 
     private const string OrdersCaller = "src/Modules/Orders/Orders.Api/OrdersCaller.cs";
+
+    /// <summary>What names the caller's files in the base pack's manifest.</summary>
+    private static readonly string[] OfTheCaller = ["templates/Modules/Caller", "NotFromJson", "OnlyTheTokenNamesTheCaller"];
 
     private const string OwnCaller = """
         using System.Security.Claims;
@@ -148,7 +151,7 @@ public sealed class ModuleCallerUpgradeTests : IDisposable
                 continue;
             }
 
-            File.WriteAllLines(copy, File.ReadAllLines(file).Where(line => !line.Contains("templates/Modules/Caller", StringComparison.Ordinal)));
+            File.WriteAllLines(copy, File.ReadAllLines(file).Where(line => !OfTheCaller.Any(line.Contains)));
         }
     }
 }

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using {{ namespace }}.Modules.{{ module.namespace }}.Api;
 using Microsoft.AspNetCore.Http;
 
@@ -27,11 +28,23 @@ public class {{ module.namespace }}CallerBindingTests
         {{ `caller` | should_be_null }};
     }
 
+    {{ test_attribute }}
+    public void A_request_body_never_says_who_calls()
+    {
+        var body = """{ "Person": "0198c8a8-6a4e-7d0c-9c55-0c4f3a1e2b7d" }""";
+
+        {{ should_throw "JsonException" ("() => JsonSerializer.Deserialize<" + module.namespace + "Caller>(body)") }};
+    }
+
     private static DefaultHttpContext Request(params (string Type, string Value)[] claims)
     {
-        var identity = new ClaimsIdentity(
-            claims.Select(claim => new Claim(claim.Type, claim.Value)),
-            "test");
+        var identity = new ClaimsIdentity("test");
+        foreach (var (type, value) in claims)
+        {
+            // Not named: a module may be called Claim.
+            identity.AddClaim(new(type, value));
+        }
+
         return new() { User = new ClaimsPrincipal(identity) };
     }
 }

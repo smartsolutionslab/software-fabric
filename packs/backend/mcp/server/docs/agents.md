@@ -4,6 +4,9 @@
 
 - To expose a use case to MCP clients, mark its command or query record with `[McpTool("what it does, for the model")]` (`{{ namespace }}.BuildingBlocks.Mcp`). Nothing else: the host offers it as `<module>_<request>` in snake case, with the record as its input schema, and calls the handler through `IDispatcher`. Never write a tool class, an endpoint or a handler for MCP.
 - Mark only what a model may call with arguments of its own choosing. The handler validates them as it would a request body.
+{{~ if auth ~}}
+- Never make a tool of a request that holds an identifier made from the caller (`request.ToListMyInvoices(caller)`): the model fills every argument, so it would choose whose data is read.
+{{~ end ~}}
 {{~ if policies ~}}
 - A tool that needs a permission names its module's policy from `<Module>PolicyNames`: `[McpTool("...", Policy = BillingPolicyNames.Manage)]`. Never another module's, and never a string literal. A caller without it neither sees nor reaches the tool.
 {{~ end ~}}

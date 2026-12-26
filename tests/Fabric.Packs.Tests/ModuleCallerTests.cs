@@ -17,6 +17,7 @@ public sealed class ModuleCallerTests
     private const string Probes = """
         using Microsoft.AspNetCore.Builder;
         using Microsoft.AspNetCore.Http;
+        using Microsoft.AspNetCore.Mvc;
         using Microsoft.AspNetCore.Routing;
         using Shop.BuildingBlocks.Api;
         using Shop.Modules.Billing.Application.Queries.GetSample;
@@ -40,6 +41,8 @@ public sealed class ModuleCallerTests
             }
         }
 
+        public sealed record ForgedRequest(BillingCaller Caller);
+
         public sealed class ProbeEndpoints : IEndpoint
         {
             public void Map(IEndpointRouteBuilder endpoints)
@@ -48,11 +51,13 @@ public sealed class ModuleCallerTests
                     "/probes/mine",
                     (ReadMineRequest request, BillingCaller caller) => TypedResults.Ok(request.ToGetSample(caller).Id.Value));
                 endpoints.MapGet("/probes/open", (BillingCaller caller) => TypedResults.Ok(caller.Person)).AllowAnonymous();
+                endpoints.MapPost("/probes/forged", (ForgedRequest request) => TypedResults.Ok(request.Caller.Person));
+                endpoints.MapPost("/probes/body", ([FromBody] BillingCaller caller) => TypedResults.Ok(caller.Person));
             }
         }
         """;
 
-    private const string SignedInTests = """
+    private const string SignedInTests = """"
         using System.Net;
         using System.Net.Http.Json;
         using System.Security.Claims;
@@ -94,6 +99,24 @@ public sealed class ModuleCallerTests
 
                 response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
                 (await response.Content.ReadAsStringAsync(cancellationToken)).ShouldContain("billing.identity-incomplete");
+            }
+
+            [Theory]
+            [InlineData("/billing/probes/forged", """{ "caller": { "person": "0198c8a8-6a4e-7d0c-9c55-0c4f3a1e2b7d" } }""")]
+            [InlineData("/billing/probes/body", """{ "person": "0198c8a8-6a4e-7d0c-9c55-0c4f3a1e2b7d" }""")]
+            public async Task A_body_never_says_who_calls(
+                string path,
+                string body)
+            {
+                var cancellationToken = TestContext.Current.CancellationToken;
+                await using var app = await StartAsync(cancellationToken);
+                using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+                client.DefaultRequestHeaders.Add("X-Subject", $"{Guid.CreateVersion7()}");
+                using var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+
+                using var response = await client.PostAsync(new Uri(path, UriKind.Relative), content, cancellationToken);
+
+                response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
             }
 
             private static async Task<HttpResponseMessage> PostAsync(
@@ -143,7 +166,116 @@ public sealed class ModuleCallerTests
                 }
             }
         }
+        """";
+
+    private const string ArchitectureTests = "tests/Architecture.Tests/Architecture.Tests.csproj";
+
+    private const string Rule = "OnlyTheTokenNamesTheCaller";
+
+    /// <summary>A caller in every place a request fills, and as the bare parameter, captured by a lambda, that is right.</summary>
+    private const string RuleProbes = """
+        using Microsoft.AspNetCore.Builder;
+        using Microsoft.AspNetCore.Http;
+        using Microsoft.AspNetCore.Mvc;
+        using Microsoft.AspNetCore.Routing;
+        using Shop.BuildingBlocks.Api;
+
+        namespace Shop.Modules.Billing.Api.Endpoints;
+
+        public sealed record BodyRequest(BillingCaller Caller);
+
+        public sealed record ListRequest(IReadOnlyDictionary<string, List<BillingCaller[]>> Callers);
+
+        public sealed class FieldRequest
+        {
+            private BillingCaller? kept;
+
+            public void Keep(BillingCaller caller) => kept = caller;
+
+            public Guid Person() => kept is null ? Guid.Empty : kept.Person;
+        }
+
+        public sealed record Outer(string Name)
+        {
+            public sealed record Inner(BillingCaller Caller);
+        }
+
+        public record Envelope<T>(T Value);
+
+        public sealed record DerivedRequest(string Name) : Envelope<BillingCaller>(new BillingCaller(Guid.Empty));
+
+        public sealed record BareRequest(string Name);
+
+        public static class BareRequestMappings
+        {
+            extension(BareRequest request)
+            {
+                public string ToText(BillingCaller caller) => $"{request.Name} {caller.Person}";
+            }
+        }
+
+        public static class BillingCallerMappings
+        {
+            extension(BillingCaller caller)
+            {
+                public string ToText() => $"{caller.Person}";
+            }
+        }
+
+        public sealed class BareEndpoints : IEndpoint
+        {
+            public void Map(IEndpointRouteBuilder endpoints)
+            {
+                endpoints.MapPost("/bare", (BareRequest request, BillingCaller caller) => request.ToText(caller));
+                endpoints.MapGet(
+                    "/bare/async",
+                    async (BillingCaller caller, CancellationToken cancellationToken) =>
+                    {
+                        await Task.Delay(1, cancellationToken);
+                        string[] names = ["a", "b"];
+                        return names.Select(name => $"{name} {caller.ToText()}").ToArray();
+                    });
+            }
+        }
+
+        public sealed class GenericEndpoints : IEndpoint
+        {
+            public void Map(IEndpointRouteBuilder endpoints) =>
+                endpoints.MapPost("/generic", (Envelope<BillingCaller> envelope) => envelope.Value.ToText());
+        }
+
+        public sealed class FromBodyEndpoints : IEndpoint
+        {
+            public void Map(IEndpointRouteBuilder endpoints) =>
+                endpoints.MapPost("/from-body", ([FromBody] BillingCaller caller) => caller.ToText());
+        }
+
+        public sealed class FromServicesEndpoints : IEndpoint
+        {
+            public void Map(IEndpointRouteBuilder endpoints) => endpoints.MapPost("/from-services", Handle);
+
+            private static string Handle([FromServices] BillingCaller caller) => caller.ToText();
+        }
+
+        public sealed class AsParametersEndpoints : IEndpoint
+        {
+            public void Map(IEndpointRouteBuilder endpoints) =>
+                endpoints.MapGet("/as-parameters", ([AsParameters] BillingCaller caller) => caller.ToText());
+        }
         """;
+
+    private static readonly string[] Forgeable =
+    [
+        "BodyRequest.Caller",
+        "ListRequest.Callers",
+        "FieldRequest.kept",
+        "Outer+Inner.Caller",
+        "DerivedRequest derives from",
+        "GenericEndpoints takes envelope",
+        "FromBodyEndpoints takes caller with [FromBody]",
+        "FromServicesEndpoints takes caller with [FromServices]",
+        "AsParametersEndpoints takes caller with [AsParameters]",
+    ];
 
     [Theory]
     [InlineData("lean-crud", "backend.auth=keycloak")]
@@ -160,6 +292,7 @@ public sealed class ModuleCallerTests
         var files = WithBilling(profile, overrides);
 
         files["src/Modules/Billing/Billing.Api/BillingCaller.cs"].ReplaceLineEndings("\n").ShouldEndWith("""
+            [JsonConverter(typeof(NotFromJson<BillingCaller>))]
             public sealed record BillingCaller(Guid Person)
             {
                 public static ValueTask<BillingCaller?> BindAsync(HttpContext context)
@@ -228,9 +361,11 @@ public sealed class ModuleCallerTests
                 using var described = await GetAsync(host, "/openapi/v1.json");
                 var text = await described.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
                 var paths = JsonNode.Parse(text)!["paths"]!;
-                paths["/billing/probes/open"]!["get"]!["parameters"].ShouldBeNull(text);
-                paths["/billing/probes/mine"]!["post"]!["parameters"].ShouldBeNull(text);
-                text.ShouldNotContain("BillingCaller");
+                foreach (var operation in (JsonNode[])[paths["/billing/probes/open"]!["get"]!, paths["/billing/probes/mine"]!["post"]!])
+                {
+                    operation["parameters"].ShouldBeNull(text);
+                    operation.ToJsonString().ShouldNotContain("caller");
+                }
             }
         }
     }
@@ -248,6 +383,80 @@ public sealed class ModuleCallerTests
 
         ShouldPass(project, "tests/Modules/Billing.Tests/Billing.Tests.csproj");
         ShouldPass(project, "tests/Architecture.Tests/Architecture.Tests.csproj");
+    }
+
+    /// <summary>A module may be called what the generated code names: Claim is a type of the framework too.</summary>
+    [Fact]
+    public void A_module_named_like_a_type_the_callers_files_use_builds_and_its_tests_pass()
+    {
+        using var project = new GeneratedProject("lean-crud");
+        project.AddModule("claim");
+        project.AddModule("caller");
+        project.AddModule("person");
+        project.Build();
+
+        ShouldPass(project, "tests/Modules/Claim.Tests/Claim.Tests.csproj");
+        ShouldPass(project, "tests/Modules/Caller.Tests/Caller.Tests.csproj");
+        ShouldPass(project, "tests/Modules/Person.Tests/Person.Tests.csproj");
+    }
+
+    /// <summary>
+    /// The caller is who the token names, never what a request says: only a bare parameter binds it from the token. The
+    /// rule lists every other place, and is report-only until fabric 0.15.0 (ADR-0021).
+    /// </summary>
+    [Fact]
+    public void A_caller_that_a_request_could_fill_is_a_finding_and_a_bare_parameter_is_none()
+    {
+        using var project = new GeneratedProject("lean-crud");
+        project.AddModule("billing");
+        project.WriteTypes("src/Modules/Billing/Billing.Api/Endpoints", RuleProbes);
+        project.Build();
+
+        var (reportedExitCode, reported) = project.Test(ArchitectureTests);
+
+        reportedExitCode.ShouldBe(0, reported);
+        reported.ShouldContain("Report-only until fabric 0.15.0", customMessage: reported);
+        ShouldNameTheForgeable(reported);
+
+        var record = Path.Combine(project.ProjectDirectory, FabricFile.FileName);
+        var lines = File.ReadAllLines(record);
+        File.WriteAllLines(record, lines.Select(line => line.StartsWith("generator:", StringComparison.Ordinal) ? "generator: 0.15.0" : line));
+        var (enforcedExitCode, enforced) = project.Test(ArchitectureTests);
+
+        enforcedExitCode.ShouldNotBe(0, enforced);
+        enforced.ShouldContain($"failed Shop.Architecture.Tests.ArchitectureRulesTests.Rule_holds(rule: \"{Rule}\")", customMessage: enforced);
+        enforced.ShouldContain("failed: 1", customMessage: enforced);
+        ShouldNameTheForgeable(enforced);
+    }
+
+    [Fact]
+    public void Without_authentication_there_is_no_rule_on_callers()
+    {
+        var files = Files("lean-crud", "backend.auth=none");
+
+        files.Keys.ShouldNotContain(path => path.Contains(Rule, StringComparison.Ordinal));
+        files["tests/Architecture.Tests/ReportOnlyRules.cs"].ShouldNotContain(Rule);
+    }
+
+    /// <summary>A model fills a tool's request, so a request that says whose data it reads is no tool.</summary>
+    [Theory]
+    [InlineData("backend.llm=openai", "backend.llm.agents=agent-framework")]
+    [InlineData("backend.mcp=server")]
+    public void The_agent_rules_say_a_request_made_from_the_caller_is_never_a_tool(params string[] overrides)
+    {
+        Files("saas-standard-react", overrides)["AGENTS.md"].ShouldContain("Never make a tool of a request that holds an identifier made from the caller");
+        Files("lean-crud", [.. overrides, "backend.auth=none"])["AGENTS.md"].ShouldNotContain("made from the caller");
+    }
+
+    private static void ShouldNameTheForgeable(string output)
+    {
+        foreach (var place in Forgeable)
+        {
+            output.ShouldContain(place, customMessage: output);
+        }
+
+        output.ShouldNotContain("BareEndpoints", customMessage: output);
+        output.ShouldNotContain("BareRequestMappings", customMessage: output);
     }
 
     private static void ShouldPass(GeneratedProject project, string tests)
