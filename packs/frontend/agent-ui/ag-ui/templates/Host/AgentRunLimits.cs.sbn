@@ -1,0 +1,94 @@
+using System.Numerics;
+using {{ namespace }}.BuildingBlocks.Agents;
+using Microsoft.Extensions.AI;
+
+namespace {{ namespace }}.Host.Agents;
+
+/// <summary>
+/// What one run may hold: text, tool calls, their results and approvals of a call, in at most <see cref="MaxMessages"/>
+/// messages, <see cref="MaxContents"/> contents and <see cref="MaxCharacters"/> characters. The browser sends the whole conversation with every run, so
+/// these bound what a run costs. To change them, change the constants; <see cref="MaxBodyBytes"/> follows.
+/// </summary>
+public static class AgentRunLimits
+{
+    public const int MaxMessages = 100;
+
+    /// <summary>
+    /// The most texts, calls, results and approvals in all messages together: an answer with a call holds two, and an
+    /// empty one costs the provider something although it has no characters.
+    /// </summary>
+    public const int MaxContents = 2 * MaxMessages;
+
+    /// <summary>In UTF-16 units, as <see cref="string.Length"/> counts them.</summary>
+    public const int MaxCharacters = 32_000;
+
+    /// <summary>The most UTF-8 takes for one UTF-16 character.</summary>
+    private const int BytesPerCharacter = 3;
+
+    /// <summary>What a message carries that is not counted: its id, role and keys, and a tool call's id and type.</summary>
+    private const int UncountedBytesPerMessage = 256;
+
+    /// <summary>What a run carries beside its messages: its ids, its state, and an approval's answer.</summary>
+    private const int EnvelopeBytes = 8_192;
+
+    /// <summary>
+    /// The most bytes of a run's body the endpoint reads: what the largest conversation takes, rounded up to a power of
+    /// two. Text that JSON writes as escapes takes more, and may be refused as too large before it has
+    /// <see cref="MaxCharacters"/> characters.
+    /// </summary>
+    public static int MaxBodyBytes { get; } = (int)BitOperations.RoundUpToPowerOf2(
+        (uint)((MaxCharacters * BytesPerCharacter) + (MaxMessages * UncountedBytesPerMessage) + EnvelopeBytes));
+
+    /// <summary>Why the host does not run the conversation, or null when it does.</summary>
+    /// <param name="arrived">
+    /// How many messages the browser sent: the conversion merges the calls of consecutive messages into one.
+    /// </param>
+    /// <param name="messages">The messages the agent would get, an approval's two included.</param>
+    public static ApiError? Refusal(
+        int arrived,
+        IReadOnlyList<ChatMessage> messages)
+    {
+        {{ not_null "messages" }}
+
+        var contents = 0;
+        var characters = 0L;
+        foreach (var content in messages.SelectMany(message => message.Contents))
+        {
+            if (Characters(content) is not { } counted) return new AgentRunContentUnsupported();
+
+            contents++;
+            characters += counted;
+        }
+
+        var tooLarge = Math.Max(arrived, messages.Count) > MaxMessages
+            || contents > MaxContents
+            || characters > MaxCharacters;
+        return tooLarge ? new AgentRunTooLarge() : null;
+    }
+
+    /// <summary>
+    /// The characters of a content an agent takes, or null for any other, one a library adds later included. A link or a
+    /// hosted file has no length that bounds what it costs, so what is not listed here is refused, not counted.
+    /// </summary>
+    private static long? Characters(AIContent content) => content switch
+    {
+        TextContent text => text.Text.Length,
+        FunctionCallContent call => CharactersOf(call),
+        FunctionResultContent { Result: null } => 0,
+        FunctionResultContent { Result: string text } => text.Length,
+        ToolApprovalRequestContent { ToolCall: FunctionCallContent call } => CharactersOf(call),
+        ToolApprovalResponseContent { ToolCall: FunctionCallContent call } => CharactersOf(call),
+        _ => null,
+    };
+
+    private static long CharactersOf(FunctionCallContent call)
+    {
+        var characters = (long)call.Name.Length;
+        foreach (var (name, value) in call.Arguments ?? new Dictionary<string, object?>())
+        {
+            characters += name.Length + (value?.ToString()?.Length ?? 0);
+        }
+
+        return characters;
+    }
+}

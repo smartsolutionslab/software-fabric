@@ -11,6 +11,11 @@ public sealed class ProviderNeutralHost : IArchitectureRule
 
     public string Description => "No source under src/ but the AppHost names a particular identity provider; the application reads standard OpenID Connect only.";
 
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.Of(
+            "the sources under src",
+            Sources.All.Where(tree => IsChecked(tree.FilePath)));
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

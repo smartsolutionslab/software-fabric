@@ -200,7 +200,7 @@ listing its dependencies, wrote a stop-gap that labels issues `agent:ready` when
   closed: it holds the issue like an open one and is named with "(could not be read)". A typo in a reference therefore
   holds its issue until someone corrects the body; it never holds the rest of the lane.
 - Dependencies are checked before the claim, not again after it: a dependency added or reopened during the seconds a
-  claim takes does not undo it.
+  claim takes does not undo it. (No longer so since the amendment of 2026-12-25 below.)
 - A project that carries its own promote step (PharmaTraining's `board-promote`) drops it with its next
   `fabric upgrade`.
 
@@ -233,3 +233,21 @@ lane, and `release.sh` left it eligible, so each needed an escalation before it 
 - Nobody is told when the condition is met: the section is prose, so checking it is a person's or an agent's task, as
   before, but a wrong label no longer puts the issue in the queue.
 
+## Amendment (2026-12-25, #1048)
+
+**Context.** A claim reads the issue again before it takes the branch and once more after, but judged only its state,
+assignees and labels. An issue that gained a `## Waits on` or `## Depends on` section after it was listed was claimed all
+the same; two model reviews of a project's upgrade found it.
+
+**Decision (#1048).** Both sections are part of what either read judges, for the lane's next issue and for a named
+one. An issue found waiting before the claim is not claimed; one found waiting after it is given straight back, like
+one that was assigned meanwhile. This replaces the consequence of #849 that a dependency added or reopened during a
+claim does not undo it.
+
+**Consequences.**
+
+- The two reads of the issue were there before. Each reads every dependency too, so a claimed issue costs two REST reads
+  more per dependency; one without dependencies costs none more, and one that is ineligible or has a `## Waits on` is
+  turned away before its dependencies are read.
+- A dependency that cannot be read right after the claim holds the issue as it does before it: the claim is given back.
+- A section added once the claim is confirmed does not undo it.

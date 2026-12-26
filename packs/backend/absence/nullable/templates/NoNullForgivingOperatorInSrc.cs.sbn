@@ -15,6 +15,11 @@ public sealed class NoNullForgivingOperatorInSrc : IArchitectureRule
 {
     public string Description => "No source under src/ uses the null-forgiving operator (!); a value that may be null is checked, not waved through.";
 
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.Of(
+            "the sources under src",
+            Sources.All.Where(tree => IsChecked(tree.FilePath)));
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

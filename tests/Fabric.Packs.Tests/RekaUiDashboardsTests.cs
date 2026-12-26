@@ -24,9 +24,9 @@ public sealed partial class RekaUiDashboardsTests
         ["web/app/src/dashboards/Failure.vue"] = 1,
         ["web/app/src/dashboards/Pager.vue"] = 2,
         ["web/app/src/dashboards/PlacedWidget.vue"] = 1,
-        ["web/app/src/dashboards/DashboardAssistant.vue"] = 1,
+        ["web/app/src/dashboards/DashboardAssistant.vue"] = 2,
         ["web/app/src/dashboards/PendingWidget.vue"] = 2,
-        ["web/app/src/agents/AgentConversation.vue"] = 1,
+        ["web/app/src/agents/AgentConversation.vue"] = 2,
     };
 
     /// <summary>The screens that hold a form.</summary>

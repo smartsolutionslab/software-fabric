@@ -59,10 +59,10 @@ internal sealed partial class GeneratedProject : IDisposable
 
     public string ProjectDirectory { get; }
 
-    public void AddModule(string name)
+    public void AddModule(string name, params string[] overrides)
     {
         var record = FabricFile.Read(new StringReader(File.ReadAllText(Path.Combine(ProjectDirectory, FabricFile.FileName))), FabricFile.FileName);
-        var addition = Generator.AddModule(Repository.Catalog, packs, record, name, []);
+        var addition = Generator.AddModule(Repository.Catalog, packs, record, name, overrides);
         addition.Errors.ShouldBeEmpty();
         ProjectWriter.Add(ProjectDirectory, addition.Created, addition.FabricYaml!, addition.OpenApi).ShouldBeNull();
     }
@@ -120,6 +120,10 @@ internal sealed partial class GeneratedProject : IDisposable
     /// <summary>Changes the committed project's choices as <c>fabric change</c> does, and answers with its summary.</summary>
     public string Change(params string[] assignments) =>
         Summary(ChoiceChanger.Change(ProjectDirectory, assignments, Repository.Catalog, packs));
+
+    /// <summary>Changes a module's own choices in the committed project as <c>fabric change --module</c> does, and answers with its summary.</summary>
+    public string ChangeModule(string module, params string[] assignments) =>
+        Summary(ChoiceChanger.Change(ProjectDirectory, assignments, Repository.Catalog, packs, module));
 
     /// <summary>Rewrites the committed project's own code as <c>fabric codemod</c> does, and answers with its summary.</summary>
     public string Codemod() => Summary(ProjectCodemod.Run(ProjectDirectory, Repository.Catalog, packs));

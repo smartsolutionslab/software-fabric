@@ -1,0 +1,3 @@
+{{~ if project["backend.mediator"] != "wolverine" ~}}
+    <PackageReference Include="WolverineFx.RuntimeCompilation" />
+{{~ end ~}}

@@ -1,39 +1,8 @@
-using System.Reflection;
-
+{{~ building_blocks = module.values["module.style"] == "event-sourced" ? "EventSourcing" : "Domain" ~}}
+{{~ aggregate_root = module.values["module.style"] == "event-sourced" ? "EventSourcedAggregate" : "AggregateRoot" ~}}
 namespace {{ namespace }}.Architecture.Tests.Rules;
 
-/// <summary>
-/// Light's rule, per strict module: strict is light and more, so a project whose modules are all strict keeps it.
-/// </summary>
-public sealed class {{ module.namespace }}AggregatesHaveNoPublicSetters : IArchitectureRule
-{
-    private const string Module = "{{ namespace }}.Modules.{{ module.namespace }}.";
-
-    public string Description => "No aggregate root of the {{ module.namespace }} module exposes a public setter.";
-
-    public IEnumerable<string> Violations(ArchitectureModel model)
-    {
-        {{ not_null "model" }}
-
-        return model.ModuleAssemblies
-            .Where(assembly => assembly.GetName().Name!.StartsWith(Module, StringComparison.Ordinal))
-            .SelectMany(assembly => assembly.GetTypes())
-            .Where(IsAggregateRoot)
-            .SelectMany(type => type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                .Where(property => property.SetMethod is { IsPublic: true })
-                .Select(property => $"{type.FullName}.{property.Name} has a public setter."));
-    }
-
-    private static bool IsAggregateRoot(Type type)
-    {
-        for (var current = type.BaseType; current is not null; current = current.BaseType)
-        {
-            if (current.IsGenericType && current.GetGenericTypeDefinition().FullName == "{{ namespace }}.BuildingBlocks.{{ if module.values["module.style"] == "event-sourced" }}EventSourcing.EventSourcedAggregate{{ else }}Domain.AggregateRoot{{ end }}`1")
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-}
+public sealed class {{ module.namespace }}AggregatesHaveNoPublicSetters()
+    : ModuleAggregatesHaveNoPublicSetters(
+        "{{ module.namespace }}",
+        "{{ namespace }}.BuildingBlocks.{{ building_blocks }}.{{ aggregate_root }}`1");

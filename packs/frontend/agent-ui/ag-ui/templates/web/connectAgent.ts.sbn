@@ -1,4 +1,4 @@
-import { HttpAgent } from '@ag-ui/client';
+import { HttpAgent, randomUUID } from '@ag-ui/client';
 {{~ if object.has_key(project, "frontend.auth-client") ~}}
 {{ browser_access_token_import }}
 {{~ end ~}}
@@ -22,4 +22,10 @@ export function connectAgent(name: string) {
     },
 {{~ end ~}}
   });
+}
+
+/** Empties the conversation with the agent and gives it a new thread. */
+export function startThread(agent: HttpAgent) {
+  agent.threadId = randomUUID();
+  agent.setMessages([]);
 }

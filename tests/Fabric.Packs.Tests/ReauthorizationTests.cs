@@ -31,6 +31,18 @@ public sealed class ReauthorizationTests
         "src/api/unauthorized.test.ts > a renewal that fails sends the user to sign in again",
         "src/api/unauthorized.test.ts > a 401 to the renewed token too sends the user to sign in again",
         "src/api/unauthorized.test.ts > requests the host refuses at once share one renewal",
+        "src/api/unauthorized.test.ts > a late 401 to a token renewed meanwhile is asked again with the new token, without a renewal",
+    ];
+
+    // fetchBaseQuery alone reports a body it cannot parse without the host's status (#1065); the other clients' tests answer
+    // every 401 with plain text.
+    private static readonly string[] Unparsable =
+    [
+        "src/api/unauthorized.test.ts > a 401 whose body is a page renews the token and asks once more",
+        "src/api/unauthorized.test.ts > a 401 whose body is a page sends the user to sign in again when the renewal fails",
+        "src/api/unauthorized.test.ts > a page answered with 200 renews nothing",
+        "src/api/unauthorized.test.ts > a page answered with 403 renews nothing",
+        "src/api/unauthorized.test.ts > a page answered with 502 renews nothing",
     ];
 
     private static readonly string[] SignInState =
@@ -63,6 +75,14 @@ public sealed class ReauthorizationTests
         foreach (var name in Reauthorize.Append($"src/auth/reauthorize.test.ts > {binding}").Concat(Unauthorized))
         {
             plain.ShouldContain($"✓ {name}");
+        }
+
+        if (string.Equals(profile, "saas-standard-react", StringComparison.Ordinal))
+        {
+            foreach (var name in Unparsable)
+            {
+                plain.ShouldContain($"✓ {name}");
+            }
         }
 
         var signedInTests = profile.EndsWith("-vue", StringComparison.Ordinal)

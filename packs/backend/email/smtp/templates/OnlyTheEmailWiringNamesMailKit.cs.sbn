@@ -17,6 +17,11 @@ public sealed class OnlyTheEmailWiringNamesMailKit : IArchitectureRule
 
     public string Description => "Only src/BuildingBlocks/Email names MailKit or MimeKit; modules and hosts send e-mail through IEmailSender.";
 
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.Of(
+            "the sources under src",
+            Sources.All.Where(tree => IsChecked(tree.FilePath)));
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

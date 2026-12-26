@@ -11,6 +11,8 @@ public sealed class IdentitiesAreNamedIdentifier : IArchitectureRule
 
     public string Description => "No module has an identity (an IValueObject<Guid>) whose name ends in Id: it ends in Identifier.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
