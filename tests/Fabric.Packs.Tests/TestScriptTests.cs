@@ -121,7 +121,7 @@ public sealed class TestScriptTests(RestoredProject restored) : IClassFixture<Re
     [InlineData("partial", "true", "[]", "[]", "[\"tests/Architecture.Tests/ArchitectureRulesTests.cs\"]", "everything")]
     [InlineData("partial", "false", "[]", "[]", "[\"tests/Architecture.Tests/ArchitectureRulesTests.cs\"]", "Architecture.Tests")]
     [InlineData("partial", "false", "[]", "[\"HostTests\"]", "[]", "Architecture.Tests Integration.Tests")]
-    [InlineData("partial", "true", "[\"Billing\"]", "[]", "[\"tests/Kernel/Paging/PageTests.cs\",\"web/app/src/screens.test.ts\"]", "Billing and Paging.Tests")]
+    [InlineData("partial", "true", "[\"Billing\"]", "[]", "[\"tests/Kernel/Paging.Tests/PagingTests.cs\",\"web/app/src/screens.test.ts\"]", "Billing and Paging.Tests")]
     public void The_backend_job_runs_what_the_change_reaches(
         string scope,
         string e2e,

@@ -107,6 +107,14 @@ request, whose base has no `.github/scripts/affected.sh`, still runs
 everything; so does one labelled `ci:full`, a label to create once, and one
 against any other branch than the default one.
 
+**Upgrading to 0.14.0 with a `.github/scripts/test.sh` or a "Test" step you
+changed:** `test.sh` now runs the test projects side by side, one per core, and
+those that start the AppHost alone after them; on a pull request CI gives it the
+modules and test files the change reaches (#982). A test project of yours that
+cannot run beside others (a fixed port, a shared file) runs after them when it
+references `src/AppHost`; otherwise pass `--parallel 1`. Every project now runs
+when one fails, and the script names the failed ones at the end.
+
 `fabric change --set frontend.color-scheme=orange` changes a choice the
 catalog marks `changeable` (ADR-0016 C1 to C3) in a project this fabric and
 catalog wrote, in the same kind of merge: the project written from its

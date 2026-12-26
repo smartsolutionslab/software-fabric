@@ -1,26 +1,202 @@
 #!/usr/bin/env bash
 # Runs the test projects with code coverage, then the coverage gate: each module's Domain and Application, and the
 # Kernel, keep the line coverage tests/coverage.props sets (docs/adr). Needs a Release build (dotnet build build.proj
-# -c Release). The backend CI runs it with no arguments.
-# Usage: bash .github/scripts/test.sh [test project ...]   (default: every *.Tests.csproj under tests/)
+# -c Release).
+#
+# Usage: bash .github/scripts/test.sh [--parallel <n>] [test project ...]
+#        bash .github/scripts/test.sh [--parallel <n>] [--modules <M,...>] [--source <file>]...
+#
+# Without a selection it runs every *.Tests.csproj under tests/. --modules Billing,Shipping runs the tests a change to
+# those modules can break: each module's own, every project that references them, through other projects too, the
+# architecture tests and Integration.Tests; the gate then checks those modules alone, since the others' tests did not
+# run. --source runs the project a test source belongs to, and the architecture tests, without the gate; a source of no
+# test project (tests/Fakes) runs everything. CI's backend job passes both from its changes job.
+#
+# --parallel is how many projects run at once, by default one per core; each one's output is printed when it ends.
+# What starts the AppHost, and Integration.Tests, runs alone after the others: two at once would fight over its ports
+# and over the machine. Every project runs even when one fails; the failed ones are named at the end, without the gate.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
+
+usage() {
+  echo "test.sh: $1" >&2
+  exit 2
+}
+
+parallel="$(getconf _NPROCESSORS_ONLN)"
+modules=""
+sources=()
+projects=()
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --parallel | --modules | --source)
+      [ -n "${2:-}" ] || usage "$1 needs a value."
+      case "$1" in
+        --parallel) parallel="$2" ;;
+        --modules) modules="$2" ;;
+        --source) sources+=("$2") ;;
+      esac
+      shift 2
+      ;;
+    -*) usage "no option $1." ;;
+    *)
+      projects+=("$1")
+      shift
+      ;;
+  esac
+done
+[[ "$parallel" =~ ^[1-9][0-9]*$ ]] || usage "--parallel is a number of projects, at least 1, not '$parallel'."
+
 # Without global.json's test runner, dotnet test --project fails with MSB1001 and does not say why; this names it.
 bash .github/scripts/check-test-runner.sh
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-if [ "$#" -eq 0 ]; then
-  # Assigned first: a failing command substitution inside set -- would not stop the script.
-  projects="$(find tests -name '*.Tests.csproj' -not -path '*/bin/*' -not -path '*/obj/*' | sort)"
-  # shellcheck disable=SC2086 # one project per word; project paths have no spaces
-  set -- $projects
+# Assigned first: a failing command substitution inside a loop's input would not stop the script. No project path has a
+# space.
+all="$(find tests -name '*.Tests.csproj' -not -path '*/bin/*' -not -path '*/obj/*' | sort)"
+
+# The test project a source belongs to: the nearest one above it, or nothing.
+owner_of() {
+  local directory="$1" owner=""
+  while [ -z "$owner" ] && [ "$directory" != . ] && [ "$directory" != / ]; do
+    directory="$(dirname "$directory")"
+    owner="$(find "$directory" -maxdepth 1 -name '*.Tests.csproj')"
+  done
+  printf '%s' "$owner"
+}
+
+# Whether test project $1 can break with a change to the modules or sources given. What it references counts however far
+# away: its own file names a module (or a glob over them), or the restore found one among the projects behind it. A
+# project nobody restored counts as well, rather than be left out unseen.
+is_selected() {
+  local assets module_path="src/Modules/((${modules//,/|})/|\*)"
+  case "$owners" in *" $1 "*) return 0 ;; esac
+  case "$1" in tests/Architecture.Tests/*) return 0 ;; esac
+  [ -n "$modules" ] || return 1
+  case "$1" in tests/Integration.Tests/*) return 0 ;; esac
+  assets="$(dirname "$1")/obj/project.assets.json"
+  grep -qE "$module_path" "$1" || [ ! -f "$assets" ] || grep -qE "\"path\": \"[^\"]*$module_path" "$assets"
+}
+
+gate=(-p:CoverageDirectory="$work")
+with_gate=true
+if [ -n "$modules" ] || [ "${#sources[@]}" -gt 0 ]; then
+  [ "${#projects[@]}" -eq 0 ] || usage "name test projects, or select them with --modules and --source, not both."
+  for module in ${modules//,/ }; do
+    [ -d "src/Modules/$module" ] || usage "there is no module '$module' under src/Modules."
+  done
+
+  owners=" "
+  everything=false
+  for source in ${sources[@]+"${sources[@]}"}; do
+    [ -f "$source" ] || usage "there is no file $source."
+    owner="$(owner_of "$source")"
+    if [ -z "$owner" ]; then
+      echo "test.sh: $source belongs to no test project, so every one runs."
+      everything=true
+    fi
+    owners+="$owner "
+  done
+
+  if [ "$everything" = false ]; then
+    for project in $all; do
+      if is_selected "$project"; then
+        projects+=("$project")
+      fi
+    done
+    # A ; would end the property on msbuild's command line; %3B is one inside it.
+    if [ -n "$modules" ]; then
+      gate+=(-p:Modules="${modules//,/%3B}")
+    else
+      with_gate=false
+    fi
+  fi
 fi
 
-for project in "$@"; do
-  dotnet test --project "$project" -c Release --no-build \
-    --coverage --coverage-output-format cobertura --coverage-output "$work/$(basename "$project" .csproj).cobertura.xml"
+if [ "${#projects[@]}" -eq 0 ]; then
+  # shellcheck disable=SC2206 # one project per word
+  projects=($all)
+fi
+
+together=()
+alone=()
+for project in "${projects[@]}"; do
+  case "$project" in
+    tests/Integration.Tests/*) alone+=("$project") ;;
+    *)
+      if grep -q "src/AppHost/" "$project"; then
+        alone=("$project" ${alone[@]+"${alone[@]}"})
+      else
+        together+=("$project")
+      fi
+      ;;
+  esac
 done
 
-dotnet msbuild .github/scripts/coverage-gate.proj -nologo -p:CoverageDirectory="$work"
+# One at a time needs no list to wait for, and its output can be read while it runs.
+if [ "$parallel" -eq 1 ] || [ "${#together[@]}" -eq 1 ]; then
+  alone=(${together[@]+"${together[@]}"} ${alone[@]+"${alone[@]}"})
+  together=()
+fi
+
+failed=()
+coverage() {
+  exec dotnet test --project "$1" -c Release --no-build \
+    --coverage --coverage-output-format cobertura --coverage-output "$work/$(basename "$1" .csproj).cobertura.xml"
+}
+
+# The projects running now, one process each; their index is their place in both lists.
+pids=()
+running=()
+trap '[ "${#pids[@]}" -eq 0 ] || kill "${pids[@]}" 2> /dev/null; rm -rf "$work"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# Prints and forgets every running project that has ended.
+collect() {
+  local index still_pids=() still_running=()
+  for index in "${!pids[@]}"; do
+    if kill -0 "${pids[$index]}" 2> /dev/null; then
+      still_pids+=("${pids[$index]}")
+      still_running+=("${running[$index]}")
+      continue
+    fi
+    wait "${pids[$index]}" || failed+=("${running[$index]}")
+    cat "$work/$(basename "${running[$index]}" .csproj).log"
+  done
+  pids=(${still_pids[@]+"${still_pids[@]}"})
+  running=(${still_running[@]+"${still_running[@]}"})
+}
+
+for project in ${together[@]+"${together[@]}"}; do
+  while [ "${#pids[@]}" -ge "$parallel" ]; do
+    sleep 0.2
+    collect
+  done
+  coverage "$project" > "$work/$(basename "$project" .csproj).log" 2>&1 &
+  pids+=("$!")
+  running+=("$project")
+done
+while [ "${#pids[@]}" -gt 0 ]; do
+  sleep 0.2
+  collect
+done
+
+for project in ${alone[@]+"${alone[@]}"}; do
+  (coverage "$project") || failed+=("$project")
+done
+
+if [ "${#failed[@]}" -gt 0 ]; then
+  for project in "${failed[@]}"; do
+    echo "test.sh: Failed: $project" >&2
+  done
+  exit 1
+fi
+
+if [ "$with_gate" = true ]; then
+  dotnet msbuild .github/scripts/coverage-gate.proj -nologo "${gate[@]}"
+else
+  echo "test.sh: no module was given, so the coverage gate has nothing to check."
+fi

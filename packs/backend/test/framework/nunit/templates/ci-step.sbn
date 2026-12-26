@@ -1,3 +1,23 @@
-      - name: Test
+{%{      - name: Test
         if: needs.changes.outputs.backend == 'true'
-        run: bash .github/scripts/test.sh
+        # The modules and the test sources the change reaches. Everything, unless the scope is partial and says which: a
+        # source of the application that reads a changed web file sets backend and e2e and names no module.
+        env:
+          SCOPE: ${{ needs.changes.outputs.scope }}
+          E2E: ${{ needs.changes.outputs.e2e }}
+          MODULES: ${{ needs.changes.outputs.modules }}
+          CLASSES: ${{ needs.changes.outputs.integration-classes }}
+          DOC_TESTS: ${{ needs.changes.outputs.doc-tests }}
+        run: |
+          selection=()
+          if [ "$SCOPE" = partial ] && { [ "$MODULES" != "[]" ] || [ "$E2E" != true ]; }; then
+            modules="$(jq -r 'join(",")' <<< "$MODULES")"
+            sources="$(jq -nr --argjson classes "$CLASSES" --argjson sources "$DOC_TESTS" \
+              '($classes[] | "tests/Integration.Tests/\(.).cs"), ($sources[] | select(startswith("tests/")))')"
+            [ -z "$modules" ] || selection+=(--modules "$modules")
+            while IFS= read -r file; do
+              [ -z "$file" ] || selection+=(--source "$file")
+            done <<< "$sources"
+          fi
+          bash .github/scripts/test.sh "${selection[@]}"
+}%}
