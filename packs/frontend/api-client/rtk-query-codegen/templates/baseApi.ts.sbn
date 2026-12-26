@@ -6,6 +6,7 @@ import {
   type FetchArgs,
   fetchBaseQuery,
   type FetchBaseQueryError,
+  type FetchBaseQueryMeta,
 } from '@reduxjs/toolkit/query/react';
 {{~ else ~}}
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
@@ -19,16 +20,27 @@ function prepareHeaders(headers: Headers) {
 }
 {{~ if unauthorized != "" ~}}
 
-type BaseQuery = BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError>;
+type BaseQuery = BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError, object, FetchBaseQueryMeta>;
+
+/**
+ * Whether another request renewed the token while the one sent with these headers was under way; false when the base
+ * query does not say what it sent.
+ */
+function renewedSince(sent: Headers | undefined) {
+  const current = prepareHeaders(new Headers()).get('Authorization');
+  return sent !== undefined && current !== null && current !== sent.get('Authorization');
+}
 
 /**
  * Asks once more when the host answers 401 to a token that still looked valid here and the sign-in client renews it,
- * and sends the user to sign in again when it cannot.
+ * and sends the user to sign in again when it cannot. One another request renewed meanwhile is not renewed again: that
+ * could fail and sign out a user whose token is valid.
  */
 export function withReauthorization(send: BaseQuery): BaseQuery {
   return async (args, api, extraOptions) => {
     let result = await send(args, api, extraOptions);
-    if (result.error?.status === 401 && (await {{ unauthorized }}.renew())) {
+    const refused = result.error?.status === 401;
+    if (refused && (renewedSince(result.meta?.request.headers) || (await {{ unauthorized }}.renew()))) {
       result = await send(args, api, extraOptions);
     }
     if (result.error?.status === 401) {

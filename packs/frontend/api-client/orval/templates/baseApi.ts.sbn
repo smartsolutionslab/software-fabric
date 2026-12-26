@@ -17,23 +17,37 @@ export class ApiError extends Error {
   }
 }
 
-/** Sends one request with what every request carries, read afresh for each attempt. */
-function send(url: string, init: RequestInit) {
+/** A request's own headers and what every request carries, read afresh for each attempt. */
+function headersOf(init: RequestInit) {
   const headers = new Headers(init.headers);
 {{ slots["web.api-headers"] }}
+  return headers;
+}
+{{~ if unauthorized != "" ~}}
+
+/** Whether another request renewed the token while the one sent with these headers was under way. */
+function renewedSince(sent: Headers) {
+  const current = headersOf({}).get('Authorization');
+  return current !== null && current !== sent.get('Authorization');
+}
+{{~ end ~}}
+
+function send(url: string, init: RequestInit, headers: Headers) {
   return fetch(`/api${url}`, { ...init, headers });
 }
 
 /** Every generated call (src/api/generated.ts) goes through here; /api reaches the host. */
 export async function apiFetch<T>(url: string, init: RequestInit): Promise<T> {
 {{~ if unauthorized != "" ~}}
-  let response = await send(url, init);
+  const headers = headersOf(init);
+  let response = await send(url, init, headers);
   // A 401 to a token that still looked valid here: once the sign-in client renews it, the request is asked once more.
-  if (response.status === 401 && (await {{ unauthorized }}.renew())) {
-    response = await send(url, init);
+  // One renewed meanwhile is not renewed again: that could fail and sign out a user whose token is valid.
+  if (response.status === 401 && (renewedSince(headers) || (await {{ unauthorized }}.renew()))) {
+    response = await send(url, init, headersOf(init));
   }
 {{~ else ~}}
-  const response = await send(url, init);
+  const response = await send(url, init, headersOf(init));
 {{~ end ~}}
   const body = await response.text();
   if (!response.ok) {

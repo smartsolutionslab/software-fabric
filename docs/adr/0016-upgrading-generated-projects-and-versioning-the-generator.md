@@ -176,6 +176,13 @@ rows and an announcement together (ADR-0024's amendment, #1045);
 that, upgrading from 0.12.0 or 0.13.0, a default authorization policy of the
 project's own was enforced on the module routes and on the host's
 `GET /tenants` until then (#1046);
+that, upgrading a project with shadcn-vue from before 0.14.0, its own components
+call `useFocusAfter` where they stay, since from then on it moves no focus once
+the component that called it has gone (#1047);
+that, upgrading a project with union results from before 0.14.0, neither its own
+code nor its tests match a result nobody set (a default one, an array element or
+a field never assigned, an unstubbed substitute's), which throws from then on
+(ADR-0022's amendment, #1054);
 that a `<Module>Caller` is added, when the module declares a type of that name
 already (the upgrade leaves fabric's out with its test and names it), and that
 the project's endpoints use the ones it adds (ADR-0030);
