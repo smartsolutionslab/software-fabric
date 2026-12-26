@@ -18,6 +18,11 @@ internal static class GeneratedMerge
     /// <param name="merged">What it merges, as the refusal names it: <c>the change</c>.</param>
     public static string? NotThisFabric(FabricRecord record, CatalogModel catalog, string command, string merged)
     {
+        if (NewerFabric.Refusal(record) is { } refusal)
+        {
+            return refusal;
+        }
+
         if (record.Generator != GeneratorVersion.Current)
         {
             var writer = record.Generator is { } version ? $"was written by fabric {version}" : "records no generator version";

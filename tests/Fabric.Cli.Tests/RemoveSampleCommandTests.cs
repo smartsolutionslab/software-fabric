@@ -224,6 +224,19 @@ public sealed class RemoveSampleCommandTests : IDisposable
         RefusedUntouched(Remove("billing", "record")).ShouldContain("run fabric upgrade first");
     }
 
+    [Fact]
+    public void A_project_a_newer_fabric_wrote_is_refused_with_the_version_to_install_and_left_untouched()
+    {
+        Write("fabric.yaml", System.Text.RegularExpressions.Regex.Replace(Read("fabric.yaml"), "(?m)^generator: .*$", "generator: 99.0.0"));
+        Commit("written by a newer fabric");
+
+        var error = RefusedUntouched(Remove("billing", "record"));
+
+        error.ShouldContain("fabric.yaml was written by fabric 99.0.0, newer than this fabric ");
+        error.ShouldContain("; install fabric 99.0.0 or later");
+        error.ShouldNotContain("run fabric upgrade first");
+    }
+
     private void AddFile(string template, string content, string target, string? fields)
     {
         var directory = Path.Combine(packs, "module", "style", "crud");

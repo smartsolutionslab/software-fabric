@@ -262,7 +262,8 @@ public static class FabricCli
         var command = new Command(
             "upgrade",
             "Merge what this fabric writes for the project's fabric.yaml into the project, three-way against what the recorded " +
-            "version writes (ADR-0016). Conflicts are left as git conflicts; nothing is committed.")
+            "version writes (ADR-0016). A project a newer fabric wrote is refused: install that version or a later one. " +
+            "Conflicts are left as git conflicts; nothing is committed.")
         {
             project,
             from,
@@ -309,7 +310,8 @@ public static class FabricCli
             "change",
             "Change a choice the catalog marks changeable in a project this fabric wrote, or with --module a module's style, " +
             "depth or CQRS along the transitions it lists: merge what it writes for the changed choices into the project, " +
-            "three-way against what it writes for the recorded ones (ADR-0016). Conflicts are left as git conflicts; nothing " +
+            "three-way against what it writes for the recorded ones (ADR-0016). A project an earlier fabric wrote needs fabric " +
+            "upgrade first, one a newer fabric wrote needs that version or a later one. Conflicts are left as git conflicts; nothing " +
             "is committed.")
         {
             set,
@@ -360,7 +362,8 @@ public static class FabricCli
         var command = new Command(
             "remove-sample",
             "Remove a sample from a module of a project this fabric wrote and record it in fabric.yaml, so an upgrade does not " +
-            "bring it back (ADR-0029): merge what fabric writes without the sample into the project. Sample files the project " +
+            "bring it back (ADR-0029): merge what fabric writes without the sample into the project. A project an earlier fabric " +
+            "wrote needs fabric upgrade first, one a newer fabric wrote needs that version or a later one. Sample files the project " +
             "edited are left as git conflicts; nothing is committed.")
         {
             module,
