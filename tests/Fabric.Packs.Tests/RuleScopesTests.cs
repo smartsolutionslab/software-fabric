@@ -260,7 +260,9 @@ public sealed partial class RuleScopesTests
         exitCode.ShouldBe(0, report);
         foreach (var rule in new[] { "EveryEndpointDeclaresItsAuthorization", "SingletonsLiveOnTheEdge", "ServicesDoNotReferenceEachOther" })
         {
-            Findings(report).ShouldContain($"{rule} looks at nothing of src/Services/Billing/Host/Host.csproj: the module has no such service host.", customMessage: report);
+            Findings(report).ShouldContain(
+                finding => finding.StartsWith($"{rule} looks at nothing of src/Services/Billing/Host/Host.csproj: the module has no such service host", StringComparison.Ordinal),
+                report);
         }
     }
 

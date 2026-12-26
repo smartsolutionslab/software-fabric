@@ -72,10 +72,7 @@ public sealed class EveryEndpointPolicyIsRegisteredByItsModule : IArchitectureRu
         List<string> violations = [];
         foreach (var endpoint in services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>())
         {
-            if (MappedHosts.MappedBy(endpoint) is not { } assembly || Module(assembly) is not { } owner)
-            {
-                continue;
-            }
+            if (MappedHosts.MappedBy(endpoint) is not { } assembly || Module(assembly) is not { } owner) continue;
 
             foreach (var policy in endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Select(data => data.Policy).OfType<string>())
             {

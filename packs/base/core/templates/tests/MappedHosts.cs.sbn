@@ -59,17 +59,21 @@ public static class MappedHosts
     {
         {{ not_null "model" }}
 
+        // A host may not even start without one of its modules' projects, so what is missing there is said first.
+        var modules = RuleScope.OfModules(model);
+        if (modules.Problem is not null) return modules;
+
         string[] environments = [Environments.Development, Environments.Production];
         var mapped = environments
             .SelectMany(environment => entryPoints.Select(entryPoint => Of(entryPoint, environment)))
             .SelectMany(services => services.GetRequiredService<EndpointDataSource>().Endpoints)
             .Select(endpoint => MappedBy(endpoint)?.GetName().Name)
             .ToHashSet(StringComparer.Ordinal);
-        return RuleScope.OfModules(model).And(RuleScope.Without(Repository.Modules
+        return RuleScope.Without(Repository.Modules
             .Where(module => model.AssembliesOf(module).SelectMany(assembly => assembly.GetTypes()).Any(IsEndpoint))
             .Where(module => !model.AssembliesOf(module).Any(assembly => mapped.Contains(assembly.GetName().Name)))
             .Select(module => $"src/Modules/{module}: none of its endpoints is in a host's endpoint table, neither in Development nor in Production; "
-                + "one mapped only under a condition counts as missing, so map it always and answer 404 while its condition does not hold")));
+                + "one mapped only under a condition counts as missing, so map it always and answer 404 while its condition does not hold"));
     }
 
     /// <summary>
