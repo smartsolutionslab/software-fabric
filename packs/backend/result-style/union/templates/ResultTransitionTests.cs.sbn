@@ -70,6 +70,45 @@ public class ResultTransitionTests
         {{ `Result<int, DomainError>.Failure(Overdue).MapError(error => error.Code).Error` | should_be `"billing.invoice-overdue"` }};
     }
 
+    {{ test_attribute }}
+    public void A_result_nobody_set_is_neither_a_success_nor_a_failure()
+    {
+        var unset = Unset<Result<int>>();
+        var nothing = Unset<Result<Unit>>();
+
+        IsRefused(() => unset.IsSuccess);
+        IsRefused(() => unset.IsFailure);
+        IsRefused(() => unset.Error);
+        IsRefused(() => unset.Match(_ => 1, _ => 0));
+        IsRefused(() => unset.MapError(_ => ""));
+        IsRefused(() => nothing.IsSuccess);
+        IsRefused(() => nothing.IsFailure);
+    }
+
+    {{ test_attribute }}
+    public void A_domain_result_nobody_set_is_a_failure_without_an_error()
+    {
+        var unset = Unset<Result<int, DomainError>>();
+
+        {{ `unset.IsSuccess` | should_be_false }};
+        {{ `unset.IsFailure` | should_be_true }};
+        IsRefused(() => unset.Value);
+        IsRefused(() => unset.Error);
+        IsRefused(() => unset.Match(_ => 1, _ => 0));
+        IsRefused(() => unset.MapError(_ => ""));
+    }
+
+    /// <summary>Asks the message too: the exception of a switch no arm matches derives from this one.</summary>
+    private static void IsRefused(Func<object?> question)
+    {
+        var refusal = {{ should_throw `InvalidOperationException` `question` }};
+
+        {{ `refusal.Message` | should_be `"The result was never set: it holds neither a value nor an error."` }};
+    }
+
+    private static TResult Unset<TResult>()
+        where TResult : struct => default;
+
     private sealed record InvoiceNotFound() : ApiError(
         "billing.invoice-not-found",
         "No such invoice.",

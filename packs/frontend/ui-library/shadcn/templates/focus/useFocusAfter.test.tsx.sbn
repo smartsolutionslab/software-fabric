@@ -1,7 +1,7 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useRef, useState } from 'react';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, onTestFinished, test } from 'vitest';
 import { useFocusAfter } from './useFocusAfter';
 
 // Without Vitest's globals, Testing Library does not unmount between tests by itself.
@@ -121,4 +121,20 @@ test('a target that cannot take focus is passed over for the next one', async ()
   await userEvent.click(screen.getByRole('button', { name: 'Move focus' }));
 
   await waitFor(() => expect(screen.getByRole('heading', { name: 'People' })).toHaveFocus());
+});
+
+test('once its component has gone it leaves focus where it is', () => {
+  // On the page that follows: only the component's being gone keeps focus from moving here.
+  const next = document.createElement('button');
+  next.id = 'next';
+  document.body.append(next);
+  onTestFinished(() => next.remove());
+  const { result: focusAfter, unmount } = renderHook(useFocusAfter);
+
+  act(() => {
+    focusAfter.current('next');
+    unmount();
+  });
+
+  expect(next).not.toHaveFocus();
 });
