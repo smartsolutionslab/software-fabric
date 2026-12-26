@@ -27,9 +27,9 @@ public static class SubjectClaims
         {
             {{ not_null "user" }}
 
-            return user.HasClaim(claim => claim.Type == ClientClaim && !string.IsNullOrWhiteSpace(claim.Value))
-                || user.HasClaim(claim => claim.Type == UserNameClaim
-                    && claim.Value.StartsWith(ServiceAccountPrefix, StringComparison.OrdinalIgnoreCase));
+            return user.FindAll(ClientClaim).Any(client => !string.IsNullOrWhiteSpace(client.Value))
+                || user.FindAll(UserNameClaim).Any(name =>
+                    name.Value.StartsWith(ServiceAccountPrefix, StringComparison.OrdinalIgnoreCase));
         }
 
         /// <summary>The person the token names, or null when it names none, as an application's own.</summary>

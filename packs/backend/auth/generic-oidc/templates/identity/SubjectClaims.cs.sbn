@@ -36,8 +36,8 @@ public static class SubjectClaims
         {
             {{ not_null "user" }}
 
-            var marked = user.HasClaim(claim => claim.Type == TokenTypeClaim
-                && string.Equals(claim.Value, ApplicationToken, StringComparison.OrdinalIgnoreCase));
+            var marked = user.FindAll(TokenTypeClaim)
+                .Any(type => string.Equals(type.Value, ApplicationToken, StringComparison.OrdinalIgnoreCase));
             if (marked) return true;
 
             var client = user.FindFirst(ClientClaim)?.Value;
