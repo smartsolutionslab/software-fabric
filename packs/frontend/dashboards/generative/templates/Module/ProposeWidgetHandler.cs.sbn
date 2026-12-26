@@ -26,6 +26,9 @@ end ~}}
 using {{ namespace }}.BuildingBlocks.Dashboards;
 using {{ namespace }}.BuildingBlocks.Messaging;
 using {{ namespace }}.Modules.Dashboards.Application.DTOs;
+{{~ if strict ~}}
+using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
+{{~ end ~}}
 
 namespace {{ namespace }}.Modules.Dashboards.Application.Queries.ProposeWidget;
 
@@ -38,7 +41,7 @@ public sealed class ProposeWidgetHandler(
     IWidgetAccess access) : IQueryHandler<ProposeWidget, Result<WidgetProposalDto{{ api_error }}>>
 {
     /// <summary>The longest key a dashboard's widget may have.</summary>
-    public const int MaximumKeyLength = 64;
+    public const int MaximumKeyLength = {{ if strict }}Dashboard.MaximumKeyLength{{ else }}64{{ end }};
 
     private static readonly string[] ChartVisuals = ["bar", "line", "pie"];
 
@@ -52,7 +55,7 @@ public sealed class ProposeWidgetHandler(
             {{ source }},
             out var widget) || !await access.AllowsAsync(widget, cancellationToken))
         {
-            return {{ fail "WidgetProposalDto" ("DashboardsFailures.UnknownWidget(" + source + ")") }};
+            return {{ fail "WidgetProposalDto" "DashboardsFailures.UnknownWidget(query.Source)" }};
         }
 
         var fits = widget.Kind == WidgetKind.Chart ? ChartVisuals.Contains(
@@ -60,7 +63,7 @@ public sealed class ProposeWidgetHandler(
             StringComparer.Ordinal) : {{ visual }} == "table";
         if (!fits)
         {
-            return {{ fail "WidgetProposalDto" "DashboardsFailures.InvalidWidget(\n                widget.Id,\n                widget.Kind == WidgetKind.Chart ? \"shows a chart: bar, line or pie.\" : \"shows a table: table.\")" }};
+            return {{ fail "WidgetProposalDto" (strict ? "DashboardsFailures.InvalidWidget(\n                WidgetKey.From(widget.Id),\n                widget.Kind == WidgetKind.Chart ? WidgetRefusal.Chart : WidgetRefusal.Table)" : "DashboardsFailures.InvalidWidget(\n                widget.Id,\n                widget.Kind == WidgetKind.Chart ? \"shows a chart: bar, line or pie.\" : \"shows a table: table.\")") }};
         }
 
 {{~ if option ~}}
@@ -70,7 +73,7 @@ public sealed class ProposeWidgetHandler(
 {{~ end ~}}
         if (replaces is not null && (string.IsNullOrWhiteSpace(replaces) || replaces.Length > MaximumKeyLength))
         {
-            return {{ fail "WidgetProposalDto" "DashboardsFailures.InvalidWidget(\n                replaces,\n                $\"is not a key a dashboard's widget can have: 1 to {MaximumKeyLength} characters.\")" }};
+            return {{ fail "WidgetProposalDto" (strict ? "DashboardsFailures.InvalidWidget(WidgetKey.From(replaces), WidgetRefusal.Key)" : "DashboardsFailures.InvalidWidget(\n                replaces,\n                $\"is not a key a dashboard's widget can have: 1 to {MaximumKeyLength} characters.\")") }};
         }
 
         return {{ ok "WidgetProposalDto" ("widget.ToWidgetProposalDto(" + visual + ", replaces)") }};

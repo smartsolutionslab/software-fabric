@@ -3,7 +3,7 @@
 {{~ event_sourced = module.values["module.style"] == "event-sourced" ~}}
 {{~ union = project["backend.result-style"] == "union" ~}}
 {{~ api_error = union ? "" : ", ApiError" ~}}
-{{~ id = ddd ? "query.Id.Value" : "query.Id" ~}}
+{{~ id = ddd && module.values["module.ddd-depth"] != "strict" ? "query.Id.Value" : "query.Id" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
 {{~ func ok(type, value)
@@ -87,7 +87,7 @@ public sealed class GetDashboardHandler(
             query.Id,
             {{ if ddd }}DashboardOwner.From(owner){{ else }}owner{{ end }},
             cancellationToken);
-{{~ if ddd && !typed && !union ~}}
+{{~ if ddd && !typed && !union && module.values["module.ddd-depth"] != "strict" ~}}
         if (dashboard is null)
         {
             return {{ fail "DashboardDto" ("DashboardsFailures.NotFound(" + id + ")") }};

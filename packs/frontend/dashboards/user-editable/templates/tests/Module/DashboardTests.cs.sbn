@@ -1,4 +1,5 @@
 {{~ strict = object.has_key(module.values, "module.ddd-depth") && module.values["module.ddd-depth"] == "strict" ~}}
+{{~ placed = strict && module.values["module.style"] == "event-sourced" ? "DashboardMother.Placed" : "DashboardWidget.From" ~}}
 {{~ union = project["backend.result-style"] == "union" ~}}
 {{~ func value_of(result, type)
   if union
@@ -26,7 +27,7 @@ public class DashboardTests
             DashboardIdentifier.From(Guid.CreateVersion7()),
             DashboardOwner.From("owner"),
             DashboardName.From("Sales"),
-            [DashboardWidget.From("w-1", "dashboards.widget-counts", "pie", 2, 3, 4, 5), DashboardWidget.From(
+            [{{ placed }}("w-1", "dashboards.widget-counts", "pie", 2, 3, 4, 5), {{ placed }}(
                 "w-2",
                 "dashboards.my-dashboards",
                 "table",
@@ -49,7 +50,7 @@ public class DashboardTests
             DashboardIdentifier.New(),
             DashboardOwner.From("owner"),
             DashboardName.From("Sales"),
-            [DashboardWidget.From("w-1", "dashboards.widget-counts", "scatter", 0, 0, 1, 1)]);
+            [{{ placed }}("w-1", "dashboards.widget-counts", "scatter", 0, 0, 1, 1)]);
 
         {{ if union }}{{ `(result is MisplacedWidget)` | should_be_true }}{{ else }}{{ `result.Error` | should_be_of_type "MisplacedWidget" }}{{ end }};
     }

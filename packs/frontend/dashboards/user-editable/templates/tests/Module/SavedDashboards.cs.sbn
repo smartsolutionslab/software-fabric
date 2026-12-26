@@ -20,6 +20,8 @@ internal static class SavedDashboards
     }
 }
 {{ else ~}}
+{{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
+{{~ identity = strict ? "DashboardIdentifier" : "Guid" ~}}
 using {{ namespace }}.Modules.Dashboards.Api.Endpoints;
 using {{ namespace }}.Modules.Dashboards.Application.Commands.SaveDashboard;
 using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
@@ -40,7 +42,7 @@ internal static class SavedDashboards
         var saved = await module.SendAsync(
             new SaveDashboardRequest(name, placements).ToSaveDashboard(DashboardIdentifier.From(id)),
             cancellationToken);
-        return {{ if union }}{{ "saved.Value" | should_be_of_type "Guid" }}{{ else }}saved.Value{{ end }};
+        return {{ if union }}{{ "saved.Value" | should_be_of_type identity }}{{ else }}saved.Value{{ end }}{{ if strict }}.Value{{ end }};
     }
 }
 {{ end ~}}

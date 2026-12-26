@@ -1,3 +1,4 @@
+{{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
 {{~ union = project["backend.result-style"] == "union" ~}}
 {{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
@@ -6,6 +7,9 @@ using {{ namespace }}.BuildingBlocks.Messaging;
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.DTOs;
 {{~ if physical ~}}
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.ReadModels;
+{{~ if strict ~}}
+using {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples;
+{{~ end ~}}
 {{~ end ~}}
 
 namespace {{ namespace }}.Modules.{{ module.namespace }}.Application.Queries.ListSamples;
@@ -20,7 +24,7 @@ public sealed class ListSamplesHandler({{ if physical }}I{{ module.namespace }}R
         {{ not_null "query" }}
 
 {{~ if physical ~}}
-        var (items, total, page, pageSize) = await samples.ListAsync<SampleSummary, string>(
+        var (items, total, page, pageSize) = await samples.ListAsync<SampleSummary, {{ if strict }}SampleName{{ else }}string{{ end }}>(
             query.Page,
             query.PageSize,
             sample => sample.Name,

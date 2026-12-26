@@ -1,3 +1,23 @@
+{{~ strict = object.has_key(module.values, "module.ddd-depth") && module.values["module.ddd-depth"] == "strict" ~}}
+{{~ if strict ~}}
+using System.Net;
+using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
+
+namespace {{ namespace }}.Modules.Dashboards.Application;
+
+public sealed record InvalidDraft(DraftRefusal Reason) : ApiError(
+    "dashboards.invalid-draft",
+    $"The open dashboard in the run's state {Describe(Reason)}",
+    HttpStatusCode.BadRequest)
+{
+    private static string Describe(DraftRefusal reason) => reason switch
+    {
+        DraftRefusal.NotAnObject => "is not an object.",
+        DraftRefusal.NotAListOfWidgets => $"has widgets that are not a list of at most {Dashboard.MaximumWidgets}.",
+        _ => "has a widget without a key, a source and a visual, each a short text.",
+    };
+}
+{{~ else ~}}
 using System.Net;
 
 namespace {{ namespace }}.Modules.Dashboards.Application;
@@ -6,3 +26,4 @@ public sealed record InvalidDraft(string Reason) : ApiError(
     "dashboards.invalid-draft",
     $"The open dashboard in the run's state {Reason}",
     HttpStatusCode.BadRequest);
+{{~ end ~}}

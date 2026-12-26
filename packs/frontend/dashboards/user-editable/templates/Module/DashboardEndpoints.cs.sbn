@@ -40,6 +40,7 @@ public sealed class DashboardEndpoints : IEndpoint
     }
 }
 {{ else ~}}
+{{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
 using {{ namespace }}.BuildingBlocks.Api;
 using {{ namespace }}.BuildingBlocks.Messaging;
 using {{ namespace }}.Modules.Dashboards.Application.Commands.RemoveDashboard;
@@ -73,7 +74,13 @@ public sealed class DashboardEndpoints : IEndpoint
         endpoints.MapPut(
             "/{id}",
             async (DashboardIdentifier id, SaveDashboardRequest request, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+{{~ if strict ~}}
+                (await dispatcher.SendAsync(
+                    request.ToSaveDashboard(id),
+                    cancellationToken)).ToHttpResult(saved => saved.Value));
+{{~ else ~}}
                 (await dispatcher.SendAsync(request.ToSaveDashboard(id), cancellationToken)).ToHttpResult());
+{{~ end ~}}
         endpoints.MapDelete(
             "/{id}",
             async (DashboardIdentifier id, IDispatcher dispatcher, CancellationToken cancellationToken) =>

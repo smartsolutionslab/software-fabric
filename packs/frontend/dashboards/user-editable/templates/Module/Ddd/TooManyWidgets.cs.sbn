@@ -1,5 +1,14 @@
+{{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
+{{~ if strict ~}}
+namespace {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
+
+public sealed record TooManyWidgets() : DomainError(
+    "dashboards.too-many-widgets",
+    $"A dashboard holds at most {Dashboard.MaximumWidgets} widgets.");
+{{~ else ~}}
 namespace {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
 
 public sealed record TooManyWidgets(int Maximum) : DomainError(
     "dashboards.too-many-widgets",
     $"A dashboard holds at most {Maximum} widgets.");
+{{~ end ~}}

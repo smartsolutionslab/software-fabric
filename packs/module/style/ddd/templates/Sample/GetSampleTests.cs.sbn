@@ -1,5 +1,6 @@
+{{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
 {{~ union = project["backend.result-style"] == "union" ~}}
-{{~ created = union ? (`created.Value` | should_be_of_type `Guid`) : `created.Value` ~}}
+{{~ created = union ? (`created.Value` | should_be_of_type (strict ? "SampleIdentifier" : "Guid")) : `created.Value` ~}}
 {{~ found = union ? (`sample.Value` | should_be_of_type (module.namespace + "SampleDto")) : `sample.Value` ~}}
 {{~ unknown = union ? (`unknown.Value` | should_be_assignable_to `ApiError`) : `unknown.Error` ~}}
 using System.Net;
@@ -24,10 +25,10 @@ public class GetSampleTests
             {{ test_cancellation_token }});
 
         var sample = await new GetSampleHandler(store).HandleAsync(
-            new GetSample(SampleIdentifier.From({{ created }})),
+            new GetSample({{ if strict }}{{ created }}{{ else }}SampleIdentifier.From({{ created }}){{ end }}),
             {{ test_cancellation_token }});
 
-        {{ (found + ".Id") | should_be created }};
+        {{ (found + ".Id") | should_be (strict ? (created + ".Value") : created) }};
         {{ (found + ".Name") | should_be `"Ada"` }};
     }
 

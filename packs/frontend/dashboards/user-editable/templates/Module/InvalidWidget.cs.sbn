@@ -1,3 +1,27 @@
+{{~ strict = object.has_key(module.values, "module.ddd-depth") && module.values["module.ddd-depth"] == "strict" ~}}
+{{~ if strict ~}}
+using System.Net;
+using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
+
+namespace {{ namespace }}.Modules.Dashboards.Application;
+
+public sealed record InvalidWidget(
+    WidgetKey? Key,
+    WidgetRefusal Reason) : ApiError(
+        "dashboards.invalid-widget",
+        $"The widget {Key} {Describe(Reason)}",
+        HttpStatusCode.BadRequest)
+{
+    private static string Describe(WidgetRefusal reason) => reason switch
+    {
+{{~ if array.contains project["frontend.dashboards"] "generative" ~}}
+        WidgetRefusal.Key => $"is not a key a dashboard's widget can have: 1 to {Dashboard.MaximumKeyLength} characters.",
+{{~ end ~}}
+        WidgetRefusal.Chart => "shows a chart: bar, line or pie.",
+        _ => "shows a table: table.",
+    };
+}
+{{~ else ~}}
 using System.Net;
 
 namespace {{ namespace }}.Modules.Dashboards.Application;
@@ -5,3 +29,4 @@ namespace {{ namespace }}.Modules.Dashboards.Application;
 public sealed record InvalidWidget(
     string? Key,
     string Reason) : ApiError("dashboards.invalid-widget", $"The widget {Key} {Reason}", HttpStatusCode.BadRequest);
+{{~ end ~}}

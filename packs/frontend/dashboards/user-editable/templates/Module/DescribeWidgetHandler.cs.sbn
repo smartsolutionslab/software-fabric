@@ -41,7 +41,7 @@ public sealed class DescribeWidgetHandler(
 
         if (!catalog.TryFind({{ id }}, out var widget) || !await access.AllowsAsync(widget, cancellationToken))
         {
-            return {{ fail "WidgetDescriptionDto" ("DashboardsFailures.WidgetNotFound(" + id + ")") }};
+            return {{ fail "WidgetDescriptionDto" "DashboardsFailures.WidgetNotFound(query.Id)" }};
         }
 
         return {{ ok "WidgetDescriptionDto" "widget.ToDto()" }};
