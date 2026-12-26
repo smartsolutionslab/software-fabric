@@ -19,6 +19,13 @@ public static partial class DuplicateStreamResponses
     }
 
     /// <summary>
+    /// Whether the event store refused a stream that had to be new. The use cases' entry reads it too, to log a use case
+    /// that throws it at the level of the 409 it answers.
+    /// </summary>
+    internal static bool IsDuplicateStream(Exception exception) =>
+        exception is WrongExpectedVersionException { ExpectedStreamState: var expected } && expected == StreamState.NoStream;
+
+    /// <summary>
     /// The backstop for two creates of one aggregate id, the event store's counterpart of a unique index. Both can find
     /// no aggregate before either saves; KurrentDB then refuses the second append, which expected no stream
     /// (<see cref="WrongExpectedVersionException"/> with <see cref="StreamState.NoStream"/>), and this answers <c>409</c>
@@ -35,7 +42,7 @@ public static partial class DuplicateStreamResponses
         /// Only a stream that had to be new: an append that loses to another on a stream that exists (the same exception,
         /// expecting a revision) is a lost update, not a duplicate, and stays a <c>500</c>.
         /// </summary>
-        protected override bool Recognises(Exception exception) => exception is WrongExpectedVersionException { ExpectedStreamState: var expected } && expected == StreamState.NoStream;
+        protected override bool Recognises(Exception exception) => IsDuplicateStream(exception);
 
         /// <summary>Nothing from the exception reaches the caller: its message names the stream.</summary>
         protected override Problem Describe(Exception exception)

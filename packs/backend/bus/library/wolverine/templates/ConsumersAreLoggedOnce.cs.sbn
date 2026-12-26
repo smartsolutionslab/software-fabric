@@ -1,0 +1,336 @@
+{{~ mediator = project["backend.mediator"] == "wolverine" ~}}
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Globalization;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using {{ namespace }}.BuildingBlocks.Messaging;
+using Wolverine;
+using Wolverine.ErrorHandling;
+using Wolverine.Runtime;
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// Every consumer run Wolverine makes writes one entry and one Activity, and a consumer that throws still throws to
+/// Wolverine, which retries it. The probe starts Wolverine in process with consumers of its own, found as the host finds
+/// them and logged by the host's own <c>LogConsumers()</c>, and reads what a logger provider and an Activity listener
+/// receive. Since the probe calls <c>LogConsumers()</c> itself, the rule also parses <c>src/</c>: every configuration that
+/// starts Wolverine (<c>UseWolverine</c>, <c>AddWolverine</c>) must call it too, itself or in a method of its file.
+/// </summary>
+public sealed class ConsumersAreLoggedOnce : IArchitectureRule
+{
+    private const int Retries = 1;
+
+    private const string Wiring = "LogConsumers";
+
+    private static readonly string[] Starts = ["UseWolverine", "AddWolverine"];
+
+    public string Description => "Every consumer run writes one entry and one Activity, at Information, or at Error with the exception when it throws, and the exception still reaches Wolverine's retry.{{ if mediator }} A command sent through IDispatcher is logged once, not also as a consumer.{{ end }}";
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        return [.. Unwired(), .. ProbeAsync().GetAwaiter().GetResult()];
+    }
+
+    private static IEnumerable<string> Unwired() =>
+        Sources.All
+            .Where(tree => tree.FilePath.StartsWith("src/", StringComparison.Ordinal))
+            .SelectMany(tree => Calls(tree.GetRoot()))
+            .Where(call => Starts.Contains(NameOf(call)) && !LogsConsumers(call.ArgumentList, []))
+            .Select(call => $"{call.SyntaxTree.FilePath}:{LineOf(call)}: {NameOf(call)} starts Wolverine without {Wiring}(), so its consumer runs are not logged; call options.{Wiring}() in this configuration, after the handler discovery.");
+
+    /// <summary>Whether the code calls <c>LogConsumers()</c>, itself or in a method of its file that it names.</summary>
+    private static bool LogsConsumers(
+        SyntaxNode code,
+        HashSet<SyntaxNode> read)
+    {
+        if (Calls(code).Any(call => NameOf(call) == Wiring)) return true;
+
+        var named = code.DescendantNodes()
+            .OfType<SimpleNameSyntax>()
+            .Select(name => name.Identifier.ValueText)
+            .ToHashSet(StringComparer.Ordinal);
+        return code.SyntaxTree.GetRoot()
+            .DescendantNodes()
+            .Where(node => node switch
+            {
+                MethodDeclarationSyntax method => named.Contains(method.Identifier.ValueText),
+                LocalFunctionStatementSyntax function => named.Contains(function.Identifier.ValueText),
+                _ => false,
+            })
+            .Any(method => read.Add(method) && LogsConsumers(method, read));
+    }
+
+    private static IEnumerable<InvocationExpressionSyntax> Calls(SyntaxNode code) =>
+        code.DescendantNodes().OfType<InvocationExpressionSyntax>();
+
+    private static string? NameOf(InvocationExpressionSyntax call) => call.Expression switch
+    {
+        MemberAccessExpressionSyntax access => access.Name.Identifier.ValueText,
+        SimpleNameSyntax simple => simple.Identifier.ValueText,
+        _ => null,
+    };
+
+    /// <summary>The line of the called name, which a chain of calls has on another line than its start.</summary>
+    private static int LineOf(InvocationExpressionSyntax call) =>
+        call.ArgumentList.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+
+    private static async Task<List<string>> ProbeAsync()
+    {
+        List<string> violations = [];
+        var recorder = new Recorder();
+        using var activities = new ActivityRecorder();
+        var attempts = new ProbeAttempts();
+        await using var services = Services(recorder, attempts);
+        await using var scope = services.CreateAsyncScope();
+        var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
+        var consumer = $"{typeof(ProbeConsumer).FullName}.{nameof(ProbeConsumer.Handle)}({nameof(ProbeEvent)})";
+
+        await bus.InvokeAsync(new ProbeEvent(Fails: false), CancellationToken.None);
+        var succeeded = recorder.Entries.Where(entry => entry.Field("UseCase") == consumer).ToList();
+        if (succeeded.Count != 1 || succeeded[0].Level != LogLevel.Information || succeeded[0].Field("Outcome") != "Succeeded")
+        {
+            violations.Add($"A consumer run that succeeded wrote {Describe(succeeded)}; expected one entry at Information with the outcome Succeeded.");
+        }
+
+        if (activities.Consumers.Count != 1)
+        {
+            violations.Add($"A consumer run that succeeded started {activities.Consumers.Count} Activities on {UseCaseLog.SourceName}; expected one.");
+        }
+
+        violations.AddRange(activities.Consumers.SelectMany(activity => Mismatches(
+            "A consumer run that succeeded",
+            activity,
+            ("Consumer", nameof(ProbeConsumer), "Succeeded", null, LogLevel.Information))));
+
+        recorder.Clear();
+        activities.Clear();
+        Exception? thrown = null;
+        try
+        {
+            await bus.InvokeAsync(new ProbeEvent(Fails: true), CancellationToken.None);
+        }
+        catch (InvalidOperationException exception) when (exception.Message == ProbeConsumer.Failure)
+        {
+            thrown = exception;
+        }
+
+        if (thrown is null || attempts.Count != Retries + 1)
+        {
+            violations.Add($"A consumer that throws ran {attempts.Count} times and {(thrown is null ? "did not throw" : "threw")} to its caller; expected {Retries + 1} runs, Wolverine's retry included, and then its exception.");
+        }
+
+        var failed = recorder.Entries.Where(entry => entry.Field("UseCase") == consumer).ToList();
+        if (failed.Count != attempts.Count || failed.Any(entry => entry.Level != LogLevel.Error || entry.Field("Outcome") != "Threw" || entry.Exception is not InvalidOperationException))
+        {
+            violations.Add($"A consumer that throws wrote {Describe(failed)}; expected one entry per run at Error with the outcome Threw and its exception.");
+        }
+
+        if (activities.Consumers.Count != attempts.Count)
+        {
+            violations.Add($"A consumer that throws started {activities.Consumers.Count} Activities on {UseCaseLog.SourceName}; expected one per run.");
+        }
+
+        var threw = typeof(InvalidOperationException).FullName;
+        violations.AddRange(activities.Consumers
+            .SelectMany(activity => Mismatches(
+                "A consumer run that throws",
+                activity,
+                ("Consumer", nameof(ProbeConsumer), "Threw", threw, LogLevel.Error)))
+            .Distinct());
+{{~ if mediator ~}}
+
+        recorder.Clear();
+        await scope.ServiceProvider.GetRequiredService<IDispatcher>().SendAsync(
+            new ProbeCommand(),
+            CancellationToken.None);
+        var request = recorder.Entries.Where(entry => entry.Field("UseCaseKind") is not null).ToList();
+        if (request.Count != 1 || request[0].Field("UseCaseKind") != "Command")
+        {
+            violations.Add($"A command sent through IDispatcher wrote {Describe(request)}; expected one entry, the dispatcher's.");
+        }
+{{~ end ~}}
+
+        return violations;
+    }
+
+    private static ServiceProvider Services(
+        Recorder recorder,
+        ProbeAttempts attempts)
+    {
+        var services = new ServiceCollection()
+            .AddLogging(logging => logging.AddProvider(recorder).SetMinimumLevel(LogLevel.Trace))
+            .AddSingleton(attempts)
+            .AddDispatcher();
+        services.AddWolverine(options =>
+        {
+            options.Durability.Mode = DurabilityMode.MediatorOnly;
+            options.Discovery.DisableConventionalDiscovery();
+            options.Discovery.CustomizeHandlerDiscovery(query => query.Includes.WithNameSuffix("Consumer"));
+            options.Discovery.IncludeAssembly(typeof(ConsumersAreLoggedOnce).Assembly);
+{{~ if mediator ~}}
+            options.DiscoverRequestHandlers();
+{{~ end ~}}
+            options.OnAnyException().RetryTimes(Retries);
+            options.LogConsumers();
+        });
+        var provider = services.BuildServiceProvider();
+
+        // Wolverine's runtime is the hosted service a host would start.
+        ((IHostedService)provider.GetRequiredService<IWolverineRuntime>()).StartAsync(CancellationToken.None).GetAwaiter().GetResult();
+        return provider;
+    }
+
+    /// <summary>What the Activity says otherwise than expected: its name, its tags or its status, each by itself.</summary>
+    private static IEnumerable<string> Mismatches(
+        string name,
+        Activity activity,
+        (string Kind, string Type, string Outcome, string? ErrorType, LogLevel Level) expected)
+    {
+        var status = expected.Level == LogLevel.Error ? ActivityStatusCode.Error : ActivityStatusCode.Unset;
+        (string What, string? Actual, string? Expected)[] facts =
+        [
+            ("name", activity.DisplayName, $"{expected.Kind} {expected.Type}"),
+            ("use_case.kind", activity.GetTagItem("use_case.kind") as string, expected.Kind),
+            ("use_case.outcome", activity.GetTagItem("use_case.outcome") as string, expected.Outcome),
+            ("error.type", activity.GetTagItem("error.type") as string, expected.ErrorType),
+            ("status", activity.Status.ToString(), status.ToString()),
+        ];
+
+        return facts
+            .Where(fact => fact.Actual != fact.Expected)
+            .Select(fact => $"{name}: its Activity's {fact.What} is {fact.Actual ?? "absent"}; expected {fact.Expected ?? "none"}.");
+    }
+
+    private static string Describe(List<Entry> entries) =>
+        entries.Count == 0
+            ? "no entry"
+            : string.Join(
+                ", ",
+                entries.Select(entry => $"an entry at {entry.Level} with the outcome {entry.Field("Outcome")}"));
+
+    /// <summary>The probe's event: its consumer succeeds, or throws on every run.</summary>
+    public sealed record ProbeEvent(bool Fails);
+
+    /// <summary>Counts the runs of the probe consumer that threw.</summary>
+    public sealed class ProbeAttempts
+    {
+        private int count;
+
+        public int Count => count;
+
+        public void Record() => Interlocked.Increment(ref count);
+    }
+
+    public sealed class ProbeConsumer(ProbeAttempts attempts)
+    {
+        public const string Failure = "The probe's consumer failed.";
+
+        public void Handle(ProbeEvent message)
+        {
+            {{ not_null "message" }}
+
+            if (message.Fails)
+            {
+                attempts.Record();
+                throw new InvalidOperationException(Failure);
+            }
+        }
+    }
+{{~ if mediator ~}}
+
+    public sealed record ProbeCommand : ICommand<string>;
+
+    public sealed class ProbeCommandHandler : ICommandHandler<ProbeCommand, string>
+    {
+        public Task<string> HandleAsync(
+            ProbeCommand command,
+            CancellationToken cancellationToken) => Task.FromResult("done");
+    }
+{{~ end ~}}
+
+    /// <summary>One entry as a logger provider received it: its level, its fields as text and its exception.</summary>
+    private sealed record Entry(
+        LogLevel Level,
+        IReadOnlyDictionary<string, string?> Fields,
+        Exception? Exception)
+    {
+        public string? Field(string name) => Fields.GetValueOrDefault(name);
+    }
+
+    /// <summary>A logger provider that keeps every entry written through it, at every level.</summary>
+    private sealed class Recorder : ILoggerProvider
+    {
+        private readonly ConcurrentQueue<Entry> entries = [];
+
+        public IReadOnlyList<Entry> Entries => [.. entries];
+
+        public void Clear() => entries.Clear();
+
+        public ILogger CreateLogger(string categoryName) => new Logger(entries);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Logger(ConcurrentQueue<Entry> entries) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state)
+                where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(
+                LogLevel logLevel,
+                EventId eventId,
+                TState state,
+                Exception? exception,
+                Func<TState, Exception?, string> formatter)
+            {
+                Dictionary<string, string?> fields = [];
+                if (state is IEnumerable<KeyValuePair<string, object?>> pairs)
+                {
+                    foreach (var (key, value) in pairs)
+                    {
+                        fields[key] = Convert.ToString(value, CultureInfo.InvariantCulture);
+                    }
+                }
+
+                entries.Enqueue(new Entry(logLevel, fields, exception));
+            }
+        }
+    }
+
+    /// <summary>Every consumer Activity the use cases' source stops while it listens.</summary>
+    private sealed class ActivityRecorder : IDisposable
+    {
+        private readonly ConcurrentQueue<Activity> activities = [];
+        private readonly ActivityListener listener;
+
+        public ActivityRecorder()
+        {
+            listener = new ActivityListener
+            {
+                ShouldListenTo = source => source.Name == UseCaseLog.SourceName,
+                Sample = (ref ActivityCreationOptions<ActivityContext> options) => ActivitySamplingResult.AllDataAndRecorded,
+                ActivityStopped = activities.Enqueue,
+            };
+            ActivitySource.AddActivityListener(listener);
+        }
+
+        public IReadOnlyList<Activity> Consumers =>
+            [.. activities.Where(activity => (activity.GetTagItem("use_case.type") as string)?.StartsWith(
+                typeof(ProbeConsumer).FullName!,
+                StringComparison.Ordinal) == true)];
+
+        public void Clear() => activities.Clear();
+
+        public void Dispose() => listener.Dispose();
+    }
+}
