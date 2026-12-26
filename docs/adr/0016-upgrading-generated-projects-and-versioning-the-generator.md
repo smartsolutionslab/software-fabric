@@ -299,6 +299,11 @@ wrote, and `upgrade` to an older version would be a silent downgrade.
 `new`, `validate`, `matrix` and `profiles` do not read a project and are not
 affected.
 
+**As built (#1059, #1072):** `change`, `remove-sample` and `codemod` refuse
+such a project with the same sentence. `upgrade` checks D3 first: a project a
+newer `-dev` build wrote is refused as unreproducible, since installing a
+later version would not make it upgradable.
+
 ### D5. The merge base after `add-module` by a newer generator
 
 Asked to be settled here by the owner on #381.

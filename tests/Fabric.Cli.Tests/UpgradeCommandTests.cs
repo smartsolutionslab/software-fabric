@@ -925,6 +925,42 @@ public sealed class UpgradeCommandTests : IDisposable
     }
 
     [Fact]
+    public void A_project_a_newer_fabric_wrote_is_refused_instead_of_taken_back_to_this_one()
+    {
+        var newer = Fabric.Core.Generation.Releases.NextMinor(Running);
+        var directory = Path.Combine(root, "newer");
+        Directory.CreateDirectory(directory);
+        var newerFabric = OldFabric.Create(directory, newer, Paths.FixtureCatalog, oldPacks);
+        var written = Path.Combine(directory, "shop");
+        Generate(newerFabric, written);
+        Git.Run(written, "init", "-q");
+        Git.Commit(written, $"generate with fabric {newer}");
+
+        var run = CliRun.Of("upgrade", "--project", written, "--from", newerFabric, "--catalog", Paths.FixtureCatalog, "--packs", newPacks);
+
+        run.ExitCode.ShouldBe(1, run.Output);
+        run.Output.ShouldBeEmpty();
+        run.Error.ShouldContain($"error: fabric.yaml was written by fabric {newer}, newer than this fabric {Running}; install fabric {newer} or later");
+        Git.Run(written, "status", "--porcelain", "--untracked-files=all").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_newer_development_version_is_refused_as_never_published_not_with_advice_to_install_it()
+    {
+        var newer = $"{Fabric.Core.Generation.Releases.NextMinor(Running)}-dev";
+        Write("fabric.yaml", Read("fabric.yaml").Replace($"generator: {OldVersion}", $"generator: {newer}", StringComparison.Ordinal));
+        Git.Commit(project, "a newer development build");
+        var head = Git.Run(project, "rev-parse", "HEAD");
+
+        var run = UpgradeFromOld();
+
+        run.ExitCode.ShouldBe(1);
+        run.Error.ShouldContain($"fabric.yaml was written by fabric {newer}, a development build that is never published");
+        run.Error.ShouldNotContain("install fabric");
+        ShouldBeUntouched(head);
+    }
+
+    [Fact]
     public void A_catalog_hash_the_recorded_version_does_not_write_is_refused()
     {
         var recorded = Read("fabric.yaml").Split('\n').Single(line => line.StartsWith("catalog: ", StringComparison.Ordinal));
