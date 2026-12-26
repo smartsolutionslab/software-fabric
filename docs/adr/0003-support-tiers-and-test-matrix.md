@@ -138,3 +138,28 @@ the tiers are decided there, never by a pull request's selective run.
 `docs/` (`OwnBoardTests`, `ProfileCiTests` and a few others do) after a
 change to documentation alone, is found by the run on `main` after the
 merge, not on the pull request.
+
+## Amendment (2026-12-26, #986)
+
+The limits below replace "At most ten test shards and four profile jobs run
+at a time" in the amendment of 2026-12-10; the rest of it stands.
+
+**The organisation runs at most 20 jobs at once**, GitHub's limit on the
+Free plan, shared by every repository in it. A job past the limit waits, in
+this repository or another. Raising the number of shards therefore trades
+wall time for runners only while runners are free: past 20 jobs, every
+extra job only waits.
+
+**At most twelve test shards and four profile jobs run at a time.** With
+`matrix-generation`, one run takes at most 17 runners. The repository
+variable `CI_TEST_MAX_PARALLEL` sets another number of shards without a
+pull request; unset, it is twelve. A full run's tests add up to about
+320 minutes, so twelve at a time take about 27 minutes plus the slowest
+shard's tail, against 15 to 20 with 30 free runners (both estimates).
+
+**A profile the change does not affect gets no job.** A job that runs no
+step still waits for a runner and takes it. `build` waits for the profile
+jobs and is the one check that says a pull request may merge: GitHub counts
+a skipped check as passed, so `build` fails when an affected profile
+failed, was skipped or did not report, and when the job that lists the
+affected profiles did not pass.

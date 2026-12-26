@@ -137,9 +137,10 @@ jobs:
   # The tests of Fabric.Packs.Tests, in shards that run in parallel (#166). In one job the solution's tests took 45-60
   # min, nearly all of it Fabric.Packs.Tests, whose Docker-backed classes share fixed ports and so run one after
   # another on a runner; on separate runners they do not wait for each other. The plan job says how many shards there
-  # are and which classes each runs; on a full run the last shard runs everything the split does not name. At most ten
-  # run at a time (#987): a run leaves runners to other runs and other repositories. The build job below fails unless
-  # every shard passed and every test method that was owed ran in one of them.
+  # are and which classes each runs; on a full run the last shard runs everything the split does not name. At most
+  # twelve run at a time: the organisation has 20 runners for all its repositories, so a run leaves some to the others.
+  # The repository variable CI_TEST_MAX_PARALLEL sets another number without a pull request (ADR-0003, #986). The build
+  # job below fails unless every shard passed and every test method that was owed ran in one of them.
   # The condition names the two jobs' results itself: without a status check of its own it would also be skipped for a
   # failed profiles job, which the plan job only waits for.
   tests:
@@ -148,7 +149,7 @@ jobs:
     name: test-${{ matrix.shard }}
     strategy:
       fail-fast: false
-      max-parallel: 10
+      max-parallel: ${{ fromJSON(vars.CI_TEST_MAX_PARALLEL || '12') }}
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ubuntu-latest
@@ -189,14 +190,15 @@ jobs:
           path: ${{ runner.temp }}/test-results
           retention-days: 7
 
-  # The required check. It waits for the fast stage and every shard, and is not skipped when one fails or is itself
-  # skipped: a skipped required check would count as passing. Its first step is the verdict (build/ci-verdict.sh,
-  # #987): it fails for a failed plan or fast stage, for a stage that was owed and did not pass, and for a draft, whose
+  # The check to require. It waits for the fast stage, every shard and every profile job, and is not skipped when one
+  # fails or is itself skipped: a skipped required check would count as passing. Its first step is the verdict
+  # (build/ci-verdict.sh, #987): it fails for a failed plan, fast stage or list of profiles, for a stage or an affected
+  # profile that was owed and did not pass, a skipped one included (#986), and for a draft, whose
   # runs leave the shards out (this job is on the same commit as the ready run's, so it may not pass there); it passes,
   # with a notice saying why, when no shard is owed or the same diff already passed. Only then, and unless a result is
   # kept, are the reports checked.
   build:
-    needs: [fast, plan, tests]
+    needs: [fast, plan, tests, profiles, profile]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
@@ -212,7 +214,10 @@ jobs:
           MATRIX: ${{ needs.plan.outputs.matrix }}
           REASON: ${{ needs.plan.outputs.selection != 'everything' && needs.plan.outputs.reason || '' }}
           KEPT_RUN: ${{ needs.plan.outputs.kept-run }}
-        run: build/ci-verdict.sh "$PLAN" "$FAST" "$TESTS" "$HEAVY" "$MATRIX" "$REASON" "$KEPT_RUN" >> "$GITHUB_OUTPUT"
+          PROFILES: ${{ needs.profiles.result }}
+          AFFECTED: ${{ needs.profiles.outputs.affected }}
+          PROFILE: ${{ needs.profile.result }}
+        run: build/ci-verdict.sh "$PLAN" "$FAST" "$TESTS" "$HEAVY" "$MATRIX" "$REASON" "$KEPT_RUN" "$PROFILES" "$AFFECTED" "$PROFILE" >> "$GITHUB_OUTPUT"
       - if: steps.verdict.outputs.check == 'true'
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
@@ -280,13 +285,15 @@ jobs:
   # Leaves the mark of a pull request's run whose every owed job passed (#987): an artifact named after what the run
   # owed, the plan's digest. The plan job of a later run of the same diff finds it among this pull request's
   # successful runs (build/ci-passed.sh) and, owing the same, runs no test shard and no profile job again. Only a pull
-  # request that is not a draft has a digest, and this job runs only after the build job and every profile job
-  # succeeded in a run that ran them, so the artifact always means the owed tests ran and passed. It is believed only
+  # request that is not a draft has a digest, and this job runs only after the build job succeeded, which it does only
+  # when every shard and profile that was owed passed, in a run that ran them, so the artifact always means that. The
+  # condition names the build job's result itself: without a status check of its own it would also be skipped for the
+  # shards or profile jobs of a change that owes none. The mark is believed only
   # with GitHub's record of its run: a successful run of this workflow for this pull request, of a commit with this
   # diff.
   record:
-    needs: [plan, build, profile]
-    if: ${{ needs.plan.outputs.digest != '' && needs.plan.outputs.heavy == 'run' }}
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.plan.outputs.digest != '' && needs.plan.outputs.heavy == 'run' }}
     runs-on: ubuntu-latest
     steps:
       - env:
@@ -323,7 +330,6 @@ jobs:
   profiles:
     runs-on: ubuntu-latest
     outputs:
-      complete: ${{ steps.list.outputs.profiles }}
       affected: ${{ steps.list.outputs.affected }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -344,51 +350,42 @@ jobs:
             build/complete-profiles.sh >> "$GITHUB_OUTPUT"
           fi
 
-  # Each profile generated by the CLI from the real packs, put through its own CI's steps, in parallel. Every profile
-  # gets a job, so every profile-* check reports; one the change does not affect runs none of its steps and passes.
+  # Each profile generated by the CLI from the real packs, put through its own CI's steps, in parallel. Only a
+  # profile the change affects gets a job: one that runs no step would still wait for a runner and take it (#986). The
+  # others have no check; the profiles job names them, and the build job fails unless every affected one passed. With
+  # none affected the job is skipped, since an empty matrix fails a run.
   # They wait for the fast stage, run at most four at a time, and are not run on a draft or for a diff that already
   # passed (#987, the plan job).
   profile:
     needs: [fast, plan, profiles]
-    if: ${{ needs.plan.outputs.heavy == 'run' }}
+    if: ${{ needs.plan.outputs.heavy == 'run' && needs.profiles.outputs.affected != '[]' }}
     name: profile-${{ matrix.profile }}
     strategy:
       fail-fast: false
       max-parallel: 4
       matrix:
-        profile: ${{ fromJSON(needs.profiles.outputs.complete) }}
+        profile: ${{ fromJSON(needs.profiles.outputs.affected) }}
     runs-on: ubuntu-latest
     # Docker is the runner's container runtime. Named, Aspire's orchestrator asks only Docker; otherwise it also runs
     # `podman container ls`, which has hung on the runners and failed AppHosts' dependency check (#827).
     env:
       ASPIRE_CONTAINER_RUNTIME: docker
-      AFFECTED: ${{ contains(fromJSON(needs.profiles.outputs.affected), matrix.profile) }}
     steps:
-      - if: env.AFFECTED != 'true'
-        run: echo "::notice title=profile CI::${{ matrix.profile }} selects no pack this pull request changes; its steps are skipped."
-      - if: env.AFFECTED == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The generator's SDK, which the generated project pins too (see the tests job).
-      - if: env.AFFECTED == 'true'
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - if: env.AFFECTED == 'true'
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.34.9
-      - if: env.AFFECTED == 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
       # The generated project's e2e tests drive Chromium; its own `playwright install` finds it here on a hit.
-      - if: env.AFFECTED == 'true'
-        uses: ./.github/actions/playwright-chromium
+      - uses: ./.github/actions/playwright-chromium
         with:
           version: ${{ env.PLAYWRIGHT_VERSION }}
-      - if: env.AFFECTED == 'true'
-        run: dnx --yes aspire.cli@17.0.1 -- setup --install-path "$HOME/.aspire"
-      - if: env.AFFECTED == 'true'
-        run: dotnet build Fabric.slnx -c Release
-      - if: env.AFFECTED == 'true'
-        run: build/profile-ci.sh "${{ matrix.profile }}"
+      - run: dnx --yes aspire.cli@17.0.1 -- setup --install-path "$HOME/.aspire"
+      - run: dotnet build Fabric.slnx -c Release
+      - run: build/profile-ci.sh "${{ matrix.profile }}"
