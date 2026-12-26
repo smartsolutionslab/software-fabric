@@ -53,6 +53,19 @@ public static class UpgradeSummary
         "focus, without an error, where before it still did. Look for a dialog or row that calls it and is then removed (v-if, v-for); call it " +
         "in the component that stays, the list or the one with the dialog's opener, when the dialog or row says it is done.";
 
+    /// <summary>The result style whose results, from 0.14.0, refuse to be matched when nobody set them (#1054).</summary>
+    public const string UnionResultStyle = "union";
+
+    /// <summary>The release whose union results refuse it.</summary>
+    private const string UnsetResultsRefused = "0.14.0";
+
+    private const string UnsetResultNote =
+        "- that the project's own code and tests match no result nobody set: a default one, an array element or a field never assigned, what an " +
+        "unstubbed substitute or a loose mock answers. Matching it now throws InvalidOperationException, \"The result was never set\", where " +
+        "result is ApiError and IsFailure took it for a success. In src/, look for a result that starts as default and may stay so, such as " +
+        "one a loop over an empty list never assigns: its request answers 500 now; start it with a value. In tests, stub the call with a " +
+        "value or an error (docs/adr/fabric/, the result style's ADR).";
+
     /// <summary>The ef-core pack's rule that fails on a store registered by hand and by AddModuleAdapters (#845).</summary>
     private const string RegisteredOnceRule = "tests/Architecture.Tests/Rules/EveryModuleServiceIsRegisteredOnce.cs";
 
@@ -74,8 +87,9 @@ public static class UpgradeSummary
     /// that use the API for .NET projects Aspire 17 drops (#900), each named with what it uses. <paramref name="reportOnlyRules"/>
     /// are the rules the upgraded project's packs ship report-only at the new version (ADR-0021).
     /// <paramref name="hasIdentities"/> says whether the project's choices write strongly typed identities (ADR-0031).
-    /// <paramref name="hasMartenUnitOfWork"/> says whether they write <see cref="MartenUnitOfWork"/>, and
-    /// <paramref name="hasVueFocusAfter"/> whether they write <see cref="VueFocusAfterTest"/>.
+    /// <paramref name="hasMartenUnitOfWork"/> says whether they write <see cref="MartenUnitOfWork"/>,
+    /// <paramref name="hasVueFocusAfter"/> whether they write <see cref="VueFocusAfterTest"/>,
+    /// and <paramref name="hasUnionResults"/> whether the project's results are unions (<see cref="UnionResultStyle"/>).
     /// </summary>
     public static string Write(
         string name,
@@ -89,7 +103,8 @@ public static class UpgradeSummary
         IReadOnlyList<ReportOnlyRule> reportOnlyRules,
         bool hasIdentities = false,
         bool hasMartenUnitOfWork = false,
-        bool hasVueFocusAfter = false)
+        bool hasVueFocusAfter = false,
+        bool hasUnionResults = false)
     {
         ArgumentNullException.ThrowIfNull(outcome);
         ArgumentNullException.ThrowIfNull(skippedProbeTests);
@@ -109,7 +124,8 @@ public static class UpgradeSummary
                 .. LegacyAspireNotes(legacyAspireCode),
                 .. hasIdentities && Releases.IsBefore(oldVersion, IdentifierNames) ? IdentityNotes(outcome) : [],
                 .. hasMartenUnitOfWork && Releases.IsBefore(oldVersion, MixedCommitsRefused) ? (string[])[MixedCommitNote] : [],
-                .. hasVueFocusAfter && Releases.IsBefore(oldVersion, FocusAfterNeedsItsComponent) ? (string[])[FocusAfterNote] : []]);
+                .. hasVueFocusAfter && Releases.IsBefore(oldVersion, FocusAfterNeedsItsComponent) ? (string[])[FocusAfterNote] : [],
+                .. hasUnionResults && Releases.IsBefore(oldVersion, UnsetResultsRefused) ? (string[])[UnsetResultNote] : []]);
         return WithReportOnlyRules(summary, reportOnlyRules);
     }
 

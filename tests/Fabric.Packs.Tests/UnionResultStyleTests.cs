@@ -92,7 +92,9 @@ public sealed partial class UnionResultStyleTests
         }
         """;
 
-    private const string InvoiceTests = """
+    private const string InvoiceTests = """"
+        using System.Text.Json;
+        using System.Text.Json.Schema;
         using Microsoft.AspNetCore.Http;
         using Microsoft.AspNetCore.Http.HttpResults;
         using Shop.Modules.Billing.Application;
@@ -176,6 +178,20 @@ public sealed partial class UnionResultStyleTests
                 locationsAsked.ShouldBe(0);
             }
 
+            /// <summary>A union is written as its case: the members its patterns ask are no part of it (#1054).</summary>
+            [Fact]
+            public void A_result_a_type_exposes_is_serialized_and_described_as_its_case()
+            {
+                Result<string> number = "INV-1";
+                Result<string> missing = new InvoiceNotFound(Invoice);
+
+                JsonSerializer.Serialize(new { number }).ShouldBe("""{"number":"INV-1"}""");
+                JsonSerializer.Serialize(new { missing }).ShouldContain("billing.invoice-not-found");
+                var schema = JsonSerializerOptions.Default.GetJsonSchemaAsNode(typeof(Result<string>)).ToJsonString();
+                schema.ShouldContain("anyOf");
+                schema.ShouldNotContain("HasValue");
+            }
+
             [Fact]
             public void An_error_is_a_problem_answer_with_its_status_and_code()
             {
@@ -186,7 +202,7 @@ public sealed partial class UnionResultStyleTests
                 problem.ProblemDetails.Extensions["code"].ShouldBe("billing.invoice-not-found");
             }
         }
-        """;
+        """";
 
     [Theory]
     [InlineData("saas-standard-react")]
@@ -219,7 +235,7 @@ public sealed partial class UnionResultStyleTests
             new Dictionary<string, string>(),
             "test", "--project", "tests/Modules/Billing.Tests/Billing.Tests.csproj", "-c", "Release", "--no-build", "--no-ansi", "--filter-class", "Shop.Modules.Billing.Tests.InvoiceResultTests");
         exitCode.ShouldBe(0, output);
-        output.ShouldContain("total: 9");
+        output.ShouldContain("total: 10");
     }
 
     [Fact]

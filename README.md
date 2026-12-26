@@ -178,10 +178,11 @@ not implement the other's interface. A `Result<IReadOnlyList<Line>, DomainError>
 keeps its `IsFailure`, since a subclass of `DomainError` might implement the
 interface. One case answers differently after the rewrite: a `default` result,
 which nothing made with a value or an error, holds neither. Its `IsFailure` was
-true, and `r is DomainError` is false for it: a guard that returned goes on
-after the rewrite, for a `Result<T, ApiError>` too. The codemod cannot see such a
-result, so look for `default` and for arrays and fields of results never
-assigned before you run it.
+true and reading its `Error` threw; `r is DomainError` throws for it, so a guard
+that returned without reading the error throws after the rewrite, for a
+`Result<T, ApiError>` too. The codemod cannot see such a result: look for
+`default`, for arrays and fields of results never assigned, and for substitutes
+no test told what to answer.
 
 `Success(x)` or `Failure(e)` as a choice of a `?:` or `switch` stays where no
 type is stated for the whole: in `var n = b ? Success(1) : (byte)2` the call
