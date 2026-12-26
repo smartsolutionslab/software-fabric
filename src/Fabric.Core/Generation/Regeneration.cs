@@ -10,7 +10,7 @@ namespace Fabric.Core.Generation;
 /// Only flags every released fabric understands, so an old generator can run it too, except <c>--namespace</c>, which
 /// only a project that records a root namespace needs, and <c>remove-sample</c>, which only one that records a removed
 /// sample does (ADR-0029): the fabric that recorded it understands it. A module a pack brings is
-/// written by <c>new</c> and must be skipped when it is already there.
+/// written by <c>new</c> and must not be added when it is already there, only changed to the choices it records (C4).
 /// </summary>
 public sealed record Regeneration(string Name, string? Profile, IReadOnlyList<string> Overrides, IReadOnlyList<RegeneratedModule> Modules)
 {

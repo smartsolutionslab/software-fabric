@@ -25,4 +25,19 @@ public sealed record Dimension(
     /// transitions and no other, a module's (ADR-0016 C4) as well as the project's (C5, O6).
     /// </summary>
     public bool HasTransitions => Options.Values.Any(option => option.ChangeableFrom.Count > 0);
+
+    /// <summary>
+    /// Whether the transitions <c>changeable-from</c> lists lead from one option to another, one after another where the
+    /// catalog lists them so: what <c>fabric change</c> could have made of the first (ADR-0016 C4).
+    /// </summary>
+    public bool Leads(string from, string to)
+    {
+        HashSet<string> reached = new(StringComparer.Ordinal) { from };
+        while (Options.FirstOrDefault(option => !reached.Contains(option.Key) && option.Value.ChangeableFrom.Any(reached.Contains)) is { Key: { } next })
+        {
+            reached.Add(next);
+        }
+
+        return reached.Contains(to);
+    }
 }

@@ -20,6 +20,9 @@
 - Test a tool's access with `AgentCaller` (`tests/Fakes`): `using var caller = AgentCaller.SignedIn("visitor", AgentCaller.Sending<FindInvoice>());`.
 {{~ end ~}}
 - Give a tool only to a use case a model may call with arguments of its own choosing. Its handler validates them as it would a request body.
+{{~ if project["backend.auth"] != "none" ~}}
+- Never make a tool of a request that holds an identifier made from the caller (`request.ToListMyInvoices(caller)`): the model fills every argument, so it would choose whose data is read.
+{{~ end ~}}
 {{~ if strict ~}}
 - A request's value object is its backing value to the model: the schema shows a `string` or a `uuid`, and a value the type's `From` refuses is told to the model before dispatch. Never give a tool a primitive twin of a query.
 {{~ end ~}}

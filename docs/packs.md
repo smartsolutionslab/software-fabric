@@ -284,6 +284,14 @@ modules:
   `PackModuleTests.Multi_select_pins_that_list_the_same_options_in_another_order_agree`).
 - `fabric add-module` refuses a name a selected pack brings
   (`PackModuleTests.Add_module_refuses_a_name_a_pack_brings`).
+- The pins are where the module starts. `fabric change --module` changes them
+  along the transitions the catalog lists (ADR-0016 C4), so the pack's files
+  for its module must be right in every style those lead to, strict DDD depth
+  included
+  (`AgUiTests.The_modules_packs_bring_changed_to_strict_ddd_build_and_their_tests_and_every_rule_pass`).
+  Changing a pin refuses every project that records a choice the new one does
+  not lead to
+  (`RegenerateTests.A_module_a_pack_now_brings_with_other_choices_than_recorded_is_refused_not_silently_changed`).
 - A module-scoped pack may not bring a module: the modules decide which
   module-scoped packs are selected, so such a pack would decide its own
   selection. The loader rejects it

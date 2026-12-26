@@ -1,3 +1,4 @@
+{{~ strict = object.has_key(module.values, "module.ddd-depth") && module.values["module.ddd-depth"] == "strict" ~}}
 {{~ union = project["backend.result-style"] == "union" ~}}
 {{~ wolverine = project["backend.mediator"] == "wolverine" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
@@ -65,7 +66,7 @@ public class TalkToTheAssistantTests
         await using var scope = services.CreateAsyncScope();
 
         var result = await scope.ServiceProvider.GetRequiredService<IDispatcher>().QueryAsync(
-            new CountWords(" "),
+            new CountWords({{ if strict }}CountedText.From(" "){{ else }}" "{{ end }}),
             {{ test_cancellation_token }});
 
 {{~ if union ~}}
