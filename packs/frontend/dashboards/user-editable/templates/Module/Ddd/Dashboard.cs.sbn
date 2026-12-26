@@ -267,8 +267,13 @@ end ~}}
   ret "if (name is null) return " + fail(type, strict ? "DashboardErrors.InvalidName()" : "DashboardErrors.InvalidName(MaximumNameLength)") + ";"
 end ~}}
 {{~ # Under strict an error holds the widget's key as a value object, and the rule it breaks rather than its words. ~}}
+{{~ # Two arguments on one line where it fits in 120 characters, one per line where it does not. ~}}
 {{~ func misplaced(reason)
-  ret "return " + fail("Unit", "DashboardErrors.MisplacedWidget(KeyOf(widget), WidgetMisplacement." + reason + ")") + ";"
+  line = "return " + fail("Unit", "DashboardErrors.MisplacedWidget(KeyOf(widget), WidgetMisplacement." + reason + ")") + ";"
+  if string.size(line) <= 104
+    ret line
+  end
+  ret "return " + fail("Unit", "DashboardErrors.MisplacedWidget(\n                    KeyOf(widget),\n                    WidgetMisplacement." + reason + ")") + ";"
 end ~}}
 {{~ # A guard on one line where it fits in 120 characters, in a block where it does not. ~}}
 {{~ func guard(condition, statement)
@@ -391,7 +396,7 @@ public sealed class Dashboard : AggregateRoot<DashboardIdentifier>
             if (widget is null || string.IsNullOrWhiteSpace(widget.Key) || widget.Key.Length > MaximumKeyLength || !keys.Add(widget.Key))
             {
 {{~ if strict ~}}
-                {{ misplaced "Key" }}
+{{ "                " + (misplaced "Key") }}
             }
 
 {{ guard "!Visuals.Contains(widget.Visual, StringComparer.Ordinal)" (misplaced "Visual") }}

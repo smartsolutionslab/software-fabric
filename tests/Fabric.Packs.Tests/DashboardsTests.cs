@@ -650,6 +650,30 @@ public sealed class DashboardsTests
         architectureOutput.ShouldContain("failed: 0");
     }
 
+    /// <summary>The longest way to write a result, <c>Result&lt;DashboardIdentifier, ApiError&gt;.Failure(...)</c>, keeps the style rules.</summary>
+    [Fact]
+    public void With_minimal_results_a_strict_event_sourced_dashboards_module_passes_every_rule_and_its_tests()
+    {
+        using var project = new GeneratedProject(
+            "industrial-event-driven-mfe",
+            Dashboards,
+            "module.ddd-depth=strict",
+            "module.event-store=marten",
+            "backend.result-style=minimal",
+            "backend.absence=nullable",
+            "backend.guards=bcl");
+        project.Build();
+
+        var (moduleExitCode, moduleOutput) = project.Test("tests/Modules/Dashboards.Tests/Dashboards.Tests.csproj");
+        moduleExitCode.ShouldBe(0, moduleOutput);
+        moduleOutput.ShouldContain("failed: 0");
+
+        var (architectureExitCode, architectureOutput) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
+        architectureExitCode.ShouldBe(0, architectureOutput);
+        architectureOutput.ShouldContain("failed: 0");
+        architectureOutput.ShouldContain("skipped: 0", customMessage: architectureOutput);
+    }
+
     [Fact]
     public void A_widget_whose_query_has_no_handler_fails_the_architecture_tests_naming_it()
     {
