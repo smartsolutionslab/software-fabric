@@ -12,6 +12,8 @@ public sealed class EveryServiceHostRunsExactlyOneModule : IArchitectureRule
 
     public string Description => "Every service host runs exactly one module: its scan finds one IModule.";
 
+    public RuleScope Scope(ArchitectureModel model) => ServiceHostEntryPoints.Scope;
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

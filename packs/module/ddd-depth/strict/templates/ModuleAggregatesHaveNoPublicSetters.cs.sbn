@@ -13,6 +13,8 @@ public abstract class ModuleAggregatesHaveNoPublicSetters(
 {
     public string Description => $"No aggregate root of the {module} module exposes a public setter.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModule(model, module);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

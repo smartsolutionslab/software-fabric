@@ -10,6 +10,8 @@ public sealed class McpClientsAreCreatedOnlyByTheBuildingBlocks : IArchitectureR
 
     public string Description => "No module references the MCP SDK: MCP clients are created only by AddMcpClients, from the servers the AppHost declares.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

@@ -9,6 +9,8 @@ public sealed class DomainErrorsCarryNoHttp : IArchitectureRule
 
     public string Description => "A module's Domain project knows no HTTP: no type there is or returns an ApiError.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model, "Domain");
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
