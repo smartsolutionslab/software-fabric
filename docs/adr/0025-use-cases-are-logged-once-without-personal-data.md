@@ -133,12 +133,14 @@ Wolverine's entry for a consumer's failed message, which names the event's type 
   assembly, and a freshly generated project has no module to put a probe in; its existing ci-step gate keeps delivery
   covered, and the generator's own tests cover the entry (`UseCaseLoggingTests`).
 
-### Remaining: the placeholder rule
+### The placeholder rule (owner decision 2)
 
-Owner decision 2 refuses a `[LoggerMessage]` placeholder that names personal data (`{Email}`, `{Name}`, `{Address}`,
-`{Ip}`, `{UserName}`, `{Phone}`, `{FirstName}`, `{LastName}`, `{Password}`, `{Token}`; case-insensitive; whole names
-only). Existing projects may not meet it, so it ships report-only for one minor release through ADR-0021, in a pull
-request of its own; #923 stays open until it lands.
+The base's architecture rule `LogPlaceholdersNameNoPersonalData` fails a `[LoggerMessage]` under `src/` with a
+placeholder that names personal data or a credential: `{Email}`, `{Name}`, `{Address}`, `{Ip}`, `{UserName}`, `{Phone}`,
+`{FirstName}`, `{LastName}`, `{Password}`, `{Token}`; case-insensitive; whole names only, so `{QueueName}` stays allowed.
+It does so whether or not the parameter carries `[PersonalData]`. Code a tool writes is exempt, and a message held in a
+constant is not read. Existing projects may not meet the rule, so it is report-only until 0.15.0 (ADR-0021); what fabric
+generates meets it from the start.
 
 ## Consequences
 
