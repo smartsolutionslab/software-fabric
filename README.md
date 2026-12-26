@@ -94,6 +94,10 @@ add a bare `.RequireAuthorization()` to `/tenants` in `src/Host/Program.cs`. A
 project whose default policy is ASP.NET Core's own, a signed-in user, is not
 affected.
 
+From 0.14.0 the architecture rule `LogPlaceholdersNameNoPersonalData` lists each
+`[LoggerMessage]` placeholder under `src/` named after personal data or a
+credential, such as `{Email}` or `{Token}`; 0.15.0 fails on them.
+
 `fabric change --set frontend.color-scheme=orange` changes a choice the
 catalog marks `changeable` (ADR-0016 C1 to C3) in a project this fabric and
 catalog wrote, in the same kind of merge: the project written from its
