@@ -11,6 +11,9 @@ import {
 {{~ else ~}}
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 {{~ end ~}}
+{{~ if unauthorized != "" ~}}
+import { httpStatus } from './httpStatus';
+{{~ end ~}}
 {{ slots["web.api-imports"] }}
 
 /** Sets what every request carries. */
@@ -39,11 +42,11 @@ function renewedSince(sent: Headers | undefined) {
 export function withReauthorization(send: BaseQuery): BaseQuery {
   return async (args, api, extraOptions) => {
     let result = await send(args, api, extraOptions);
-    const refused = result.error?.status === 401;
+    const refused = httpStatus(result.error) === 401;
     if (refused && (renewedSince(result.meta?.request.headers) || (await {{ unauthorized }}.renew()))) {
       result = await send(args, api, extraOptions);
     }
-    if (result.error?.status === 401) {
+    if (httpStatus(result.error) === 401) {
       {{ unauthorized }}.signIn();
     }
     return result;

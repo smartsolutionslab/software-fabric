@@ -6,10 +6,15 @@ files:
   - { template: templates/BuildingBlocks/IAgentConversationOfSelf.cs.sbn, target: "src/BuildingBlocks/Agents/IAgentConversation{TSelf}.cs" }
   - { template: templates/BuildingBlocks/AgentConversation.cs.sbn, target: src/BuildingBlocks/Agents/AgentConversation.cs }
   - { template: templates/BuildingBlocks/AgentConversationRegistration.cs.sbn, target: src/BuildingBlocks/Agents/Wiring/AgentConversationRegistration.cs }
+  - { template: templates/BuildingBlocks/AgentRunTooLarge.cs.sbn, target: src/BuildingBlocks/Agents/AgentRunTooLarge.cs }
+  - { template: templates/BuildingBlocks/AgentRunContentUnsupported.cs.sbn, target: src/BuildingBlocks/Agents/AgentRunContentUnsupported.cs }
   - { template: templates/Host/AgentUiRegistration.cs.sbn, target: src/Host/Wiring/AgentUiRegistration.cs }
   - { template: templates/Host/AgentUiEndpoints.cs.sbn, target: src/Host/Wiring/AgentUiEndpoints.cs }
   - { template: templates/Host/AgentConversations.cs.sbn, target: src/Host/Agents/AgentConversations.cs }
   - { template: templates/Host/AgentRuns.cs.sbn, target: src/Host/Agents/AgentRuns.cs }
+  - { template: templates/Host/AgentRunLimits.cs.sbn, target: src/Host/Agents/AgentRunLimits.cs }
+  - { template: templates/Host/AgentRunBodyRefusal.cs.sbn, target: src/Host/Agents/AgentRunBodyRefusal.cs }
+  - { template: templates/Host/AgentRunBodies.cs.sbn, target: src/Host/Wiring/AgentRunBodies.cs }
   - { template: templates/Host/AgentEvents.cs.sbn, target: src/Host/Agents/AgentEvents.cs }
   - { template: templates/Host/StandInChatClient.cs.sbn, target: src/Host/Agents/StandInChatClient.cs }
   # With services the owning service speaks AG-UI under its module, and the edge forwards POST /agents/{name} to it by a
@@ -33,10 +38,19 @@ files:
   - { template: templates/tests/TalkToTheAssistantTests.cs.sbn, target: "tests/Modules/{{ module.namespace }}.Tests/Queries/TalkToTheAssistantTests.cs", per-module: true, when: 'module.name == "assistant"' }
   - { template: templates/tests/AgentUiGoesThroughAQuery.cs.sbn, target: tests/Architecture.Tests/Rules/AgentUiGoesThroughAQuery.cs }
   - { template: templates/tests/AgentUiTests.cs.sbn, target: tests/Integration.Tests/AgentUiTests.cs }
+  # The endpoint on a Kestrel of its own: what a run may hold, and how much of it is read (#950).
+  - { template: templates/tests/runs/AgentRuns.Tests.csproj.sbn, target: tests/AgentRuns.Tests/AgentRuns.Tests.csproj }
+  - { template: templates/tests/runs/AgentHost.cs.sbn, target: tests/AgentRuns.Tests/AgentHost.cs }
+  - { template: templates/tests/runs/AnsweringDispatcher.cs.sbn, target: tests/AgentRuns.Tests/AnsweringDispatcher.cs }
+  - { template: templates/tests/runs/SampleConversation.cs.sbn, target: tests/AgentRuns.Tests/SampleConversation.cs }
+  - { template: templates/tests/runs/SignedInByHeader.cs.sbn, target: tests/AgentRuns.Tests/SignedInByHeader.cs, when: 'project["backend.auth"] != "none"' }
+  - { template: templates/tests/runs/AgentRunTests.cs.sbn, target: tests/AgentRuns.Tests/AgentRunTests.cs }
+  - { template: templates/tests/runs/AgentRunLimitsTests.cs.sbn, target: tests/AgentRuns.Tests/AgentRunLimitsTests.cs }
   # The panel, for a React or Vue single-page app; elsewhere a test that fails saying it is not built yet (ADR-0006).
   # connectAgent is the same for both; useAgent is a hook or a composable, branched in its template.
   - { template: templates/web/connectAgent.ts.sbn, target: web/app/src/agents/connectAgent.ts, when: '(project["frontend.framework"] == "react" || project["frontend.framework"] == "vue") && project["frontend.architecture"] == "spa"' }
   - { template: templates/web/useAgent.ts.sbn, target: web/app/src/agents/useAgent.ts, when: '(project["frontend.framework"] == "react" || project["frontend.framework"] == "vue") && project["frontend.architecture"] == "spa"' }
+  - { template: templates/web/runFailure.ts.sbn, target: web/app/src/agents/runFailure.ts, when: '(project["frontend.framework"] == "react" || project["frontend.framework"] == "vue") && project["frontend.architecture"] == "spa"' }
   - { template: templates/web/AgentPanel.tsx.sbn, target: web/app/src/agents/AgentPanel.tsx, when: 'project["frontend.framework"] == "react" && project["frontend.architecture"] == "spa"' }
   - { template: templates/web/AgentPanel.test.tsx.sbn, target: web/app/src/agents/AgentPanel.test.tsx, when: 'project["frontend.framework"] == "react" && project["frontend.architecture"] == "spa"' }
   - { template: templates/web/AgentPanel.vue.sbn, target: web/app/src/agents/AgentPanel.vue, when: 'project["frontend.framework"] == "vue" && project["frontend.architecture"] == "spa"' }
@@ -48,6 +62,7 @@ files:
   # Vue's component test; with micro-frontends, a test that fails saying the panel is not built there yet.
   - { template: templates/web/AgentPanel.test.ts.sbn, target: web/app/src/agents/AgentPanel.test.ts, when: 'project["frontend.framework"] != "react" || project["frontend.architecture"] != "spa"' }
 slots:
+  - { slot: solution.projects, template: templates/solution-project.sbn }
   - { slot: dotnet.package-versions, template: templates/package-versions.sbn }
   - { slot: host.packages, template: templates/host-packages.sbn }
   # After the provider's chat client, which the stand-in model replaces in tests.
@@ -80,9 +95,10 @@ adr: docs/adr.md
 gates:
   - { kind: architecture-test, describes: "Only the host speaks AG-UI, and it runs no agent: a module or the BuildingBlocks referencing the AG-UI SDK (AGUI.*), the host (with services, any service host, or the edge) referencing Agent Framework (Microsoft.Agents.AI*), anything referencing Agent Framework's AG-UI hosting, or with services an edge that registers the modules' agents fails the build naming the assembly.", file: templates/tests/AgentUiGoesThroughAQuery.cs.sbn }
   - { kind: end-to-end-test, describes: "Through Aspire (with services, through the edge to the assistant's service), POST /agents/assistant streams the assistant's answer in more than one TEXT_MESSAGE_CONTENT event after a count_words tool call whose query ran through the dispatcher, and a second turn calls the tool again for its own message and streams its answer in more than one chunk too; an anonymous caller is refused unless backend.auth is none; an unknown agent is not found.", file: templates/tests/AgentUiTests.cs.sbn }
+  - { kind: unit-test, describes: "On a Kestrel of its own, POST /agents/{name} refuses a body over the limit, declared or chunked, without waiting for the rest, a conversation of more than 100 messages, as they arrived or as the agent gets them, 200 contents or 32,000 characters (413, agents.run-too-large), any content but text, tool calls, their results and approvals that name their call (400, agents.unsupported-content) and a conversation that cannot be read (400, agents.invalid-input); none of them reaches the dispatcher, and the longest conversation fits the body that is read (tests/AgentRuns.Tests).", file: templates/tests/runs/AgentRunTests.cs.sbn }
   - { kind: unit-test, describes: "The assistant's query, run through the dispatcher with a stand-in model that asks for a tool call, streams the call, its result and the answer built from it (tests/Modules/Assistant.Tests).", file: templates/tests/TalkToTheAssistantTests.cs.sbn }
   - { kind: lint-rule, describes: "Importing CopilotKit (@copilotkit/*) in the web app fails lint: the panel talks to the agents on @ag-ui/client.", file: templates/web-restricted.sbn }
   - { kind: lint-rule, describes: "Outside src/api/baseApi.ts, src/agents/connectAgent.ts, with frontend.realtime sse the realtime stream's src/realtime/connection.ts, and tests, the web app's lint bans the names a call to the host is made with: fetch, XMLHttpRequest, Headers or EventSource, bare or as a member of window, globalThis or self, and HttpAgent, imported or as a member of anything; with Vue, in a component's template too. It bans names, not call shapes, and no rule looks at the Authorization header.", file: templates/web-lint-config.sbn }
-  - { kind: unit-test, describes: "The agent panel shows the user's messages, each tool call with its result and the answer while it streams, sends the whole conversation with the signed-in user's token to /api/agents/{name}, shows a refused run and a streamed RUN_ERROR as an alert, starts a new conversation for another agent, and passes axe where the project has the accessibility tests (src/agents/AgentPanel.test.tsx).", file: templates/web/AgentPanel.test.tsx.sbn }
-  - { kind: unit-test, describes: "With Vue, the same: the agent panel shows the user's messages, each tool call with its result and the answer while it streams, sends the whole conversation with the signed-in user's token to /api/agents/{name}, shows a refused run and a streamed RUN_ERROR as an alert, starts a new conversation for another agent, and passes axe where the project has the accessibility tests (src/agents/AgentPanel.test.ts).", file: templates/web/AgentPanel.test.ts.sbn }
+  - { kind: unit-test, describes: "The agent panel shows the user's messages, each tool call with its result and the answer while it streams, sends the whole conversation with the signed-in user's token to /api/agents/{name}, shows a refused run and a streamed RUN_ERROR as an alert, never an answer's raw body, puts a refused message back in the field and out of the conversation so the next one is answered, starts a new conversation on New conversation or for another agent, and passes axe where the project has the accessibility tests (src/agents/AgentPanel.test.tsx).", file: templates/web/AgentPanel.test.tsx.sbn }
+  - { kind: unit-test, describes: "With Vue, the same: the agent panel shows the user's messages, each tool call with its result and the answer while it streams, sends the whole conversation with the signed-in user's token to /api/agents/{name}, shows a refused run and a streamed RUN_ERROR as an alert, never an answer's raw body, puts a refused message back in the field and out of the conversation so the next one is answered, starts a new conversation on New conversation or for another agent, and passes axe where the project has the accessibility tests (src/agents/AgentPanel.test.ts).", file: templates/web/AgentPanel.test.ts.sbn }
   - { kind: end-to-end-test, describes: "Against the AppHost with the stand-in model, a browser sends two messages from the assistant's page; each answer streams in more than one TEXT_MESSAGE_CONTENT event after a count_words call whose result the panel shows (e2e/agent-panel.spec.ts).", file: templates/web/agent-panel.spec.ts.sbn }

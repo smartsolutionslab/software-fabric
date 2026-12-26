@@ -5,6 +5,8 @@ public abstract class ModuleEventSourcedDomainIsPure(string module) : IArchitect
 {
     public string Description => $"The {module} module is event-sourced: its Domain project references nothing but the BCL, Kernel and BuildingBlocks.EventSourcing.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModule(model, module, "Domain");
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

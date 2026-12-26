@@ -20,6 +20,8 @@ public sealed class GuardBanReachesEveryProject : IArchitectureRule
 
     public string Description => $"Every project but the {Exempt} reads {BanList}, so the BCL guards do not compile there (RS0030).";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.Of("the project files", Projects(Repository.Root));
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

@@ -39,6 +39,7 @@ files:
   - { template: templates/BuildingBlocks/BuildingBlocks.csproj.sbn, target: src/BuildingBlocks/BuildingBlocks.csproj }
   - { template: templates/BuildingBlocks/IModule.cs.sbn, target: src/BuildingBlocks/Modules/IModule.cs }
   - { template: templates/BuildingBlocks/ModuleDiscovery.cs.sbn, target: src/BuildingBlocks/Modules/ModuleDiscovery.cs }
+  - { template: templates/BuildingBlocks/MappedByModule.cs.sbn, target: src/BuildingBlocks/Modules/MappedByModule.cs }
   - { template: templates/BuildingBlocks/ModuleEndpoints.cs.sbn, target: src/BuildingBlocks/Modules/ModuleEndpoints.cs }
   - { template: templates/BuildingBlocks/ModuleAssemblies.cs.sbn, target: src/BuildingBlocks/Modules/ModuleAssemblies.cs }
   # Limits and durations from configuration, checked when the host starts (#928).
@@ -97,6 +98,8 @@ files:
   - { template: templates/tests/Architecture.Tests.csproj.sbn, target: tests/Architecture.Tests/Architecture.Tests.csproj }
   - { template: templates/tests/IArchitectureRule.cs.sbn, target: tests/Architecture.Tests/IArchitectureRule.cs }
   - { template: templates/tests/ArchitectureModel.cs.sbn, target: tests/Architecture.Tests/ArchitectureModel.cs }
+  - { template: templates/tests/RuleScope.cs.sbn, target: tests/Architecture.Tests/RuleScope.cs }
+  - { template: templates/tests/EveryRuleLooksAtSomething.cs.sbn, target: tests/Architecture.Tests/Rules/EveryRuleLooksAtSomething.cs }
   - { template: templates/tests/ReportOnlyRules.cs.sbn, target: tests/Architecture.Tests/ReportOnlyRules.cs }
   - { template: templates/tests/IModuleReportOnlyRules.cs.sbn, target: tests/Architecture.Tests/IModuleReportOnlyRules.cs }
   - { template: templates/tests/ModuleReportOnlyRules.cs.sbn, target: "tests/Architecture.Tests/ModuleReportOnlyRules/{{ module.namespace }}ReportOnlyRules.cs", per-module: true, when: '(module.report_only_rules | array.size) > 0' }
@@ -232,6 +235,7 @@ agents:
   agents-md: docs/agents.md
 adr: docs/adr.md
 gates:
+  - { kind: architecture-test, describes: "Every architecture rule declares what it searches (IArchitectureRule.Scope), and finds something there unless it says why it may not; each project under a module's folder has to be loaded, each layer a rule finds by its name has to be there under it, and each module that declares endpoints has to have one mapped. A rule of the project's own that declares no scope is reported too.", file: templates/tests/EveryRuleLooksAtSomething.cs.sbn, enforced-from: 0.15.0 }
   - { kind: architecture-test, describes: "No endpoint (a class implementing IEndpoint, or any type of an Api project's Endpoints folder) and no consumer (a class named *Consumer or in a Consumers folder) calls a value object's factory: a static From that returns its own type or a static TryFrom that hands it out, of one of the project's types, an error's From excepted. *Mappings classes are where it is called. It reads each type's compiled code, nested lambdas and state machines included.", file: templates/tests/EndpointsAndConsumersMakeNoValueObjects.cs.sbn, enforced-from: 0.13.0 }
   - { kind: architecture-test, describes: "Every module's Api assembly has exactly one IModule (ADR-0005).", file: templates/tests/EveryModuleHasOneIModule.cs.sbn }
   - { kind: architecture-test, describes: "With an identity provider (backend.auth not none): a module's caller, <Module>Caller, is only ever a bare parameter, which binds it from the token. A finding is a field or property of any type of a module, a base type, or a parameter whose type holds one inside it (an array, a collection, a generic type, at any depth), and a caller parameter with [AsParameters] or a [From...] attribute, in an endpoint's lambda too; a client could fill each. A type of that name that does not bind itself from the request (BindAsync) is not looked at. Report-only until 0.15.0 (ADR-0021).", file: templates/tests/OnlyTheTokenNamesTheCaller.cs.sbn, enforced-from: 0.15.0 }

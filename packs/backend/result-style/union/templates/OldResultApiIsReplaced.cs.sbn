@@ -24,6 +24,8 @@ public sealed class OldResultApiIsReplaced : IArchitectureRule
 
     public string Description => "No module uses the old typed-outcomes API, which fabric 0.14.0 removes: return a value or an error as it is, and match a result's cases.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

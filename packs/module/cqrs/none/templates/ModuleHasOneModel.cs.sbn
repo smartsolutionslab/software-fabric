@@ -4,6 +4,8 @@ public abstract class ModuleHasOneModel(string module) : IArchitectureRule
 {
     public string Description => $"The {module} module has no CQRS: no separate read models or projections; it reads the entities it writes.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModule(model, module);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

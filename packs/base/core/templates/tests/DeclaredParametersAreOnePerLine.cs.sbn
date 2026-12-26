@@ -16,6 +16,11 @@ public sealed class DeclaredParametersAreOnePerLine : IArchitectureRule
 {
     public string Description => "A declaration with two or more parameters puts each parameter on a line of its own.";
 
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.Of(
+            "the C# sources under src and tests",
+            Sources.All.Where(tree => !GeneratedCode.Holds(tree.FilePath)));
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

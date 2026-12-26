@@ -529,6 +529,36 @@ gates:
 - What `fabric new` and `add-module` write meets the rule, as any rule's
   code does: a project's findings are its own code's.
 
+## What an architecture rule searches
+
+Every rule template declares `public RuleScope Scope(ArchitectureModel model)`
+(`RuleScopesTests.Every_rule_a_pack_writes_declares_its_scope`): the module
+assemblies (`RuleScope.OfModules(model)`, or one project of each,
+`RuleScope.OfModules(model, "Domain")`), one module's (`OfModule`), sources,
+files or endpoints (`RuleScope.Of("the sources under src", …)`), or
+`RuleScope.MayBeEmpty("why")`. The generated rule `EveryRuleLooksAtSomething`
+names a rule whose scope is empty, undeclared or throws, and a project under
+src/Modules the tests do not load
+(`RuleScopesTests.A_rule_that_looks_at_nothing_is_named_and_fails_from_the_release_after_this_one`).
+A layer named in the scope has to exist in every module, and
+`MappedHosts.EndpointsOf` wants an endpoint of every module that declares one,
+in Development or in Production
+(`RuleScopesTests.An_unmapped_module_a_renamed_layer_and_a_moved_modules_folder_are_named`);
+an endpoint is the module's whose route group it is in, whatever its handler is
+(`RuleScopesTests.An_endpoint_whose_handler_is_not_a_method_of_the_module_is_the_modules_and_is_checked`);
+with services, every module has to have its host
+(`RuleScopesTests.A_service_host_that_moved_is_named`).
+
+- The scope is what the rule searches, not what it looks for there: a rule
+  about aggregates searches the Domain assemblies, and a project without an
+  aggregate is no finding.
+- A rule that finds an assembly by its suffix names that layer in its scope: a
+  scope wider than the rule's own filter hides the rename that empties it.
+  Two scopes are joined with `And`, which reports the problems of both; parts a rule misses are named with
+  `RuleScope.Without`.
+- What fabric writes has no empty scope, with modules and without
+  (`RuleScopesTests.Every_rule_of_a_generated_project_looks_at_something`).
+
 ## A rule for the modules that chose an option
 
 An architecture rule of a module option checks only the modules that chose
@@ -562,7 +592,10 @@ gates:
 
 ## Adding a module later
 
-`fabric add-module` only creates files, and inserts the paths and schemas
+`fabric add-module` works in a project this fabric version wrote and refuses
+any other, naming both versions (ADR-0005, amended for #1059): a pack's
+per-module files may rely on the project-wide files of the same version. It
+only creates files, and inserts the paths and schemas
 the new module adds into the frontend's copy of the OpenAPI document,
 `web/app/openapi.json` (ADR-0005, amended for #609): a pack whose
 `web.openapi-paths` or `web.openapi-schemas` contribution loops over
@@ -572,8 +605,8 @@ whose pack the project does not use yet, another style or event store,
 add-module merges instead (ADR-0005, amended for #848): it writes the whole
 project with the module and merges it three-way into the project, against
 what the project's `fabric.yaml` writes, as `fabric change` does; that needs
-a git repository with a clean working tree, and a project this fabric and
-catalog wrote
+a git repository with a clean working tree, and a project this fabric's
+catalog wrote too
 (`AddModuleTests.An_option_new_to_the_project_gives_the_whole_project_with_the_module_to_merge_and_creates_nothing_by_itself`).
 Project-wide content of module options then reaches existing files as a
 reviewed merge, so keep it small and in slots: what overlaps a project's
