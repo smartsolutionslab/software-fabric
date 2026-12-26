@@ -12,6 +12,14 @@ public sealed partial class WorkflowActionsArePinned : IArchitectureRule
 {
     public string Description => "Every step in .github/workflows uses an action pinned to a full commit SHA, a local action or a docker image by digest.";
 
+    public RuleScope Scope(ArchitectureModel model)
+    {
+        var workflows = Path.Combine(Repository.Root, ".github", "workflows");
+        return Directory.Exists(workflows)
+            ? RuleScope.Of("the workflows under .github/workflows", Directory.EnumerateFiles(workflows, "*.y*ml"))
+            : RuleScope.MayBeEmpty("a project without .github/workflows runs no GitHub workflow");
+    }
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

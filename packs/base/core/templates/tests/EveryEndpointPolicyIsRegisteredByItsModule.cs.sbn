@@ -26,6 +26,12 @@ public sealed class EveryEndpointPolicyIsRegisteredByItsModule : IArchitectureRu
 
     public string Description => "Every policy a module's endpoint names is registered by that module's IModulePolicies, and by no other module.";
 
+{{~ if project["backend.topology"] == "services" ~}}
+    public RuleScope Scope(ArchitectureModel model) => ServiceHostEntryPoints.Scope;
+{{~ else ~}}
+    public RuleScope Scope(ArchitectureModel model) => MappedHosts.EndpointsOf(typeof(Program));
+{{~ end ~}}
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

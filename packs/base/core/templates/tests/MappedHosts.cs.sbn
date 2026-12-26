@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -43,6 +44,12 @@ public static class MappedHosts
 {{ slots["tests.architecture.host-settings"] }}
 {{~ end ~}}
     }
+
+    /// <summary>The scope of a rule that reads the host's endpoints: every route it maps.</summary>
+    public static RuleScope EndpointsOf(Type entryPoint) =>
+        RuleScope.Of(
+            "the host's endpoints",
+            Of(entryPoint, Environments.Development).GetRequiredService<EndpointDataSource>().Endpoints);
 
     private static IServiceProvider Build(
         Type entryPoint,

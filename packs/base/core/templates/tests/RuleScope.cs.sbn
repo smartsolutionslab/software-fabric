@@ -1,0 +1,83 @@
+namespace {{ namespace }}.Architecture.Tests;
+
+/// <summary>
+/// What an architecture rule searches, not what it finds: the assemblies, sources or files it reads. A rule that reads
+/// nothing passes without checking anything, so <see cref="Rules.EveryRuleLooksAtSomething"/> reports an empty scope.
+/// </summary>
+public sealed class RuleScope
+{
+    private const string Modules = "src/Modules";
+
+    private RuleScope(string? problem) => Problem = problem;
+
+    /// <summary>The scope of a rule that does not declare one.</summary>
+    public static RuleScope Undeclared { get; } =
+        new("declares no scope: implement Scope with what the rule searches, or with RuleScope.MayBeEmpty and the reason.");
+
+    /// <summary>Why the rule checks nothing, or null when it has something to look at or may have nothing.</summary>
+    public string? Problem { get; }
+
+    /// <summary>What the rule searches; an empty one is a problem. <paramref name="what"/> names it, as in "the sources under src".</summary>
+    public static RuleScope Of<T>(
+        string what,
+        IEnumerable<T> searched) =>
+        new(searched.Any() ? null : $"looks at nothing: it found none of {what}.");
+
+    /// <summary>A scope that may be empty today, with the reason: a rule for something the project does not have yet.</summary>
+    public static RuleScope MayBeEmpty(string reason) =>
+        new(string.IsNullOrWhiteSpace(reason) ? "may be empty, but does not say why: give RuleScope.MayBeEmpty the reason." : null);
+
+    /// <summary>
+    /// Every module's assemblies, or those of one of its projects (<c>Domain</c>). Each project under src/Modules must
+    /// be loaded, so a renamed assembly is a problem; a project without modules has nothing to load and no problem.
+    /// </summary>
+    public static RuleScope OfModules(
+        ArchitectureModel model,
+        string project = "*")
+    {
+        var modules = Path.Combine(Repository.Root, Modules);
+        if (!Directory.Exists(modules)) return new RuleScope(null);
+
+        var projects = Directory.EnumerateDirectories(modules)
+            .SelectMany(module => ProjectsOf(Path.GetFileName(module), project));
+        return Loaded(model, projects);
+    }
+
+    /// <summary>One module's assemblies, or that of one of its projects. The module has to be there.</summary>
+    public static RuleScope OfModule(
+        ArchitectureModel model,
+        string module,
+        string project = "*")
+    {
+        List<string> projects = [.. ProjectsOf(module, project)];
+        return projects.Count == 0
+            ? new RuleScope($"looks at nothing: {Modules}/{module} has no project {module}.{project}.")
+            : Loaded(model, projects);
+    }
+
+    /// <summary>The names of a module's projects in src/Modules, as <c>Billing.Domain</c>.</summary>
+    private static IEnumerable<string> ProjectsOf(
+        string module,
+        string project)
+    {
+        var directory = Path.Combine(Repository.Root, Modules, module);
+        return Directory.Exists(directory)
+            ? Directory.EnumerateFiles(
+                directory,
+                $"{module}.{project}.csproj",
+                SearchOption.AllDirectories).Select(file => Path.GetFileNameWithoutExtension(file))
+            : [];
+    }
+
+    private static RuleScope Loaded(
+        ArchitectureModel model,
+        IEnumerable<string> projects)
+    {
+        var loaded = model.ModuleAssemblies.Select(assembly => assembly.GetName().Name!).ToHashSet(StringComparer.Ordinal);
+        List<string> missing = [.. projects
+            .Where(project => !loaded.Contains($"{{ namespace }}.Modules.{project}"))
+            .Order(StringComparer.Ordinal)
+            .Select(project => $"{Modules}/{project.Split('.')[0]}/{project}: the tests load no {{ namespace }}.Modules.{project}")];
+        return new RuleScope(missing.Count == 0 ? null : $"looks at nothing of {string.Join("; of ", missing)}.");
+    }
+}

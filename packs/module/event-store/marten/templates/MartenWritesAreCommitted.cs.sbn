@@ -15,6 +15,8 @@ public sealed class MartenWritesAreCommitted : IArchitectureRule
 
     public string Description => "On Marten, a type that calls SaveAsync or PublishAsync also calls CommitAsync.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

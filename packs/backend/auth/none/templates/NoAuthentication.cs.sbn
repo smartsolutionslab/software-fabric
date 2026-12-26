@@ -23,6 +23,12 @@ public sealed class NoAuthentication : IArchitectureRule
 
     public string Description => "No endpoint requires authorization, no fallback policy applies and the host registers no authentication scheme: the project has no authentication.";
 
+{{~ if project["backend.topology"] == "services" ~}}
+    public RuleScope Scope(ArchitectureModel model) => ServiceHostEntryPoints.Scope;
+{{~ else ~}}
+    public RuleScope Scope(ArchitectureModel model) => MappedHosts.EndpointsOf(typeof(Program));
+{{~ end ~}}
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

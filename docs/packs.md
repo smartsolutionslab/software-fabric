@@ -521,6 +521,24 @@ gates:
 - What `fabric new` and `add-module` write meets the rule, as any rule's
   code does: a project's findings are its own code's.
 
+## What an architecture rule searches
+
+Every rule template declares `public RuleScope Scope(ArchitectureModel model)`
+(`RuleScopesTests.Every_rule_a_pack_writes_declares_its_scope`): the module
+assemblies (`RuleScope.OfModules(model)`, or one project of each,
+`RuleScope.OfModules(model, "Domain")`), one module's (`OfModule`), sources,
+files or endpoints (`RuleScope.Of("the sources under src", …)`), or
+`RuleScope.MayBeEmpty("why")`. The generated rule `EveryRuleLooksAtSomething`
+names a rule whose scope is empty or undeclared, and a module's project the
+tests do not load
+(`RuleScopesTests.A_rule_that_looks_at_nothing_is_named_and_fails_from_the_release_after_this_one`).
+
+- The scope is what the rule searches, not what it looks for there: a rule
+  about aggregates searches the Domain assemblies, and a project without an
+  aggregate is no finding.
+- What fabric writes has no empty scope, with modules and without
+  (`RuleScopesTests.Every_rule_of_a_generated_project_looks_at_something`).
+
 ## A rule for the modules that chose an option
 
 An architecture rule of a module option checks only the modules that chose

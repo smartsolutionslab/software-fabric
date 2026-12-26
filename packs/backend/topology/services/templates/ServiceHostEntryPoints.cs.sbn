@@ -11,4 +11,23 @@ public static class ServiceHostEntryPoints
             "{{ namespace }}.Services.*.Host.dll")
             .Order(StringComparer.Ordinal)
             .Select(path => Assembly.LoadFrom(path).GetType("Program", throwOnError: true)!)];
+
+    /// <summary>
+    /// The scope of a rule that reads the service hosts: every service with a host project under src/Services has to be
+    /// beside the tests. Before the first module there is none.
+    /// </summary>
+    public static RuleScope Scope
+    {
+        get
+        {
+            var found = All.Select(entryPoint => entryPoint.Assembly.GetName().Name!).ToHashSet(StringComparer.Ordinal);
+            var services = ServiceHostReferences.Read().Keys.Select(service => $"{{ namespace }}.Services.{service}.Host").ToList();
+            if (services.Count == 0) return RuleScope.MayBeEmpty("the project has no service before its first module");
+
+            var missing = services.Except(found).ToList();
+            return missing.Count == 0
+                ? RuleScope.Of("the service hosts under src/Services", services)
+                : RuleScope.Of(string.Join(", ", missing), Array.Empty<string>());
+        }
+    }
 }

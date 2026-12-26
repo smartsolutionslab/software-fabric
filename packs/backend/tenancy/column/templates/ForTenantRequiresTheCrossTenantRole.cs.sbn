@@ -23,6 +23,8 @@ public sealed class ForTenantRequiresTheCrossTenantRole : IArchitectureRule
 {
     public string Description => $"Every endpoint mapped with ForTenant() requires the role {CrossTenantRole.Name} (CrossTenantRole.Name), and none is also mapped with AcrossTenants() or WritesSharedRecords().";
 
+    public RuleScope Scope(ArchitectureModel model) => MappedHosts.EndpointsOf(typeof(Program));
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

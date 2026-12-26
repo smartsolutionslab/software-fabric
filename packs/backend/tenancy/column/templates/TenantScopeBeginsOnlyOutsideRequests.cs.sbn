@@ -17,6 +17,8 @@ public sealed class TenantScopeBeginsOnlyOutsideRequests : IArchitectureRule
 
     public string Description => "TenantScope.Begin is called only outside requests: never in a module's Api project, nor in a command or query handler.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

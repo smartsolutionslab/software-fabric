@@ -1,0 +1,22 @@
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// A rule whose assembly was renamed or whose folder moved finds no violation in nothing and passes. This one names each
+/// rule that looks at nothing without saying why it may, and each that does not say what it looks at.
+/// </summary>
+public sealed class EveryRuleLooksAtSomething : IArchitectureRule
+{
+    public string Description => "Every architecture rule declares its scope, and the scope is not empty unless the rule says why it may be.";
+
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.Of("the rules", ArchitectureModel.Rules);
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        return ArchitectureModel.Rules
+            .Select(rule => (Rule: rule.GetType().Name, rule.Scope(model).Problem))
+            .Where(scope => scope.Problem is not null)
+            .Select(scope => $"{scope.Rule} {scope.Problem}");
+    }
+}

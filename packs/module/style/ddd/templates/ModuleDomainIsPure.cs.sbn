@@ -5,6 +5,8 @@ public abstract class ModuleDomainIsPure(string module) : IArchitectureRule
 {
     public string Description => $"The {module} module is domain-driven: its Domain project references nothing but the BCL, Kernel and BuildingBlocks.Domain.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModule(model, module, "Domain");
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

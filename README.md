@@ -103,6 +103,13 @@ derive from, so `tests/Architecture.Tests` does not compile (CS0246), and
 `fabric.yaml` records 0.14.0. If that happened, undo the added module with git,
 `fabric.yaml` included, then upgrade and add it again.
 
+**Architecture rules of your own declare a scope by 0.15.0.** From 0.14.0
+`IArchitectureRule` has a member `Scope`, what the rule searches, and
+`EveryRuleLooksAtSomething` names each rule whose scope is empty (#926). A rule
+you wrote compiles without it and is listed as declaring none; from 0.15.0 the
+finding fails the tests. Add `public RuleScope Scope(ArchitectureModel model)`
+to it, as fabric's own rules have it, or answer `RuleScope.MayBeEmpty("why")`.
+
 **Upgrading to 0.14.0 with a changed wait in `web/app/e2e/agent-panel.spec.ts` or
 `web/app/e2e/remotes/<module>.spec.ts`:** the generated tests waited, after the
 click on a page's link, for a heading by part of its name, which a start page
