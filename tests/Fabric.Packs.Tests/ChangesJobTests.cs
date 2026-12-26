@@ -95,7 +95,8 @@ public sealed class ChangesJobTests(ScopedProjects projects) : IClassFixture<Sco
 
     /// <summary>
     /// What became of <c>changes</c>, the flags it gave, and what the other jobs then do. <c>skipped</c> passes a required
-    /// check, so it may stand only beside a backend that passed for the right reason, or one that failed.
+    /// check, so it may stand only beside a backend that passed for the right reason, or one that failed: also in a run
+    /// cancelled after changes succeeded, where nothing here shows what GitHub would report for a backend it skipped.
     /// </summary>
     [Theory]
     [InlineData("success", "true", "true", "true", "tests", "runs", "runs")]
@@ -115,7 +116,7 @@ public sealed class ChangesJobTests(ScopedProjects projects) : IClassFixture<Sco
     public void Backend_fails_unless_the_scope_was_computed_and_a_job_is_skipped_only_for_a_flag_that_is_false(
         string changes, string backend, string web, string e2e, string backendDoes, string frontendDoes, string e2eDoes)
     {
-        foreach (var runCancelled in changes == "cancelled" ? (bool[])[true, false] : [false])
+        foreach (var runCancelled in (bool[])[false, true])
         {
             var ci = CiWorkflow.Of(Profile);
             var context = new Dictionary<string, string>
@@ -127,19 +128,30 @@ public sealed class ChangesJobTests(ScopedProjects projects) : IClassFixture<Sco
             };
 
             Does(ci, "backend", context, runCancelled).ShouldBe(backendDoes);
-            Does(ci, "frontend", context, runCancelled).ShouldBe(frontendDoes);
-            Does(ci, "e2e", context, runCancelled).ShouldBe(e2eDoes);
+            Does(ci, "frontend", context, runCancelled).ShouldBe(runCancelled ? "skipped" : frontendDoes);
+            Does(ci, "e2e", context, runCancelled).ShouldBe(runCancelled ? "skipped" : e2eDoes);
         }
     }
 
-    /// <summary>A condition that holds in a cancelled run keeps a running job alive, here for the length of the backend's tests.</summary>
-    [Fact]
-    public void A_newer_push_still_cancels_a_backend_job_that_is_running_its_tests()
+    /// <summary>
+    /// Only main's script was reviewed, and CI does not run again when a pull request is given another base: one stacked
+    /// on another branch would keep, on main, the checks it passed there.
+    /// </summary>
+    [Theory]
+    [InlineData("main", "main", "partial")]
+    [InlineData("trunk", "trunk", "partial")]
+    [InlineData("agent/12", "main", "full")]
+    [InlineData("main", "", "full")]
+    [InlineData("", "main", "full")]
+    [InlineData("", "", "full")]
+    public void Only_a_pull_request_against_the_default_branch_is_scoped(string baseBranch, string defaultBranch, string scope)
     {
-        var ci = CiWorkflow.Of(Profile);
-        var context = new Dictionary<string, string> { ["needs.changes.result"] = "success", ["needs.changes.outputs.backend"] = "true" };
+        using var project = projects.Of(Profile).PullRequest(project => project.Change(Module));
 
-        CiExpression.Runs(CiWorkflow.Scalar(ci.Job("backend"), "if"), context, succeeded: true, cancelled: true).ShouldBeFalse();
+        var (exitCode, log, outputs) = Changes(project, "pull_request", "", baseBranch, defaultBranch);
+
+        exitCode.ShouldBe(0, log);
+        outputs["scope"].ShouldBe(scope, log);
     }
 
     [Theory]
@@ -271,7 +283,7 @@ public sealed class ChangesJobTests(ScopedProjects projects) : IClassFixture<Sco
             return "fails";
         }
 
-        var running = steps.Skip(1).Count(step => CiExpression.Runs(CiWorkflow.Scalar(step, "if"), context, succeeded: true, runCancelled));
+        var running = steps.Skip(1).Count(step => CiExpression.Runs(CiWorkflow.Scalar(step, "if"), context, succeeded: true, cancelled: false));
         return running == 0 ? "passes" : running == steps.Count - 1 ? "tests" : $"runs {running} of {steps.Count - 1} steps";
     }
 
@@ -282,7 +294,7 @@ public sealed class ChangesJobTests(ScopedProjects projects) : IClassFixture<Sco
     /// Runs the scripts of the changes job's steps in the checkout, in order, for a trigger and the labels GitHub's API
     /// answers with (null: it answers with an error), and reads the job's outputs.
     /// </summary>
-    private static (int ExitCode, string Log, IReadOnlyDictionary<string, string> Outputs) Changes(ScopedProject project, string trigger, string? labels)
+    private static (int ExitCode, string Log, IReadOnlyDictionary<string, string> Outputs) Changes(ScopedProject project, string trigger, string? labels, string baseBranch = "main", string defaultBranch = "main")
     {
         var ci = new CiWorkflow(File.ReadAllText(Path.Combine(project.Root, CiWorkflow.File)));
         var temp = Directory.CreateTempSubdirectory("fabric-changes-");
@@ -307,6 +319,8 @@ public sealed class ChangesJobTests(ScopedProjects projects) : IClassFixture<Sco
                 ["github.event_name"] = trigger,
                 ["github.repository"] = "acme/shop",
                 ["github.token"] = "token",
+                ["github.base_ref"] = trigger == "pull_request" ? baseBranch : "",
+                ["github.event.repository.default_branch"] = defaultBranch,
                 ["github.event.pull_request.number"] = trigger == "pull_request" ? "7" : "",
             };
 

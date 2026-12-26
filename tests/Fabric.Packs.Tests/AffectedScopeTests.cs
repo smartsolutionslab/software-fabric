@@ -151,6 +151,22 @@ public sealed class AffectedScopeTests(ScopedProjects projects) : IClassFixture<
     [InlineData("tests/Integration.Tests/RatesTests.cs", "web/app/e2e/rates.spec.ts", "'../../../tests/Integration.Tests/RatesTests.cs'", "partial backend e2e")]
     [InlineData("web/app/src/modules/billing/rates.json", "tests/Modules/Billing.Tests/RatesTests.cs", "\"rates.json\"", "partial backend web e2e Billing")]
     [InlineData("web/app/e2e/rates.spec.ts", "tests/Architecture.Tests/Rules/Own.cs", "Directory.EnumerateFiles(e2e, \"*.spec.ts\")", "partial backend web e2e")]
+    [InlineData(Guide, "tests/Architecture.Tests/Rules/Own.cs", "Directory.EnumerateFiles(Path.Combine(root, \"docs\")).Where(path => path.EndsWith(\".md\"))", "partial backend")]
+    [InlineData(Guide, "tests/Architecture.Tests/Rules/Own.cs", "Directory.GetFiles(Path.Combine(root, \"docs\"))", "partial backend")]
+    [InlineData(Guide, "tests/Architecture.Tests/Rules/Own.cs", "Directory.EnumerateFiles(root).Where(path => path.EndsWith(\".md\"))", "partial backend")]
+    [InlineData(Guide, "tests/Architecture.Tests/Rules/Own.cs", "Directory.EnumerateFiles(root, \"*\", SearchOption.AllDirectories)", "partial backend")]
+    [InlineData(Guide, "tests/Architecture.Tests/Rules/Own.cs", "Directory.EnumerateFiles(\n    root,\n    \"*\",\n    SearchOption.AllDirectories)", "partial backend")]
+    [InlineData("docs/adr/0001-first.md", "tests/Architecture.Tests/Rules/Own.cs", "Directory.EnumerateFiles(Path.Combine(docs, \"adr\"))", "partial backend")]
+    [InlineData(Guide, "web/app/src/guide.test.ts", "readdirSync('../../docs');", "partial web")]
+    [InlineData(Guide, "web/app/src/guide.test.ts", "readdirSync('../../docs/').filter((name) => /\\.md$/.test(name));", "partial web")]
+    [InlineData(Guide, "web/app/src/guide.test.ts", "import.meta.glob('../../../docs/**/*.{md,mdx}');", "partial web")]
+    [InlineData(Guide, "web/app/src/guide.test.ts", "import.meta.glob('../../../docs/**');", "partial web")]
+    [InlineData(Guide, "web/app/src/guide.test.ts", "// it's all there\nconst it = 'x'; read('billing-guide.md');", "partial web")]
+    [InlineData("src/Modules/Billing/codes.json", "web/app/src/codes.ts", "import codes from '../../../src/Modules/Billing/codes.json';", "partial backend web e2e Billing")]
+    [InlineData("tests/Modules/Billing.Tests/codes.json", "web/app/src/codes.ts", "import codes from '../../../tests/Modules/Billing.Tests/codes.json';", "partial backend web e2e Billing")]
+    [InlineData("web/app/src/assets/logo.svg", "src/Modules/Billing/Billing.Api/Billing.Api.csproj", "<EmbeddedResource Include=\"..\\..\\..\\..\\web\\app\\src\\assets\\*.svg\" />", "partial backend web e2e")]
+    [InlineData("web/app/src/modules/billing/codes.json", "src/Modules/Billing/Billing.Api/Billing.Api.csproj", "<EmbeddedResource Include=\"a.json;../../../../web/app/src/modules/billing/codes.json\" />", "partial backend web e2e Billing")]
+    [InlineData("web/app/e2e/rates.spec.ts", "src/Kernel/Own.cs", "\"web/app/e2e/rates.spec.ts\"", "partial backend web e2e")]
     public void A_file_another_job_s_tests_read_runs_them_too(string path, string reader, string source, string expected)
     {
         using var project = projects.Of(Monolith).PullRequest(
@@ -160,7 +176,7 @@ public sealed class AffectedScopeTests(ScopedProjects projects) : IClassFixture<
         var run = project.Affected("HEAD^1");
 
         Selected(run).ShouldBe(expected, run.ToString());
-        List(run, "doc-tests").ShouldContain(reader, run.ToString());
+        List(run, "doc-tests").Contains(reader).ShouldBe(IsATest(reader), run.ToString());
     }
 
     [Theory]
@@ -196,11 +212,58 @@ public sealed class AffectedScopeTests(ScopedProjects projects) : IClassFixture<
     [Theory]
     [InlineData("src/Modules/Billing/Billing.Api/Billing.Api.csproj", "<EmbeddedResource Include=\"../../../../docs/billing-guide.md\" />")]
     [InlineData("web/app/src/pages/Guide.tsx", "import guide from '../../../../docs/billing-guide.md?raw';")]
+    [InlineData("src/Modules/Billing/Billing.Api/Billing.Api.csproj", "<EmbeddedResource Include=\"..\\..\\..\\..\\docs\\*.md\" />")]
+    [InlineData("src/Modules/Billing/Billing.Api/Billing.Api.csproj", "<EmbeddedResource Include=\"..\\..\\..\\..\\docs\\**\" />")]
+    [InlineData("src/Modules/Billing/Billing.Api/Billing.Api.csproj", "<EmbeddedResource Include=\"..\\..\\..\\..\\docs\\billing-guide.md;terms.txt\" />")]
+    [InlineData("src/Modules/Billing/Billing.Api/Guides.cs", "var guides = Directory.GetFiles(Path.Combine(root, \"docs\"));")]
+    [InlineData("web/app/src/pages/Guide.tsx", "const guides = import.meta.glob('../../../../docs/*.md', { query: '?raw' });")]
     public void A_document_the_code_names_makes_the_run_full(string file, string source)
     {
         using var project = projects.Of(Monolith).PullRequest(
             project => project.Change(Guide),
             onMain: project => project.Write(file, source + "\n"));
+
+        var run = project.Affected("HEAD^1");
+
+        Selected(run).ShouldBe(Full, run.ToString());
+    }
+
+    [Theory]
+    [InlineData("web/app/public/guide.md", "../../../docs/billing-guide.md")]
+    [InlineData("src/Modules/Billing/Billing.Api/docs", "../../../../docs")]
+    public void A_document_behind_a_symbolic_link_makes_the_run_full(string link, string target)
+    {
+        using var project = projects.Of(Monolith).PullRequest(
+            project => project.Change(Guide),
+            onMain: project =>
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(project.Root, link))!);
+                File.CreateSymbolicLink(Path.Combine(project.Root, link), target);
+            });
+
+        var run = project.Affected("HEAD^1");
+
+        Selected(run).ShouldBe(Full, run.ToString());
+    }
+
+    /// <summary>A repository that ignores its submodules in <c>git diff</c> still builds another one.</summary>
+    [Fact]
+    public void A_submodule_moved_to_another_commit_makes_the_run_full_though_git_is_told_to_ignore_it()
+    {
+        static void Point(ScopedProject project, char commit) =>
+            project.Git("update-index", "--add", "--cacheinfo", $"160000,{new string(commit, 40)},vendor/lib");
+        using var project = projects.Of(Monolith).PullRequest(
+            project =>
+            {
+                project.Change(Guide);
+                Point(project, 'b');
+            },
+            onMain: project =>
+            {
+                project.Write(".gitmodules", "[submodule \"lib\"]\n\tpath = vendor/lib\n\turl = ../lib\n\tignore = all\n");
+                Directory.CreateDirectory(Path.Combine(project.Root, "vendor", "lib"));
+                Point(project, 'a');
+            });
 
         var run = project.Affected("HEAD^1");
 
@@ -312,6 +375,9 @@ public sealed class AffectedScopeTests(ScopedProjects projects) : IClassFixture<
             run.Error.ShouldContain("Usage: bash .github/scripts/affected.sh <base-ref>");
         }
     }
+
+    private static bool IsATest(string path) =>
+        path.StartsWith("tests/", StringComparison.Ordinal) || path.StartsWith("web/app/e2e/", StringComparison.Ordinal) || path.Contains(".test.", StringComparison.Ordinal);
 
     /// <summary>A scope, the flags it sets and the modules it names, in that order.</summary>
     private static string Selected(ScopeRun run)
