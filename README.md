@@ -137,13 +137,27 @@ headed `my-assistant` or "AI assistant" has too (#1062). They now ask for
 yourself, the upgrade leaves a git conflict: keep your own text for the name,
 and `level: 1, exact: true` beside it.
 
+**Upgrading to 0.14.0 with `backend.test.integration: testcontainers`:** the upgrade
+adds `tests/coverage.settings.xml` and `.github/scripts/test.sh` passes it to the
+coverage tool, whose run-time instrumentation it switches off. With the host in the
+test process that clashed with the one on disk in some builds, and every integration
+test failed with an `InvalidProgramException` (#1073). The MigrationRunner and the
+migrations it runs no longer count as covered; the coverage gate never checked them.
+A gated figure can fall slightly, since the two together also counted lines nothing
+ran: if a module or the Kernel falls below its threshold, add the missing test. Where you changed `test.sh`'s `dotnet test` call yourself, the upgrade
+leaves a git conflict: keep yours and add
+`--coverage-settings "$PWD/tests/coverage.settings.xml"`.
+
 `fabric change --set frontend.color-scheme=orange` changes a choice the
 catalog marks `changeable` (ADR-0016 C1 to C3) in a project this fabric and
 catalog wrote, in the same kind of merge: the project written from its
 recorded choices is the merge base, the project written with the changed
 choice is merged in, and `fabric.yaml` ends up recording it. A dimension
 the catalog does not mark is refused, by name, before anything is touched;
-a project an earlier fabric wrote is upgraded first.
+a project an earlier fabric wrote is upgraded first. With `--module billing` it
+changes a module's own choices, one a pack brings (`assistant`, `dashboards`)
+too, along the transitions the catalog lists, such as `module.style` from
+`crud` to `ddd` (ADR-0016 C4).
 
 `fabric remove-sample billing module-sample` removes a sample from a module,
 in the same kind of merge, and records it in `fabric.yaml` (ADR-0029), so an

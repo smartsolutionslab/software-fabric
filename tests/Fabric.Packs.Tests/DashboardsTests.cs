@@ -367,6 +367,37 @@ public sealed class DashboardsTests
     }
 
     /// <summary>
+    /// The project's own files about the dashboards, their ADR and their integration tests, follow the module's style, not
+    /// the style the project's new modules take: after <c>fabric change --module dashboards</c> (ADR-0016 C4, #1056) they
+    /// are the ones a project generated with that style has.
+    /// </summary>
+    [Theory]
+    [InlineData("module.style=ddd")]
+    [InlineData("module.style=ddd", "module.ddd-depth=strict")]
+    public void After_a_change_of_the_modules_style_its_adr_and_integration_tests_are_those_of_a_project_generated_with_it(params string[] style)
+    {
+        const string Adr = "docs/adr/fabric/frontend-dashboards-user-editable.md";
+        const string IntegrationTests = "tests/Integration.Tests/DashboardsTests.cs";
+        var generated = Files("lean-crud", [Dashboards, .. style]);
+        using var project = new GeneratedProject("lean-crud", Dashboards);
+        project.Commit("generate");
+
+        var summary = project.ChangeModule("dashboards", style);
+
+        summary.ShouldContain($"  M {Adr}");
+        summary.ShouldContain($"  M {IntegrationTests}");
+        foreach (var path in new[] { Adr, IntegrationTests })
+        {
+            // Only that the style is the module's own, not the project's, differs.
+            var expected = generated[path].Replace(
+                "the project's module style like any other module: ddd",
+                "a module style of its own: ddd",
+                StringComparison.Ordinal);
+            File.ReadAllText(Path.Combine(project.ProjectDirectory, path)).ShouldBe(expected);
+        }
+    }
+
+    /// <summary>
     /// Rearranging a dashboard with its own <c>Widgets</c> keeps them (#643): under ddd the list it reads is the one it
     /// replaces, so it must take them before clearing it. A domain test in the module says so under ddd and
     /// event-sourced, light and strict; a crud module has no aggregate, and its output stays as it is.

@@ -135,8 +135,78 @@ public sealed class RegenerateTests : IDisposable
 
         regenerated.Files.ShouldBeEmpty();
         regenerated.Errors.ShouldBe([
-            "module 'reports' records module.style=crud, but a pack brings it with module.style=ddd; a module's choices are fixed (ADR-0001), so it cannot be regenerated.",
+            "backend.api-protocols.rest: module 'reports': it records module.style=crud, but the pack brings it with module.style=ddd, and the catalog lists no transition from ddd to crud (ADR-0016 C4), so it cannot be regenerated.",
         ]);
+    }
+
+    [Fact]
+    public void A_module_a_pack_brings_regenerates_with_the_choices_a_listed_transition_led_to_and_the_packs_own_for_the_rest()
+    {
+        var catalog = Catalog(("      ddd:  { tier: supported }", "      ddd:  { tier: supported, changeable-from: [crud] }"));
+        var packs = PacksBringing("modules: { reports: { module.style: crud } }", catalog);
+        var written = NewThenAdd(packs, "minimal", [], "billing");
+        var record = Record(written.Single(file => file.Path == FabricFile.FileName).Content.Replace(
+            "  reports:\n    module.style: crud\n",
+            "  reports:\n    module.style: ddd\n",
+            StringComparison.Ordinal));
+
+        var regenerated = Generator.Regenerate(catalog, packs, record);
+
+        regenerated.Errors.ShouldBeEmpty();
+        var files = regenerated.Files.ToDictionary(file => file.Path, file => file.Content, StringComparer.Ordinal);
+        files["src/reports/README.md"].ShouldBe("# reports (ddd)\n");
+        files[FabricFile.FileName].ShouldEndWith("modules:\n  reports:\n    module.style: ddd\n  billing:\n    module.style: ddd\n");
+    }
+
+    [Fact]
+    public void A_module_a_pack_brings_regenerates_with_a_choice_one_transition_after_another_led_to()
+    {
+        var catalog = Catalog((
+            "      ddd:  { tier: supported }",
+            "      ddd:  { tier: supported, changeable-from: [crud] }\n      audited: { tier: supported, changeable-from: [ddd] }"));
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(packsRoot, "module", "style", "ddd"), "*", SearchOption.AllDirectories).ToList())
+        {
+            var copy = file.Replace(Path.Combine("style", "ddd"), Path.Combine("style", "audited"), StringComparison.Ordinal);
+            Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+            File.WriteAllText(copy, File.ReadAllText(file).Replace("module.style.ddd", "module.style.audited", StringComparison.Ordinal));
+        }
+
+        var packs = PacksBringing("modules: { reports: { module.style: crud } }", catalog);
+        var record = Record(NewThenAdd(packs, "minimal", []).Single(file => file.Path == FabricFile.FileName).Content.Replace(
+            "  reports:\n    module.style: crud\n",
+            "  reports:\n    module.style: audited\n",
+            StringComparison.Ordinal));
+
+        var regenerated = Generator.Regenerate(catalog, packs, record);
+
+        regenerated.Errors.ShouldBeEmpty();
+        regenerated.Files.Single(file => file.Path == FabricFile.FileName).Content.ShouldEndWith("modules:\n  reports:\n    module.style: audited\n");
+    }
+
+    [Fact]
+    public void A_dimension_a_changed_module_does_not_record_yet_takes_the_packs_pin()
+    {
+        var catalog = Catalog(
+            ("      ddd:  { tier: supported }", "      ddd:  { tier: supported, changeable-from: [crud] }"),
+            ("dimensions:\n", "dimensions:\n  module.audit:\n    scope: module\n    multi: true\n    default: []\n    options:\n      events: { tier: supported }\n"));
+        EmptyPack("module", "audit", "events");
+        var packs = PacksBringing("modules: { reports: { module.style: crud, module.audit: [events] } }", catalog);
+        var record = Record(NewThenAdd(Fixtures.MinimalPacks, "minimal", [], "reports"));
+
+        var regenerated = Generator.Regenerate(catalog, packs, record);
+
+        regenerated.Errors.ShouldBeEmpty();
+        regenerated.Files.Single(file => file.Path == FabricFile.FileName).Content.ShouldEndWith(
+            "modules:\n  reports:\n    module.audit: [events]\n    module.style: ddd\n");
+    }
+
+    private IReadOnlyDictionary<string, PackManifest> PacksBringing(string modules, CatalogModel catalog)
+    {
+        var manifest = Path.Combine(packsRoot, "backend", "api-protocols", "rest", "pack.yaml");
+        File.WriteAllText(manifest, modules + "\n" + File.ReadAllText(manifest));
+        var loaded = PackLoader.Load(packsRoot, catalog);
+        loaded.Errors.ShouldBeEmpty();
+        return loaded.Packs;
     }
 
     [Fact]
@@ -177,25 +247,27 @@ public sealed class RegenerateTests : IDisposable
     /// <summary>The packs with an empty pack for each <c>backend.cache</c> option, loaded against <paramref name="catalog"/>.</summary>
     private IReadOnlyDictionary<string, PackManifest> CachePacks(CatalogModel catalog)
     {
-        foreach (var option in (string[])["none", "redis"])
-        {
-            var directory = Path.Combine(packsRoot, "backend", "cache", option);
-            Directory.CreateDirectory(Path.Combine(directory, "docs"));
-            File.WriteAllText(Path.Combine(directory, "docs", "agents.md"), string.Empty);
-            File.WriteAllText(Path.Combine(directory, "docs", "adr.md"), string.Empty);
-            File.WriteAllText(Path.Combine(directory, "pack.yaml"), $$"""
-                option: backend.cache.{{option}}
-                files: []
-                agents: { agents-md: docs/agents.md }
-                adr: docs/adr.md
-                gates:
-                  - { kind: unit-test, describes: "Fixture gate." }
-                """);
-        }
-
+        EmptyPack("backend", "cache", "none");
+        EmptyPack("backend", "cache", "redis");
         var loaded = PackLoader.Load(packsRoot, catalog);
         loaded.Errors.ShouldBeEmpty();
         return loaded.Packs;
+    }
+
+    private void EmptyPack(string area, string dimension, string option)
+    {
+        var directory = Path.Combine(packsRoot, area, dimension, option);
+        Directory.CreateDirectory(Path.Combine(directory, "docs"));
+        File.WriteAllText(Path.Combine(directory, "docs", "agents.md"), string.Empty);
+        File.WriteAllText(Path.Combine(directory, "docs", "adr.md"), string.Empty);
+        File.WriteAllText(Path.Combine(directory, "pack.yaml"), $$"""
+            option: {{area}}.{{dimension}}.{{option}}
+            files: []
+            agents: { agents-md: docs/agents.md }
+            adr: docs/adr.md
+            gates:
+              - { kind: unit-test, describes: "Fixture gate." }
+            """);
     }
 
     private static string ProjectLine(GenerationResult generated, string dimension) =>
