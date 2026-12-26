@@ -1,2 +1,3 @@
-    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.v3" Condition="'$(IsTestProject)' != 'false'" />
+    <PackageReference Include="xunit.v3" ExcludeAssets="build;buildTransitive" Condition="'$(MSBuildProjectName)' == 'Fakes'" />
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />

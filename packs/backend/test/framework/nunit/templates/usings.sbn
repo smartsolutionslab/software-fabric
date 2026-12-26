@@ -1,1 +1,2 @@
     <Using Include="NUnit.Framework" Condition="'$(IsTestProject)' != 'false'" />
+    <Using Include="NUnit.Framework" Condition="'$(MSBuildProjectName)' == 'Fakes'" />
