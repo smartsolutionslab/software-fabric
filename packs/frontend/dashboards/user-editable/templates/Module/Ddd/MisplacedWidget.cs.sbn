@@ -4,13 +4,13 @@ namespace {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
 
 public sealed record MisplacedWidget(
     WidgetKey? Key,
-    WidgetMisplacement Reason) : DomainError("dashboards.invalid-widget", $"The widget {Key} {Describe(Reason)}")
+    WidgetMisplacement Reason) : DomainError("dashboards.invalid-widget", $"The widget {Key} {Words[Reason]}")
 {
-    private static string Describe(WidgetMisplacement reason) => reason switch
+    private static readonly Dictionary<WidgetMisplacement, string> Words = new()
     {
-        WidgetMisplacement.Key => $"needs a key of 1 to {Dashboard.MaximumKeyLength} characters that no other widget on the dashboard has.",
-        WidgetMisplacement.Visual => "shows bar, line, pie or table.",
-        _ => $"must lie within the grid's {Dashboard.Columns} columns, at most {Dashboard.MaximumHeight} rows high.",
+        [WidgetMisplacement.Key] = $"needs a key of 1 to {Dashboard.MaximumKeyLength} characters that no other widget on the dashboard has.",
+        [WidgetMisplacement.Visual] = "shows bar, line, pie or table.",
+        [WidgetMisplacement.Grid] = $"must lie within the grid's {Dashboard.Columns} columns, at most {Dashboard.MaximumHeight} rows high.",
     };
 }
 {{~ else ~}}

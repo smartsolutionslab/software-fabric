@@ -7,14 +7,14 @@ namespace {{ namespace }}.Modules.Dashboards.Application;
 
 public sealed record InvalidDraft(DraftRefusal Reason) : ApiError(
     "dashboards.invalid-draft",
-    $"The open dashboard in the run's state {Describe(Reason)}",
+    $"The open dashboard in the run's state {Words[Reason]}",
     HttpStatusCode.BadRequest)
 {
-    private static string Describe(DraftRefusal reason) => reason switch
+    private static readonly Dictionary<DraftRefusal, string> Words = new()
     {
-        DraftRefusal.NotAnObject => "is not an object.",
-        DraftRefusal.NotAListOfWidgets => $"has widgets that are not a list of at most {Dashboard.MaximumWidgets}.",
-        _ => "has a widget without a key, a source and a visual, each a short text.",
+        [DraftRefusal.NotAnObject] = "is not an object.",
+        [DraftRefusal.NotAListOfWidgets] = $"has widgets that are not a list of at most {Dashboard.MaximumWidgets}.",
+        [DraftRefusal.IncompleteWidget] = "has a widget without a key, a source and a visual, each a short text.",
     };
 }
 {{~ else ~}}

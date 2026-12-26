@@ -9,16 +9,16 @@ public sealed record InvalidWidget(
     WidgetKey? Key,
     WidgetRefusal Reason) : ApiError(
         "dashboards.invalid-widget",
-        $"The widget {Key} {Describe(Reason)}",
+        $"The widget {Key} {Words[Reason]}",
         HttpStatusCode.BadRequest)
 {
-    private static string Describe(WidgetRefusal reason) => reason switch
+    private static readonly Dictionary<WidgetRefusal, string> Words = new()
     {
 {{~ if array.contains project["frontend.dashboards"] "generative" ~}}
-        WidgetRefusal.Key => $"is not a key a dashboard's widget can have: 1 to {Dashboard.MaximumKeyLength} characters.",
+        [WidgetRefusal.Key] = $"is not a key a dashboard's widget can have: 1 to {Dashboard.MaximumKeyLength} characters.",
 {{~ end ~}}
-        WidgetRefusal.Chart => "shows a chart: bar, line or pie.",
-        _ => "shows a table: table.",
+        [WidgetRefusal.Chart] = "shows a chart: bar, line or pie.",
+        [WidgetRefusal.Table] = "shows a table: table.",
     };
 }
 {{~ else ~}}
