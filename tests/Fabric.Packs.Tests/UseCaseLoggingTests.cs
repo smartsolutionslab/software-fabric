@@ -823,10 +823,6 @@ public sealed class UseCaseLoggingTests
             }
 
             /// <summary>
-            /// Every entry at every level, Wolverine's own included, for an event published to a queue as the host does: none
-            /// holds a member of the event, whether its consumer ends, is retried or its message is given up on.
-            /// </summary>
-            /// <summary>
             /// The host would answer a guard's exception with 400, but a consumer has no caller to answer: the run failed. The
             /// exception is not attached, since its message can quote the event.
             /// </summary>
@@ -855,6 +851,10 @@ public sealed class UseCaseLoggingTests
                 activities.OfKind("Consumer").ShouldAllBe(activity => activity.Status == ActivityStatusCode.Error);
             }
 
+            /// <summary>
+            /// Every entry at every level, Wolverine's own included, for an event published to a queue as the host does: none
+            /// holds a member of the event, whether its consumer ends, is retried or its message is given up on.
+            /// </summary>
             [Fact]
             public async Task No_entry_of_any_logger_holds_a_member_of_a_published_event()
             {

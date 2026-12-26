@@ -126,6 +126,10 @@ one of the projects fabric gives it (`Billing.Application`), and on a project
 under `src/Modules` whose assembly the tests do not load: one of your own that is
 no part of a module, a seeder say, moves out of `src/Modules`.
 
+From 0.14.0 the architecture rule `LogPlaceholdersNameNoPersonalData` lists each
+`[LoggerMessage]` placeholder under `src/` named after personal data or a
+credential, such as `{Email}` or `{Token}`; 0.15.0 fails on them.
+
 **Upgrading to 0.14.0 with a changed wait in `web/app/e2e/agent-panel.spec.ts` or
 `web/app/e2e/remotes/<module>.spec.ts`:** the generated tests waited, after the
 click on a page's link, for a heading by part of its name, which a start page
@@ -133,10 +137,6 @@ headed `my-assistant` or "AI assistant" has too (#1062). They now ask for
 `{ name: 'Assistant', level: 1, exact: true }`. Where you changed that line
 yourself, the upgrade leaves a git conflict: keep your own text for the name,
 and `level: 1, exact: true` beside it.
-
-From 0.14.0 the architecture rule `LogPlaceholdersNameNoPersonalData` lists each
-`[LoggerMessage]` placeholder under `src/` named after personal data or a
-credential, such as `{Email}` or `{Token}`; 0.15.0 fails on them.
 
 `fabric change --set frontend.color-scheme=orange` changes a choice the
 catalog marks `changeable` (ADR-0016 C1 to C3) in a project this fabric and
