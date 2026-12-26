@@ -84,7 +84,10 @@ is left as a git conflict. Nothing is committed; the summary it prints lists
 each file and what the upgrade does not guarantee. A `fabric.yaml` without a
 generator version, with a `-dev` version, or with a catalog hash the
 recorded version does not write is refused, because the tree that generated
-it cannot be reproduced.
+it cannot be reproduced. A project a newer fabric wrote is refused too, since
+the merge would take it back: install that version or a later one, as the
+refusal says. `add-module`, `change`, `remove-sample` and `codemod` give the
+same advice for it (ADR-0016 D4).
 
 **Upgrading to 0.14.0 with an agent panel (`frontend.agent-ui: ag-ui`):** the
 host now refuses an agent run that holds anything but text, tool calls and
@@ -129,7 +132,7 @@ catalog wrote, in the same kind of merge: the project written from its
 recorded choices is the merge base, the project written with the changed
 choice is merged in, and `fabric.yaml` ends up recording it. A dimension
 the catalog does not mark is refused, by name, before anything is touched;
-a project another fabric wrote is upgraded first.
+a project an earlier fabric wrote is upgraded first.
 
 `fabric remove-sample billing module-sample` removes a sample from a module,
 in the same kind of merge, and records it in `fabric.yaml` (ADR-0029), so an

@@ -41,7 +41,8 @@ public static class Upgrader
             return Failure(gitError!);
         }
 
-        if (Unreproducible(record) is { } refusal)
+        // D3 before D4: no later version upgrades what a development build wrote, so it gets no advice to install one.
+        if ((Unreproducible(record) ?? NewerFabric.Refusal(record)) is { } refusal)
         {
             return Failure(refusal);
         }
