@@ -168,9 +168,12 @@ public sealed class AffectedScopeTests(ScopedProjects projects) : IClassFixture<
     [InlineData(Guide, "web/app/src/guide.test.ts", "readFileSync(`${docs}billing-guide.md`, 'utf8');", "partial web")]
     [InlineData("src/Modules/Billing/codes.json", "web/app/src/codes.ts", "import codes from '../../../src/Modules/Billing/codes.json';", "partial backend web e2e Billing")]
     [InlineData("tests/Modules/Billing.Tests/codes.json", "web/app/src/codes.ts", "import codes from '../../../tests/Modules/Billing.Tests/codes.json';", "partial backend web e2e Billing")]
-    [InlineData("web/app/src/assets/logo.svg", "src/Modules/Billing/Billing.Api/Billing.Api.csproj", "<EmbeddedResource Include=\"..\\..\\..\\..\\web\\app\\src\\assets\\*.svg\" />", "partial backend web e2e")]
+    [InlineData("web/app/src/assets/logo.svg", "src/Modules/Billing/Billing.Api/Billing.Api.csproj", "<EmbeddedResource Include=\"..\\..\\..\\..\\web\\app\\src\\assets\\*.svg\" />", "partial backend web e2e Billing")]
     [InlineData("web/app/src/modules/billing/codes.json", "src/Modules/Billing/Billing.Api/Billing.Api.csproj", "<EmbeddedResource Include=\"a.json;../../../../web/app/src/modules/billing/codes.json\" />", "partial backend web e2e Billing")]
-    [InlineData("web/app/e2e/rates.spec.ts", "src/Kernel/Own.cs", "\"web/app/e2e/rates.spec.ts\"", "partial backend web e2e")]
+    [InlineData("web/app/e2e/rates.spec.ts", "src/Kernel/Own.cs", "\"web/app/e2e/rates.spec.ts\"", "full backend web e2e Billing Shipping")]
+    [InlineData("web/app/src/modules/shipping/codes.json", "src/Modules/Billing/Billing.Api/Codes.cs", "\"../web/app/src/modules/shipping/codes.json\"", "partial backend web e2e Billing Shipping")]
+    [InlineData("web/app/src/modules/shipping/codes.json", "src/Services/Billing/Host/Codes.cs", "\"../web/app/src/modules/shipping/codes.json\"", "partial backend web e2e Billing Shipping")]
+    [InlineData("web/app/src/modules/shipping/codes.json", "src/Host/Codes.cs", "\"../web/app/src/modules/shipping/codes.json\"", "full backend web e2e Billing Shipping")]
     public void A_file_another_job_s_tests_read_runs_them_too(string path, string reader, string source, string expected)
     {
         using var project = projects.Of(Monolith).PullRequest(
