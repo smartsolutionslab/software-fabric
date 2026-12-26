@@ -10,7 +10,7 @@
 # may be set up front. One whose "## Waits on" section has text waits on something outside the repository (a release
 # upstream, say) until that section is emptied or removed.
 # The list is a snapshot, so each candidate is read again before its claim and once more after it: an issue assigned,
-# closed or escalated meanwhile is not claimed, or is given straight back.
+# closed or escalated meanwhile, or one that began to wait, is not claimed, or is given straight back.
 # The branch is the lock: a claim commit pushed onto a new branch, or onto a parked one, succeeds for one agent only.
 # Exit 1 means a claim failed for another reason (printed); it is not an empty lane.
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -19,12 +19,30 @@ lane="$1"
 executor="$2"
 named="${3:-}"
 
+# Returns 0 when the issue, read now, is eligible in the lane and waits on nothing, 2 when it is not, 1 when it could
+# not be read. What it waits on is printed. The dependencies, one read each, are asked for last.
+claimable() {
+  local state waits waiting
+  state="$(board_issue "$1")" || return 1
+  jq -e --arg lane "$lane" "$board_eligible_jq" <<< "$state" > /dev/null || return 2
+  waits="$(jq -r "$board_waits_on_jq" <<< "$state")" || return 1
+  if [ -n "$waits" ]; then
+    echo "Not claiming #$1: it waits on: $waits" >&2
+    return 2
+  fi
+  waiting="$(board_open_dependencies "$state")" || return 1
+  if [ -n "$waiting" ]; then
+    echo "Not claiming #$1: its dependencies are not closed: ${waiting//$'\n'/, }." >&2
+    return 2
+  fi
+}
+
 # Returns 0 when claimed, 2 when another agent holds or just took the issue, 1 when nothing was claimed for another
 # reason, 4 when the branch is held but recording the claim on the issue failed.
 claim() {
   local issue="$1" branch base outcome
   outcome=0
-  board_eligible "$issue" "$lane" || outcome=$?
+  claimable "$issue" || outcome=$?
   [ "$outcome" -eq 0 ] || return "$outcome"
   branch="$(board_branch_for "$issue")" || return 1
   if [ -n "$branch" ]; then
@@ -40,13 +58,13 @@ claim() {
 Agent-Executor: $executor" || outcome=$?
   [ "$outcome" -eq 0 ] || return "$outcome"
 
-  board_eligible "$issue" "$lane" || outcome=$?
+  claimable "$issue" || outcome=$?
   if [ "$outcome" -eq 1 ]; then
     echo "The branch $branch is held, but #$issue could not be read again to confirm the claim (above)." >&2
     return 4
   fi
   if [ "$outcome" -ne 0 ]; then
-    if ! board_park "$issue" "No longer eligible once claimed: assigned, closed or escalated meanwhile."; then
+    if ! board_park "$issue" "No longer eligible once claimed: assigned, closed, escalated or waiting meanwhile."; then
       echo "The branch $branch is held, but #$issue stopped being eligible and giving it back failed (above)." >&2
       return 4
     fi
