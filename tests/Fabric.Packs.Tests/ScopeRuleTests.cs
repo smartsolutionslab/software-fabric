@@ -19,11 +19,16 @@ public sealed class ScopeRuleTests
         guard = guard[..(guard.IndexOf("          done\n", StringComparison.Ordinal) + "          done\n".Length)];
 
         Test(project).ExitCode.ShouldBe(0);
+        List<string> missed = [];
         foreach (var (piece, replacement, expected) in new[]
         {
             ("    if: ${{ always() }}\n", "", "ci.yml: backend has no `if: ${{ always() }}`"),
             (guard, "", "ci.yml: no step of backend reads needs.changes.result"),
             ("- name: The change's scope is known\n", "- name: The change's scope is known\n        if: needs.changes.outputs.backend == 'true'\n", "runs only if: needs.changes.outputs.backend == 'true'"),
+            (guard, guard.Replace("exit 1", "exit 0", StringComparison.Ordinal), "has no `exit 1` in its run"),
+            ("  backend:\n    runs-on: ubuntu-latest\n", "  backend:\n    runs-on: ubuntu-latest\n    continue-on-error: true\n", "ci.yml: backend has continue-on-error: true"),
+            ("  backend:\n    runs-on: ubuntu-latest\n    needs: changes\n", "  backend:\n    runs-on: ubuntu-latest\n", "ci.yml: backend does not need changes"),
+            ("  backend:\n", "  report:\n    runs-on: ubuntu-latest\n    needs: changes\n    if: needs.changes.outputs.backend == 'true'\n    steps:\n      - run: exit 1\n\n  backend:\n", "ci.yml: report runs only when needs.changes.outputs.backend says so"),
         })
         {
             var edited = generated.Replace(piece, replacement, StringComparison.Ordinal);
@@ -32,9 +37,13 @@ public sealed class ScopeRuleTests
 
             var (exitCode, output) = Test(project);
 
-            exitCode.ShouldNotBe(0, output);
-            output.ShouldContain(expected);
+            if (exitCode == 0 || !output.Contains(expected, StringComparison.Ordinal))
+            {
+                missed.Add($"{expected}, exit code {exitCode}");
+            }
         }
+
+        missed.ShouldBeEmpty();
     }
 
     private static (int ExitCode, string Output) Test(GeneratedProject project) =>

@@ -162,6 +162,10 @@ public sealed class AffectedScopeTests(ScopedProjects projects) : IClassFixture<
     [InlineData(Guide, "web/app/src/guide.test.ts", "import.meta.glob('../../../docs/**/*.{md,mdx}');", "partial web")]
     [InlineData(Guide, "web/app/src/guide.test.ts", "import.meta.glob('../../../docs/**');", "partial web")]
     [InlineData(Guide, "web/app/src/guide.test.ts", "// it's all there\nconst it = 'x'; read('billing-guide.md');", "partial web")]
+    [InlineData(Guide, "tests/Own.Tests/Own.Tests.csproj", "<None Include=\"$(Docs)billing-guide.md\" />", "partial backend")]
+    [InlineData(Guide, "tests/Architecture.Tests/Rules/Own.cs", "var guide = $\"{docs}billing-guide.md\";", "partial backend")]
+    [InlineData(Guide, "tests/Architecture.Tests/Rules/Own.cs", "var names = $\"{(docs ?? root)}*.md\";", "partial backend")]
+    [InlineData(Guide, "web/app/src/guide.test.ts", "readFileSync(`${docs}billing-guide.md`, 'utf8');", "partial web")]
     [InlineData("src/Modules/Billing/codes.json", "web/app/src/codes.ts", "import codes from '../../../src/Modules/Billing/codes.json';", "partial backend web e2e Billing")]
     [InlineData("tests/Modules/Billing.Tests/codes.json", "web/app/src/codes.ts", "import codes from '../../../tests/Modules/Billing.Tests/codes.json';", "partial backend web e2e Billing")]
     [InlineData("web/app/src/assets/logo.svg", "src/Modules/Billing/Billing.Api/Billing.Api.csproj", "<EmbeddedResource Include=\"..\\..\\..\\..\\web\\app\\src\\assets\\*.svg\" />", "partial backend web e2e")]
@@ -218,6 +222,11 @@ public sealed class AffectedScopeTests(ScopedProjects projects) : IClassFixture<
     [InlineData("src/Modules/Billing/Billing.Api/Billing.Api.csproj", "<EmbeddedResource Include=\"..\\..\\..\\..\\docs\\billing-guide.md;terms.txt\" />")]
     [InlineData("src/Modules/Billing/Billing.Api/Guides.cs", "var guides = Directory.GetFiles(Path.Combine(root, \"docs\"));")]
     [InlineData("web/app/src/pages/Guide.tsx", "const guides = import.meta.glob('../../../../docs/*.md', { query: '?raw' });")]
+    [InlineData("src/Modules/Billing/Billing.Api/Billing.Api.csproj", "<EmbeddedResource Include=\"$(Docs)billing-guide.md\" />")]
+    [InlineData("src/Modules/Billing/Billing.Api/Billing.Api.csproj", "<EmbeddedResource Include=\"$(Root)docs\\**\\*\" />")]
+    [InlineData("src/Modules/Billing/Billing.Api/Billing.Api.csproj", "<EmbeddedResource Include=\"..\\..\\..\\..\\docs\\**\\*.*\" />")]
+    [InlineData("src/Modules/Billing/Billing.Api/Billing.Api.csproj", "<EmbeddedResource Include=\"..\\..\\..\\..\\docs\\*.*\" />")]
+    [InlineData("web/app/vite.config.ts", "const guide = `${root}billing-guide.md`;")]
     public void A_document_the_code_names_makes_the_run_full(string file, string source)
     {
         using var project = projects.Of(Monolith).PullRequest(
@@ -230,8 +239,31 @@ public sealed class AffectedScopeTests(ScopedProjects projects) : IClassFixture<
     }
 
     [Theory]
+    [InlineData("src/Modules/Billing/Billing.Api/Billing.Api.csproj", "<EmbeddedResource Include=\"..\\..\\..\\..\\docs\\help\\*.*\" />")]
+    [InlineData("src/Modules/Billing/Billing.Api/Guides.cs", "var guides = Directory.GetFiles(\"../../../../docs/help\");")]
+    [InlineData("web/app/vite.config.ts", "cpSync('../../docs/help', 'public/help', { recursive: true });")]
+    [InlineData("web/app/vite.config.ts", "cpSync(`${root}docs/help`, 'public/help', { recursive: true });")]
+    public void A_document_in_a_folder_of_docs_the_code_names_makes_the_run_full(string file, string source)
+    {
+        using var project = projects.Of(Monolith).PullRequest(
+            project => project.Change("docs/help/pay.md"),
+            onMain: project => project.Write(file, source + "\n"));
+        using var elsewhere = projects.Of(Monolith).PullRequest(
+            project => project.Change(Guide),
+            onMain: project => project.Write(file, source.Replace("*.*", "*.txt", StringComparison.Ordinal) + "\n"));
+
+        var run = project.Affected("HEAD^1");
+        Selected(run).ShouldBe(Full, run.ToString());
+        var otherRun = elsewhere.Affected("HEAD^1");
+        Selected(otherRun).ShouldBe("none", otherRun.ToString());
+    }
+
+    [Theory]
     [InlineData("web/app/public/guide.md", "../../../docs/billing-guide.md")]
     [InlineData("src/Modules/Billing/Billing.Api/docs", "../../../../docs")]
+    [InlineData("web/app/root", "../..")]
+    [InlineData("web/app/root", "../../")]
+    [InlineData("root", ".")]
     public void A_document_behind_a_symbolic_link_makes_the_run_full(string link, string target)
     {
         using var project = projects.Of(Monolith).PullRequest(
@@ -327,6 +359,25 @@ public sealed class AffectedScopeTests(ScopedProjects projects) : IClassFixture<
         Selected(run).ShouldBe(Full, run.ToString());
         (run.Output + run.Error).Where(character => char.IsControl(character) && character != '\n').ShouldBeEmpty(run.ToString());
         run.Error.Split('\n').ShouldAllBe(line => line.Length == 0 || line.StartsWith("affected.sh: ", StringComparison.Ordinal), run.ToString());
+    }
+
+    /// <summary>The search for readers splits at these characters, so it never finds a name that holds one.</summary>
+    [Theory]
+    [InlineData("docs/a\"b.md")]
+    [InlineData("docs/it's.md")]
+    [InlineData("docs/a`b.md")]
+    [InlineData("docs/a\\b.md")]
+    [InlineData("docs/why?.md")]
+    [InlineData("docs/c#.md")]
+    [InlineData("web/app/src/modules/billing/a;b.json")]
+    public void A_path_with_a_character_the_search_splits_at_makes_the_run_full(string path)
+    {
+        using var project = projects.Of(Monolith).PullRequest(project => project.Change(path));
+
+        var run = project.Affected("HEAD^1");
+
+        run.ExitCode.ShouldBe(0, run.ToString());
+        Selected(run).ShouldBe(Full, run.ToString());
     }
 
     [Theory]
