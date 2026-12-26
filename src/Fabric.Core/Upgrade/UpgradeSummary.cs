@@ -90,6 +90,7 @@ public static class UpgradeSummary
     /// <paramref name="hasMartenUnitOfWork"/> says whether they write <see cref="MartenUnitOfWork"/>,
     /// <paramref name="hasVueFocusAfter"/> whether they write <see cref="VueFocusAfterTest"/>,
     /// and <paramref name="hasUnionResults"/> whether the project's results are unions (<see cref="UnionResultStyle"/>).
+    /// <paramref name="skippedCallers"/> are the module callers the upgrade left out beside the project's own (ADR-0030).
     /// </summary>
     public static string Write(
         string name,
@@ -104,7 +105,8 @@ public static class UpgradeSummary
         bool hasIdentities = false,
         bool hasMartenUnitOfWork = false,
         bool hasVueFocusAfter = false,
-        bool hasUnionResults = false)
+        bool hasUnionResults = false,
+        IReadOnlyList<string>? skippedCallers = null)
     {
         ArgumentNullException.ThrowIfNull(outcome);
         ArgumentNullException.ThrowIfNull(skippedProbeTests);
@@ -125,7 +127,8 @@ public static class UpgradeSummary
                 .. hasIdentities && Releases.IsBefore(oldVersion, IdentifierNames) ? IdentityNotes(outcome) : [],
                 .. hasMartenUnitOfWork && Releases.IsBefore(oldVersion, MixedCommitsRefused) ? (string[])[MixedCommitNote] : [],
                 .. hasVueFocusAfter && Releases.IsBefore(oldVersion, FocusAfterNeedsItsComponent) ? (string[])[FocusAfterNote] : [],
-                .. hasUnionResults && Releases.IsBefore(oldVersion, UnsetResultsRefused) ? (string[])[UnsetResultNote] : []]);
+                .. hasUnionResults && Releases.IsBefore(oldVersion, UnsetResultsRefused) ? (string[])[UnsetResultNote] : [],
+                .. CallerNotes(outcome, skippedCallers ?? [])]);
         return WithReportOnlyRules(summary, reportOnlyRules);
     }
 
@@ -209,6 +212,28 @@ public static class UpgradeSummary
         yield return "- that the project's own identity types are renamed: fabric renames none of them, whether and when to call InvoiceId " +
             "InvoiceIdentifier is up to the project (ADR-0031). In a project with strict depth the rule IdentitiesAreNamedIdentifier lists those " +
             "left, report-only at first. Rename the type only: members of DTOs and events, columns and stored events keep their names.";
+    }
+
+    /// <summary>
+    /// The notes on the callers fabric writes for every module from 0.14.0 (ADR-0030 D4): what the project's endpoints do
+    /// with a new one, and each left out because the module has a type of that name.
+    /// </summary>
+    private static IEnumerable<string> CallerNotes(UpgradeOutcome outcome, IReadOnlyList<string> skippedCallers)
+    {
+        if (outcome.Taken.Any(file => file.Status == 'A' && ModuleCallers.IsCaller(file.Path)))
+        {
+            yield return "- that the project's endpoints take the caller fabric now writes for every module, <Module>Caller(Guid Person) in its Api " +
+                "project: fabric changes none of them, and code that reads the person from the token by hand keeps working. Move an endpoint by " +
+                "taking the caller as a parameter and making the module's identifier of caller.Person in the request's mapping (ADR-0030). Where a " +
+                "module binds its caller with a type of its own under another name, keep one of the two; a " +
+                "<Module>Caller deleted with its test stays deleted until a release changes fabric's, when the upgrade asks.";
+        }
+
+        foreach (var path in skippedCallers)
+        {
+            yield return $"- that {path} is added: the project's module has a type of that name, which stays as it is; keep yours, or rename it " +
+                $"and add fabric's as a new project has it, with {ModuleCallers.TestOf(path)} (ADR-0030).";
+        }
     }
 
     /// <summary>

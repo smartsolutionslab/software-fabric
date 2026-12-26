@@ -1,3 +1,4 @@
+{{~ strict = object.has_key(module.values, "module.ddd-depth") && module.values["module.ddd-depth"] == "strict" ~}}
 {{~ union = project["backend.result-style"] == "union" ~}}
 {{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
@@ -13,7 +14,7 @@ public sealed class CountWordsHandler : IQueryHandler<CountWords, Result<int{{ a
     {
         {{ not_null "query" }}
 
-        var words = query.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+        var words = query.Text{{ if strict }}.Value{{ end }}.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
 {{~ if union ~}}
         if (words == 0) return Task.FromResult<Result<int>>(AssistantFailures.NothingToCount());
 {{~ else if typed ~}}

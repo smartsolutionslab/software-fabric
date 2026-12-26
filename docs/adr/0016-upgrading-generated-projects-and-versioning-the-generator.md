@@ -9,7 +9,9 @@ changeable, see the note at C2 and ADR-0019. Amended (owner, 2026-12-09,
 #934): `fabric change --module` changes a module's style, depth and CQRS,
 C4 below. Amended (owner, 2026-12-09, #921): result style and absence become
 changeable through a transition release and a codemod, C5 below; the points
-the proposal left open are decided there (owner, 2026-12-22).
+the proposal left open are decided there (owner, 2026-12-22). Amended
+(owner, 2026-12-25, #1056): `fabric change --module` changes a module a pack
+brings too, the amendment at the end of C4.
 **Date:** 2026-11-11
 
 ## Context
@@ -183,6 +185,9 @@ that, upgrading a project with union results from before 0.14.0, neither its own
 code nor its tests match a result nobody set (a default one, an array element or
 a field never assigned, an unstubbed substitute's), which throws from then on
 (ADR-0022's amendment, #1054);
+that a `<Module>Caller` is added, when the module declares a type of that name
+already (the upgrade leaves fabric's out with its test and names it), and that
+the project's endpoints use the ones it adds (ADR-0030);
 and that the project's own ADRs and code agree with a changed pack ADR.
 
 The OpenAPI line is not a further choice: it is the same "may not build" that
@@ -554,8 +559,52 @@ the following are how it is built, proposed with the change that builds it
 - **`--module` and `--set` agree in scope.** With `--module`, a project
   dimension is refused; without it, a module dimension is refused, naming
   `--module`. A module `fabric.yaml` does not record is refused. A module a
-  pack brings keeps that pack's choices, which ADR-0001's regeneration
-  rule already refuses to change.
+  pack brings kept that pack's choices until the amendment below.
+
+#### Amendment (owner, 2026-12-25): a module a pack brings changes too (#1056)
+
+C4 refused a module a pack brings (`assistant`, `dashboards`): its choices
+were the pack's, and regeneration refused any other. A project whose
+assistant outgrew `crud` had no way out, since editing `fabric.yaml` by hand
+stopped every later `fabric change` and `fabric upgrade` with the same error.
+
+**Owner's decision (#1056):** a module a pack brings may make the same
+transitions as any other module, those the catalog marks with
+`changeable-from`. The pack's choices are its starting point, no longer
+fixed. A transition the catalog does not list stays refused.
+
+The decision covers the behaviour; how it is built:
+
+- **Regeneration accepts a recorded choice the pack's leads to.** For each
+  dimension the project records, the recorded option is the pack's, or listed
+  transitions lead to it from the pack's, one after another where the catalog
+  lists them so. A dimension the pack's choices leave inactive
+  (`module.ddd-depth` for a `crud` pin) is a new choice, as above. Any other
+  recorded choice is refused, naming the pack, both options and the missing
+  transition. What the project does not record is the pack's, as before, so a
+  project that never changed the module regenerates byte for byte the same.
+- **A pack that later changes its starting choice** changes no project: the
+  recorded choice stays where the new start is that choice or leads to it. A
+  project recording a choice the new start does not lead to (`crud` once the
+  pack starts at `ddd`) is refused, not moved, as before. So a pack does not
+  move its start past projects still on the old one, and a transition stays
+  listed while projects have taken it.
+- **An upgrade's base** is written by the old fabric, whose `new` brings the
+  module with the pack's choices. The upgrade then has that fabric run
+  `fabric change --module` to the recorded ones before the modules added
+  after it. Only a fabric with this amendment records them, so it can. It is
+  one change; no dimension lists two transitions in a row today, and a
+  catalog that does has to teach the upgrade to take them in steps (until
+  then the old fabric refuses, and the project is left as it was).
+- **The pack's own files for its module follow the new style** (ADR-0006).
+  The dashboards module's own files did, since it takes the project's style;
+  its ADR and its integration tests, files of the project, took the style new
+  modules get and now take the module's.
+  The assistant's are the same in `crud` and `ddd`; under
+  `ddd-depth: strict`, whose queries hold no primitive (ADR-0030),
+  `CountWords` takes a value object, `CountedText`, which the tool reads from
+  the same JSON text, so the model sees the same tool. What the project wrote
+  or edited in the module is its own to migrate, as the summary says.
 
 ## Amendment (owner, 2026-12-09): changing the result style and absence (#921)
 

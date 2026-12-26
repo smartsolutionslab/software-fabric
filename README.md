@@ -117,7 +117,10 @@ catalog wrote, in the same kind of merge: the project written from its
 recorded choices is the merge base, the project written with the changed
 choice is merged in, and `fabric.yaml` ends up recording it. A dimension
 the catalog does not mark is refused, by name, before anything is touched;
-a project another fabric wrote is upgraded first.
+a project another fabric wrote is upgraded first. With `--module billing` it
+changes a module's own choices, one a pack brings (`assistant`, `dashboards`)
+too, along the transitions the catalog lists, such as `module.style` from
+`crud` to `ddd` (ADR-0016 C4).
 
 `fabric remove-sample billing module-sample` removes a sample from a module,
 in the same kind of merge, and records it in `fabric.yaml` (ADR-0029), so an
