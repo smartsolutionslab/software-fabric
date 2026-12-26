@@ -2,7 +2,7 @@ using System.Text;
 
 namespace {{ namespace }}.AgentRuns.Tests;
 
-/// <summary>A caller that is still sending a body the host has refused gets the answer: the host reads off the rest.</summary>
+/// <summary>A caller still sending a body the host has refused gets the answer: the host reads off the rest.</summary>
 public class RefusedBodyTests
 {
     private const string Path = "{{ if project["backend.topology"] == "services" }}/sample{{ end }}/agents/sample";

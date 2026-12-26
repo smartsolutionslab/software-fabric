@@ -4,8 +4,8 @@ using System.Text;
 namespace {{ namespace }}.AgentRuns.Tests;
 
 /// <summary>
-/// One request over a connection of its own, sent in the steps a test takes: what it proves about a sender that is still
-/// sending when the answer comes does not depend on which of the two is faster.
+/// One request over a connection of its own, sent in the steps a test takes: what it proves about a sender that is
+/// still sending when the answer comes does not depend on which of the two is faster.
 /// </summary>
 public sealed class HeldSender : IDisposable
 {
