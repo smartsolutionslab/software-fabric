@@ -9,6 +9,10 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="AGUI.Formatting" />
     <PackageReference Include="AGUI.Server" />
+{{~ if project["backend.topology"] == "services" ~}}
+    <PackageReference Include="Microsoft.Extensions.ServiceDiscovery.Yarp" />
+    <PackageReference Include="Yarp.ReverseProxy" />
+{{~ end ~}}
   </ItemGroup>
 
   <ItemGroup>
@@ -27,6 +31,9 @@
 {{~ if project["backend.topology"] == "services" ~}}
     <Compile Include="../../src/Host/Wiring/ServiceModule.cs" Link="Host/Wiring/ServiceModule.cs" />
     <AssemblyMetadata Include="ModuleName" Value="sample" />
+    <!-- The edge's routes, which forward a run to the service. -->
+    <Compile Include="../../src/Edge/Agents/AgentRouteTable.cs" Link="Edge/Agents/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Edge/Wiring/ModuleRoutes.cs" Link="Edge/Wiring/%(Filename)%(Extension)" />
 {{~ end ~}}
   </ItemGroup>
 
