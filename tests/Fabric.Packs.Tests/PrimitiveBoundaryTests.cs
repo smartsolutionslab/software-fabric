@@ -1004,7 +1004,10 @@ public sealed partial class PrimitiveBoundaryTests
         project.WriteTypes("src/Modules/Billing/Billing.Domain/Routes", Routes);
         project.Build();
 
-        var (ended, exitCode, output) = TestWithin(project, "tests/Architecture.Tests/Architecture.Tests.csproj", TimeSpan.FromMinutes(3));
+        var (ended, exitCode, everything) = TestWithin(project, "tests/Architecture.Tests/Architecture.Tests.csproj", TimeSpan.FromMinutes(3));
+
+        // The report-only rule over every type of the module (#933) rightly names the manifest, which no aggregate holds.
+        var output = ReportOnly().Replace(everything, string.Empty);
 
         List<string> named = [.. Violation().Matches(output).Select(match => match.Value).Distinct()];
 
@@ -1143,6 +1146,10 @@ public sealed partial class PrimitiveBoundaryTests
 
     [GeneratedRegex(@"Shop\.Modules\.\S+ holds \w+")]
     private static partial Regex Violation();
+
+    /// <summary>A report-only rule's result: its line and the indented and listed ones below it.</summary>
+    [GeneratedRegex(@"^skipped .*\n(?:[ -].*\n)*", RegexOptions.Multiline)]
+    private static partial Regex ReportOnly();
 
     [GeneratedRegex(@"Shop\.Modules\.\S+ does not constrain its type parameter \w+")]
     private static partial Regex UnconstrainedTypeParameter();
