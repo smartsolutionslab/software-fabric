@@ -4,6 +4,9 @@
 {{~ shell = (project["frontend.ui-library"] == "shadcn" && (project["frontend.routing"] == "react-router" || project["frontend.routing"] == "tanstack-router")) || (project["frontend.ui-library"] == "shadcn-vue" && project["frontend.routing"] == "vue-router") ~}}
 import { expect, type Page, test } from '@playwright/test';
 
+// The module these tests exercise: CI runs them when it changes.
+const tag = '@dashboards';
+
 async function openDashboards(page: Page) {
   await page.goto('/');
   {{ browser_sign_in "page" "'developer'" }}
@@ -23,9 +26,7 @@ async function ask(page: Page, message: string) {
 
 // The AppHost runs with the stand-in model (e2e.sh sets model-stand-in): a message that is an offered tool's name and a
 // JSON object calls that tool with those arguments, so the test asks for a precise proposal.
-test('a user asks the assistant for a chart, accepts it, saves the dashboard and finds the chart after a reload', async ({
-  page,
-}) => {
+test('a chart the assistant made is accepted, saved and found again after a reload', { tag }, async ({ page }) => {
   const name = `Assistant ${Date.now()}`;
   await openDashboards(page);
   await page.getByRole('button', { name: 'New dashboard' }).click();
@@ -52,7 +53,7 @@ test('a user asks the assistant for a chart, accepts it, saves the dashboard and
   await expect(page.getByLabel('Dashboard name')).toHaveValue(name);
 });
 
-test('a widget the modules do not declare is refused: nothing is pending and nothing is saved', async ({ page }) => {
+test('a widget no module declares is refused: nothing is pending, nothing is saved', { tag }, async ({ page }) => {
   const saves: string[] = [];
   page.on('request', (request) => {
     if (request.method() === 'PUT' && request.url().includes('/api/dashboards/')) {

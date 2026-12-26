@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 
-test("{{ module.name }}'s page comes from its own remote", async ({ page }) => {
+// The module this remote serves: CI runs these tests when it changes.
+const tag = '@{{ module.name }}';
+
+test('the page comes from its own remote', { tag }, async ({ page }) => {
   const entries: string[] = [];
   page.on('request', (request) => {
     if (request.url().endsWith('/remoteEntry.js')) {
@@ -22,7 +25,7 @@ test("{{ module.name }}'s page comes from its own remote", async ({ page }) => {
   expect(entries.some((origin) => origin !== shell)).toBe(true);
 });
 
-test("{{ module.name }}'s page loads again once its remote is back, without a reload", async ({ page, baseURL }) => {
+test('the page loads again once its remote is back, without a reload', { tag }, async ({ page, baseURL }) => {
   // The remote's server is down: the browser's request for its remoteEntry.js fails, as when it is stopped.
   const shell = new URL(baseURL ?? 'http://localhost:5173').origin;
   let down = true;
@@ -48,7 +51,7 @@ test("{{ module.name }}'s page loads again once its remote is back, without a re
   await expect(page.getByRole('heading', { name: '{{ module.namespace }}' })).toBeVisible();
 });
 
-test("{{ module.name }}'s page loads again once its failed module is back", async ({ page, baseURL }) => {
+test('the page loads again once its failed module is back', { tag }, async ({ page, baseURL }) => {
   // The remote's entry loads, but the module of its page fails, as when the server stops between the two requests.
   const shell = new URL(baseURL ?? 'http://localhost:5173').origin;
   let down = true;

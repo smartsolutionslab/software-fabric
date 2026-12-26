@@ -107,6 +107,14 @@ request, whose base has no `.github/scripts/affected.sh`, still runs
 everything; so does one labelled `ci:full`, a label to create once, and one
 against any other branch than the default one.
 
+**Upgrading to 0.14.0 with end-to-end tests of your own:** every test under
+`web/app/e2e` now carries a Playwright tag, the module it exercises
+(`{ tag: '@order-management' }`) or `@app`, and `src/e2e.test.ts` fails a test
+without one, or with one that is no module (#983). Tag yours after the upgrade;
+the failure names each. On a pull request CI then runs the changed modules'
+tests alone. The generated tests are tagged, some under a shorter title: where
+you changed one of those, the upgrade leaves a git conflict.
+
 `fabric change --set frontend.color-scheme=orange` changes a choice the
 catalog marks `changeable` (ADR-0016 C1 to C3) in a project this fabric and
 catalog wrote, in the same kind of merge: the project written from its

@@ -2,6 +2,9 @@
 {{~ signed_in = project["backend.auth"] != "none" ~}}
 import { expect, type Page, test } from '@playwright/test';
 
+// The module these tests exercise: CI runs them when it changes.
+const tag = '@{{ module.name }}';
+
 /** The {{ ns }} page, as a signed-in user opens it. */
 async function open{{ ns }}(page: Page) {
   await page.goto('/');
@@ -15,7 +18,7 @@ async function open{{ ns }}(page: Page) {
   await expect(page.getByRole('region', { name: 'Samples' }).locator('[aria-busy="true"]')).toHaveCount(0);
 }
 
-test('a user creates a {{ module.name }} sample and finds it in the list, after a reload too', async ({ page }) => {
+test('a user creates a sample and finds it in the list, after a reload too', { tag }, async ({ page }) => {
   const name = `E2E ${Date.now()}`;
   await open{{ ns }}(page);
 
@@ -28,7 +31,7 @@ test('a user creates a {{ module.name }} sample and finds it in the list, after 
   await expect(page.getByText(name, { exact: true })).toBeVisible();
 });
 
-test('a blank name is refused on the {{ module.name }} page and nothing is created', async ({ page }) => {
+test('a blank name is refused and nothing is created', { tag }, async ({ page }) => {
   await open{{ ns }}(page);
 
   await page.getByRole('button', { name: 'Create sample' }).click();
@@ -36,7 +39,7 @@ test('a blank name is refused on the {{ module.name }} page and nothing is creat
   await expect(page.getByRole('alert').filter({ hasText: 'Give the sample a name.' })).toBeVisible();
 });
 
-test('without samples the {{ module.name }} page says so and its action leads to the form', async ({ page }) => {
+test('without samples the page says so and its action leads to the form', { tag }, async ({ page }) => {
   // The host's list answers empty, whatever samples other tests created.
   await page.route(/\/api\/{{ module.name }}\/samples\?/, (route) =>
     route.fulfill({ json: { items: [], totalCount: 0, page: 1, pageSize: 20 } }),

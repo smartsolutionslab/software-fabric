@@ -10,7 +10,7 @@ namespace Fabric.Packs.Tests;
 public sealed class EndToEndAfterTestsSlotTests
 {
     private const string Script = ".github/scripts/e2e.sh";
-    private const string EndToEndTests = "(cd web/app && pnpm e2e) || fail \"The end-to-end tests failed.\"";
+    private const string EndToEndTests = "(cd web/app && pnpm e2e \"$@\") || fail \"The end-to-end tests failed.\"";
 
     public static TheoryData<string> Profiles { get; } = ["saas-standard-react", "saas-standard-vue"];
 

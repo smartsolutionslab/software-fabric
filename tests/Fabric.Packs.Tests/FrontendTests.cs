@@ -265,7 +265,7 @@ public sealed class FrontendTests
         ci.ShouldContain("\n  e2e:\n");
         var e2e = ci[ci.IndexOf("\n  e2e:\n", StringComparison.Ordinal)..];
         e2e.ShouldContain("playwright install --with-deps chromium");
-        e2e.ShouldContain("run: bash .github/scripts/e2e.sh");
+        e2e.ShouldContain("bash .github/scripts/e2e.sh");
         File.Exists(Path.Combine(project.ProjectDirectory, ".github", "scripts", "e2e.sh")).ShouldBeTrue();
     }
 

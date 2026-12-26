@@ -4,6 +4,9 @@
 {{~ shell = (project["frontend.ui-library"] == "shadcn" && (project["frontend.routing"] == "react-router" || project["frontend.routing"] == "tanstack-router")) || (project["frontend.ui-library"] == "shadcn-vue" && project["frontend.routing"] == "vue-router") ~}}
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
+// The module these tests exercise: CI runs them when it changes.
+const tag = '@dashboards';
+
 /** Where the element is on the page; it must be visible. */
 async function box(locator: Locator) {
   const found = await locator.boundingBox();
@@ -19,7 +22,7 @@ async function span(widget: Locator, page: Page) {
   return Math.round(((await box(widget)).width / grid.width) * 12);
 }
 
-test('a user builds a dashboard, resizes a widget, saves it and finds it again after a reload', async ({ page }) => {
+test('a user builds a dashboard, resizes a widget and finds both again after a reload', { tag }, async ({ page }) => {
   const name = `E2E ${Date.now()}`;
   await page.goto('/');
   {{ browser_sign_in "page" "'developer'" }}
