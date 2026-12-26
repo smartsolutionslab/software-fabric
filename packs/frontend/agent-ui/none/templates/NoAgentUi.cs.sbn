@@ -13,6 +13,8 @@ public sealed class NoAgentUi : IArchitectureRule
 
     public string Description => "No module references the AG-UI .NET SDK or Agent Framework's AG-UI hosting: this project has no agent panel.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

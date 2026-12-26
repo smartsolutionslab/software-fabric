@@ -45,6 +45,11 @@ public static class ProjectCodemod
             return Failure(gitError!);
         }
 
+        if (NewerFabric.Refusal(record) is { } refusal)
+        {
+            return Failure(refusal);
+        }
+
         if (record.Generator != GeneratorVersion.Current || record.Catalog != catalog.Hash)
         {
             return Failure(

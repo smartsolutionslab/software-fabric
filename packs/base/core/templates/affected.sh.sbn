@@ -42,8 +42,8 @@
 #   tests/                 backend, doc-tests += it
 #   web/app/e2e/           e2e, doc-tests += it
 #   any other web test     web, doc-tests += it
-#   any other source       full for a document, which is then part of what is built; else both jobs of its half of the
-#                          repository (web/: web and e2e, all else: backend and e2e)
+#   any other source       full for a document, which is then part of what is built; else, under web/, web and e2e, in a
+#                          module's folder of rows 1 and 2 what they select, and anywhere else full: every module uses it
 # Rows 1 to 4 look for readers in web/ and rows 5 and 6 outside it: the row runs its own half whole. Rows 7 and 8 also
 # list the web tests. A document that src/ or web/ lists by its folder (docs/*, docs/**, "docs") is built too, and
 # anything a symbolic link leads to makes the run full. Sources under .github/ and .claude/ and Markdown read nothing.
@@ -528,8 +528,19 @@ AWK
             note "$source" "web, e2e (it reads a changed file)"
             ;;
           *)
-            backend=true
-            note "$source" "backend, e2e (it reads a changed file)"
+            module="${source#src/*/}"
+            module="${module%%/*}"
+            case "$source" in
+              src/Modules/*/* | src/Services/*/*) ;;
+              *) module="" ;;
+            esac
+            if [ -n "$module" ] && is_module "$module"; then
+              backend=true
+              selected+=("$module")
+              note "$source" "backend, e2e, module $(q "$module") (it reads a changed file)"
+            else
+              select_full "$source" "shared, and it reads a changed file"
+            fi
             ;;
         esac
         ;;

@@ -18,6 +18,8 @@ public sealed class AgentsLiveInApplication : IArchitectureRule
 
     public string Description => "Only a module's Application project references Microsoft Agent Framework: an agent lives there and a command or query runs it.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

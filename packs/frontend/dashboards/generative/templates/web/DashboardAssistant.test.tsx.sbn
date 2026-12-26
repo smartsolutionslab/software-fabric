@@ -87,6 +87,15 @@ function eventStream() {
   };
 }
 
+/** The host's refusal of a conversation that has grown too long. */
+function tooLong() {
+  const title = 'The conversation is too long for the agent; start a new one.';
+  return new Response(JSON.stringify({ title, status: 413, code: 'agents.run-too-large' }), {
+    status: 413,
+    headers: { 'Content-Type': 'application/problem+json' },
+  });
+}
+
 /** The agent's propose_widget call with the arguments, in its message, and the host's result for it. */
 function proposalCall(id: string, message: string, args: object, result: string) {
   return [
@@ -396,6 +405,46 @@ test('a run the host refuses is shown as an alert, and nothing is pending', asyn
   expect(await screen.findByRole('alert')).toHaveTextContent(/.+/);
   expect(await screen.findByRole('button', { name: 'Ask' })).toBeEnabled();
   expect(screen.queryByRole('region', { name: /^Proposed/ })).not.toBeInTheDocument();
+});
+
+test('after a refusal the question is back in the field, and a new conversation keeps the draft and what is pending', async () => {
+  const user = userEvent.setup();
+  const answer = proposalRun(
+    'call-1',
+    { source: myDashboards.source, visual: 'table', replaces: null },
+    JSON.stringify(myDashboards),
+  );
+  fetchMock.mockResolvedValueOnce(tooLong());
+  const second = proposalRun(
+    'call-2',
+    { source: 'dashboards.widget-counts', visual: 'pie', replaces: null },
+    JSON.stringify({ source: 'dashboards.widget-counts', title: 'Counts', visual: 'pie', replaces: null }),
+  );
+  render(<DashboardEditor />);
+  await openSales(user);
+  await ask(user, 'Show my dashboards as a table');
+  answer();
+  await screen.findByRole('region', { name: 'Proposed: My dashboards' });
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Ask' })).toBeEnabled());
+
+  await ask(user, 'And the counts as a pie');
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    /^The assistant could not answer: The conversation is too long for the agent; start a new one\.$/,
+  );
+  const field = screen.getByRole('textbox', { name: 'Ask the assistant' });
+  await waitFor(() => expect(field).toHaveValue('And the counts as a pie'));
+  await user.click(screen.getByRole('button', { name: 'New conversation' }));
+  await waitFor(() => expect(screen.queryByText('Here it is.')).not.toBeInTheDocument());
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.getByRole('region', { name: 'Proposed: My dashboards' })).toBeInTheDocument();
+  expect(screen.getByRole('img', { name: 'Widgets per dashboard' })).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Ask' }));
+  second();
+
+  expect(await screen.findByRole('region', { name: 'Proposed: Counts' })).toBeInTheDocument();
+  expect(screen.getByRole('region', { name: 'Proposed: My dashboards' })).toBeInTheDocument();
+  expect(sent(2).messages).toEqual([expect.objectContaining({ role: 'user', content: 'And the counts as a pie' })]);
 });
 {{~ if axe ~}}
 

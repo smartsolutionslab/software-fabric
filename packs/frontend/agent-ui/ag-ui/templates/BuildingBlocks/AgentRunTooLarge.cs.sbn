@@ -1,0 +1,12 @@
+using System.Net;
+
+namespace {{ namespace }}.BuildingBlocks.Agents;
+
+/// <summary>
+/// A run's conversation has more messages or characters than an agent takes, or its body is larger than the endpoint
+/// reads. Nothing was sent to the model.
+/// </summary>
+public sealed record AgentRunTooLarge() : ApiError(
+    "agents.run-too-large",
+    "The conversation is too long for the agent; start a new one.",
+    HttpStatusCode.RequestEntityTooLarge);

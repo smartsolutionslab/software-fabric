@@ -19,6 +19,11 @@ public sealed class OnlyTheAppHostRunsTheStandIn : IArchitectureRule
 
     public string Description => "Only the AppHost references the local stand-in for Entra ID, and no source under src/ but the AppHost's and the stand-in's names it or another identity provider.";
 
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.Of(
+            "the sources under src",
+            Sources.All.Where(tree => IsChecked(tree.FilePath)));
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

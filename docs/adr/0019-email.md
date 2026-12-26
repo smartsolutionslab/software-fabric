@@ -32,7 +32,8 @@ fabric-pilot issue.
   `smtps://host:port` (TLS from the start), and anything else is refused; the sender is `Notifications:SenderAddress`.
   A server without TLS is refused unless `Notifications:AllowUnencryptedSmtp` is true, which only the AppHost sets, for
   Mailpit. `Notifications:SmtpUserName` and `Notifications:SmtpPassword` are given together or not at all
-  (fabric-pilot#66). `.../Email/SmtpCredentials.cs` names the user and never shows the password in its text.
+  (fabric-pilot#66). `.../Email/SmtpCredentials.cs` names the user and never shows the password in its text
+  (the generated one shows neither, ADR-0025).
 - **The wiring**, `.../Wiring/NotificationsServices.cs`: `SmtpSettings.From(configuration)` and
   `MailKitEmailSender` as singletons.
 - **The AppHost**, `src/AppHost/AppHost.cs`, lines 42 to 114. In run mode the host sends to the Mailpit container that

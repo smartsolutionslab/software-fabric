@@ -23,6 +23,8 @@ public sealed class SingletonsLiveOnTheEdge : IArchitectureRule
 
     public string Description => "No service host maps /me, a hub, /mcp or /agents at its root: what the application has once lives on the edge.";
 
+    public RuleScope Scope(ArchitectureModel model) => ServiceHostEntryPoints.Scope;
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

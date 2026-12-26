@@ -41,7 +41,8 @@ public static class Upgrader
             return Failure(gitError!);
         }
 
-        if (Unreproducible(record) is { } refusal)
+        // D3 before D4: no later version upgrades what a development build wrote, so it gets no advice to install one.
+        if ((Unreproducible(record) ?? NewerFabric.Refusal(record)) is { } refusal)
         {
             return Failure(refusal);
         }
@@ -71,8 +72,10 @@ public static class Upgrader
 
             var baseTree = repository.WriteTree(baseDirectory, Path.Combine(scratch, "base.index"));
             var skipped = ProbeTests.Skipped(theirs.Files, repository, baseTree);
+            var skippedCallers = ModuleCallers.Skipped(theirs.Files, repository, projectDirectory, baseTree);
+            HashSet<string> leftOut = [.. skipped, .. skippedCallers, .. skippedCallers.Select(ModuleCallers.TestOf)];
             var theirsDirectory = Path.Combine(scratch, "theirs", record.Name);
-            if (ProjectWriter.Write(theirsDirectory, [.. theirs.Files.Where(file => !skipped.Contains(file.Path))]) is { } writeError)
+            if (ProjectWriter.Write(theirsDirectory, [.. theirs.Files.Where(file => !leftOut.Contains(file.Path))]) is { } writeError)
             {
                 return Failure(writeError);
             }
@@ -88,6 +91,9 @@ public static class Upgrader
             var hasBaseApi = theirs.Files.Any(file => file.Path == UpgradeSummary.BaseApi);
             var hasIdentities = theirs.Files.Any(file => UpgradeSummary.AggregateRoots.Contains(file.Path, StringComparer.Ordinal));
             var hasMartenUnitOfWork = theirs.Files.Any(file => file.Path == UpgradeSummary.MartenUnitOfWork);
+            var hasVueFocusAfter = theirs.Files.Any(file => file.Path == UpgradeSummary.VueFocusAfterTest);
+            var hasUnionResults = record.Choices.Project.TryGetValue("backend.result-style", out var resultStyle)
+                && resultStyle.Contains(UpgradeSummary.UnionResultStyle, StringComparer.Ordinal);
             var reportOnlyRules = theirs.ReportOnlyRules
                 .Where(rule => Releases.IsBefore(GeneratorVersion.Current, rule.Release))
                 .ToList();
@@ -102,7 +108,10 @@ public static class Upgrader
                 legacyAspireCode,
                 reportOnlyRules,
                 hasIdentities,
-                hasMartenUnitOfWork);
+                hasMartenUnitOfWork,
+                hasVueFocusAfter,
+                hasUnionResults,
+                skippedCallers);
             return new UpgradeResult(summary, [])
             {
                 Experimental = theirs.Experimental,
@@ -166,8 +175,13 @@ public static class Upgrader
 
         foreach (var module in regeneration.Modules)
         {
-            if (Read(directory).Choices.Modules.ContainsKey(module.Name))
+            if (Read(directory).Choices.Modules.TryGetValue(module.Name, out var brought))
             {
+                if (ChangeBrought(old, record, directory, module.Name, brought) is { } changeError)
+                {
+                    return (null, changeError);
+                }
+
                 continue;
             }
 
@@ -212,6 +226,32 @@ public static class Upgrader
         }
 
         return (directory, null);
+    }
+
+    /// <summary>
+    /// Has the old fabric change a module its packs brought to the choices the project records, in the one
+    /// <c>fabric change --module</c> that leads there (ADR-0016 C4). Only a fabric that lets such a module change records
+    /// other choices for it than its packs' own.
+    /// </summary>
+    private static string? ChangeBrought(
+        OldGenerator old,
+        FabricRecord record,
+        string directory,
+        string module,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> brought)
+    {
+        List<string> assignments = [.. PackModules.ChangedSince(brought, record.Choices.Modules[module])
+            .SelectMany(entry => (string[])["--set", $"{entry.Key}={string.Join(',', entry.Value)}"])];
+        if (assignments.Count == 0)
+        {
+            return null;
+        }
+
+        GitRepository.CommitScratch(directory);
+        var changed = old.Run(Path.GetDirectoryName(directory)!, ["change", "--project", directory, "--module", module, .. assignments]);
+        return changed.ExitCode == 0
+            ? null
+            : $"fabric {record.Generator} could not regenerate {FabricFile.FileName}: {changed.Printed}";
     }
 
     private static FabricRecord Read(string directory)

@@ -4,6 +4,8 @@ public sealed class OnlyInfrastructureUsesMarten : IArchitectureRule
 {
     public string Description => "Only a module's Infrastructure project references Marten.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

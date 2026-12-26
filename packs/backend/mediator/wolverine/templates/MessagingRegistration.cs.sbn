@@ -1,5 +1,7 @@
 using {{ namespace }}.BuildingBlocks.Messaging;
 using {{ namespace }}.BuildingBlocks.Modules;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -8,7 +10,11 @@ public static class MessagingRegistration
     extension(IServiceCollection services)
     {
         public IServiceCollection AddDispatcher() =>
-            services.AddScoped<IDispatcher, Dispatcher>();
+            services.AddScoped<Dispatcher>()
+                .AddScoped<IDispatcher>(provider => new LoggingDispatcher(
+                    provider.GetRequiredService<Dispatcher>(),
+                    provider.GetService<ILogger<Dispatcher>>() ?? NullLogger<Dispatcher>.Instance,
+                    provider.GetService<TimeProvider>() ?? TimeProvider.System));
 
         /// <summary>
         /// Registers every command and query handler in the module's Application assembly, so the module's registrations are

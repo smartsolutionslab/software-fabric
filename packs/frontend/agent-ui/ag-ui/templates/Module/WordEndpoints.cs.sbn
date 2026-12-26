@@ -1,3 +1,4 @@
+{{~ strict = object.has_key(module.values, "module.ddd-depth") && module.values["module.ddd-depth"] == "strict" ~}}
 using {{ namespace }}.BuildingBlocks.Api;
 using {{ namespace }}.BuildingBlocks.Messaging;
 using {{ namespace }}.Modules.Assistant.Application.Queries.CountWords;
@@ -19,7 +20,7 @@ public sealed class WordEndpoints : IEndpoint
 
         endpoints.MapGet(
             "/words/count",
-            async (string text, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+            async ({{ if strict }}CountedText{{ else }}string{{ end }} text, IDispatcher dispatcher, CancellationToken cancellationToken) =>
                 (await dispatcher.QueryAsync(new CountWords(text), cancellationToken)).ToHttpResult())
             .Sends<CountWords>()
             .ExcludeFromDescription();

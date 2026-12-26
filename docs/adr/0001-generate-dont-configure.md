@@ -2,6 +2,8 @@
 
 **Status:** Proposed
 **Date:** 2026-10-30
+**Amended:** 2026-12-25 (owner, #1056): a module a pack brings changes like any
+other; see Decision.
 
 ## Context
 
@@ -44,6 +46,11 @@ depth, CQRS, communication) are made when the module is created, with
 Changing a **project-scoped** choice later is a migration with an ADR in
 that project, not a setting. Changing a **module-scoped** choice is an
 ordinary issue the generator supports.
+
+(Amended 2026-12-25, owner, #1056: that holds for a module a pack brings too.
+The choices the pack pins are where the module starts, and `fabric change
+--module` changes them along the transitions the catalog lists, no other;
+ADR-0016 C4.)
 
 ## Consequences
 

@@ -32,6 +32,8 @@ public sealed class AgentToolsGoThroughTheDispatcher : IArchitectureRule
 
     public string Description => "Every tool a module gives an agent is a command or query made with DispatcherTool.For<TRequest>, sent through IDispatcher; a module makes no AITool of its own.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

@@ -130,8 +130,11 @@ jobs:
               *) echo "::error title=changes::changes gave '$flag' where it gives true or false."; exit 1 ;;
             esac
           done
-}%}      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+}%}      # Two commits: on a pull request HEAD is its merge into the base branch, and HEAD^1 that branch.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: needs.changes.outputs.backend == 'true'
+        with:
+          fetch-depth: 2
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         if: needs.changes.outputs.backend == 'true'
         with:
@@ -141,7 +144,10 @@ jobs:
         if: needs.changes.outputs.backend == 'true'
       - name: Check formatting
         if: needs.changes.outputs.backend == 'true'
-        run: bash .github/scripts/format.sh --verify-no-changes
+        run: bash .github/scripts/format.sh --verify-no-changes ${SINCE:+--since "$SINCE"}
+        # A pull request's own files; everything on any other event.
+        env:
+          SINCE: {%{${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}}%}
       - run: dotnet build build.proj -c Release
         if: needs.changes.outputs.backend == 'true'
 {{ slots["ci.backend-steps"] }}

@@ -12,6 +12,8 @@ public static class ModuleEndpoints
             where TModule : IModule
         {
             {{ not_null "group" }}
+
+            group.WithMetadata(new MappedByModule(typeof(TModule).Assembly));
 {{ slots["modules.endpoints"] | regex.replace "(?m)^(?=.)" "    " }}
             return group;
         }

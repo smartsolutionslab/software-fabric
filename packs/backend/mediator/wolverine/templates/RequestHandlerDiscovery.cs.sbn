@@ -1,6 +1,11 @@
 using {{ namespace }}.BuildingBlocks.Messaging;
 using {{ namespace }}.BuildingBlocks.Modules;
+using JasperFx;
+using JasperFx.CodeGeneration;
+using Microsoft.Extensions.Logging;
 using Wolverine;
+using Wolverine.Configuration;
+using Wolverine.Runtime.Handlers;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -14,6 +19,7 @@ public static class RequestHandlerDiscovery
         /// Makes every command and query handler in the assemblies Wolverine searches a Wolverine handler, so IDispatcher
         /// invokes it on the bus. A handler that takes IDispatcher, to run an agent or a widget's query, gets it from the
         /// message's scope: Wolverine cannot build the dispatcher itself, since the dispatcher finds the bus through that scope.
+        /// Only the dispatcher logs a request that fails.
         /// </summary>
         public WolverineOptions DiscoverRequestHandlers()
         {
@@ -23,6 +29,7 @@ public static class RequestHandlerDiscovery
                 "command and query handlers",
                 IsRequestHandler));
             options.CodeGeneration.AlwaysUseServiceLocationFor<IDispatcher>();
+            options.Policies.Add(new FailedRequestsAreLoggedByTheDispatcher());
             return options;
         }
 
@@ -60,4 +67,25 @@ public static class RequestHandlerDiscovery
     private static bool IsRequestHandler(Type type) =>
         type is { IsClass: true, IsAbstract: false }
         && type.GetInterfaces().Any(contract => contract.IsGenericType && HandlerDefinitions.Contains(contract.GetGenericTypeDefinition()));
+
+    /// <summary>
+    /// Switches off Wolverine's own entry for a request whose handler throws: it holds the request, with every member it
+    /// has, and an exception whose message can quote it. The dispatcher's entry (<see cref="UseCaseLog"/>) names its type
+    /// alone. A consumer's failure is still logged by Wolverine too.
+    /// </summary>
+    private sealed class FailedRequestsAreLoggedByTheDispatcher : IHandlerPolicy
+    {
+        public void Apply(
+            IReadOnlyList<HandlerChain> chains,
+            GenerationRules rules,
+            IServiceContainer container)
+        {
+            {{ not_null "chains" }}
+
+            foreach (var chain in chains.Where(chain => chain.Handlers.Any(handler => IsRequestHandler(handler.HandlerType))))
+            {
+                chain.FailureLogLevel = LogLevel.None;
+            }
+        }
+    }
 }

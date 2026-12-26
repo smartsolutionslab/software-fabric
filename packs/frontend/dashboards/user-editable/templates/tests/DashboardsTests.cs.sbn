@@ -1,3 +1,10 @@
+{{~ # The module's own style, which `fabric change --module dashboards` may have changed from the one new modules take.
+    style = module_defaults["module.style"]
+    for chosen in modules
+      if chosen.name == "dashboards"
+        style = chosen.values["module.style"]
+      end
+    end ~}}
 {{~ tenancy = project["backend.tenancy"] != "none" ~}}
 using System.Net;
 using System.Net.Http.Json;
@@ -161,7 +168,7 @@ public class DashboardsTests({{ integration_fixture }})
             cancellationToken)).StatusCode` | should_be `HttpStatusCode.NotFound` }};
     }
 
-{{~ if module_defaults["module.style"] != "crud" ~}}
+{{~ if style != "crud" ~}}
 {{~ # Down to the next end: a crud module binds a Guid with :guid, so none of these ids and codes are its answers. ~}}
     {{ test_attribute }}
     public async Task The_owner_saves_a_removed_dashboards_id_again_and_lists_it()

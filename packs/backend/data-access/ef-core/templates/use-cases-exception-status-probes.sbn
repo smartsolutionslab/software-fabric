@@ -1,0 +1,4 @@
+{{ if project["backend.database"] == "postgres" }}            (
+                "A unique-index violation on save, answered with 409",
+                new Microsoft.EntityFrameworkCore.DbUpdateException("The probe's save failed.", uniqueViolation),
+                LogLevel.Information),{{ end }}

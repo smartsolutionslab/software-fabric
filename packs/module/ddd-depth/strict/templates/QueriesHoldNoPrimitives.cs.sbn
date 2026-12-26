@@ -1,19 +1,4 @@
 namespace {{ namespace }}.Architecture.Tests.Rules;
 
-public sealed class {{ module.namespace }}QueriesHoldNoPrimitives : IArchitectureRule
-{
-    private const string Module = "{{ namespace }}.Modules.{{ module.namespace }}.";
-
-    public string Description =>
-        "The {{ module.namespace }} module is strict: no query holds a primitive; it takes the module's value objects, which bind themselves from the request.";
-
-    public IEnumerable<string> Violations(ArchitectureModel model)
-    {
-        {{ not_null "model" }}
-
-        return PrimitiveBoundary.QueryViolations(
-            [.. model.ModuleAssemblies.Where(assembly => assembly.GetName().Name!.StartsWith(
-                Module,
-                StringComparison.Ordinal))]);
-    }
-}
+public sealed class {{ module.namespace }}QueriesHoldNoPrimitives()
+    : ModuleQueriesHoldNoPrimitives("{{ module.namespace }}");

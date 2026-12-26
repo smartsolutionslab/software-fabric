@@ -144,7 +144,8 @@ fi
 failed=()
 coverage() {
   exec dotnet test --project "$1" -c Release --no-build \
-    --coverage --coverage-output-format cobertura --coverage-output "$work/$(basename "$1" .csproj).cobertura.xml"
+    --coverage --coverage-output-format cobertura --coverage-output "$work/$(basename "$1" .csproj).cobertura.xml"{{ if project["backend.test.integration"] == "testcontainers" }} \
+    --coverage-settings "$PWD/tests/coverage.settings.xml"{{ end }}
 }
 
 # The projects running now, one process each; their index is their place in both lists.

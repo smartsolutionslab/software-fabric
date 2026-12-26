@@ -20,6 +20,8 @@ public sealed class EveryMcpToolIsValid : IArchitectureRule
 
     public string Description => "Every command or query marked [McpTool] has a description and exactly one handler{{ if policies }}, and names only a policy its own module registers{{ end }}.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model, "Application");
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

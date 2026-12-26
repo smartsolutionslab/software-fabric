@@ -9,6 +9,8 @@ public sealed class EveryRequestHasOneHandler : IArchitectureRule
 
     public string Description => "Every command and query in an Application assembly has exactly one handler there, a public concrete class whose public HandleAsync for each request it handles is that contract's, which Wolverine invokes.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model, "Application");
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

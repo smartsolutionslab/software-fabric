@@ -359,7 +359,9 @@ public sealed class AgUiTests
     {
         var files = Files(Profile, Anthropic, AgentFramework, AgUi);
 
-        files["src/ServiceDefaults/Wiring/Extensions.cs"].ShouldContain(".AddSource(\"Experimental.AGUI.Server\")");
+        // The slot joins every contributor's source into one AddSource call, the mediator's use-case source among them,
+        // one source per line (ArgumentsOfALongCallAreOnePerLine).
+        files["src/ServiceDefaults/Wiring/Extensions.cs"].ShouldMatch("""\.AddSource\(\n(\s+"[^"]*",\n)*\s+"Experimental\.AGUI\.Server"(,\n\s+"[^"]*")*\)""");
     }
 
     [Fact]
@@ -697,7 +699,55 @@ public sealed class AgUiTests
         var (assistantExitCode, assistantOutput) = project.Test("tests/Modules/Assistant.Tests/Assistant.Tests.csproj");
         assistantExitCode.ShouldBe(0, assistantOutput);
         assistantOutput.ShouldContain("failed: 0");
-        assistantOutput.ShouldContain("succeeded: 4");
+        // The module's own 4 and the caller's 3 that every module has with sign-in (ADR-0030, CallerBindingTests).
+        assistantOutput.ShouldContain("succeeded: 7");
+    }
+
+    /// <summary>
+    /// The modules the packs bring make the catalog's transitions (ADR-0016 C4, #1056): what the packs write for them in the
+    /// new style builds, keeps every rule of strict depth, the report-only ones too, and passes its tests. The assistant's
+    /// tool holds a value object, which it reads from the model's JSON (ADR-0030).
+    /// </summary>
+    [Theory]
+    [InlineData]
+    [InlineData("backend.absence=nullable", "backend.result-style=minimal", "backend.guards=bcl")]
+    public void The_modules_packs_bring_changed_to_strict_ddd_build_and_their_tests_and_every_rule_pass(params string[] overrides)
+    {
+        using var project = NewProject([Anthropic, AgentFramework, AgUi, "backend.authorization=roles", "frontend.dashboards=user-editable", .. overrides]);
+        project.Commit("generate");
+        foreach (var module in new[] { "assistant", "dashboards" })
+        {
+            project.ChangeModule(module, "module.style=ddd", "module.ddd-depth=strict").ShouldNotContain("conflict");
+            project.Commit($"{module} to strict ddd");
+        }
+
+        project.Build();
+
+        var (architectureExitCode, architectureOutput) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
+        architectureExitCode.ShouldBe(0, architectureOutput);
+        architectureOutput.ShouldContain("failed: 0");
+        architectureOutput.ShouldContain("skipped: 0", customMessage: architectureOutput);
+        foreach (var name in new[] { "Assistant", "Dashboards" })
+        {
+            var (exitCode, output) = project.Test($"tests/Modules/{name}.Tests/{name}.Tests.csproj");
+            exitCode.ShouldBe(0, output);
+            output.ShouldContain("failed: 0");
+        }
+    }
+
+    [Fact]
+    public void With_strict_depth_the_assistants_tool_takes_a_value_object_that_binds_itself()
+    {
+        using var project = NewProject(Anthropic, AgentFramework, AgUi);
+        project.Commit("generate");
+        project.ChangeModule("assistant", "module.style=ddd").ShouldNotContain("CountedText");
+        project.Commit("assistant to ddd");
+
+        project.ChangeModule("assistant", "module.ddd-depth=strict").ShouldContain($"  A {Assistant}/Queries/CountWords/CountedText.cs");
+
+        string Read(string path) => File.ReadAllText(Path.Combine(project.ProjectDirectory, path));
+        Read($"{Assistant}/Queries/CountWords/CountWords.cs").ShouldContain("record CountWords(CountedText Text)");
+        Read("src/Modules/Assistant/Assistant.Api/Endpoints/WordEndpoints.cs").ShouldContain("async (CountedText text, ");
     }
 
     [Fact]
@@ -710,7 +760,8 @@ public sealed class AgUiTests
 
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
-        output.ShouldContain("succeeded: 4");
+        // The module's own 4 and the caller's 3 that every module has with sign-in (ADR-0030, CallerBindingTests).
+        output.ShouldContain("succeeded: 7");
     }
 
     [Fact]

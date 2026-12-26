@@ -6,6 +6,8 @@ public sealed class NoBlobStorage : IArchitectureRule
 
     public string Description => "No module references the Azure Storage SDK: this project stores no files outside its database.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

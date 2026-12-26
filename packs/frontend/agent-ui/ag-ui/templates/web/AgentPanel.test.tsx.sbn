@@ -1,6 +1,6 @@
 {{~ signed_in = object.has_key(project, "frontend.auth-client") ~}}
 {{~ axe = array.contains(project["frontend.test.extras"], "accessibility") ~}}
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 {{~ if axe ~}}
@@ -44,6 +44,25 @@ const text = (messageId: string, ...deltas: string[]) => [
   { type: 'TEXT_MESSAGE_END', messageId },
 ];
 
+/** A run answered with one text at once. */
+function answer(runId: string, words: string) {
+  const run = eventStream();
+  run.send(started(runId), ...text(`${runId}-answer`, words), finished(runId));
+  run.close();
+  return run.response;
+}
+
+/** The host's refusal of a run, as every endpoint answers one: problem details with a title and a code. */
+function refusal(status: number, code: string, title: string) {
+  return new Response(JSON.stringify({ title, status, code }), {
+    status,
+    headers: { 'Content-Type': 'application/problem+json' },
+  });
+}
+
+const tooLong = () =>
+  refusal(413, 'agents.run-too-large', 'The conversation is too long for the agent; start a new one.');
+
 const fetchMock = vi.fn<typeof fetch>();
 
 beforeEach(() => {
@@ -64,9 +83,9 @@ afterEach(() => {
 });
 
 /** The JSON body of the n-th request the panel sent. */
-function sent(call: number): { messages: { role: string; content?: unknown }[] } {
+function sent(call: number): { threadId: string; messages: { role: string; content?: unknown }[] } {
   const init = fetchMock.mock.calls[call]?.[1];
-  return JSON.parse(String(init?.body)) as { messages: { role: string; content?: unknown }[] };
+  return JSON.parse(String(init?.body)) as { threadId: string; messages: { role: string; content?: unknown }[] };
 }
 
 async function say(message: string) {
@@ -179,6 +198,87 @@ test('a run the host refuses is shown as an alert, and the panel can send again'
 
   expect(await screen.findByRole('alert')).toHaveTextContent(/.+/);
   expect(await screen.findByRole('button', { name: 'Send' })).toBeEnabled();
+});
+
+test('a refused message goes back to the field and out of the conversation, so the next one is answered', async () => {
+  fetchMock.mockResolvedValueOnce(tooLong()).mockResolvedValueOnce(answer('run-2', 'Hello'));
+  render(<AgentPanel agent="assistant" />);
+
+  await say('far too long');
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    /^The agent could not answer: The conversation is too long for the agent; start a new one\.$/,
+  );
+  const field = screen.getByRole('textbox', { name: 'Message' });
+  await waitFor(() => expect(field).toHaveValue('far too long'));
+  expect(within(screen.getByRole('list', { name: 'Messages' })).queryAllByRole('listitem')).toHaveLength(0);
+
+  await userEvent.clear(field);
+  await say('short');
+
+  expect(await screen.findByText('Hello')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(sent(1).messages).toEqual([expect.objectContaining({ role: 'user', content: 'short' })]);
+});
+
+test('New conversation empties a conversation that is too long, and the message in the field is answered in it', async () => {
+  fetchMock
+    .mockResolvedValueOnce(answer('run-1', 'Hello'))
+    .mockResolvedValueOnce(tooLong())
+    .mockResolvedValueOnce(answer('run-3', 'Hello again'));
+  render(<AgentPanel agent="assistant" />);
+  await say('one two three');
+  expect(await screen.findByText('Hello')).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
+  await say('four five');
+  await screen.findByRole('alert');
+  const field = screen.getByRole('textbox', { name: 'Message' });
+  await waitFor(() => expect(field).toHaveValue('four five'));
+
+  await userEvent.click(screen.getByRole('button', { name: 'New conversation' }));
+
+  await waitFor(() => expect(screen.queryByText('Hello')).not.toBeInTheDocument());
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(field).toHaveValue('four five');
+  await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+  expect(await screen.findByText('Hello again')).toBeInTheDocument();
+  expect(sent(2).messages).toEqual([expect.objectContaining({ role: 'user', content: 'four five' })]);
+  expect(sent(2).threadId).not.toBe(sent(1).threadId);
+});
+
+test('what the user typed while the run was refused stays, after the message that comes back', async () => {
+  let refuse: (response: Response) => void = () => undefined;
+  fetchMock.mockReturnValueOnce(
+    new Promise((resolve) => {
+      refuse = resolve;
+    }),
+  );
+  render(<AgentPanel agent="assistant" />);
+  await say('far too long');
+  const field = screen.getByRole('textbox', { name: 'Message' });
+  await waitFor(() => expect(field).toHaveValue(''));
+  expect(screen.getByRole('button', { name: 'New conversation' })).toBeDisabled();
+  await userEvent.type(field, 'and this');
+
+  refuse(tooLong());
+
+  await waitFor(() => expect(field).toHaveValue('far too long\nand this'));
+});
+
+test.each([
+  ['an empty body', '', ''],
+  ['a page', '<html>Bad Gateway</html>', 'text/html'],
+  ['a problem without a code', '{"title":"Bad Gateway","status":502}', 'application/problem+json'],
+  ['JSON that is no problem', '{"message":"Bad Gateway"}', 'application/json'],
+])('a 502 with %s, from the way to the host, is told in a plain sentence', async (_, body, type) => {
+  fetchMock.mockResolvedValueOnce(new Response(body, { status: 502, headers: { 'Content-Type': type } }));
+  render(<AgentPanel agent="assistant" />);
+
+  await say('hello');
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    /^The agent could not answer: The server answered 502 without saying why\. Try again, or start a new conversation\.$/,
+  );
 });
 
 test('a run the host ends with an error event is shown as an alert, and the panel can send again', async () => {

@@ -18,6 +18,11 @@ public sealed class ArgumentsOfALongCallAreOnePerLine : IArchitectureRule
 
     public string Description => "A call that does not fit in 120 characters puts each argument on a line of its own.";
 
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.Of(
+            "the C# sources under src and tests",
+            Sources.All.Where(tree => !GeneratedCode.Holds(tree.FilePath)));
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

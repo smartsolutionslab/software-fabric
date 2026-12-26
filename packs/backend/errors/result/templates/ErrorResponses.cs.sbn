@@ -56,7 +56,9 @@ public static partial class ErrorResponses
         protected override Problem Describe(Exception exception)
         {
             var guard = (GuardException)exception;
-            LogRejected(logger, guard.ParamName, guard.Message);
+            
+            // Only the caller reads the guard's message: it can quote what the caller sent.
+            LogRejected(logger, guard.ParamName);
             return new Problem(
                 StatusCodes.Status400BadRequest,
                 InvalidArgument,
@@ -64,11 +66,10 @@ public static partial class ErrorResponses
                 guard.Message);
         }
 
-        [LoggerMessage(Level = LogLevel.Information, Message = "A guard rejected the request's {Parameter}: {Reason}")]
+        [LoggerMessage(Level = LogLevel.Information, Message = "A guard rejected the request's {Parameter}; answered 400")]
         private static partial void LogRejected(
             ILogger logger,
-            string? parameter,
-            string reason);
+            string? parameter);
     }
 }
 {{~ else ~}}

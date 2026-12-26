@@ -703,7 +703,7 @@ public sealed class TestSplitTests : IDisposable
         build.Take(verdict).ShouldAllBe(step => Scalar(step, "uses") != null && Scalar(step, "uses")!.StartsWith("actions/checkout@", StringComparison.Ordinal), "only the checkout the script comes from goes before the verdict.");
         build.Take(verdict).ShouldAllBe(step => Scalar(step, "if") == null, "the verdict is given on every run.");
         Scalar(build[verdict], "if").ShouldBeNull("the verdict is given on every run.");
-        foreach (var result in (string[])["needs.plan.result", "needs.fast.result", "needs.tests.result", "needs.plan.outputs.heavy", "needs.plan.outputs.matrix", "needs.plan.outputs.reason"])
+        foreach (var result in (string[])["needs.plan.result", "needs.fast.result", "needs.tests.result", "needs.plan.outputs.heavy", "needs.plan.outputs.matrix", "needs.plan.outputs.reason", "needs.profiles.result", "needs.profiles.outputs.affected", "needs.profile.result"])
         {
             Text(build[verdict]).ShouldContain(result);
         }
@@ -745,10 +745,8 @@ public sealed class TestSplitTests : IDisposable
         var record = Steps(jobs, "record");
         var condition = Scalar((YamlMappingNode)jobs["record"], "if").ShouldNotBeNull();
 
-        Needs(jobs, "record").ShouldBe(["plan", "build", "profile"], ignoreOrder: true);
-        condition.ShouldContain("needs.plan.outputs.digest != ''");
-        condition.ShouldNotContain("always()", Case.Sensitive, "a record means the owed tests ran and passed.");
-        condition.ShouldNotContain("cancelled()", Case.Sensitive, "a record means the owed tests ran and passed.");
+        Needs(jobs, "record").ShouldBe(["plan", "build"], ignoreOrder: true, "the build job passes only when every affected profile did (#986).");
+        condition.ShouldBe("${{ !cancelled() && needs.build.result == 'success' && needs.plan.outputs.digest != '' && needs.plan.outputs.heavy == 'run' }}", "without a status check a run without a shard or an affected profile, whose jobs are skipped, would leave no record.");
         string.Join('\n', record.Select(Text)).ShouldContain("needs.plan.outputs.digest", Case.Sensitive, "the artifact's one file holds the digest.");
         record.ShouldNotContain(step => Scalar(step, "uses") != null && Scalar(step, "uses")!.StartsWith("actions/cache/", StringComparison.Ordinal), "a cache entry can be written by any job of an earlier commit of the pull request (R1).");
         var uploaded = record.SingleOrDefault(step => Scalar(step, "uses")?.StartsWith("actions/upload-artifact@", StringComparison.Ordinal) == true);

@@ -272,9 +272,9 @@ public sealed partial class FormKitTests
             content.ShouldNotContain("variant=\"secondary\"", customMessage: path);
         }
 
-        Regex.Count(files["web/app/src/agents/AgentConversation.vue"], "<BaseButton\\b").ShouldBe(1);
+        Regex.Count(files["web/app/src/agents/AgentConversation.vue"], "<BaseButton\\b").ShouldBe(2);
         Regex.Count(files["web/app/src/dashboards/DashboardCanvas.vue"], "<BaseButton\\b").ShouldBe(2);
-        Regex.Count(files["web/app/src/dashboards/DashboardAssistant.vue"], "<BaseButton\\b").ShouldBe(1);
+        Regex.Count(files["web/app/src/dashboards/DashboardAssistant.vue"], "<BaseButton\\b").ShouldBe(2);
         files["web/app/src/dashboards/DashboardCanvas.vue"].ShouldContain("variant=\"outline\" :disabled=\"loading || full || !roomLeft\">Add widget</BaseButton>");
         files["web/app/src/dashboards/DashboardAssistant.vue"].ShouldContain("variant=\"outline\" :disabled=\"running\"");
         Adr(files, "agent-ui-ag-ui").ShouldContain("Reka UI `BaseButton` and FormKit");

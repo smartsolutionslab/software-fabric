@@ -6,6 +6,8 @@ public sealed class NoDapper : IArchitectureRule
 
     public string Description => "No module references Dapper: this project's query handlers read through EF Core.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

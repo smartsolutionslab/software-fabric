@@ -112,19 +112,17 @@ public sealed class TestScriptTests(RestoredProject restored) : IClassFixture<Re
 
     /// <summary>
     /// The CI's test step, with the outputs of the changes job. Everything runs unless the scope is partial and says what
-    /// to run: a source of the backend that reads a changed web file selects the backend without naming a module.
+    /// to run: a deleted test, for one, selects the backend and names nothing.
     /// </summary>
     [Theory]
-    [InlineData("full", "true", "[\"Billing\",\"Shipping\"]", "[]", "[]", "everything")]
-    [InlineData("", "", "", "", "", "everything")]
-    [InlineData("partial", "true", "[]", "[]", "[]", "everything")]
-    [InlineData("partial", "true", "[]", "[]", "[\"tests/Architecture.Tests/ArchitectureRulesTests.cs\"]", "everything")]
-    [InlineData("partial", "false", "[]", "[]", "[\"tests/Architecture.Tests/ArchitectureRulesTests.cs\"]", "Architecture.Tests")]
-    [InlineData("partial", "false", "[]", "[\"HostTests\"]", "[]", "Architecture.Tests Integration.Tests")]
-    [InlineData("partial", "true", "[\"Billing\"]", "[]", "[\"tests/Kernel/Paging.Tests/PagingTests.cs\",\"web/app/src/screens.test.ts\"]", "Billing and Paging.Tests")]
+    [InlineData("full", "[\"Billing\",\"Shipping\"]", "[]", "[]", "everything")]
+    [InlineData("", "", "", "", "everything")]
+    [InlineData("partial", "[]", "[]", "[]", "everything")]
+    [InlineData("partial", "[]", "[]", "[\"tests/Architecture.Tests/ArchitectureRulesTests.cs\"]", "Architecture.Tests")]
+    [InlineData("partial", "[]", "[\"HostTests\"]", "[]", "Architecture.Tests Integration.Tests")]
+    [InlineData("partial", "[\"Billing\"]", "[]", "[\"tests/Kernel/Paging.Tests/PagingTests.cs\",\"web/app/src/screens.test.ts\"]", "Billing and Paging.Tests")]
     public void The_backend_job_runs_what_the_change_reaches(
         string scope,
-        string e2e,
         string modules,
         string classes,
         string docTests,
@@ -133,7 +131,6 @@ public sealed class TestScriptTests(RestoredProject restored) : IClassFixture<Re
         var context = new Dictionary<string, string>
         {
             ["needs.changes.outputs.scope"] = scope,
-            ["needs.changes.outputs.e2e"] = e2e,
             ["needs.changes.outputs.modules"] = modules,
             ["needs.changes.outputs.integration-classes"] = classes,
             ["needs.changes.outputs.doc-tests"] = docTests,

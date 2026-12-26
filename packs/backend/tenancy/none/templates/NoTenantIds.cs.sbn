@@ -10,6 +10,8 @@ public sealed class NoTenantIds : IArchitectureRule
 
     public string Description => "No type in a module has a TenantId or TenantIdentifier: this project has no tenancy.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

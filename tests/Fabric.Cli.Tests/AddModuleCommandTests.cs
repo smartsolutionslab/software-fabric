@@ -213,6 +213,70 @@ public sealed class AddModuleCommandTests : IDisposable
         Tree(project).ShouldBe(before);
     }
 
+    [Fact]
+    public void A_module_that_only_creates_files_is_refused_in_a_project_an_earlier_fabric_wrote_and_nothing_is_written()
+    {
+        RecordGenerator("generator: 0.0.1\n");
+        var before = Tree(project);
+
+        var run = AddModule("billing");
+
+        run.ExitCode.ShouldBe(1, run.Output);
+        run.Output.ShouldBeEmpty();
+        run.Error.ShouldContain($"error: fabric.yaml was written by fabric 0.0.1, not this fabric {Running}; run fabric upgrade first");
+        Tree(project).ShouldBe(before);
+    }
+
+    [Fact]
+    public void A_module_is_refused_in_a_project_a_newer_fabric_wrote_which_an_upgrade_would_downgrade()
+    {
+        RecordGenerator("generator: 99.0.0\n");
+        var before = Tree(project);
+
+        var run = AddModule("billing");
+
+        run.ExitCode.ShouldBe(1, run.Output);
+        run.Error.ShouldContain($"error: fabric.yaml was written by fabric 99.0.0, newer than this fabric {Running}; install fabric 99.0.0 or later");
+        run.Error.ShouldNotContain("run fabric upgrade first");
+        Tree(project).ShouldBe(before);
+    }
+
+    [Theory]
+    [InlineData("", "records no generator version")]
+    [InlineData("generator: nightly\n", "was written by fabric nightly")]
+    public void A_module_is_refused_in_a_project_whose_fabric_cannot_be_told(string generatorLine, string named)
+    {
+        RecordGenerator(generatorLine);
+        var before = Tree(project);
+
+        var run = AddModule("billing");
+
+        run.ExitCode.ShouldBe(1, run.Output);
+        run.Error.ShouldContain($"error: fabric.yaml {named}, not this fabric {Running}; run fabric upgrade first");
+        Tree(project).ShouldBe(before);
+    }
+
+    [Fact]
+    public void A_module_that_only_creates_files_needs_no_clean_working_tree()
+    {
+        Commit("generate");
+        Write("README.md", Read("README.md") + OwnNotes);
+
+        var run = AddModule("billing");
+
+        run.ExitCode.ShouldBe(0, run.Error);
+        Read("README.md").ShouldEndWith(OwnNotes);
+    }
+
+    private static string Running { get; } = CliRun.Of("--version").Output.Trim();
+
+    private void RecordGenerator(string line)
+    {
+        var fabricYaml = Read("fabric.yaml");
+        fabricYaml.ShouldContain($"generator: {Running}\n");
+        Write("fabric.yaml", fabricYaml.Replace($"generator: {Running}\n", line, StringComparison.Ordinal));
+    }
+
     private string Read(string path) => File.ReadAllText(Path.Combine(project, path));
 
     private void Write(string path, string content) => File.WriteAllText(Path.Combine(project, path), content);

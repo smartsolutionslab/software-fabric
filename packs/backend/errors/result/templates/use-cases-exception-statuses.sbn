@@ -1,0 +1,4 @@
+{{~ if project["backend.guards"] == "ensure-that" ~}}
+        GuardException => 400,
+{{~ end ~}}
+        Microsoft.AspNetCore.Http.BadHttpRequestException badRequest => badRequest.StatusCode,

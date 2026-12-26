@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  How .github/scripts/test.sh measures code coverage. The host runs in the test process here, and the coverage tool's
+  two instrumentations, on disk before the run and through a profiler while it runs, clash there in some builds: the
+  host then fails to start with an InvalidProgramException (docs/adr/fabric/, integration tests). Keep only the one on
+  disk.
+-->
+<Configuration>
+  <CodeCoverage>
+    <EnableStaticManagedInstrumentation>True</EnableStaticManagedInstrumentation>
+    <EnableDynamicManagedInstrumentation>False</EnableDynamicManagedInstrumentation>
+  </CodeCoverage>
+</Configuration>

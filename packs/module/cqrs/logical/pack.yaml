@@ -1,9 +1,11 @@
 option: module.cqrs.logical
 files:
   - { template: templates/RequestsLiveInCommandsOrQueries.cs.sbn, target: tests/Architecture.Tests/Rules/RequestsLiveInCommandsOrQueries.cs }
-  # Per module: the rule checks only the modules that chose logical CQRS, so another module may choose none or physical.
+  # The rule once, and a class per module that names it: it checks only the modules that chose logical CQRS, so another module may choose none or physical.
+  - { template: templates/ModuleHandlersBuildNoDtos.cs.sbn, target: tests/Architecture.Tests/Rules/ModuleHandlersBuildNoDtos.cs }
   - { template: templates/HandlersBuildNoDtos.cs.sbn, target: "tests/Architecture.Tests/Rules/{{ module.namespace }}HandlersBuildNoDtos.cs", per-module: true }
   # The widened rule (the generator's ADR-0027): every type outside *Mappings. Report-only for one release (ADR-0021), so the handlers' rule above stays beside it until then.
+  - { template: templates/ModuleOnlyMappingsBuildDtos.cs.sbn, target: tests/Architecture.Tests/Rules/ModuleOnlyMappingsBuildDtos.cs }
   - { template: templates/OnlyMappingsBuildDtos.cs.sbn, target: "tests/Architecture.Tests/Rules/{{ module.namespace }}OnlyMappingsBuildDtos.cs", per-module: true }
 agents:
   agents-md: docs/agents.md

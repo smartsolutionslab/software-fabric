@@ -34,5 +34,20 @@
     <Using Include="{{ namespace }}.Kernel" />
   </ItemGroup>
 
+  <!-- src/Compliance (the [PersonalData] classification) is available wherever src/Kernel is. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'Kernel' And '$(MSBuildProjectName)' != 'Compliance' And '$(MSBuildProjectName)' != 'AppHost'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)src/Compliance/Compliance.csproj" />
+  </ItemGroup>
+
+  <!--
+    The logging generator that honours [PersonalData] on a [LoggerMessage] parameter and on a [LogProperties] member. It
+    replaces the default generator in every project that references this package and in every project that references
+    one of them, so each project that may log references it itself; the kernel, the classifications, the contracts and
+    the domains log nothing.
+  -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'AppHost' And '$(MSBuildProjectName)' != 'Kernel' And '$(MSBuildProjectName)' != 'Compliance' And '$(MSBuildProjectName)' != 'Contracts' And !$(MSBuildProjectName.EndsWith('.Domain'))">
+    <PackageReference Include="Microsoft.Extensions.Telemetry.Abstractions" />
+  </ItemGroup>
+
 {{ slots["dotnet.build-items"] }}
 </Project>

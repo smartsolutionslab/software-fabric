@@ -19,6 +19,11 @@ public sealed class OptionsAndSettingsAreFilledByInitializers : IArchitectureRul
 
     public string Description => "An options or settings type is filled by an object initializer: init, no parameters.";
 
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.Of(
+            "the sources under src",
+            Sources.All.Where(tree => tree.FilePath.StartsWith("src/", StringComparison.Ordinal)));
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

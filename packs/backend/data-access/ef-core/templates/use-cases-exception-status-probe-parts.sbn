@@ -1,0 +1,5 @@
+{{ if project["backend.database"] == "postgres" }}        var uniqueViolation = new Npgsql.PostgresException(
+            "The probe's key exists.",
+            "ERROR",
+            "ERROR",
+            Npgsql.PostgresErrorCodes.UniqueViolation);{{ end }}

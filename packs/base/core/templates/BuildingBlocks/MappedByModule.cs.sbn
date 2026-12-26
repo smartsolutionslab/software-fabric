@@ -1,0 +1,9 @@
+using System.Reflection;
+
+namespace {{ namespace }}.BuildingBlocks.Modules;
+
+/// <summary>
+/// Marks every endpoint in a module's route group with the module's Api assembly, so the architecture rules know whose it
+/// is: the handler alone does not say (a <c>RequestDelegate</c> leaves no method, and a method may be another assembly's).
+/// </summary>
+public sealed record MappedByModule(Assembly Api);

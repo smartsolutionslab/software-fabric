@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/AppHost/AppHost.csproj" />
     <Project Path="src/BuildingBlocks/BuildingBlocks.csproj" />
+    <Project Path="src/Compliance/Compliance.csproj" />
     <Project Path="src/Contracts/Contracts.csproj" />
     <Project Path="src/Kernel/Kernel.csproj" />
     <Project Path="src/ServiceDefaults/ServiceDefaults.csproj" />

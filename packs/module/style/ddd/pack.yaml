@@ -11,7 +11,8 @@ files:
   - { template: templates/DomainEventReactions.cs.sbn, target: src/BuildingBlocks/DomainEvents/DomainEventReactions.cs }
   - { template: templates/DomainEventDispatch.cs.sbn, target: src/BuildingBlocks/DomainEvents/DomainEventDispatch.cs }
   - { template: templates/DomainEventRegistration.cs.sbn, target: src/BuildingBlocks/DomainEvents/Wiring/DomainEventRegistration.cs }
-  # Per module: the rule checks only the modules that chose this style, so another module may choose another (#734).
+  # The rule once, and a class per module that names it: it checks only the modules that chose this style, so another module may choose another (#734).
+  - { template: templates/ModuleDomainIsPure.cs.sbn, target: tests/Architecture.Tests/Rules/ModuleDomainIsPure.cs }
   - { template: templates/DomainIsPure.cs.sbn, target: "tests/Architecture.Tests/Rules/{{ module.namespace }}DomainIsPure.cs", per-module: true }
   - { template: templates/DomainErrorsCarryNoHttp.cs.sbn, target: tests/Architecture.Tests/Rules/DomainErrorsCarryNoHttp.cs }
   - { template: templates/EveryDomainEventHasAReaction.cs.sbn, target: tests/Architecture.Tests/Rules/EveryDomainEventHasAReaction.cs }

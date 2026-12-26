@@ -1,0 +1,4 @@
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+public sealed class {{ module.namespace }}HasOneModel()
+    : ModuleHasOneModel("{{ module.namespace }}");

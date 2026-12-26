@@ -10,8 +10,12 @@
 {{~ if project["backend.llm"] != "none" || (array.contains project["backend.mcp"] "client") ~}}
     <PackageVersion Include="Microsoft.Extensions.AI" Version="11.0.0" />
 {{~ end ~}}
+    <PackageVersion Include="Microsoft.Extensions.Compliance.Abstractions" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Compliance.Redaction" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Extensions.ServiceDiscovery" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Telemetry" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Telemetry.Abstractions" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.0" />
 {{~ if array.size(project["backend.mcp"]) > 0 ~}}
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />

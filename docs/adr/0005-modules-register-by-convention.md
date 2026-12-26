@@ -1,6 +1,8 @@
 # ADR-0005: Modules register by convention
 
-**Status:** Accepted
+**Status:** Accepted. Amended (owner, 2026-12-26, #1059): `add-module` refuses
+a project another fabric version wrote, whatever the module, see the last
+section.
 **Date:** 2026-10-30
 
 ## Context
@@ -49,8 +51,10 @@ own, a dashboards module for example. Such a pack declares the module in
   module defaults, as `fabric validate` checks it without packs, so a
   brought module cannot satisfy it. Two packs that bring the same module and
   pin a dimension differently fail, naming both.
-- `add-module` refuses a name a selected pack brings: that module's choices
-  belong to the pack, and add-module would otherwise take the module defaults.
+- `add-module` refuses a name a selected pack brings: that module starts with
+  the pack's choices, and add-module would otherwise take the module defaults.
+  The project changes them later with `fabric change --module` (ADR-0016 C4,
+  amended 2026-12-25).
 - Only a base or project-scoped pack may bring a module. Which module-scoped
   packs are selected follows from the modules, so a module-scoped pack that
   brought one would decide its own selection.
@@ -152,3 +156,41 @@ brings a pack new to the project.
   has for one of them.
 - The first module of a new style needs a commit first and may leave
   conflicts; every later module of that style is created as before.
+
+## Amendment (owner, 2026-12-26, #1059)
+
+The owner's decision on #1059, option A of two. The text above stands; where
+this section differs, it takes precedence.
+
+**Context.** The amendment of 2026-11-20 asks for a project this fabric wrote
+only when `add-module` merges. When it only created files, nothing checked the
+version, although ADR-0016 D5 had decided it for both. From 0.14.0 on a
+module's architecture rules derive from rules the project has once (#926), so a
+module added with 0.14.0 to a project 0.13.0 wrote does not compile. And
+`fabric.yaml` then records 0.14.0 for files 0.13.0 wrote, so a later
+`fabric upgrade` takes 0.14.0's tree as its merge base and never brings what
+changed between the two.
+
+**Decision.** `add-module` always refuses a project `fabric.yaml` records with
+another version than the running one, or with none, whether it would create
+files or merge.
+
+- It names both versions and says to run `fabric upgrade` first. For a project
+  a newer fabric wrote it says to install that version or a later one instead
+  (ADR-0016 D4), since an upgrade with the older one would take the project
+  back.
+- It exits with an error before anything is written; `fabric.yaml` stays as it
+  is.
+- The versions are compared as recorded, so a development build
+  (`0.14.0-dev`) adds modules to what a build of the same version wrote, and
+  the release does not.
+- The clean working tree, the git repository and the catalog hash stay
+  required only when it merges.
+
+The option set aside, B, was to leave the command as it was and warn in
+0.14.0's upgrade notes.
+
+**Consequences.** After a tool update, the first module waits for the upgrade.
+A project `fabric upgrade` cannot upgrade (no recorded version, or a
+development build's, ADR-0016 D3) gets no module from another version either;
+the fabric that wrote it still adds them.

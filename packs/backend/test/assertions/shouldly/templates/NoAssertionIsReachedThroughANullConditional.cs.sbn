@@ -35,6 +35,9 @@ public sealed class NoAssertionIsReachedThroughANullConditional : IArchitectureR
 
     public string Description => "No assertion in a test project is reached through ?., which skips it when the value is null.";
 
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.Of("the C# sources of the test projects", SourceFiles(Repository.Root));
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

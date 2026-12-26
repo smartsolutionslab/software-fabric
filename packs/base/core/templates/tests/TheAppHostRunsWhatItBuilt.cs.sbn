@@ -14,6 +14,11 @@ public sealed class TheAppHostRunsWhatItBuilt : IArchitectureRule
 
     public string Description => "The AppHost adds every .NET project with AddDotnetProject(name, path), never with AddProject, AddCSharpApp or AddBuiltProject, which Aspire 17 makes obsolete.";
 
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.Of(
+            "the sources of the AppHost",
+            Sources.All.Where(tree => tree.FilePath.StartsWith("src/AppHost/", StringComparison.Ordinal)));
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
