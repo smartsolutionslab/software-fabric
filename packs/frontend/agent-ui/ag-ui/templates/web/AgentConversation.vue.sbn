@@ -65,6 +65,7 @@ throw new Error('The ag-ui pack builds the Vue agent panel from shadcn-vue, reka
 <script setup lang="ts">
 import { contentToText } from '@ag-ui/client';
 {{~ if formkit ~}}
+import type { FormKitNode } from '@formkit/core';
 import { FormKit } from '@formkit/vue';
 {{~ if valibot ~}}
 import * as v from 'valibot';
@@ -98,7 +99,7 @@ import { z } from 'zod';
 {{ button_import }}
 import { toTypedSchema } from '@/forms/toTypedSchema';
 {{~ end ~}}
-import { useAgent } from './useAgent';
+import { putBack, useAgent } from './useAgent';
 {{~ if css_modules ~}}
 import styles from './AgentConversation.module.css';
 {{~ end ~}}
@@ -117,12 +118,19 @@ const messageSchema = v.object({ message: v.pipe(v.string(), v.trim(), v.minLeng
 const messageSchema = z.object({ message: z.string().trim().min(1, 'Write a message first.') });
 {{~ end ~}}
 
-const { messages, running, failure, send } = useAgent(agent);
+const { messages, running, failure, send, startOver } = useAgent(agent);
 {{~ if formkit ~}}
+async function ask(message: string, form: FormKitNode) {
+  form.reset();
+  if (!(await send(message))) {
+    const typed = form.at('message')?.value;
+    await form.input({ message: putBack(message, typeof typed === 'string' ? typed : '') });
+  }
+}
+
 // The run is started, not awaited: FormKit would hold the form disabled until it ended.
 const submit = schemaSubmit(messageSchema, ({ message }, form) => {
-  form.reset();
-  void send(message);
+  void ask(message, form);
 });
 {{~ else if tanstack ~}}
 const form = useForm({
@@ -132,7 +140,9 @@ const form = useForm({
   onSubmit: async ({ value, formApi }) => {
     const { message } = {{ if valibot }}v.parse(messageSchema, value){{ else }}messageSchema.parse(value){{ end }};
     formApi.reset();
-    await send(message);
+    if (!(await send(message))) {
+      formApi.setFieldValue('message', (typed) => putBack(message, typed));
+    }
   },
 });
 const errors = form.useStore((state) => ({ message: state.fieldMeta.message?.errors[0]?.message }));
@@ -155,7 +165,9 @@ const field = useId();
 
 const submit = handleSubmit(async (values) => {
   resetForm();
-  await send(values.message);
+  if (!(await send(values.message))) {
+    message.value = putBack(values.message, message.value);
+  }
 });
 {{~ end ~}}
 
@@ -192,6 +204,9 @@ const entries = computed(() => {
 
 <template>
   <section :aria-label="`Conversation with ${agent}`" {{ class_of "flex max-w-3xl flex-col gap-4 p-4" "conversation" "d-flex flex-column ga-4 pa-4" }}>
+    <{{ button }} type="button" variant="{{ secondary }}" :disabled="running" {{ class_of "self-end" "newConversation" "align-self-end" }} @click="startOver">
+      New conversation
+    </{{ button }}>
     <ol aria-label="Messages" {{ class_of "flex flex-col gap-3" "messages" "d-flex flex-column ga-3" }}>
       <template v-for="entry in entries" :key="entry.key">
         <li v-if="entry.kind === 'user'" {{ themed "self-end rounded-md bg-primary px-3 py-2 text-primary-foreground" "self-end rounded-md bg-slate-900 px-3 py-2 text-white" "user" "align-self-end rounded bg-primary px-3 py-2" }}>

@@ -1,0 +1,27 @@
+using {{ namespace }}.BuildingBlocks.Agents;
+
+namespace {{ namespace }}.Host.Agents;
+
+/// <summary>
+/// Answers a run whose body is over <see cref="AgentRunLimits.MaxBodyBytes"/> as <see cref="AgentRunTooLarge"/>. Kestrel
+/// throws from the read: from the first one when the body declares its length, else from the one that passes the limit.
+/// </summary>
+internal sealed class AgentRunBodyRefusal : IEndpointFilter
+{
+    public async ValueTask<object?> InvokeAsync(
+        EndpointFilterInvocationContext context,
+        EndpointFilterDelegate next)
+    {
+        {{ not_null "context" }}
+        {{ not_null "next" }}
+
+        try
+        {
+            return await next(context);
+        }
+        catch (BadHttpRequestException exception) when (exception.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            return AgentRuns.Problem(new AgentRunTooLarge());
+        }
+    }
+}
