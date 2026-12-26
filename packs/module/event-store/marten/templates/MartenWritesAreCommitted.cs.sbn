@@ -61,7 +61,8 @@ public sealed class MartenWritesAreCommitted : IArchitectureRule
     private static string EventStoreOf(string module) =>
         $"src/Modules/{module}/{module}.Infrastructure/EventStore/I{module}EventStore.cs";
 
-    private static bool HasEventStore(string module) => File.Exists(Path.Combine(Repository.Root, EventStoreOf(module)));
+    private static bool HasEventStore(string module) =>
+        File.Exists(Path.Combine(Repository.Root, EventStoreOf(module)));
 
     private static bool UsesMarten(Assembly assembly) =>
         assembly.GetReferencedAssemblies().Any(reference => reference.Name == "Marten");
