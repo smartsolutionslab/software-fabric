@@ -2,8 +2,14 @@ using {{ namespace }}.Compliance;
 
 namespace {{ namespace }}.BuildingBlocks.Email;
 
-/// <summary>A plain-text e-mail to one address; the sender is the configured address (<c>Email:SenderAddress</c>).</summary>
+/// <summary>
+/// A plain-text e-mail to one address; the sender is the configured address (<c>Email:SenderAddress</c>). Its text leaves
+/// the recipient out.
+/// </summary>
 public sealed record EmailMessage(
     [property: PersonalData] string To,
     string Subject,
-    string Body);
+    string Body)
+{
+    public override string ToString() => {%{$"{nameof(EmailMessage)} {{ {nameof(Subject)} = {Subject}, {nameof(Body)} = {Body} }}"}%};
+}

@@ -94,12 +94,14 @@ public sealed class CoverageGateTests
 
     /// <summary>
     /// The dashboards module's Domain and Application meet the gate through the module's own tests, without the
-    /// integration tests: with the user-editable pack alone, and with the generative pack beside it (saas-ai-react).
+    /// integration tests: with the user-editable pack alone, with the generative pack beside it (saas-ai-react), and
+    /// under strict DDD depth, whose value objects are more code to cover.
     /// </summary>
     public static TheoryData<string, string> DashboardProjects => new()
     {
         { "saas-standard-react", "frontend.dashboards=user-editable" },
         { "saas-ai-react", string.Empty },
+        { "saas-strict-react", "frontend.dashboards=user-editable" },
     };
 
     [Theory]
@@ -108,6 +110,22 @@ public sealed class CoverageGateTests
     {
         using var project = new GeneratedProject(profile, overrides.Split(' ', StringSplitOptions.RemoveEmptyEntries));
         project.AddModule("billing");
+        project.Build();
+
+        var (exitCode, output) = RunTests(project);
+
+        exitCode.ShouldBe(0, output);
+        output.ShouldContain("Shop.Modules.Dashboards.Domain: ");
+        output.ShouldContain("Shop.Modules.Dashboards.Application: ");
+    }
+
+    /// <summary>A crud project's dashboards, changed to strict DDD (ADR-0016 C4, #1056), meet the gate as a new project's do.</summary>
+    [Fact]
+    public void The_dashboards_module_passes_the_gate_after_it_changed_to_strict_ddd()
+    {
+        using var project = new GeneratedProject(Profile, "frontend.dashboards=user-editable");
+        project.Commit("generate");
+        project.ChangeModule("dashboards", "module.style=ddd", "module.ddd-depth=strict");
         project.Build();
 
         var (exitCode, output) = RunTests(project);
