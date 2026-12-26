@@ -241,6 +241,25 @@ public sealed class CodemodCommandTests : IDisposable
         run.Error.ShouldContain("run fabric upgrade first");
     }
 
+    [Fact]
+    public void A_project_a_newer_fabric_wrote_is_refused_with_the_version_to_install()
+    {
+        Generate("union", "nullable");
+        var generatorLine = Read("fabric.yaml").Split('\n').Single(line => line.StartsWith("generator: ", StringComparison.Ordinal));
+        Write("fabric.yaml", Read("fabric.yaml").Replace(generatorLine, "generator: 99.0.0", StringComparison.Ordinal));
+        Git.Commit(project, "as if written by fabric 99.0.0");
+        var head = Git.Run(project, "rev-parse", "HEAD");
+
+        var run = Codemod();
+
+        run.ExitCode.ShouldBe(1);
+        run.Error.ShouldContain("fabric.yaml was written by fabric 99.0.0, newer than this fabric ");
+        run.Error.ShouldContain("; install fabric 99.0.0 or later");
+        run.Error.ShouldNotContain("run fabric upgrade first");
+        Git.Run(project, "status", "--porcelain", "--untracked-files=all").ShouldBeEmpty();
+        Git.Run(project, "rev-parse", "HEAD").ShouldBe(head);
+    }
+
     private void Generate(string resultStyle, string absence)
     {
         var generated = CliRun.Of(
