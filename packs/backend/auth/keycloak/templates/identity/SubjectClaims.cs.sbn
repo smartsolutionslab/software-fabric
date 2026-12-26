@@ -19,8 +19,8 @@ public static class SubjectClaims
     extension(ClaimsPrincipal user)
     {
         /// <summary>
-        /// Whether the token is an application's own, which names no person: Keycloak's client-credentials grant issues it
-        /// for the client's service account, whose user is <c>service-account-&lt;client&gt;</c>, with the client in
+        /// Whether the token is an application's own, which names no person: Keycloak's client-credentials grant issues
+        /// it for the client's service account, whose user is <c>service-account-&lt;client&gt;</c>, with the client in
         /// <c>client_id</c>. A person's token has neither.
         /// </summary>
         public bool IsApplication()

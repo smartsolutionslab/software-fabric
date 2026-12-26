@@ -12,21 +12,34 @@ public static class PersonEndpoints
         /// <summary>
         /// Requires the caller's token to name a person (<see cref="SubjectClaims.SubjectId"/>) and to meet the
         /// project's default policy, checked by authorization before the endpoint binds its parameters. Every module's
-        /// group requires it. The policy provider is asked for the default once, when the host builds its endpoints.
+        /// group requires it; an endpoint mapped with <c>AllowApplications()</c> admits an application's own token too.
+        /// The policy provider is asked for the default once, when the host builds its endpoints.
         /// </summary>
         public TBuilder RequireAPerson()
         {
+            // Finally runs after the endpoint's own conventions, so AllowApplications() has been said by then.
             // ASP.NET Core leaves the default policy out once an endpoint carries a policy object: include it.
-            builder.Add(endpoint =>
+            builder.Finally(endpoint =>
             {
                 var policies = endpoint.ApplicationServices.GetRequiredService<IAuthorizationPolicyProvider>();
                 var byDefault = policies.GetDefaultPolicyAsync().GetAwaiter().GetResult();
-                endpoint.Metadata.Add(
-                    new AuthorizationPolicyBuilder(byDefault).AddRequirements(TokenNamesAPerson.Instance).Build());
+                var requirement = endpoint.Metadata.OfType<ApplicationsAllowed>().Any()
+                    ? TokenNamesAPerson.OrAnApplication
+                    : TokenNamesAPerson.Instance;
+                endpoint.Metadata.Add(new AuthorizationPolicyBuilder(byDefault).AddRequirements(requirement).Build());
             });
             return builder.RequireAuthorization();
         }
+    }
 
-        public TBuilder AllowApplications() => builder;
+    extension(RouteHandlerBuilder endpoint)
+    {
+        /// <summary>
+        /// Admits an application's own token (<see cref="SubjectClaims.IsApplication"/>) to this one endpoint of a
+        /// group that requires a person; the default policy and the endpoint's own still apply. An application is no
+        /// person, so such an endpoint does not take the module's caller. It is said per endpoint: a group has no such
+        /// method.
+        /// </summary>
+        public RouteHandlerBuilder AllowApplications() => endpoint.WithMetadata(ApplicationsAllowed.Instance);
     }
 }

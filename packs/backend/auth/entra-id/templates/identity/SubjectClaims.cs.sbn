@@ -21,8 +21,9 @@ public static class SubjectClaims
     {
         /// <summary>
         /// Whether the token is an application's own, which names no person although its <c>oid</c> is a Guid too: the
-        /// service principal's. The optional claim <c>idtyp</c> says so with <c>app</c>; without it, a token without a scope
-        /// (<c>scp</c>) is one, since Entra ID puts <c>scp</c> into every user's access token and into no application's.
+        /// service principal's. The optional claim <c>idtyp</c> says so with <c>app</c>; without it, a token without a
+        /// scope (<c>scp</c>) is one, since Entra ID puts <c>scp</c> into every user's access token and into no
+        /// application's.
         /// </summary>
         public bool IsApplication()
         {

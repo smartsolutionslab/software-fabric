@@ -1,0 +1,11 @@
+namespace {{ namespace }}.BuildingBlocks.Identity;
+
+/// <summary>On an endpoint: an application's own token may call it, though its group requires a person.</summary>
+public sealed class ApplicationsAllowed
+{
+    private ApplicationsAllowed()
+    {
+    }
+
+    public static ApplicationsAllowed Instance { get; } = new();
+}

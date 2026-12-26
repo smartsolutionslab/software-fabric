@@ -28,8 +28,9 @@ public static class SubjectClaims
     {
         /// <summary>
         /// Whether the token is an application's own, which names no person: the provider marks it with <c>idtyp</c>
-        /// <c>app</c>, as its contract with the API says (docs/adr/fabric/, authentication), or its subject is the client
-        /// itself (<c>client_id</c>), as RFC 9068 has it. A provider that does neither gets its applications taken for people.
+        /// <c>app</c>, as its contract with the API says (docs/adr/fabric/, authentication), or its subject is the
+        /// client itself (<c>client_id</c>), as RFC 9068 has it. A provider that does neither gets its applications
+        /// taken for people.
         /// </summary>
         public bool IsApplication()
         {

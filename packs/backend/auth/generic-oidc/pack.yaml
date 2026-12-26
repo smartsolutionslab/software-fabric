@@ -13,6 +13,7 @@ files:
   # The caller's identity (#928): the person a token names, and the requirement every module's group makes that it names one.
   - { template: templates/identity/SubjectClaims.cs.sbn, target: src/BuildingBlocks/Identity/SubjectClaims.cs }
   - { template: templates/identity/TokenNamesAPerson.cs.sbn, target: src/BuildingBlocks/Identity/TokenNamesAPerson.cs }
+  - { template: templates/identity/ApplicationsAllowed.cs.sbn, target: src/BuildingBlocks/Identity/ApplicationsAllowed.cs }
   - { template: templates/identity/IdentityIncompleteResponses.cs.sbn, target: src/BuildingBlocks/Identity/IdentityIncompleteResponses.cs }
   - { template: templates/identity/Wiring/PersonRequirementRegistration.cs.sbn, target: src/BuildingBlocks/Identity/Wiring/PersonRequirementRegistration.cs }
   - { template: templates/identity/Wiring/PersonEndpoints.cs.sbn, target: src/BuildingBlocks/Identity/Wiring/PersonEndpoints.cs }
