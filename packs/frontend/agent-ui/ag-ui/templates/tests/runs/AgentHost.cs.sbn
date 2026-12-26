@@ -16,6 +16,7 @@ public sealed class AgentHost : IAsyncDisposable
     private readonly WebApplication app;
     private readonly AnsweringDispatcher dispatcher;
     private readonly HostLog log;
+    private readonly TaskCompletionSource answered = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private AgentHost(
         WebApplication app,
@@ -25,6 +26,11 @@ public sealed class AgentHost : IAsyncDisposable
         this.app = app;
         this.dispatcher = dispatcher;
         this.log = log;
+        app.Use(async (context, next) =>
+        {
+            await next(context);
+            answered.TrySetResult();
+        });
     }
 
     /// <summary>The runs that reached the dispatcher.</summary>
@@ -33,7 +39,10 @@ public sealed class AgentHost : IAsyncDisposable
     /// <summary>What the host logged so far.</summary>
     public string Log => log.Text;
 
-    private Uri Address => new(app.Urls.Single());
+    public Uri Address => new(app.Urls.Single());
+
+    /// <summary>Completes when the host has answered a request.</summary>
+    public Task Answered => answered.Task;
 
     public static async Task<AgentHost> StartAsync(CancellationToken cancellationToken)
     {
@@ -55,9 +64,10 @@ public sealed class AgentHost : IAsyncDisposable
         builder.Services.AddAuthorization();
 {{~ end ~}}
         var app = builder.Build();
+        var host = new AgentHost(app, dispatcher, log);
         app.MapAgentUi();
         await app.StartAsync(cancellationToken);
-        return new AgentHost(app, dispatcher, log);
+        return host;
     }
 
     /// <summary>

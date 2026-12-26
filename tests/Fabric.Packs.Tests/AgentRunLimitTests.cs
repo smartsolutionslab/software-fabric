@@ -3,7 +3,7 @@ namespace Fabric.Packs.Tests;
 /// <summary>
 /// frontend.agent-ui ag-ui bounds what one agent run holds and how much of its body the host reads (#950): the generated
 /// project's own tests against the endpoint pass, in the modular monolith and with services, and fail without the bounds
-/// or with what a model reasoned passed on to the conversion, which throws on it (#1068).
+/// or with what a model reasoned passed on to the conversion, which throws on it (#1068). A caller that is still sending a refused body gets the answer, with the edge and without it (#1067).
 /// </summary>
 public sealed class AgentRunLimitTests
 {
@@ -32,7 +32,7 @@ public sealed class AgentRunLimitTests
         var (exitCode, output) = BuildAndTest(project);
 
         exitCode.ShouldBe(0, output);
-        output.ShouldContain("succeeded: 48", customMessage: output);
+        output.ShouldContain("succeeded: 50", customMessage: output);
     }
 
     [Fact]
@@ -43,7 +43,7 @@ public sealed class AgentRunLimitTests
         var (exitCode, output) = BuildAndTest(project);
 
         exitCode.ShouldBe(0, output);
-        output.ShouldContain("succeeded: 47", customMessage: output);
+        output.ShouldContain("succeeded: 53", customMessage: output);
     }
 
     [Fact]
@@ -80,7 +80,24 @@ public sealed class AgentRunLimitTests
             output.ShouldContain("failed Shop.AgentRuns.Tests.AgentRunTests." + test, customMessage: output);
         }
 
-        output.ShouldContain("failed: 15", customMessage: output);
+        output.ShouldContain("failed Shop.AgentRuns.Tests.RefusedBodyTests.The_rest_of_a_refused_body_that_declares_its_length_is_read_off", customMessage: output);
+        output.ShouldContain("failed Shop.AgentRuns.Tests.RefusedBodyTests.The_rest_of_a_refused_chunked_body_is_read_off", customMessage: output);
+
+        output.ShouldContain("failed: 17", customMessage: output);
+    }
+
+    [Fact]
+    public void An_edge_that_sends_a_body_unasked_fails_the_generated_tests()
+    {
+        using var project = new GeneratedProject("lean-crud", [.. Agents, .. OpenServicesWithUnions]);
+        Remove(project, "src/Edge/Agents/AgentRouteTable.cs", """new Dictionary<string, string>(StringComparer.Ordinal) { ["RequestHeader"] = "Expect", ["Set"] = "100-continue" },""");
+
+        var (exitCode, output) = BuildAndTest(project);
+
+        exitCode.ShouldNotBe(0, output);
+        output.ShouldContain("failed Shop.AgentRuns.Tests.AgentRunsThroughTheEdgeTests.A_body_that_declares_a_length_over_the_limit_is_refused_before_any_of_it_arrives", customMessage: output);
+        output.ShouldContain("failed Shop.AgentRuns.Tests.AgentRunsThroughTheEdgeTests.A_service_that_never_answers_the_expectation_gets_the_run_all_the_same", customMessage: output);
+        output.ShouldContain("failed: 2", customMessage: output);
     }
 
     private static (int ExitCode, string Output) BuildAndTest(GeneratedProject project)

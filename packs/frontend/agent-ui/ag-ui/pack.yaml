@@ -45,6 +45,12 @@ files:
   - { template: templates/tests/runs/SignedInByHeader.cs.sbn, target: tests/AgentRuns.Tests/SignedInByHeader.cs, when: 'project["backend.auth"] != "none"' }
   - { template: templates/tests/runs/AgentRunTests.cs.sbn, target: tests/AgentRuns.Tests/AgentRunTests.cs }
   - { template: templates/tests/runs/AgentRunLimitsTests.cs.sbn, target: tests/AgentRuns.Tests/AgentRunLimitsTests.cs }
+  - { template: templates/tests/runs/HeldSender.cs.sbn, target: tests/AgentRuns.Tests/HeldSender.cs }
+  - { template: templates/tests/runs/RefusedBody.cs.sbn, target: tests/AgentRuns.Tests/RefusedBody.cs }
+  - { template: templates/tests/runs/RefusedBodyTests.cs.sbn, target: tests/AgentRuns.Tests/RefusedBodyTests.cs }
+  - { template: templates/tests/runs/EdgeInFront.cs.sbn, target: tests/AgentRuns.Tests/EdgeInFront.cs, when: 'project["backend.topology"] == "services"' }
+  - { template: templates/tests/runs/SilentService.cs.sbn, target: tests/AgentRuns.Tests/SilentService.cs, when: 'project["backend.topology"] == "services"' }
+  - { template: templates/tests/runs/AgentRunsThroughTheEdgeTests.cs.sbn, target: tests/AgentRuns.Tests/AgentRunsThroughTheEdgeTests.cs, when: 'project["backend.topology"] == "services"' }
   # The panel, for a React or Vue single-page app; elsewhere a test that fails saying it is not built yet (ADR-0006).
   # connectAgent is the same for both; useAgent is a hook or a composable, branched in its template.
   - { template: templates/web/connectAgent.ts.sbn, target: web/app/src/agents/connectAgent.ts, when: '(project["frontend.framework"] == "react" || project["frontend.framework"] == "vue") && project["frontend.architecture"] == "spa"' }
