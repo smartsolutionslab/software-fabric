@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The shared test doubles: every project under tests/ using a fake references this library. -->
+  <PropertyGroup>
+    <RootNamespace>{{ namespace }}.Tests.Fakes</RootNamespace>
+    <OutputType>Library</OutputType>
+    <!-- Not a test project: it gets the test framework's types from tests/Directory.Build.props, never its runner. -->
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../src/BuildingBlocks/BuildingBlocks.csproj" />
+  </ItemGroup>
+
+  <!-- A fake may be internal: every project under tests/ sees it, as it did while each compiled the fakes itself. -->
+  <ItemGroup>
+    <TestProject Include="../**/*.csproj" Exclude="../Fakes/Fakes.csproj" />
+    <InternalsVisibleTo Include="@(TestProject->'%(Filename)')" />
+  </ItemGroup>
+
+</Project>
