@@ -1,9 +1,10 @@
 option: module.cqrs.none
 files:
-  # Per module: the rule checks only the modules that chose no CQRS, so another module may choose logical or physical.
-  - { template: templates/ModuleHasOneModel.cs.sbn, target: "tests/Architecture.Tests/Rules/{{ module.namespace }}HasOneModel.cs", per-module: true }
+  # The rule once, and a class per module that names it: it checks only the modules that chose no CQRS, so another module may choose logical or physical.
+  - { template: templates/ModuleHasOneModel.cs.sbn, target: tests/Architecture.Tests/Rules/ModuleHasOneModel.cs }
+  - { template: templates/HasOneModel.cs.sbn, target: "tests/Architecture.Tests/Rules/{{ module.namespace }}HasOneModel.cs", per-module: true }
 agents:
   agents-md: docs/agents.md
 adr: docs/adr.md
 gates:
-  - { kind: architecture-test, describes: "A module without CQRS has no separate read models or projections: it reads the entities it writes.", file: templates/ModuleHasOneModel.cs.sbn }
+  - { kind: architecture-test, describes: "A module without CQRS has no separate read models or projections: it reads the entities it writes.", file: templates/HasOneModel.cs.sbn }

@@ -94,6 +94,23 @@ add a bare `.RequireAuthorization()` to `/tenants` in `src/Host/Program.cs`. A
 project whose default policy is ASP.NET Core's own, a signed-in user, is not
 affected.
 
+**Upgrade to 0.14.0 before you add a module with it.** From 0.14.0 a module's
+architecture rules derive from rules the project has once (`BillingDomainIsPure`
+from `ModuleDomainIsPure`, #926), which `fabric upgrade` brings. `fabric
+add-module` does not check which fabric wrote the project: run with 0.14.0 in a
+project an earlier one wrote, it adds the module's rules without those they
+derive from, so `tests/Architecture.Tests` does not compile (CS0246), and
+`fabric.yaml` records 0.14.0. If that happened, undo the added module with git,
+`fabric.yaml` included, then upgrade and add it again.
+
+**Upgrading to 0.14.0 with a changed wait in `web/app/e2e/agent-panel.spec.ts` or
+`web/app/e2e/remotes/<module>.spec.ts`:** the generated tests waited, after the
+click on a page's link, for a heading by part of its name, which a start page
+headed `my-assistant` or "AI assistant" has too (#1062). They now ask for
+`{ name: 'Assistant', level: 1, exact: true }`. Where you changed that line
+yourself, the upgrade leaves a git conflict: keep your own text for the name,
+and `level: 1, exact: true` beside it.
+
 `fabric change --set frontend.color-scheme=orange` changes a choice the
 catalog marks `changeable` (ADR-0016 C1 to C3) in a project this fabric and
 catalog wrote, in the same kind of merge: the project written from its

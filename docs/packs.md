@@ -521,6 +521,37 @@ gates:
 - What `fabric new` and `add-module` write meets the rule, as any rule's
   code does: a project's findings are its own code's.
 
+## A rule for the modules that chose an option
+
+An architecture rule of a module option checks only the modules that chose
+it, so another module may choose another option. Its code is written once
+(#926):
+
+```yaml
+files:
+  - { template: templates/ModuleHasOneModel.cs.sbn, target: tests/Architecture.Tests/Rules/ModuleHasOneModel.cs }
+  - { template: templates/HasOneModel.cs.sbn, target: "tests/Architecture.Tests/Rules/{{ module.namespace }}HasOneModel.cs", per-module: true }
+gates:
+  - { kind: architecture-test, describes: "...", file: templates/HasOneModel.cs.sbn }
+```
+
+- The rule is the abstract class `Module<Rule>(string module)`. It reads
+  the module's assemblies from `model.AssembliesOf(module)` or
+  `model.DomainOf(module)`, and names the module or its type in each
+  finding. What differs by the module's other choices is a parameter too.
+- The per-module file is the class `<Module><Rule>`, which names the module
+  and derives from it, nothing else
+  (`ModuleRulesTests.Every_per_module_rule_only_names_its_module_and_derives_from_the_one_generic_rule_its_pack_writes`).
+  It is the class that runs, whose name a run reports and `enforced-from`
+  holds back, so the gate names its template. Never rename it: projects
+  have it.
+- A `when` on the generic rule holds for every project a later module may
+  need it in, whatever its modules chose so far: `add-module` writes only
+  the module's own files when no option is new to the project
+  (`ModuleRulesTests.The_generic_rules_a_module_added_later_derives_from_are_already_in_the_project`).
+- A new rule adds a line with a violation per module style to
+  `ModuleRulesTests.Each_rule_names_the_violation_of_its_own_module_in_every_style_and_nothing_else`.
+
 ## Adding a module later
 
 `fabric add-module` only creates files, and inserts the paths and schemas
