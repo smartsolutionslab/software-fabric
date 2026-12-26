@@ -130,6 +130,7 @@ public class AgentRunTests
     {{ test_cases_attribute }}
     {{ test_case_attribute `"500 calls, each in a message of its own"` }}
     {{ test_case_attribute `"500 system messages"` }}
+    {{ test_case_attribute `"101 messages of reasoning"` }}
     {{ test_case_attribute `"1,500 calls without a name in one message"` }}
     {{ test_case_attribute `"4,501 empty parts in one message"` }}
     public async Task Messages_the_host_merges_or_drops_and_contents_without_text_count_too(string conversation)
@@ -147,6 +148,8 @@ public class AgentRunTests
     {{ test_cases_attribute }}
     {{ test_case_attribute `"no messages"` }}
     {{ test_case_attribute `"null for a message"` }}
+    {{ test_case_attribute `"a role nobody knows"` }}
+    {{ test_case_attribute `"a number for a role"` }}
     {{ test_case_attribute `"null for a call's function"` }}
     {{ test_case_attribute `"arguments cut off"` }}
     {{ test_case_attribute `"an image that is not base64"` }}
@@ -163,6 +166,46 @@ public class AgentRunTests
         {{ `answer` | should_start_with `"HTTP/1.1 400 "` }};
         {{ `answer` | should_contain `"\"code\":\"agents.invalid-input\""` }};
         {{ `host.Runs` | should_be_empty }};
+    }
+
+    {{ test_attribute }}
+    public async Task The_question_after_an_answer_that_streamed_reasoning_is_answered_without_the_reasoning()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var host = await AgentHost.StartAsync(cancellationToken);
+
+        var first = await PostAsync(host, Run([User("How many?")]), cancellationToken);
+        string[] conversation =
+        [
+            User("How many?"),
+            Message("reasoning", AnsweringDispatcher.Reasoning),
+            Message("assistant", "Counted."),
+            User("And now?"),
+        ];
+        var second = await PostAsync(host, Run(conversation), cancellationToken);
+
+        {{ `first` | should_contain `"REASONING_MESSAGE_CONTENT"` }};
+        {{ `first` | should_contain `AnsweringDispatcher.Reasoning` }};
+        {{ `second` | should_start_with `"HTTP/1.1 200 "` }};
+        {{ `second` | should_contain `"Counted."` }};
+        {{ `TextsOf(host.Runs[^1])` | should_be `"How many?|Counted.|And now?"` }};
+        {{ `host.Log` | should_not_be_empty }};
+        {{ `host.Log` | should_not_contain `AnsweringDispatcher.Reasoning` }};
+    }
+
+    {{ test_attribute }}
+    public async Task A_message_about_an_activity_is_left_out_of_the_run()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var host = await AgentHost.StartAsync(cancellationToken);
+        var activity = """
+            { "id": "activity-1", "role": "activity", "activityType": "search", "content": { "query": "x" } }
+            """;
+
+        var answer = await PostAsync(host, Run([activity, User("How many?")]), cancellationToken);
+
+        {{ `answer` | should_start_with `"HTTP/1.1 200 "` }};
+        {{ `TextsOf(host.Runs[^1])` | should_be `"How many?"` }};
     }
 
     {{ test_attribute }}
@@ -227,6 +270,10 @@ public class AgentRunTests
             cancellationToken);
     }
 
+    /// <summary>What the agent would send to the model: the run's messages, one text after the other.</summary>
+    private static string TextsOf(object run) =>
+        string.Join('|', ((SampleConversation)run).Messages.Select(message => message.Text));
+
     private static string Headers(string framing) => "{{ caller }}" + framing;
 
     private static string User(string text) => Message("user", text);
@@ -256,6 +303,7 @@ public class AgentRunTests
     {
         "500 calls, each in a message of its own" => [.. Enumerable.Repeat(Calls(Call("{}")), 500)],
         "500 system messages" => [.. Enumerable.Repeat(Message("system", "x"), 500)],
+        "101 messages of reasoning" => [.. Enumerable.Repeat(Message("reasoning", "x"), 101)],
         "1,500 calls without a name in one message" => [Calls([.. Enumerable.Repeat(NamelessCall, 1_500)])],
         _ => [Parts([.. Enumerable.Repeat(EmptyPart, 4_501)])],
     };
@@ -265,6 +313,8 @@ public class AgentRunTests
     {
         "no messages" => "null",
         "null for a message" => "[null]",
+        "a role nobody knows" => "[" + Message("narrator", "x") + "]",
+        "a number for a role" => """[{ "id": "message-1", "role": 5, "content": "x" }]""",
         "null for a call's function" => "[" + Calls("""{ "id": "call-1", "function": null }""") + "]",
         "arguments cut off" => "[" + Calls(Call("{ \"text\": \"on")) + "]",
         "an image that is not base64" => "[" + Parts(Image(""", "value": "%%%", "mimeType": "image/png" """)) + "]",
