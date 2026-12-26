@@ -54,10 +54,12 @@ dotnet_diagnostic.IDE0011.severity = warning
 dotnet_style_namespace_match_folder = true:warning
 dotnet_diagnostic.IDE0130.severity = warning
 
-# int, not Int32 (IDE0049); fields assigned only at construction are readonly (IDE0044).
+# int, not Int32: IDE0049, which dotnet format and the IDE report but dotnet build does not, and SA1121, which says the
+# same in the build. Fields assigned only at construction are readonly (IDE0044).
 dotnet_style_predefined_type_for_locals_parameters_members = true:warning
 dotnet_style_predefined_type_for_member_access = true:warning
 dotnet_diagnostic.IDE0049.severity = warning
+dotnet_diagnostic.SA1121.severity = warning
 dotnet_style_readonly_field = true:warning
 dotnet_diagnostic.IDE0044.severity = warning
 
@@ -104,7 +106,7 @@ dotnet_naming_style.camel_case.capitalization = camel_case
 
 # One type per file, named after the type (StyleCop). SA1402: a second top-level type of any kind (stylecop.json lists
 # them all; nested types do not count). SA1649: the file is named after its first type, a generic one by its plain
-# name (Result<{{ if (object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union") }}T{{ else }}TValue, TError{{ end }}> in Result.cs). Every other StyleCop rule is off; SA0001 has no category, so it is named.
+# name (Result<{{ if (object.has_key(project, "backend.result-style") && project["backend.result-style"] == "union") }}T{{ else }}TValue, TError{{ end }}> in Result.cs). Every other StyleCop rule but SA1121 (above) is off; SA0001 has no category, so it is named.
 dotnet_diagnostic.SA1402.severity = warning
 dotnet_diagnostic.SA1649.severity = warning
 dotnet_diagnostic.SA0001.severity = none
