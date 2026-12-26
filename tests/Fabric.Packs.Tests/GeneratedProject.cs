@@ -59,10 +59,10 @@ internal sealed partial class GeneratedProject : IDisposable
 
     public string ProjectDirectory { get; }
 
-    public void AddModule(string name)
+    public void AddModule(string name, params string[] overrides)
     {
         var record = FabricFile.Read(new StringReader(File.ReadAllText(Path.Combine(ProjectDirectory, FabricFile.FileName))), FabricFile.FileName);
-        var addition = Generator.AddModule(Repository.Catalog, packs, record, name, []);
+        var addition = Generator.AddModule(Repository.Catalog, packs, record, name, overrides);
         addition.Errors.ShouldBeEmpty();
         ProjectWriter.Add(ProjectDirectory, addition.Created, addition.FabricYaml!, addition.OpenApi).ShouldBeNull();
     }

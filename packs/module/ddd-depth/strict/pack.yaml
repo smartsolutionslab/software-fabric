@@ -15,12 +15,19 @@ files:
   - { template: templates/tests/ValueObjectJsonSchemaTests.cs.sbn, target: tests/Kernel/ValueObjects.Tests/ValueObjectJsonSchemaTests.cs }
   - { template: templates/PrimitiveBoundary.cs.sbn, target: tests/Architecture.Tests/PrimitiveBoundary.cs }
   - { template: templates/IdentitiesAreNamedIdentifier.cs.sbn, target: tests/Architecture.Tests/Rules/IdentitiesAreNamedIdentifier.cs }
-  # Per module: the rule checks only the modules that chose strict, so another module may stay light.
+  # Each rule once, and a class per module that names it: the rule checks only the modules that chose strict, so another module may stay light.
+  - { template: templates/ModuleHoldsNoPrimitives.cs.sbn, target: tests/Architecture.Tests/Rules/ModuleHoldsNoPrimitives.cs }
   - { template: templates/HoldsNoPrimitives.cs.sbn, target: "tests/Architecture.Tests/Rules/{{ module.namespace }}HoldsNoPrimitives.cs", per-module: true }
+  - { template: templates/ModuleQueriesHoldNoPrimitives.cs.sbn, target: tests/Architecture.Tests/Rules/ModuleQueriesHoldNoPrimitives.cs }
   - { template: templates/QueriesHoldNoPrimitives.cs.sbn, target: "tests/Architecture.Tests/Rules/{{ module.namespace }}QueriesHoldNoPrimitives.cs", per-module: true }
+  - { template: templates/ModuleAggregatesHaveNoPublicSetters.cs.sbn, target: tests/Architecture.Tests/Rules/ModuleAggregatesHaveNoPublicSetters.cs }
   - { template: templates/AggregatesHaveNoPublicSetters.cs.sbn, target: "tests/Architecture.Tests/Rules/{{ module.namespace }}AggregatesHaveNoPublicSetters.cs", per-module: true }
+  - { template: templates/ModuleTypeParametersExcludeNull.cs.sbn, target: tests/Architecture.Tests/Rules/ModuleTypeParametersExcludeNull.cs }
   - { template: templates/TypeParametersExcludeNull.cs.sbn, target: "tests/Architecture.Tests/Rules/{{ module.namespace }}TypeParametersExcludeNull.cs", per-module: true }
+  # Written as soon as the project has event-sourced modules, strict or not: add-module only creates a module's own files when no pack is new to the project.
+  - { template: templates/ModuleValueObjectsHaveOneValue.cs.sbn, target: tests/Architecture.Tests/Rules/ModuleValueObjectsHaveOneValue.cs, when: 'module_defaults["module.style"] == "event-sourced" || (modules | array.map "values" | array.map "module.style" | array.contains "event-sourced")' }
   - { template: templates/ValueObjectsHaveOneValue.cs.sbn, target: "tests/Architecture.Tests/Rules/{{ module.namespace }}ValueObjectsHaveOneValue.cs", per-module: true, when: 'module.values["module.style"] == "event-sourced"' }
+  - { template: templates/ModuleEventsTakeValueObjectsByConstructor.cs.sbn, target: tests/Architecture.Tests/Rules/ModuleEventsTakeValueObjectsByConstructor.cs, when: 'module_defaults["module.style"] == "event-sourced" || (modules | array.map "values" | array.map "module.style" | array.contains "event-sourced")' }
   - { template: templates/EventsTakeValueObjectsByConstructor.cs.sbn, target: "tests/Architecture.Tests/Rules/{{ module.namespace }}EventsTakeValueObjectsByConstructor.cs", per-module: true, when: 'module.values["module.style"] == "event-sourced"' }
 slots:
   - { slot: solution.projects, template: templates/solution-project.sbn }
