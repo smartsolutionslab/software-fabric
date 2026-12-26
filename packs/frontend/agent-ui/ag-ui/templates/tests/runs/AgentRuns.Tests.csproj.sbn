@@ -13,9 +13,17 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/BuildingBlocks/BuildingBlocks.csproj" />
-    <!-- Compiled in: a host would bring every module, and with services each host compiles these files. -->
-    <Compile Include="../../src/Host/Agents/*.cs" Link="Host/Agents/%(Filename)%(Extension)" />
-    <Compile Include="../../src/Host/Wiring/AgentUi*.cs;../../src/Host/Wiring/AgentRun*.cs" Link="Host/Wiring/%(Filename)%(Extension)" />
+    <!-- Compiled in: a host would bring every module, and with services each host compiles these files.
+         Named one by one, so a file of the project's own beside them may use what this project does not reference. -->
+    <Compile Include="../../src/Host/Agents/AgentConversations.cs" Link="Host/Agents/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Host/Agents/AgentRuns.cs" Link="Host/Agents/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Host/Agents/AgentRunLimits.cs" Link="Host/Agents/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Host/Agents/AgentRunBodyRefusal.cs" Link="Host/Agents/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Host/Agents/AgentEvents.cs" Link="Host/Agents/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Host/Agents/StandInChatClient.cs" Link="Host/Agents/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Host/Wiring/AgentUiRegistration.cs" Link="Host/Wiring/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Host/Wiring/AgentUiEndpoints.cs" Link="Host/Wiring/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Host/Wiring/AgentRunBodies.cs" Link="Host/Wiring/%(Filename)%(Extension)" />
 {{~ if project["backend.topology"] == "services" ~}}
     <Compile Include="../../src/Host/Wiring/ServiceModule.cs" Link="Host/Wiring/ServiceModule.cs" />
     <AssemblyMetadata Include="ModuleName" Value="sample" />

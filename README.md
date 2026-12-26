@@ -87,8 +87,7 @@ their results, or more than 100 messages, 200 texts, calls and results, or
 conversations stops doing so until you change
 `src/Host/Agents/AgentRunLimits.cs`. If the project already bounds its runs,
 the upgrade leaves git conflicts where the two differ: keep your numbers and
-your texts. `tests/AgentRuns.Tests` compiles `src/Host/Agents/*.cs`: a file of
-your own there may need a reference in that project.
+your texts.
 
 **Upgrading from 0.12.0 or 0.13.0 with a default authorization policy of your
 own,** set as `AuthorizationOptions.DefaultPolicy` or answered by an
