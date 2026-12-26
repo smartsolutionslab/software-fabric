@@ -113,5 +113,14 @@ if [[ -n $everything ]]; then
 else
   echo "profiles affected by the changed packs (${options[*]:-none}): ${affected[*]:-none}." >&2
 fi
+# An unaffected profile gets no job (#986), so its name is said here.
+unaffected=()
+for entry in "${complete[@]}"; do
+  [[ " ${affected[*]} " == *" $entry "* ]] || unaffected+=("${entry//\"/}")
+done
+if [[ ${#unaffected[@]} -gt 0 ]]; then
+  names="$(printf '%s, ' "${unaffected[@]}")"
+  echo "::notice title=profile CI::No job runs for ${names%, }: they select no pack this change touches." >&2
+fi
 echo "profiles=[$(IFS=,; echo "${complete[*]}")]"
 echo "affected=[$(IFS=,; echo "${affected[*]}")]"

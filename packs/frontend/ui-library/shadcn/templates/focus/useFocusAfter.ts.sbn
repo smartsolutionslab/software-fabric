@@ -22,9 +22,9 @@ function focusFirst(targets: FocusTarget[]) {
 }
 
 /**
- * Moves focus, once the page has rendered, to the first of the targets still in it that takes it: after a row is removed, the row
- * that took its place, the one before it, then the list's heading (give it `tabIndex={-1}`); after a dialog closes,
- * the button that opened it. Without it focus falls to the page's body when the focused element goes.
+ * Moves focus, once the page has rendered, to the first of the targets still in it that takes it: after a row is
+ * removed, the row that took its place, the one before it, then the list's heading (give it `tabIndex={-1}`); after a
+ * dialog closes, the button that opened it. Without it focus falls to the page's body when the focused element goes.
  */
 export function useFocusAfter() {
   const pending = useRef<FocusTarget[] | null>(null);

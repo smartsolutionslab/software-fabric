@@ -118,4 +118,41 @@ public class UpgradeSummaryTests
 
         summary.Contains("- that the project's own use cases avoid the commit a module on Marten refuses", StringComparison.Ordinal).ShouldBe(told);
     }
+
+    /// <summary>#1047: from 0.14.0 Vue's useFocusAfter moves no focus once the component that called it has gone.</summary>
+    [Theory]
+    [InlineData("0.13.0", true, true)]
+    [InlineData("0.14.0", true, false)]
+    [InlineData("0.13.0", false, false)]
+    public void Only_a_project_with_shadcn_vue_from_before_0_14_0_hears_that_focus_moves_only_while_the_component_stays(
+        string recorded,
+        bool hasVueFocusAfter,
+        bool told)
+    {
+        var summary = UpgradeSummary.Write(
+            "shop",
+            recorded,
+            "0.14.1",
+            Outcome,
+            hasOpenApiDocument: false,
+            hasBaseApi: false,
+            skippedProbeTests: [],
+            legacyAspireCode: [],
+            reportOnlyRules: [],
+            hasVueFocusAfter: hasVueFocusAfter);
+
+        summary.Contains("- that the project's own components call useFocusAfter where they stay", StringComparison.Ordinal).ShouldBe(told);
+    }
+
+    /// <summary>#1054: from 0.14.0 matching a union result nobody set throws, where it passed as a success.</summary>
+    [Theory]
+    [InlineData("0.13.0", true, true)]
+    [InlineData("0.14.0", true, false)]
+    [InlineData("0.13.0", false, false)]
+    public void Only_a_project_with_union_results_from_before_0_14_0_hears_of_the_unset_ones_that_are_refused(string recorded, bool hasUnionResults, bool told)
+    {
+        var summary = UpgradeSummary.Write("shop", recorded, "0.14.1", Outcome, false, false, [], [], [], hasUnionResults: hasUnionResults);
+
+        summary.Contains("- that the project's own code and tests match no result nobody set", StringComparison.Ordinal).ShouldBe(told);
+    }
 }

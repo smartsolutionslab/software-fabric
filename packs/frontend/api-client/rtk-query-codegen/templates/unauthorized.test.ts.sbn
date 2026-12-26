@@ -1,5 +1,7 @@
-import type { BaseQueryApi } from '@reduxjs/toolkit/query/react';
+import { type BaseQueryApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 import { afterEach, expect, test, vi } from 'vitest';
+{{ browser_access_token_import }}
+{{ store_access_token_import }}
 import { withReauthorization } from './baseApi';
 
 // The sign-in client's own reauthorization, over an identity provider each test answers for; asked counts the requests
@@ -93,4 +95,103 @@ test('requests the host refuses at once share one renewal', async () => {
   await expect(both).resolves.toEqual([answered, answered]);
   expect(identity.renew).toHaveBeenCalledTimes(1);
   expect(send).toHaveBeenCalledTimes(4);
+});
+
+// fetchBaseQuery itself, over an address Node can parse: the token a request was sent with is read from its answer.
+function askingTheHost(host: typeof fetch) {
+  const query = withReauthorization(
+    fetchBaseQuery({
+      baseUrl: 'http://localhost/api',
+      fetchFn: host,
+      prepareHeaders: (headers) => {
+        const token = {{ browser_access_token }};
+        headers.set('Authorization', `Bearer ${token}`);
+      },
+    }),
+  );
+  return (url: string) => query(url, { signal: new AbortController().signal } as BaseQueryApi, {});
+}
+
+test('a late 401 to a token renewed meanwhile is asked again with the new token, without a renewal', async () => {
+  {{ store_access_token "'refused'" }};
+  let refuse = () => {};
+  const refused = new Promise<void>((resolve) => (refuse = resolve));
+  const host = vi.fn<typeof fetch>(async (input) => {
+    const request = new Request(input);
+    if (request.headers.get('Authorization') === 'Bearer renewed') {
+      return Response.json({ name: 'developer' });
+    }
+    if (request.url.endsWith('/late')) {
+      await refused;
+    }
+    return Response.json({ title: 'Expired' }, { status: 401 });
+  });
+  identity.renew.mockImplementation(async () => {
+    {{ store_access_token "'renewed'" }};
+    return true;
+  });
+  const askHost = askingTheHost(host);
+
+  const late = askHost('/late');
+  await askHost('/me');
+  identity.renew.mockResolvedValue(false);
+  refuse();
+
+  expect((await late).data).toEqual({ name: 'developer' });
+  expect(identity.renew).toHaveBeenCalledTimes(1);
+  expect(identity.signIn).not.toHaveBeenCalled();
+  expect(host).toHaveBeenCalledTimes(4);
+});
+
+test('a 401 from a base query that does not say what it sent renews the token', async () => {
+  {{ store_access_token "'refused'" }};
+  const { send, query } = asking(refused);
+  identity.renew.mockResolvedValue(true);
+
+  await expect(ask(query)).resolves.toEqual(answered);
+  expect(identity.renew).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledTimes(2);
+});
+
+// What a gateway in front of the host answers: a page, which fetchBaseQuery cannot parse as JSON.
+function page(status: number) {
+  return new Response('<!doctype html><title>Refused</title>', { status, headers: { 'Content-Type': 'text/html' } });
+}
+
+test('a 401 whose body is a page renews the token and asks once more', async () => {
+  {{ store_access_token "'refused'" }};
+  const host = vi.fn<typeof fetch>(async (input) =>
+    new Request(input).headers.get('Authorization') === 'Bearer renewed'
+      ? Response.json({ name: 'developer' })
+      : page(401),
+  );
+  identity.renew.mockImplementation(async () => {
+    {{ store_access_token "'renewed'" }};
+    return true;
+  });
+
+  expect((await askingTheHost(host)('/me')).data).toEqual({ name: 'developer' });
+  expect(identity.renew).toHaveBeenCalledTimes(1);
+  expect(identity.signIn).not.toHaveBeenCalled();
+  expect(host).toHaveBeenCalledTimes(2);
+});
+
+test('a 401 whose body is a page sends the user to sign in again when the renewal fails', async () => {
+  {{ store_access_token "'refused'" }};
+  const host = vi.fn<typeof fetch>(async () => page(401));
+  identity.renew.mockResolvedValue(false);
+
+  expect((await askingTheHost(host)('/me')).error).toEqual(expect.objectContaining({ originalStatus: 401 }));
+  expect(host).toHaveBeenCalledTimes(1);
+  expect(identity.signIn).toHaveBeenCalledTimes(1);
+});
+
+test.each([200, 403, 502])('a page answered with %i renews nothing', async (status) => {
+  {{ store_access_token "'valid'" }};
+  const host = vi.fn<typeof fetch>(async () => page(status));
+
+  expect((await askingTheHost(host)('/me')).error).toEqual(expect.objectContaining({ originalStatus: status }));
+  expect(identity.asked).not.toHaveBeenCalled();
+  expect(identity.signIn).not.toHaveBeenCalled();
+  expect(host).toHaveBeenCalledTimes(1);
 });
