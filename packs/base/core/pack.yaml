@@ -110,6 +110,7 @@ files:
   - { template: templates/tests/TheAppHostRunsWhatItBuilt.cs.sbn, target: tests/Architecture.Tests/Rules/TheAppHostRunsWhatItBuilt.cs }
   - { template: templates/tests/GlobalJsonSelectsTheTestingPlatform.cs.sbn, target: tests/Architecture.Tests/Rules/GlobalJsonSelectsTheTestingPlatform.cs }
   - { template: templates/tests/NoSecretInSettings.cs.sbn, target: tests/Architecture.Tests/Rules/NoSecretInSettings.cs }
+  - { template: templates/tests/LogPlaceholdersNameNoPersonalData.cs.sbn, target: tests/Architecture.Tests/Rules/LogPlaceholdersNameNoPersonalData.cs }
   - { template: templates/tests/PersonalDataIsErasedFromLogs.cs.sbn, target: tests/Architecture.Tests/Rules/PersonalDataIsErasedFromLogs.cs }
   - { template: templates/tests/ExtensionMembersAreDeclaredInExtensionBlocks.cs.sbn, target: tests/Architecture.Tests/Rules/ExtensionMembersAreDeclaredInExtensionBlocks.cs }
   - { template: templates/tests/EndpointsAndConsumersMakeNoValueObjects.cs.sbn, target: tests/Architecture.Tests/Rules/EndpointsAndConsumersMakeNoValueObjects.cs }
@@ -252,4 +253,6 @@ gates:
   - { kind: ci-step, describes: "Every project under src/ and tests/ is formatted as dotnet format would format it (whitespace and code style).", file: templates/format.sh.sbn }
   - { kind: architecture-test, describes: "With a backend.llm provider: no module's Domain or Application references a model client or provider SDK, only Microsoft.Extensions.AI.Abstractions (IChatClient).", file: templates/Llm/ProviderSdksStayOutOfDomainAndApplication.cs.sbn }
   - { kind: architecture-test, describes: "A [PersonalData] value (src/Compliance) logged through AddServiceDefaults()' logging, as a [LoggerMessage] parameter or a [LogProperties] member, is erased in Development and in Production, and the rest of the entry is kept.", file: templates/tests/PersonalDataIsErasedFromLogs.cs.sbn }
+  # Report-only for one minor release (ADR-0021): a project's own log messages of the release before may name such placeholders.
+  - { kind: architecture-test, describes: "No [LoggerMessage] under src/ has a placeholder named Email, Name, Address, Ip, UserName, Phone, FirstName, LastName, Password or Token, whole names in any case; code a tool writes is exempt. It reads a message written as a string or as strings joined with +, not one held in a constant. The violation names the file, the line and the placeholder.", file: templates/tests/LogPlaceholdersNameNoPersonalData.cs.sbn, enforced-from: 0.15.0 }
   - { kind: architecture-test, describes: "No appsettings*.json holds an API key, found by its name (with a backend.llm provider also by a provider key's sk- prefix), nor a secret, password or token, found by its name's ending, a connection string's Password= part or a URI's user-info; the violation names the file and the setting, never the value.", file: templates/tests/NoSecretInSettings.cs.sbn }

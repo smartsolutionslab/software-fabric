@@ -1,0 +1,66 @@
+using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// No <c>[LoggerMessage]</c> under <c>src/</c> has a placeholder named after personal data or a credential: the names
+/// below, whole and in any case, so <c>{QueueName}</c> is no finding. It reads a message written as a string or as
+/// strings joined with <c>+</c>, not one held in a constant.
+/// </summary>
+public sealed partial class LogPlaceholdersNameNoPersonalData : IArchitectureRule
+{
+    private static readonly string[] Refused =
+    [
+        "Email",
+        "Name",
+        "Address",
+        "Ip",
+        "UserName",
+        "Phone",
+        "FirstName",
+        "LastName",
+        "Password",
+        "Token",
+    ];
+
+    public string Description => "No [LoggerMessage] under src/ has a placeholder named after personal data or a credential; an entry names an identifier instead.";
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+        return Sources.All
+            .Where(tree => tree.FilePath.StartsWith("src/", StringComparison.Ordinal)
+                && !GeneratedCode.Holds(tree.FilePath))
+            .SelectMany(Violations)
+            .ToList();
+    }
+
+    private static IEnumerable<string> Violations(SyntaxTree tree) =>
+        from attribute in tree.GetRoot().DescendantNodes().OfType<AttributeSyntax>()
+        where IsLoggerMessage(attribute.Name)
+        from argument in attribute.ArgumentList?.Arguments ?? []
+        from Match placeholder in Placeholder().Matches(TextOf(argument.Expression))
+        let name = placeholder.Groups["name"].Value
+        where Refused.Contains(name, StringComparer.OrdinalIgnoreCase)
+        let line = attribute.GetLocation().GetLineSpan().StartLinePosition.Line + 1
+        select $"{tree.FilePath}:{line}: the placeholder " + "{" + name + "} names personal data or a credential. Log an identifier, such as the record's id.";
+
+    private static bool IsLoggerMessage(NameSyntax name) =>
+        name.DescendantNodesAndSelf().OfType<SimpleNameSyntax>().Last().Identifier.ValueText is "LoggerMessage" or "LoggerMessageAttribute";
+
+    private static string TextOf(ExpressionSyntax expression) =>
+        expression switch
+        {
+            LiteralExpressionSyntax literal when literal.IsKind(SyntaxKind.StringLiteralExpression) => literal.Token.ValueText,
+            BinaryExpressionSyntax joined when joined.IsKind(SyntaxKind.AddExpression) => TextOf(joined.Left) + TextOf(joined.Right),
+            ParenthesizedExpressionSyntax parenthesized => TextOf(parenthesized.Expression),
+            _ => string.Empty,
+        };
+
+    /// <summary>A placeholder with its alignment and format left out; a doubled brace is text.</summary>
+    [GeneratedRegex(@"(?<!\{)(?:\{\{)*\{@?(?<name>\w+)\s*[,:}]")]
+    private static partial Regex Placeholder();
+}
