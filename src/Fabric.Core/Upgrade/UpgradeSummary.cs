@@ -42,6 +42,17 @@ public static class UpgradeSummary
         "commit of the events or of the rows alone (docs/adr/fabric/, the event store's ADR). A commit also ends a transaction the use case " +
         "opened on the DbContext, where before its rows were lost.";
 
+    /// <summary>The test the shadcn-vue pack writes beside its useFocusAfter; React's packs write a <c>.tsx</c>.</summary>
+    public const string VueFocusAfterTest = "web/app/src/lib/useFocusAfter.test.ts";
+
+    /// <summary>The release whose Vue <c>useFocusAfter</c> moves no focus once the component that called it has gone (#1047).</summary>
+    private const string FocusAfterNeedsItsComponent = "0.14.0";
+
+    private const string FocusAfterNote =
+        "- that the project's own components call useFocusAfter where they stay: once the component that called it has gone it now moves no " +
+        "focus, without an error, where before it still did. Look for a dialog or row that calls it and is then removed (v-if, v-for); call it " +
+        "in the component that stays, the list or the one with the dialog's opener, when the dialog or row says it is done.";
+
     /// <summary>The ef-core pack's rule that fails on a store registered by hand and by AddModuleAdapters (#845).</summary>
     private const string RegisteredOnceRule = "tests/Architecture.Tests/Rules/EveryModuleServiceIsRegisteredOnce.cs";
 
@@ -63,7 +74,8 @@ public static class UpgradeSummary
     /// that use the API for .NET projects Aspire 17 drops (#900), each named with what it uses. <paramref name="reportOnlyRules"/>
     /// are the rules the upgraded project's packs ship report-only at the new version (ADR-0021).
     /// <paramref name="hasIdentities"/> says whether the project's choices write strongly typed identities (ADR-0031).
-    /// <paramref name="hasMartenUnitOfWork"/> says whether they write <see cref="MartenUnitOfWork"/>.
+    /// <paramref name="hasMartenUnitOfWork"/> says whether they write <see cref="MartenUnitOfWork"/>, and
+    /// <paramref name="hasVueFocusAfter"/> whether they write <see cref="VueFocusAfterTest"/>.
     /// </summary>
     public static string Write(
         string name,
@@ -76,7 +88,8 @@ public static class UpgradeSummary
         IReadOnlyList<LegacyAspireFile> legacyAspireCode,
         IReadOnlyList<ReportOnlyRule> reportOnlyRules,
         bool hasIdentities = false,
-        bool hasMartenUnitOfWork = false)
+        bool hasMartenUnitOfWork = false,
+        bool hasVueFocusAfter = false)
     {
         ArgumentNullException.ThrowIfNull(outcome);
         ArgumentNullException.ThrowIfNull(skippedProbeTests);
@@ -95,7 +108,8 @@ public static class UpgradeSummary
                 .. DefaultPolicyNotes(oldVersion, outcome),
                 .. LegacyAspireNotes(legacyAspireCode),
                 .. hasIdentities && Releases.IsBefore(oldVersion, IdentifierNames) ? IdentityNotes(outcome) : [],
-                .. hasMartenUnitOfWork && Releases.IsBefore(oldVersion, MixedCommitsRefused) ? (string[])[MixedCommitNote] : []]);
+                .. hasMartenUnitOfWork && Releases.IsBefore(oldVersion, MixedCommitsRefused) ? (string[])[MixedCommitNote] : [],
+                .. hasVueFocusAfter && Releases.IsBefore(oldVersion, FocusAfterNeedsItsComponent) ? (string[])[FocusAfterNote] : []]);
         return WithReportOnlyRules(summary, reportOnlyRules);
     }
 

@@ -31,6 +31,7 @@ public sealed class ReauthorizationTests
         "src/api/unauthorized.test.ts > a renewal that fails sends the user to sign in again",
         "src/api/unauthorized.test.ts > a 401 to the renewed token too sends the user to sign in again",
         "src/api/unauthorized.test.ts > requests the host refuses at once share one renewal",
+        "src/api/unauthorized.test.ts > a late 401 to a token renewed meanwhile is asked again with the new token, without a renewal",
     ];
 
     private static readonly string[] SignInState =
