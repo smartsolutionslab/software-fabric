@@ -1,0 +1,118 @@
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using {{ namespace }}.BuildingBlocks.Agents;
+using {{ namespace }}.Host.Agents;
+using Microsoft.Extensions.AI;
+
+namespace {{ namespace }}.AgentRuns.Tests;
+
+/// <summary>What a run may hold, kind by kind: whatever is not listed is refused, and whatever is listed is counted.</summary>
+public class AgentRunLimitsTests
+{
+    private static readonly JsonSerializerOptions AsTheBrowserWrites = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    {{ test_attribute }}
+    public void Text_a_call_its_result_and_an_approval_of_a_call_are_taken()
+    {
+        var call = Call("x");
+        AIContent[] contents =
+        [
+            new TextContent("x"),
+            call,
+            new FunctionResultContent("call-1", "x"),
+            new FunctionResultContent("call-1", null),
+            new ToolApprovalRequestContent("approval-1", call),
+            new ToolApprovalResponseContent("approval-1", true, call),
+        ];
+
+        {{ `AgentRunLimits.Refusal(Conversation(contents))` | should_be_null }};
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `"inline data"` }}
+    {{ test_case_attribute `"link"` }}
+    {{ test_case_attribute `"hosted file"` }}
+    {{ test_case_attribute `"reasoning"` }}
+    {{ test_case_attribute `"result that is not text"` }}
+    {{ test_case_attribute `"approval request of another kind of call"` }}
+    {{ test_case_attribute `"approval of another kind of call"` }}
+    {{ test_case_attribute `"kind nobody knows"` }}
+    public void Any_other_content_is_refused_as_unsupported_also_in_a_conversation_that_is_too_long(string kind)
+    {
+        var text = new TextContent("x");
+        var contents = Enumerable.Repeat<AIContent>(text, AgentRunLimits.MaxMessages).Append(Unsupported(kind));
+
+        var refusal = AgentRunLimits.Refusal(Conversation(contents));
+
+        {{ `refusal` | should_be `new AgentRunContentUnsupported()` }};
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `"call"` }}
+    {{ test_case_attribute `"result"` }}
+    {{ test_case_attribute `"approval request"` }}
+    {{ test_case_attribute `"approval"` }}
+    public void A_calls_arguments_and_its_result_count_as_text_does(string kind)
+    {
+        var text = new string('x', AgentRunLimits.MaxCharacters + 1);
+        var call = Call(text);
+        AIContent content = kind switch
+        {
+            "call" => call,
+            "result" => new FunctionResultContent("call-1", text),
+            "approval request" => new ToolApprovalRequestContent("approval-1", call),
+            _ => new ToolApprovalResponseContent("approval-1", true, call),
+        };
+
+        var refusal = AgentRunLimits.Refusal(Conversation([content]));
+
+        {{ `refusal` | should_be `new AgentRunTooLarge()` }};
+    }
+
+    {{ test_attribute }}
+    public void The_longest_conversation_in_three_byte_characters_fits_the_body_that_is_read()
+    {
+        var text = new string('€', AgentRunLimits.MaxCharacters / AgentRunLimits.MaxMessages);
+        var messages = Enumerable.Range(0, AgentRunLimits.MaxMessages)
+            .Select(_ => new { id = Guid.CreateVersion7(), role = "user", content = text });
+
+        var run = new { threadId = Guid.CreateVersion7(), runId = Guid.CreateVersion7(), messages };
+
+        var body = JsonSerializer.Serialize(run, AsTheBrowserWrites);
+
+        {{ `Encoding.UTF8.GetByteCount(body)` | should_be_in_range `AgentRunLimits.MaxCharacters * 3` `AgentRunLimits.MaxBodyBytes` }};
+    }
+
+    /// <summary>A conversation with each content in a message of its own.</summary>
+    private static List<ChatMessage> Conversation(IEnumerable<AIContent> contents) =>
+        [.. contents.Select(content => new ChatMessage(ChatRole.User, [content]))];
+
+    private static FunctionCallContent Call(string text)
+    {
+        var arguments = new Dictionary<string, object?> { ["text"] = text };
+        return new FunctionCallContent("call-1", "count_words", arguments);
+    }
+
+    private static AIContent Unsupported(string kind) => kind switch
+    {
+        "inline data" => Image(),
+        "link" => new UriContent("https://example.org/x.png", "image/png"),
+        "hosted file" => new HostedFileContent("file-1"),
+        "reasoning" => new TextReasoningContent("x"),
+        "result that is not text" => new FunctionResultContent("call-1", Image()),
+        "approval request of another kind of call" => new ToolApprovalRequestContent("approval-1", OtherCall.Instance),
+        "approval of another kind of call" => new ToolApprovalResponseContent("approval-1", true, OtherCall.Instance),
+        _ => new AIContent(),
+    };
+
+    private static DataContent Image() => new("data:image/png;base64,eA==");
+
+    private sealed class OtherCall() : ToolCallContent("call-1")
+    {
+        public static readonly OtherCall Instance = new();
+    }
+}

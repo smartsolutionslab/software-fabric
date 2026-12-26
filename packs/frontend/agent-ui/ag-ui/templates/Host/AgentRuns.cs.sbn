@@ -61,6 +61,8 @@ public static class AgentRuns
         // and neither are the tools it declares, so the model reaches data only through the module's use cases.
         var context = input.ToChatRequestContext(Json);
         List<ChatMessage> messages = [.. context.Messages.Where(message => message.Role != ChatRole.System && message.Role.Value != "developer")];
+        if (AgentRunLimits.Refusal(messages) is { } refusal) return Problem(refusal);
+
         var result = await dispatcher.QueryAsync(conversation.Start(messages, input.State), cancellationToken);
 {{~ if project["backend.result-style"] == "union" ~}}
         return result switch
@@ -78,6 +80,8 @@ public static class AgentRuns
     }
 
     /// <summary>The problem details every other endpoint answers an <c>ApiError</c> with: its status, its message and its code.</summary>
+    internal static ProblemHttpResult Problem(ApiError error) => Problem(error.Code, error.Message, error.Status);
+
     private static ProblemHttpResult Problem(
         string code,
         string message,

@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The host's agent endpoint on a Kestrel of its own: what a run may hold, and how much of its body is read. -->
+  <PropertyGroup>
+    <RootNamespace>{{ namespace }}.AgentRuns.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="AGUI.Formatting" />
+    <PackageReference Include="AGUI.Server" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/BuildingBlocks/BuildingBlocks.csproj" />
+    <!-- Compiled in: a host would bring every module, and with services each host compiles these files. -->
+    <Compile Include="../../src/Host/Agents/*.cs" Link="Host/Agents/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Host/Wiring/AgentUi*.cs;../../src/Host/Wiring/AgentRun*.cs" Link="Host/Wiring/%(Filename)%(Extension)" />
+{{~ if project["backend.topology"] == "services" ~}}
+    <Compile Include="../../src/Host/Wiring/ServiceModule.cs" Link="Host/Wiring/ServiceModule.cs" />
+    <AssemblyMetadata Include="ModuleName" Value="sample" />
+{{~ end ~}}
+  </ItemGroup>
+
+  <!-- What the web SDK imports into the host's files. -->
+  <ItemGroup>
+    <Using Include="Microsoft.AspNetCore.Builder" />
+    <Using Include="Microsoft.AspNetCore.Http" />
+    <Using Include="Microsoft.AspNetCore.Routing" />
+    <Using Include="Microsoft.Extensions.Configuration" />
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+    <Using Include="Microsoft.Extensions.Hosting" />
+    <Using Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+
+</Project>

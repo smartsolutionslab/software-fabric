@@ -1,0 +1,207 @@
+{{~ signed_in = project["backend.auth"] != "none" ~}}
+{{~ caller = signed_in ? "Authorization: anyone\\r\\n" : "" ~}}
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+
+namespace {{ namespace }}.AgentRuns.Tests;
+
+/// <summary>
+/// The agent endpoint reads a run's body only up to a limit, and refuses a conversation that is too long or holds
+/// anything but text, tool calls and their results before any agent sees it.
+/// </summary>
+public class AgentRunTests
+{
+    private const int BodyLimit = 131_072;
+    private const string TooLarge = "\"title\":\"The conversation is too long for the agent; start a new one.\"";
+    private const string Unsupported =
+        "\"title\":\"An agent takes text only; the conversation holds something else, such as an image or a file.\"";
+
+    private const string TooLargeCode = "\"code\":\"agents.run-too-large\"";
+
+    {{ test_attribute }}
+    public async Task A_body_that_declares_a_length_over_the_limit_is_refused_before_any_of_it_arrives()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var host = await AgentHost.StartAsync(cancellationToken);
+
+        var answer = await host.AnswerToAsync(
+            "sample",
+            Headers("Content-Length: " + (BodyLimit + 1).ToString(CultureInfo.InvariantCulture)),
+            "",
+            cancellationToken);
+
+        {{ `answer` | should_start_with `"HTTP/1.1 413 "` }};
+        {{ `answer` | should_contain `TooLarge` }};
+        {{ `answer` | should_contain `TooLargeCode` }};
+        {{ `host.Runs` | should_be_empty }};
+    }
+
+    {{ test_attribute }}
+    public async Task A_chunked_body_over_the_limit_is_refused_although_it_never_ends()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var host = await AgentHost.StartAsync(cancellationToken);
+        var sent = Padded(BodyLimit + 1);
+
+        var answer = await host.AnswerToAsync(
+            "sample",
+            Headers("Transfer-Encoding: chunked"),
+            sent.Length.ToString("x", CultureInfo.InvariantCulture) + "\r\n" + sent + "\r\n",
+            cancellationToken);
+
+        {{ `answer` | should_start_with `"HTTP/1.1 413 "` }};
+        {{ `answer` | should_contain `TooLargeCode` }};
+        {{ `host.Runs` | should_be_empty }};
+    }
+
+    {{ test_attribute }}
+    public async Task A_body_of_exactly_the_limit_is_run()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var host = await AgentHost.StartAsync(cancellationToken);
+
+        var answer = await PostAsync(host, Padded(BodyLimit), cancellationToken);
+
+        {{ `answer` | should_start_with `"HTTP/1.1 200 "` }};
+        {{ `host.Runs.Count` | should_be `1` }};
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `100, 200` }}
+    {{ test_case_attribute `101, 413` }}
+    public async Task A_conversation_has_at_most_100_messages(
+        int messages,
+        int status)
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var host = await AgentHost.StartAsync(cancellationToken);
+
+        var answer = await PostAsync(
+            host,
+            Run([.. Enumerable.Repeat(User("x"), messages)]),
+            cancellationToken);
+
+        {{ `answer` | should_start_with `$"HTTP/1.1 {status} "` }};
+        {{ `answer.Contains(TooLargeCode, StringComparison.Ordinal)` | should_be `status == 413` }};
+        {{ `host.Runs.Count` | should_be `status == 413 ? 0 : 1` }};
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `32_000, 200` }}
+    {{ test_case_attribute `32_001, 413` }}
+    public async Task A_conversation_has_at_most_32000_characters(
+        int characters,
+        int status)
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var host = await AgentHost.StartAsync(cancellationToken);
+
+        var text = new string('x', characters);
+
+        var answer = await PostAsync(host, Run([User(text)]), cancellationToken);
+
+        {{ `answer` | should_start_with `$"HTTP/1.1 {status} "` }};
+        {{ `answer.Contains(TooLargeCode, StringComparison.Ordinal)` | should_be `status == 413` }};
+        {{ `host.Runs.Count` | should_be `status == 413 ? 0 : 1` }};
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `"image"` }}
+    {{ test_case_attribute `"link"` }}
+    {{ test_case_attribute `"file"` }}
+    public async Task An_image_a_link_or_a_hosted_file_is_refused_however_small(string kind)
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var host = await AgentHost.StartAsync(cancellationToken);
+
+        var answer = await PostAsync(
+            host,
+            Run(["{ \"id\": \"message-1\", \"role\": \"user\", \"content\": [" + Part(kind) + "] }"]),
+            cancellationToken);
+
+        {{ `answer` | should_start_with `"HTTP/1.1 400 "` }};
+        {{ `answer` | should_contain `Unsupported` }};
+        {{ `answer` | should_contain `"\"code\":\"agents.unsupported-content\""` }};
+        {{ `host.Runs` | should_be_empty }};
+    }
+
+    {{ test_attribute }}
+    public async Task An_agent_nobody_registered_is_not_found_without_waiting_for_the_body()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var host = await AgentHost.StartAsync(cancellationToken);
+
+        var answer = await host.AnswerToAsync(
+            "nobody",
+            Headers("Content-Length: 1000"),
+            "",
+            cancellationToken);
+
+        {{ `answer` | should_start_with `"HTTP/1.1 404 "` }};
+        {{ `answer` | should_contain `"\"code\":\"agents.not-found\""` }};
+    }
+{{~ if signed_in ~}}
+
+    {{ test_attribute }}
+    public async Task An_anonymous_caller_is_refused_without_waiting_for_the_body()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var host = await AgentHost.StartAsync(cancellationToken);
+
+        var answer = await host.AnswerToAsync(
+            "sample",
+            "Content-Length: 1000",
+            "",
+            cancellationToken);
+
+        {{ `answer` | should_start_with `"HTTP/1.1 401 "` }};
+    }
+{{~ end ~}}
+
+    private static Task<string> PostAsync(
+        AgentHost host,
+        string run,
+        CancellationToken cancellationToken)
+    {
+        var length = Encoding.UTF8.GetByteCount(run).ToString(CultureInfo.InvariantCulture);
+        return host.AnswerToAsync(
+            "sample",
+            Headers("Content-Length: " + length),
+            run,
+            cancellationToken);
+    }
+
+    private static string Headers(string framing) => "{{ caller }}" + framing;
+
+    private static string User(string text) =>
+        "{ \"id\": \"message-1\", \"role\": \"user\", \"content\": " + JsonSerializer.Serialize(text) + " }";
+
+    private static string Part(string kind) => kind switch
+    {
+        "image" => """
+            { "type": "image", "source": { "type": "data", "value": "eA==", "mimeType": "image/png" } }
+            """,
+        "link" => """
+            { "type": "image", "source": { "type": "url", "value": "https://example.org/x.png" } }
+            """,
+        _ => """
+            {
+              "type": "document",
+              "source": { "type": "file", "value": "file-1", "provider": "openai", "mimeType": "application/pdf" }
+            }
+            """,
+    };
+
+    private static string Run(IReadOnlyList<string> messages) => Run(messages, "");
+
+    /// <summary>A run of that many bytes, filled with what the bounds do not count: its forwarded properties.</summary>
+    private static string Padded(int bytes) =>
+        Run([User("x")], new string('x', bytes - Run([User("x")]).Length));
+
+    private static string Run(
+        IReadOnlyList<string> messages,
+        string padding) =>
+        "{ \"threadId\": \"thread-1\", \"runId\": \"run-1\", \"state\": {}, \"tools\": [], \"context\": [], \"messages\": ["
+        + string.Join(", ", messages) + "], \"forwardedProps\": { \"padding\": \"" + padding + "\" } }";
+}
