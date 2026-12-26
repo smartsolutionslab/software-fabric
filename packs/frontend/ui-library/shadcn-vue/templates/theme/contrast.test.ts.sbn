@@ -275,7 +275,7 @@ function over(top: readonly number[], opacity: number, bottom: readonly number[]
 }
 
 /**
- * The lowest contrast of a ring on a surface: on the glass over any backdrop, as for its text, and on the sidebar's glass
+ * The lowest contrast of a ring on a surface: on the glass over any backdrop, as for its text; on the sidebar's glass
  * over the page's background, which lies behind it on a wide screen.
  */
 function ringContrast(
