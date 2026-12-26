@@ -31,6 +31,11 @@ function renewedSince(sent: Headers | undefined) {
   return sent !== undefined && current !== null && current !== sent.get('Authorization');
 }
 
+/** The status the host answered with; fetchBaseQuery reports a body it cannot parse under one of its own names. */
+function httpStatus(error: FetchBaseQueryError | undefined) {
+  return error?.status === 'PARSING_ERROR' ? error.originalStatus : error?.status;
+}
+
 /**
  * Asks once more when the host answers 401 to a token that still looked valid here and the sign-in client renews it,
  * and sends the user to sign in again when it cannot. One another request renewed meanwhile is not renewed again: that
@@ -39,11 +44,11 @@ function renewedSince(sent: Headers | undefined) {
 export function withReauthorization(send: BaseQuery): BaseQuery {
   return async (args, api, extraOptions) => {
     let result = await send(args, api, extraOptions);
-    const refused = result.error?.status === 401;
+    const refused = httpStatus(result.error) === 401;
     if (refused && (renewedSince(result.meta?.request.headers) || (await {{ unauthorized }}.renew()))) {
       result = await send(args, api, extraOptions);
     }
-    if (result.error?.status === 401) {
+    if (httpStatus(result.error) === 401) {
       {{ unauthorized }}.signIn();
     }
     return result;
