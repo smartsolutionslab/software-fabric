@@ -156,6 +156,21 @@ public sealed class FakesLibraryBuildTests
         ShouldPass(project, "tests/Own.Tests/Own.Tests.csproj");
     }
 
+    [Theory]
+    [MemberData(nameof(Frameworks))]
+    public void A_modules_tests_build_with_the_awesome_assertions_extensions_beside_the_fakes_library(string framework)
+    {
+        using var project = new GeneratedProject(
+            "saas-standard-react",
+            "backend.email=smtp",
+            $"backend.test.framework={framework}",
+            "backend.test.assertions=awesome-assertions");
+        project.AddModule("billing");
+        project.Build("tests/Modules/Billing.Tests");
+
+        ShouldPass(project, "tests/Modules/Billing.Tests/Billing.Tests.csproj");
+    }
+
     /// <summary>A module's test using the project's own fake and the e-mail pack's.</summary>
     private static string ModuleTest(string framework) => $$"""
         using Shop.BuildingBlocks.Email;
