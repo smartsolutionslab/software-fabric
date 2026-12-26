@@ -33,9 +33,10 @@ public sealed class AnsweringDispatcher : IDispatcher
 
     private static Result<IAsyncEnumerable<ChatResponseUpdate>{{ api_error }}> Answer()
     {
+        var reasoning = new TextReasoningContent(Reasoning);
         ChatResponseUpdate[] updates =
         [
-            new ChatResponseUpdate(ChatRole.Assistant, [new TextReasoningContent(Reasoning)]),
+            new ChatResponseUpdate(ChatRole.Assistant, [reasoning]),
             new ChatResponseUpdate(ChatRole.Assistant, "Counted."),
         ];
         var stream = updates.ToAsyncEnumerable();
