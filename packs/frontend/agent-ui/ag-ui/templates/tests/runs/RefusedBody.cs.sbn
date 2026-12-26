@@ -1,0 +1,42 @@
+{{~ caller = project["backend.auth"] != "none" ? "Authorization: anyone\\r\\n" : "" ~}}
+using System.Globalization;
+
+namespace {{ namespace }}.AgentRuns.Tests;
+
+/// <summary>
+/// A run's body over the limit, in two parts: what the host needs to refuse it, and the rest, which a sender that is
+/// held sends once it has been refused. The rest is more than the connections on its way hold (a few megabytes each),
+/// so sending it ends only if the host still reads, and it stays under the 30 MB Kestrel reads of any request.
+/// </summary>
+public sealed record RefusedBody(
+    string Head,
+    string Start,
+    string Rest)
+{
+    public const string Code = "\"code\":\"agents.run-too-large\"";
+
+    private const int Limit = 131_072;
+    private const int RestLength = 24_000_000;
+
+    /// <summary>A body that declares its length: its head alone says that it is too large.</summary>
+    public static RefusedBody Declared(string path) =>
+        new(Request(path, "Content-Length: " + Number(RestLength)), "", Text(RestLength));
+
+    /// <summary>A body in chunks: twice the limit comes first, since an edge may hold back the last of it.</summary>
+    public static RefusedBody Chunked(string path) =>
+        new(Request(path, "Transfer-Encoding: chunked"), Chunk(2 * Limit), Chunk(RestLength) + "0\r\n\r\n");
+
+    /// <summary>The head of a run, for a caller the host knows.</summary>
+    public static string Request(
+        string path,
+        string framing) =>
+        $"POST {path} HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n"
+        + $"{{ caller }}{framing}\r\n\r\n";
+
+    private static string Chunk(int length) =>
+        length.ToString("x", CultureInfo.InvariantCulture) + "\r\n" + Text(length) + "\r\n";
+
+    private static string Text(int length) => new(' ', length);
+
+    private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
+}
