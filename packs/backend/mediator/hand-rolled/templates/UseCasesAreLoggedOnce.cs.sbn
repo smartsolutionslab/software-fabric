@@ -23,7 +23,8 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 
 /// <summary>
 /// Every command and query sent through the dispatcher writes one entry and one Activity when it ends, at the level its
-/// outcome has, and a handler's exception still reaches the caller as itself. The probe sends requests of its own
+/// outcome has, with the Activity's name, kind, outcome, error type and status, and a handler's exception still reaches
+/// the caller as itself. The probe sends requests of its own
 /// through the real dispatcher and reads what a logger provider and an
 /// Activity listener receive.
 /// </summary>
@@ -115,6 +116,13 @@ public sealed class UseCasesAreLoggedOnce : IArchitectureRule
                 thrown = exception;
             }
 
+            // A record's text names its type and then every member, whichever logger writes it.
+            var text = request.Name + " {";
+            if (recorder.Entries.Any(entry => entry.Holds(text)))
+            {
+                violations.Add($"{name} wrote the request itself into an entry, with every member it has; an entry names the request's type only, since its members can be personal data.");
+            }
+
             var entries = recorder.Entries.Where(entry => entry.Field("UseCase") == request.FullName).ToList();
             if (entries.Count != 1)
             {
@@ -140,10 +148,19 @@ public sealed class UseCasesAreLoggedOnce : IArchitectureRule
                 violations.Add($"{name} attached its exception to an entry at {entry.Level}; only an exception at Error is attached, since another's message can quote the request.");
             }
 
-            if (activities.Of(request).Count != 1)
+            var started = activities.Of(request);
+            if (started.Count != 1)
             {
-                violations.Add($"{name} started {activities.Of(request).Count} Activities on {UseCaseLog.SourceName}; expected one.");
+                violations.Add($"{name} started {started.Count} Activities on {UseCaseLog.SourceName}; expected one.");
+                continue;
             }
+
+            var kind = request == typeof(ProbeQuery) ? "Query" : "Command";
+            var errorType = outcome == "Failed" ? ProbeCommand.Refused : thrown?.GetType().FullName;
+            violations.AddRange(Mismatches(
+                name,
+                started[0],
+                (kind, request.Name, outcome, errorType, level)));
         }
 
 {{ if slots["use-cases.exception-status-probe-parts"] != "" }}{{ slots["use-cases.exception-status-probe-parts"] }}
@@ -184,9 +201,42 @@ public sealed class UseCasesAreLoggedOnce : IArchitectureRule
             {
                 violations.Add($"{name}: the entry has the exception attached; a mapped exception is not attached, since its message can quote the request.");
             }
+
+            var started = activities.Of(typeof(ProbeCommand));
+            if (started.Count != 1)
+            {
+                violations.Add($"{name}: the command started {started.Count} Activities on {UseCaseLog.SourceName}; expected one.");
+                continue;
+            }
+
+            violations.AddRange(Mismatches(
+                name,
+                started[0],
+                ("Command", nameof(ProbeCommand), "Threw", exception.GetType().FullName, level)));
         }
 
         return violations;
+    }
+
+    /// <summary>What the Activity says otherwise than expected: its name, its tags or its status, each by itself.</summary>
+    private static IEnumerable<string> Mismatches(
+        string name,
+        Activity activity,
+        (string Kind, string Type, string Outcome, string? ErrorType, LogLevel Level) expected)
+    {
+        var status = expected.Level == LogLevel.Error ? ActivityStatusCode.Error : ActivityStatusCode.Unset;
+        (string What, string? Actual, string? Expected)[] facts =
+        [
+            ("name", activity.DisplayName, $"{expected.Kind} {expected.Type}"),
+            ("use_case.kind", activity.GetTagItem("use_case.kind") as string, expected.Kind),
+            ("use_case.outcome", activity.GetTagItem("use_case.outcome") as string, expected.Outcome),
+            ("error.type", activity.GetTagItem("error.type") as string, expected.ErrorType),
+            ("status", activity.Status.ToString(), status.ToString()),
+        ];
+
+        return facts
+            .Where(fact => fact.Actual != fact.Expected)
+            .Select(fact => $"{name}: its Activity's {fact.What} is {fact.Actual ?? "absent"}; expected {fact.Expected ?? "none"}.");
     }
 
     private static ServiceProvider Services(Recorder recorder)
@@ -202,7 +252,7 @@ public sealed class UseCasesAreLoggedOnce : IArchitectureRule
 {{~ if result }}
     /// <summary>The probe's failure, with the status the command asks for.</summary>
     public sealed record ProbeRefused(int StatusCode)
-        : ApiError("probe.refused", "The probe was refused.", (HttpStatusCode)StatusCode);
+        : ApiError(ProbeCommand.Refused, "The probe was refused.", (HttpStatusCode)StatusCode);
 
 {{~ end }}
     /// <summary>A command whose handler succeeds (0){{ if result }}, fails with the given status{{ end }} or throws (<see cref="Throws"/>): its <see cref="Exception"/> if it has one.</summary>
@@ -213,6 +263,9 @@ public sealed class UseCasesAreLoggedOnce : IArchitectureRule
         public const int Throws = -1;
 
         public const string Failure = "The probe's handler failed.";
+
+        /// <summary>The code of the probe's failed result.</summary>
+        public const string Refused = "probe.refused";
     }
 
     public sealed record ProbeQuery : IQuery<ProbeAnswer>;
@@ -267,6 +320,9 @@ public sealed class UseCasesAreLoggedOnce : IArchitectureRule
         Exception? Exception)
     {
         public string? Field(string name) => Fields.GetValueOrDefault(name);
+
+        public bool Holds(string text) =>
+            Fields.Values.Any(value => value is not null && value.Contains(text, StringComparison.Ordinal));
     }
 
     /// <summary>A logger provider that keeps every entry written through it, at every level.</summary>
@@ -289,7 +345,7 @@ public sealed class UseCasesAreLoggedOnce : IArchitectureRule
             public IDisposable? BeginScope<TState>(TState state)
                 where TState : notnull => null;
 
-            public bool IsEnabled(LogLevel logLevel) => true;
+            public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None;
 
             public void Log<TState>(
                 LogLevel logLevel,
@@ -298,6 +354,9 @@ public sealed class UseCasesAreLoggedOnce : IArchitectureRule
                 Exception? exception,
                 Func<TState, Exception?, string> formatter)
             {
+                // Every provider drops this level, which switches an entry off.
+                if (logLevel == LogLevel.None) return;
+
                 Dictionary<string, string?> fields = [];
                 if (state is IEnumerable<KeyValuePair<string, object?>> pairs)
                 {

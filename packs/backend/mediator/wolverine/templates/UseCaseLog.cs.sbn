@@ -1,6 +1,9 @@
 using System.Diagnostics;
-{{~ if object.has_key(project, "backend.result-style") && project["backend.result-style"] != "union" ~}}
+{{~ if object.has_key(project, "backend.result-style") ~}}
 using System.Reflection;
+{{~ if project["backend.result-style"] == "union" ~}}
+using System.Runtime.CompilerServices;
+{{~ end ~}}
 {{~ end ~}}
 using Microsoft.Extensions.Logging;
 
@@ -241,39 +244,50 @@ public static partial class UseCaseLog
         string? errorCode,
         double elapsedMilliseconds);
 {{~ if object.has_key(project, "backend.result-style") ~}}
+
+    /// <summary>
+    /// Reads a handler's result: the code and status of a failure that is an <see cref="ApiError"/>, neither for another
+    /// error, null for a success and for anything that is no result. A result nobody set holds neither case; the host
+    /// answers it with 500, so it is a failure with that status and no code.
+    /// </summary>
+    private static class Failure<TResult>
+    {
+        private static readonly (string? Code, int? Status) NeverSet = (null, 500);
+        private static readonly Type? Definition = typeof(TResult).IsGenericType ? typeof(TResult).GetGenericTypeDefinition() : null;
 {{~ if project["backend.result-style"] == "union" ~}}
 
-    /// <summary>
-    /// Reads a handler's result: a <see cref="Result{T}"/> whose case is an <see cref="ApiError"/> gives the error's code
-    /// and status; any other result is a success.
-    /// </summary>
-    private static class Failure<TResult>
-    {
-        public static (string? Code, int? Status)? Of(TResult result) =>
-            result is System.Runtime.CompilerServices.IUnion { Value: ApiError error }
-                ? (error.Code, (int)error.Status)
-                : null;
-    }
-{{~ else ~}}
-
-    /// <summary>
-    /// Reads a handler's result once per result type: a <see cref="Result{TValue, TError}"/> that failed gives its
-    /// error's code and status when the error is an <see cref="ApiError"/>; any other result is a success.
-    /// </summary>
-    private static class Failure<TResult>
-    {
-        private static readonly PropertyInfo? IsSuccess = IsResult ? typeof(TResult).GetProperty(nameof(Result<object, object>.IsSuccess)) : null;
-        private static readonly PropertyInfo? Error = IsResult ? typeof(TResult).GetProperty(nameof(Result<object, object>.Error)) : null;
-
-        private static bool IsResult => typeof(TResult).IsGenericType && typeof(TResult).GetGenericTypeDefinition() == typeof(Result<,>);
+        // A handler may still return the old Result<T, ApiError>, until fabric removes the transition (#942).
+{{~ end ~}}
+        private static readonly PropertyInfo? IsSuccess = Property(nameof(Result<object, object>.IsSuccess));
+        private static readonly PropertyInfo? Error = Property(nameof(Result<object, object>.Error));
 
         public static (string? Code, int? Status)? Of(TResult result)
         {
-            if (IsSuccess is null || Error is null || result is null || IsSuccess.GetValue(result) is true) return null;
+{{~ if project["backend.result-style"] == "union" ~}}
+            if (Definition == typeof(Result<>) && result is IUnion union)
+            {
+                return union.Value switch
+                {
+                    null => NeverSet,
+                    ApiError failure => (failure.Code, (int)failure.Status),
+                    _ => null,
+                };
+            }
+
+{{~ end ~}}
+            if (IsSuccess is null || Error is null) return null;
+
+            if (result is null) return NeverSet;
+
+            if (IsSuccess.GetValue(result) is true) return null;
+
+            if (EqualityComparer<TResult>.Default.Equals(result, default)) return NeverSet;
 
             return Error.GetValue(result) is ApiError error ? (error.Code, (int)error.Status) : (null, null);
         }
+
+        private static PropertyInfo? Property(string name) =>
+            Definition == typeof(Result<,>) ? typeof(TResult).GetProperty(name) : null;
     }
-{{~ end ~}}
 {{~ end ~}}
 }

@@ -18,8 +18,8 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// Every consumer run Wolverine makes writes one entry and one Activity, and a consumer that throws still throws to
 /// Wolverine, which retries it. The probe starts Wolverine in process with consumers of its own, found as the host finds
 /// them and logged by the host's own <c>LogConsumers()</c>, and reads what a logger provider and an Activity listener
-/// receive. Since the probe calls <c>LogConsumers()</c> itself, the rule also parses <c>src/</c>: every file that starts
-/// Wolverine (<c>UseWolverine</c>, <c>AddWolverine</c>) must call it too.
+/// receive. Since the probe calls <c>LogConsumers()</c> itself, the rule also parses <c>src/</c>: every configuration that
+/// starts Wolverine (<c>UseWolverine</c>, <c>AddWolverine</c>) must call it too, itself or in a method of its file.
 /// </summary>
 public sealed class ConsumersAreLoggedOnce : IArchitectureRule
 {
@@ -41,24 +41,45 @@ public sealed class ConsumersAreLoggedOnce : IArchitectureRule
     private static IEnumerable<string> Unwired() =>
         Sources.All
             .Where(tree => tree.FilePath.StartsWith("src/", StringComparison.Ordinal))
-            .Where(Unwired)
-            .Select(tree => $"{tree.FilePath} starts Wolverine without {Wiring}(), so its consumer runs are not logged; call options.{Wiring}() after the handler discovery.");
+            .SelectMany(tree => Calls(tree.GetRoot()))
+            .Where(call => Starts.Contains(NameOf(call)) && !LogsConsumers(call.ArgumentList, []))
+            .Select(call => $"{call.SyntaxTree.FilePath}:{LineOf(call)}: {NameOf(call)} starts Wolverine without {Wiring}(), so its consumer runs are not logged; call options.{Wiring}() in this configuration, after the handler discovery.");
 
-    private static bool Unwired(SyntaxTree tree)
+    /// <summary>Whether the code calls <c>LogConsumers()</c>, itself or in a method of its file that it names.</summary>
+    private static bool LogsConsumers(
+        SyntaxNode code,
+        HashSet<SyntaxNode> read)
     {
-        var called = tree.GetRoot()
-            .DescendantNodes()
-            .OfType<InvocationExpressionSyntax>()
-            .Select(invocation => invocation.Expression switch
-            {
-                MemberAccessExpressionSyntax access => access.Name.Identifier.ValueText,
-                SimpleNameSyntax simple => simple.Identifier.ValueText,
-                _ => null,
-            })
-            .ToHashSet(StringComparer.Ordinal);
+        if (Calls(code).Any(call => NameOf(call) == Wiring)) return true;
 
-        return Starts.Any(called.Contains) && !called.Contains(Wiring);
+        var named = code.DescendantNodes()
+            .OfType<SimpleNameSyntax>()
+            .Select(name => name.Identifier.ValueText)
+            .ToHashSet(StringComparer.Ordinal);
+        return code.SyntaxTree.GetRoot()
+            .DescendantNodes()
+            .Where(node => node switch
+            {
+                MethodDeclarationSyntax method => named.Contains(method.Identifier.ValueText),
+                LocalFunctionStatementSyntax function => named.Contains(function.Identifier.ValueText),
+                _ => false,
+            })
+            .Any(method => read.Add(method) && LogsConsumers(method, read));
     }
+
+    private static IEnumerable<InvocationExpressionSyntax> Calls(SyntaxNode code) =>
+        code.DescendantNodes().OfType<InvocationExpressionSyntax>();
+
+    private static string? NameOf(InvocationExpressionSyntax call) => call.Expression switch
+    {
+        MemberAccessExpressionSyntax access => access.Name.Identifier.ValueText,
+        SimpleNameSyntax simple => simple.Identifier.ValueText,
+        _ => null,
+    };
+
+    /// <summary>The line of the called name, which a chain of calls has on another line than its start.</summary>
+    private static int LineOf(InvocationExpressionSyntax call) =>
+        call.ArgumentList.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
 
     private static async Task<List<string>> ProbeAsync()
     {
@@ -78,10 +99,15 @@ public sealed class ConsumersAreLoggedOnce : IArchitectureRule
             violations.Add($"A consumer run that succeeded wrote {Describe(succeeded)}; expected one entry at Information with the outcome Succeeded.");
         }
 
-        if (activities.Consumers != 1)
+        if (activities.Consumers.Count != 1)
         {
-            violations.Add($"A consumer run that succeeded started {activities.Consumers} Activities on {UseCaseLog.SourceName}; expected one.");
+            violations.Add($"A consumer run that succeeded started {activities.Consumers.Count} Activities on {UseCaseLog.SourceName}; expected one.");
         }
+
+        violations.AddRange(activities.Consumers.SelectMany(activity => Mismatches(
+            "A consumer run that succeeded",
+            activity,
+            ("Consumer", nameof(ProbeConsumer), "Succeeded", null, LogLevel.Information))));
 
         recorder.Clear();
         activities.Clear();
@@ -106,10 +132,18 @@ public sealed class ConsumersAreLoggedOnce : IArchitectureRule
             violations.Add($"A consumer that throws wrote {Describe(failed)}; expected one entry per run at Error with the outcome Threw and its exception.");
         }
 
-        if (activities.Consumers != attempts.Count)
+        if (activities.Consumers.Count != attempts.Count)
         {
-            violations.Add($"A consumer that throws started {activities.Consumers} Activities on {UseCaseLog.SourceName}; expected one per run.");
+            violations.Add($"A consumer that throws started {activities.Consumers.Count} Activities on {UseCaseLog.SourceName}; expected one per run.");
         }
+
+        var threw = typeof(InvalidOperationException).FullName;
+        violations.AddRange(activities.Consumers
+            .SelectMany(activity => Mismatches(
+                "A consumer run that throws",
+                activity,
+                ("Consumer", nameof(ProbeConsumer), "Threw", threw, LogLevel.Error)))
+            .Distinct());
 {{~ if mediator ~}}
 
         recorder.Clear();
@@ -151,6 +185,27 @@ public sealed class ConsumersAreLoggedOnce : IArchitectureRule
         // Wolverine's runtime is the hosted service a host would start.
         ((IHostedService)provider.GetRequiredService<IWolverineRuntime>()).StartAsync(CancellationToken.None).GetAwaiter().GetResult();
         return provider;
+    }
+
+    /// <summary>What the Activity says otherwise than expected: its name, its tags or its status, each by itself.</summary>
+    private static IEnumerable<string> Mismatches(
+        string name,
+        Activity activity,
+        (string Kind, string Type, string Outcome, string? ErrorType, LogLevel Level) expected)
+    {
+        var status = expected.Level == LogLevel.Error ? ActivityStatusCode.Error : ActivityStatusCode.Unset;
+        (string What, string? Actual, string? Expected)[] facts =
+        [
+            ("name", activity.DisplayName, $"{expected.Kind} {expected.Type}"),
+            ("use_case.kind", activity.GetTagItem("use_case.kind") as string, expected.Kind),
+            ("use_case.outcome", activity.GetTagItem("use_case.outcome") as string, expected.Outcome),
+            ("error.type", activity.GetTagItem("error.type") as string, expected.ErrorType),
+            ("status", activity.Status.ToString(), status.ToString()),
+        ];
+
+        return facts
+            .Where(fact => fact.Actual != fact.Expected)
+            .Select(fact => $"{name}: its Activity's {fact.What} is {fact.Actual ?? "absent"}; expected {fact.Expected ?? "none"}.");
     }
 
     private static string Describe(List<Entry> entries) =>
@@ -269,9 +324,10 @@ public sealed class ConsumersAreLoggedOnce : IArchitectureRule
             ActivitySource.AddActivityListener(listener);
         }
 
-        public int Consumers => activities.Count(activity => (activity.GetTagItem("use_case.type") as string)?.StartsWith(
-            typeof(ProbeConsumer).FullName!,
-            StringComparison.Ordinal) == true);
+        public IReadOnlyList<Activity> Consumers =>
+            [.. activities.Where(activity => (activity.GetTagItem("use_case.type") as string)?.StartsWith(
+                typeof(ProbeConsumer).FullName!,
+                StringComparison.Ordinal) == true)];
 
         public void Clear() => activities.Clear();
 
