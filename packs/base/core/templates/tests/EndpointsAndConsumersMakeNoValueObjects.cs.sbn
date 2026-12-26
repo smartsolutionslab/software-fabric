@@ -24,7 +24,8 @@ public sealed class EndpointsAndConsumersMakeNoValueObjects : IArchitectureRule
 
     public string Description => "No endpoint and no consumer calls a value object's factory (From, TryFrom) itself; a request, a route value or an integration event becomes a command, query or model through the To<Target>() extensions of a *Mappings class.";
 
-    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.OfModules(model).And(RuleScope.OfModules(model, "Api"));
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {

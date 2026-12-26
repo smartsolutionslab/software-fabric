@@ -27,57 +27,58 @@ public sealed class RuleScope
     public static RuleScope MayBeEmpty(string reason) =>
         new(string.IsNullOrWhiteSpace(reason) ? "may be empty, but does not say why: give RuleScope.MayBeEmpty the reason." : null);
 
+    /// <summary>A scope with parts the rule does not find, each named as in "src/Modules/Billing: why"; none is no problem.</summary>
+    public static RuleScope Without(IEnumerable<string> missing)
+    {
+        var parts = string.Join("; of ", missing);
+        return new RuleScope(parts.Length == 0 ? null : $"looks at nothing of {parts}.");
+    }
+
     /// <summary>
-    /// Every module's assemblies, or those of one of its projects (<c>Domain</c>). Each project under src/Modules must
-    /// be loaded, so a renamed assembly is a problem; a project without modules has nothing to load and no problem.
+    /// Every module's assemblies, or those of the layers the rule finds by name (<c>Domain</c>). Each project under a
+    /// module's folder must be loaded, and each module must have the layers named: a renamed project or assembly is a
+    /// problem, and so is a missing src/Modules, which is there before the first module.
     /// </summary>
     public static RuleScope OfModules(
         ArchitectureModel model,
-        string project = "*")
-    {
-        var modules = Path.Combine(Repository.Root, Modules);
-        if (!Directory.Exists(modules)) return new RuleScope(null);
+        params string[] layers) =>
+        Directory.Exists(Path.Combine(Repository.Root, Modules))
+            ? Without(Repository.Modules.SelectMany(module => Missing(model, module, layers)))
+            : new RuleScope($"looks at nothing: there is no {Modules}, which is there before the first module.");
 
-        var projects = Directory.EnumerateDirectories(modules)
-            .SelectMany(module => ProjectsOf(Path.GetFileName(module), project));
-        return Loaded(model, projects);
-    }
-
-    /// <summary>One module's assemblies, or that of one of its projects. The module has to be there.</summary>
+    /// <summary>One module's assemblies, or those of the layers named. The module has to be there.</summary>
     public static RuleScope OfModule(
         ArchitectureModel model,
         string module,
-        string project = "*")
-    {
-        List<string> projects = [.. ProjectsOf(module, project)];
-        return projects.Count == 0
-            ? new RuleScope($"looks at nothing: {Modules}/{module} has no project {module}.{project}.")
-            : Loaded(model, projects);
-    }
+        params string[] layers) =>
+        Repository.Modules.Contains(module, StringComparer.Ordinal)
+            ? Without(Missing(model, module, layers))
+            : new RuleScope($"looks at nothing: {Modules}/{module} has no project.");
 
-    /// <summary>The names of a module's projects in src/Modules, as <c>Billing.Domain</c>.</summary>
-    private static IEnumerable<string> ProjectsOf(
-        string module,
-        string project)
-    {
-        var directory = Path.Combine(Repository.Root, Modules, module);
-        return Directory.Exists(directory)
-            ? Directory.EnumerateFiles(
-                directory,
-                $"{module}.{project}.csproj",
-                SearchOption.AllDirectories).Select(file => Path.GetFileNameWithoutExtension(file))
-            : [];
-    }
+    /// <summary>What the rule searches here and in <paramref name="other"/>: a problem of either is the scope's.</summary>
+    public RuleScope And(RuleScope other) => Problem is null ? other : this;
 
-    private static RuleScope Loaded(
+    /// <summary>The module's projects the tests do not load, and the layers it has no project for.</summary>
+    private static IEnumerable<string> Missing(
         ArchitectureModel model,
-        IEnumerable<string> projects)
+        string module,
+        string[] layers)
     {
         var loaded = model.ModuleAssemblies.Select(assembly => assembly.GetName().Name!).ToHashSet(StringComparer.Ordinal);
-        List<string> missing = [.. projects
-            .Where(project => !loaded.Contains($"{{ namespace }}.Modules.{project}"))
-            .Order(StringComparer.Ordinal)
-            .Select(project => $"{Modules}/{project.Split('.')[0]}/{project}: the tests load no {{ namespace }}.Modules.{project}")];
-        return new RuleScope(missing.Count == 0 ? null : $"looks at nothing of {string.Join("; of ", missing)}.");
+        var projects = layers.Length == 0
+            ? Repository.ProjectsOf(module)
+            : layers.Select(layer => $"{Modules}/{module}/{module}.{layer}/{module}.{layer}.csproj");
+        foreach (var project in projects)
+        {
+            var assembly = $"{{ namespace }}.Modules.{Path.GetFileNameWithoutExtension(project)}";
+            if (!File.Exists(Path.Combine(Repository.Root, project)))
+            {
+                yield return $"{project}: there is no such project, and the rule finds the module's layer by that name";
+            }
+            else if (!loaded.Contains(assembly))
+            {
+                yield return $"{Path.GetDirectoryName(project)!.Replace('\\', '/')}: the tests load no {assembly} (a project that is part of no module belongs outside {Modules})";
+            }
+        }
     }
 }

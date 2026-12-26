@@ -1,3 +1,4 @@
+using System.Reflection;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace {{ namespace }}.Architecture.Tests.Rules;
@@ -15,7 +16,10 @@ public sealed class MartenWritesAreCommitted : IArchitectureRule
 
     public string Description => "On Marten, a type that calls SaveAsync or PublishAsync also calls CommitAsync.";
 
-    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.OfModules(model, "Application", "Api").And(RuleScope.Without(Repository.Modules
+            .Where(module => model.AssembliesOf(module).Any(UsesMarten) && !HasEventStore(module))
+            .Select(module => $"src/Modules/{module}: it uses Marten, but has no {EventStoreOf(module)}, by which the rule finds it")));
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
@@ -27,8 +31,7 @@ public sealed class MartenWritesAreCommitted : IArchitectureRule
         {
             var name = Path.GetFileName(module);
             string[] projects = [$"src/Modules/{name}/{name}.Application/", $"src/Modules/{name}/{name}.Api/"];
-            var eventStore = Path.Combine(module, $"{name}.Infrastructure", "EventStore", $"I{name}EventStore.cs");
-            if (!File.Exists(eventStore)) continue;
+            if (!HasEventStore(name)) continue;
 
             var declarations = Sources.All
                 .Where(tree => projects.Any(project => tree.FilePath.StartsWith(project, StringComparison.Ordinal)))
@@ -53,6 +56,15 @@ public sealed class MartenWritesAreCommitted : IArchitectureRule
 
         return violations;
     }
+
+    /// <summary>The interface of a module's store on Marten, which only a module on Marten has.</summary>
+    private static string EventStoreOf(string module) =>
+        $"src/Modules/{module}/{module}.Infrastructure/EventStore/I{module}EventStore.cs";
+
+    private static bool HasEventStore(string module) => File.Exists(Path.Combine(Repository.Root, EventStoreOf(module)));
+
+    private static bool UsesMarten(Assembly assembly) =>
+        assembly.GetReferencedAssemblies().Any(reference => reference.Name == "Marten");
 
     /// <summary>The type's name with its namespace, the types it is nested in and its arity: its partial declarations share it.</summary>
     private static string FullName(TypeDeclarationSyntax type) =>

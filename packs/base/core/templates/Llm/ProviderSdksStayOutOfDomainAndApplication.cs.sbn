@@ -13,7 +13,7 @@ public sealed class ProviderSdksStayOutOfDomainAndApplication : IArchitectureRul
 
     public string Description => "Domain and Application reference no model client or provider SDK; only Microsoft.Extensions.AI.Abstractions (IChatClient).";
 
-    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model, "Domain", "Application");
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {

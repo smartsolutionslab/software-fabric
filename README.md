@@ -109,6 +109,10 @@ derive from, so `tests/Architecture.Tests` does not compile (CS0246), and
 you wrote compiles without it and is listed as declaring none; from 0.15.0 the
 finding fails the tests. Add `public RuleScope Scope(ArchitectureModel model)`
 to it, as fabric's own rules have it, or answer `RuleScope.MayBeEmpty("why")`.
+From 0.15.0 it also fails on a scope that is empty or throws, on a module without
+one of the projects fabric gives it (`Billing.Application`), and on a project
+under `src/Modules` whose assembly the tests do not load: one of your own that is
+no part of a module, a seeder say, moves out of `src/Modules`.
 
 **Upgrading to 0.14.0 with a changed wait in `web/app/e2e/agent-panel.spec.ts` or
 `web/app/e2e/remotes/<module>.spec.ts`:** the generated tests waited, after the

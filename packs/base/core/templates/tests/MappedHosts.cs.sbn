@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Reflection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
@@ -45,11 +46,29 @@ public static class MappedHosts
 {{~ end ~}}
     }
 
-    /// <summary>The scope of a rule that reads the host's endpoints: every route it maps.</summary>
-    public static RuleScope EndpointsOf(Type entryPoint) =>
-        RuleScope.Of(
-            "the host's endpoints",
-            Of(entryPoint, Environments.Development).GetRequiredService<EndpointDataSource>().Endpoints);
+    /// <summary>
+    /// The scope of a rule that reads the endpoints of the hosts (<c>Program</c> each): a host always maps some of its own,
+    /// so what has to be there is an endpoint of every module that declares one (<c>IEndpoint</c>).
+    /// </summary>
+    public static RuleScope EndpointsOf(
+        ArchitectureModel model,
+        params IReadOnlyList<Type> entryPoints)
+    {
+        {{ not_null "model" }}
+
+        var mapped = entryPoints
+            .Select(entryPoint => Of(entryPoint, Environments.Development))
+            .SelectMany(services => services.GetRequiredService<EndpointDataSource>().Endpoints)
+            .Select(endpoint => endpoint.Metadata.GetMetadata<MethodInfo>()?.DeclaringType?.Assembly.GetName().Name)
+            .ToHashSet(StringComparer.Ordinal);
+        return RuleScope.OfModules(model).And(RuleScope.Without(Repository.Modules
+            .Where(module => model.AssembliesOf(module).SelectMany(assembly => assembly.GetTypes()).Any(IsEndpoint))
+            .Where(module => !model.AssembliesOf(module).Any(assembly => mapped.Contains(assembly.GetName().Name)))
+            .Select(module => $"src/Modules/{module}: its endpoints are not in the host's endpoint table")));
+    }
+
+    private static bool IsEndpoint(Type type) =>
+        type is { IsClass: true, IsAbstract: false } && type.GetInterfaces().Any(contract => contract.Name == "IEndpoint");
 
     private static IServiceProvider Build(
         Type entryPoint,

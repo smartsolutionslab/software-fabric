@@ -117,8 +117,8 @@ public sealed partial class RuleScopesTests
 
         reported.ShouldBe(0, report);
         report.ShouldContain("Report-only until fabric 0.15.0", customMessage: report);
-        Findings(report).ShouldContain("BillingDomainIsPure looks at nothing of src/Modules/Billing/Billing.Domain: the tests load no Shop.Modules.Billing.Domain, the name a module's project has; a project that is not the module's belongs outside src/Modules.");
-        Findings(report).ShouldContain("DomainErrorsCarryNoHttp looks at nothing of src/Modules/Billing/Billing.Domain: the tests load no Shop.Modules.Billing.Domain, the name a module's project has; a project that is not the module's belongs outside src/Modules.");
+        Findings(report).ShouldContain("BillingDomainIsPure looks at nothing of src/Modules/Billing/Billing.Domain: the tests load no Shop.Modules.Billing.Domain (a project that is part of no module belongs outside src/Modules).");
+        Findings(report).ShouldContain("DomainErrorsCarryNoHttp looks at nothing of src/Modules/Billing/Billing.Domain: the tests load no Shop.Modules.Billing.Domain (a project that is part of no module belongs outside src/Modules).");
         Findings(report).ShouldContain("OwnRuleOfAMovedFolder looks at nothing: it found none of the sources under src/Moved.");
         Findings(report).ShouldContain("OwnRuleOfAMissingFolder has a scope that could not be read: Could not find a part of the path 'docs/plans'.");
         Findings(report).ShouldContain(finding => finding.StartsWith("OwnRuleWithoutAScope declares no scope: ", StringComparison.Ordinal));
@@ -140,11 +140,25 @@ public sealed partial class RuleScopesTests
     /// host's endpoints, when a module's are not mapped, and every rule about modules when src/Modules is gone.
     /// </summary>
     [Fact]
-    public void A_renamed_layer_an_unmapped_module_and_a_moved_modules_folder_are_named()
+    public void An_unmapped_module_a_renamed_layer_and_a_moved_modules_folder_are_named()
     {
         using var project = new GeneratedProject("saas-strict-react");
         project.AddModule("billing");
         project.AddModule("shipping");
+        Replace(
+            project,
+            "src/Modules/Shipping/Shipping.Api/ShippingModule.cs",
+            "endpoints.MapGroup(\"/shipping\").MapModuleEndpoints<ShippingModule>();",
+            "endpoints.MapGroup(\"/shipping\");");
+        project.Build("tests/Architecture.Tests");
+
+        var (passed, unmapped) = project.Test(Tests);
+
+        passed.ShouldBe(0, unmapped);
+        Findings(unmapped).ShouldBe(
+            ["EveryEndpointDeclaresItsAuthorization looks at nothing of src/Modules/Shipping: its endpoints are not in the host's endpoint table."],
+            customMessage: unmapped);
+
         Move(project, "src/Modules/Billing/Billing.Application", "src/Modules/Billing/Billing.UseCases");
         Move(project, "src/Modules/Billing/Billing.UseCases/Billing.Application.csproj", "src/Modules/Billing/Billing.UseCases/Billing.UseCases.csproj");
         Replace(project, "src/Modules/Directory.Build.props", "'$(ModuleLayer)' == 'Application'", "'$(ModuleLayer)' == 'Application' Or '$(ModuleLayer)' == 'UseCases'");
@@ -160,13 +174,9 @@ public sealed partial class RuleScopesTests
             "src/Modules/Directory.Build.props",
             $"<ProjectReference Include=\"{Application}\" />",
             $"<ProjectReference Include=\"{Application}\" Condition=\"Exists('{Application}')\" />\n    <ProjectReference Include=\"{UseCases}\" Condition=\"Exists('{UseCases}')\" />");
-        Replace(
-            project,
-            "src/Modules/Shipping/Shipping.Api/ShippingModule.cs",
-            "endpoints.MapGroup(\"/shipping\").MapModuleEndpoints<ShippingModule>();",
-            "endpoints.MapGroup(\"/shipping\");");
         project.Build("tests/Architecture.Tests");
 
+        // The host looks for a module's Application by name too and does not start; what counts here is what the scopes say.
         var (_, report) = project.Test(Tests);
 
         const string Renamed = "looks at nothing of src/Modules/Billing/Billing.Application/Billing.Application.csproj: there is no such project, and the rule finds the module's layer by that name.";
@@ -175,13 +185,6 @@ public sealed partial class RuleScopesTests
             Findings(report).ShouldContain($"{rule} {Renamed}", customMessage: report);
         }
 
-        const string Unmapped = "looks at nothing of src/Modules/Shipping: its endpoints are not in the host's endpoint table.";
-        foreach (var rule in new[] { "EveryEndpointDeclaresItsAuthorization", "EveryEndpointPolicyIsRegisteredByItsModule", "AcrossTenantsRequiresTheCrossTenantRole" })
-        {
-            Findings(report).ShouldContain($"{rule} {Unmapped}", customMessage: report);
-        }
-
-        // The modules' own rules read their folder and fail by themselves; what counts here is what the scopes say.
         Move(project, "src/Modules", "src/Moved");
         var (_, moved) = project.Test(Tests);
 
@@ -230,7 +233,7 @@ public sealed partial class RuleScopesTests
         var (_, report) = project.Test(Tests);
 
         Findings(report).ShouldContain(
-            "MartenWritesAreCommitted looks at nothing of src/Modules/Billing: it uses Marten, but has no Billing.Infrastructure/EventStore/IBillingEventStore.cs, by which the rule finds it.",
+            "MartenWritesAreCommitted looks at nothing of src/Modules/Billing: it uses Marten, but has no src/Modules/Billing/Billing.Infrastructure/EventStore/IBillingEventStore.cs, by which the rule finds it.",
             customMessage: report);
     }
 
