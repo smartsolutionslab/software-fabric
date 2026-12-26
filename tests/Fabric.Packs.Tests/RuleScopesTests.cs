@@ -85,6 +85,16 @@ public sealed partial class RuleScopesTests
                 public IEnumerable<string> Violations(ArchitectureModel model) => [];
             }
 
+            public sealed class OwnRuleOfAMissingFolder : IArchitectureRule
+            {
+                public string Description => "Reads a folder that is gone.";
+
+                public RuleScope Scope(ArchitectureModel model) =>
+                    RuleScope.Of("the plans", Directory.EnumerateFiles(Path.Combine(Repository.Root, "docs/plans")));
+
+                public IEnumerable<string> Violations(ArchitectureModel model) => [];
+            }
+
             public sealed class OwnRuleOfSagas : IArchitectureRule
             {
                 public string Description => "Looks at sagas, of which there are none yet.";
@@ -107,9 +117,10 @@ public sealed partial class RuleScopesTests
 
         reported.ShouldBe(0, report);
         report.ShouldContain("Report-only until fabric 0.15.0", customMessage: report);
-        Findings(report).ShouldContain("BillingDomainIsPure looks at nothing of src/Modules/Billing/Billing.Domain: the tests load no Shop.Modules.Billing.Domain.");
-        Findings(report).ShouldContain("DomainErrorsCarryNoHttp looks at nothing of src/Modules/Billing/Billing.Domain: the tests load no Shop.Modules.Billing.Domain.");
+        Findings(report).ShouldContain("BillingDomainIsPure looks at nothing of src/Modules/Billing/Billing.Domain: the tests load no Shop.Modules.Billing.Domain, the name a module's project has; a project that is not the module's belongs outside src/Modules.");
+        Findings(report).ShouldContain("DomainErrorsCarryNoHttp looks at nothing of src/Modules/Billing/Billing.Domain: the tests load no Shop.Modules.Billing.Domain, the name a module's project has; a project that is not the module's belongs outside src/Modules.");
         Findings(report).ShouldContain("OwnRuleOfAMovedFolder looks at nothing: it found none of the sources under src/Moved.");
+        Findings(report).ShouldContain("OwnRuleOfAMissingFolder has a scope that could not be read: Could not find a part of the path 'docs/plans'.");
         Findings(report).ShouldContain(finding => finding.StartsWith("OwnRuleWithoutAScope declares no scope: ", StringComparison.Ordinal));
         Findings(report).ShouldNotContain(finding => finding.StartsWith("OwnRuleOfSagas", StringComparison.Ordinal));
         Findings(report).ShouldNotContain(finding => finding.StartsWith("ServicesComeThroughTheConstructor", StringComparison.Ordinal));
@@ -121,6 +132,127 @@ public sealed partial class RuleScopesTests
         enforced.ShouldNotBe(0, failure);
         failure.ShouldContain($"\"{Rule}\"", customMessage: failure);
         failure.ShouldContain("OwnRuleWithoutAScope declares no scope", customMessage: failure);
+    }
+
+    /// <summary>
+    /// A module's layer is found by the name of its project, so a project file with another name takes the layer out of
+    /// the sight of every rule about it, although its assembly is loaded: each is named. So are the rules that read the
+    /// host's endpoints, when a module's are not mapped, and every rule about modules when src/Modules is gone.
+    /// </summary>
+    [Fact]
+    public void A_renamed_layer_an_unmapped_module_and_a_moved_modules_folder_are_named()
+    {
+        using var project = new GeneratedProject("saas-strict-react");
+        project.AddModule("billing");
+        project.AddModule("shipping");
+        Move(project, "src/Modules/Billing/Billing.Application", "src/Modules/Billing/Billing.UseCases");
+        Move(project, "src/Modules/Billing/Billing.UseCases/Billing.Application.csproj", "src/Modules/Billing/Billing.UseCases/Billing.UseCases.csproj");
+        Replace(project, "src/Modules/Directory.Build.props", "'$(ModuleLayer)' == 'Application'", "'$(ModuleLayer)' == 'Application' Or '$(ModuleLayer)' == 'UseCases'");
+        Replace(
+            project,
+            "src/Modules/Billing/Billing.UseCases/Billing.UseCases.csproj",
+            "</Project>",
+            "  <PropertyGroup>\n    <RootNamespace>Shop.Modules.Billing.Application</RootNamespace>\n  </PropertyGroup>\n</Project>");
+        const string Application = "$(ModuleDirectory)/$(ModuleName).Application/$(ModuleName).Application.csproj";
+        const string UseCases = "$(ModuleDirectory)/$(ModuleName).UseCases/$(ModuleName).UseCases.csproj";
+        Replace(
+            project,
+            "src/Modules/Directory.Build.props",
+            $"<ProjectReference Include=\"{Application}\" />",
+            $"<ProjectReference Include=\"{Application}\" Condition=\"Exists('{Application}')\" />\n    <ProjectReference Include=\"{UseCases}\" Condition=\"Exists('{UseCases}')\" />");
+        Replace(
+            project,
+            "src/Modules/Shipping/Shipping.Api/ShippingModule.cs",
+            "endpoints.MapGroup(\"/shipping\").MapModuleEndpoints<ShippingModule>();",
+            "endpoints.MapGroup(\"/shipping\");");
+        project.Build("tests/Architecture.Tests");
+
+        var (_, report) = project.Test(Tests);
+
+        const string Renamed = "looks at nothing of src/Modules/Billing/Billing.Application/Billing.Application.csproj: there is no such project, and the rule finds the module's layer by that name.";
+        foreach (var rule in new[] { "HandlersReturnResults", "EveryRequestHasOneHandler", "NoNullableReturns", "EveryDomainEventHasAReaction" })
+        {
+            Findings(report).ShouldContain($"{rule} {Renamed}", customMessage: report);
+        }
+
+        const string Unmapped = "looks at nothing of src/Modules/Shipping: its endpoints are not in the host's endpoint table.";
+        foreach (var rule in new[] { "EveryEndpointDeclaresItsAuthorization", "EveryEndpointPolicyIsRegisteredByItsModule", "AcrossTenantsRequiresTheCrossTenantRole" })
+        {
+            Findings(report).ShouldContain($"{rule} {Unmapped}", customMessage: report);
+        }
+
+        // The modules' own rules read their folder and fail by themselves; what counts here is what the scopes say.
+        Move(project, "src/Modules", "src/Moved");
+        var (_, moved) = project.Test(Tests);
+
+        foreach (var rule in new[] { "HandlersReturnResults", "ModulesDoNotReferenceEachOther" })
+        {
+            Findings(moved).ShouldContain($"{rule} looks at nothing: there is no src/Modules, which is there before the first module.", customMessage: moved);
+        }
+    }
+
+    /// <summary>With services, a module without its host under src/Services is a finding: the rules that read the hosts miss it.</summary>
+    [Fact]
+    public void A_service_host_that_moved_is_named()
+    {
+        using var project = new GeneratedProject("saas-services-vue");
+        project.AddModule("billing");
+        Move(project, "src/Services", "src/Hosts");
+        project.Build("tests/Architecture.Tests");
+
+        var (exitCode, report) = project.Test(Tests);
+
+        exitCode.ShouldBe(0, report);
+        foreach (var rule in new[] { "EveryEndpointDeclaresItsAuthorization", "SingletonsLiveOnTheEdge", "ServicesDoNotReferenceEachOther" })
+        {
+            Findings(report).ShouldContain($"{rule} looks at nothing of src/Services/Billing/Host/Host.csproj: the module has no such service host.", customMessage: report);
+        }
+    }
+
+    /// <summary>The rule about Marten's writes knows a module on Marten by the file of its store's interface, so a module whose file moved is a finding.</summary>
+    [Fact]
+    public void A_moved_event_store_interface_is_named_by_the_rule_that_finds_the_module_by_it()
+    {
+        using var project = new GeneratedProject("industrial-event-driven-mfe");
+        project.AddModule("billing");
+        Move(
+            project,
+            "src/Modules/Billing/Billing.Infrastructure/EventStore/IBillingEventStore.cs",
+            "src/Modules/Billing/Billing.Infrastructure/Persistence/IBillingEventStore.cs");
+        Replace(
+            project,
+            "src/Modules/Billing/Billing.Infrastructure/Persistence/IBillingEventStore.cs",
+            "namespace Shop.Modules.Billing.Infrastructure.EventStore;",
+            "namespace Shop.Modules.Billing.Infrastructure.Persistence;");
+        project.Write("src/Modules/Billing/Billing.Infrastructure/GlobalUsings.cs", "global using Shop.Modules.Billing.Infrastructure.Persistence;\n");
+        project.Build("tests/Architecture.Tests");
+
+        var (_, report) = project.Test(Tests);
+
+        Findings(report).ShouldContain(
+            "MartenWritesAreCommitted looks at nothing of src/Modules/Billing: it uses Marten, but has no Billing.Infrastructure/EventStore/IBillingEventStore.cs, by which the rule finds it.",
+            customMessage: report);
+    }
+
+    private static void Move(
+        GeneratedProject project,
+        string from,
+        string to)
+    {
+        var target = Path.Combine(project.ProjectDirectory, to);
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        Directory.Move(Path.Combine(project.ProjectDirectory, from), target);
+    }
+
+    private static void Replace(
+        GeneratedProject project,
+        string file,
+        string old,
+        string replacement)
+    {
+        var content = File.ReadAllText(Path.Combine(project.ProjectDirectory, file));
+        content.ShouldContain(old, Case.Sensitive, file);
+        project.Write(file, content.Replace(old, replacement, StringComparison.Ordinal));
     }
 
     private static List<string> Findings(string output) =>
