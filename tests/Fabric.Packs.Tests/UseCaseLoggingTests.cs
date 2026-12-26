@@ -52,6 +52,95 @@ public sealed class UseCaseLoggingTests
         }
         """;
 
+    private const string ForgetInvoice = """
+        using Shop.BuildingBlocks.Messaging;
+
+        namespace Shop.Modules.Billing.Application.Commands.ForgetInvoice;
+
+        /// <summary>A command whose handler answers with a result it never set.</summary>
+        public sealed record ForgetInvoice : ICommand<Result<string, ApiError>>;
+
+        public sealed class ForgetInvoiceHandler : ICommandHandler<ForgetInvoice, Result<string, ApiError>>
+        {
+            public Task<Result<string, ApiError>> HandleAsync(ForgetInvoice command, CancellationToken cancellationToken)
+            {
+                Ensure.That(command).IsNotNull();
+                var results = new Result<string, ApiError>[1];
+                return Task.FromResult(results[0]);
+            }
+        }
+        """;
+
+    /// <summary>The union's own result, <c>Result&lt;T&gt;</c>, which a handler of a union project returns.</summary>
+    private const string SettleInvoice = """
+        using Shop.BuildingBlocks.Messaging;
+
+        namespace Shop.Modules.Billing.Application.Commands.SettleInvoice;
+
+        /// <summary>A command that succeeds (0), answers with a result it never set (-1) or fails with the given status.</summary>
+        public sealed record SettleInvoice(int StatusCode) : ICommand<Result<string>>;
+
+        public sealed class SettleInvoiceHandler : ICommandHandler<SettleInvoice, Result<string>>
+        {
+            public Task<Result<string>> HandleAsync(SettleInvoice command, CancellationToken cancellationToken)
+            {
+                Ensure.That(command).IsNotNull();
+                return Task.FromResult(command.StatusCode switch
+                {
+                    0 => "settled",
+                    -1 => default(Result<string>),
+                    _ => new InvoiceRefused(command.StatusCode),
+                });
+            }
+        }
+        """;
+
+    private const string UnionEntryTests = """
+        using System.Diagnostics;
+        using Microsoft.Extensions.DependencyInjection;
+        using Microsoft.Extensions.Logging;
+        using Shop.BuildingBlocks.Messaging;
+        using Shop.Modules.Billing.Application.Commands.SettleInvoice;
+
+        namespace Shop.Modules.Billing.Tests.UseCaseLogging;
+
+        /// <summary>The entry of a handler that returns the union, <c>Result&lt;T&gt;</c>.</summary>
+        public sealed class UnionEntryTests
+        {
+            private const string Settle = "Shop.Modules.Billing.Application.Commands.SettleInvoice.SettleInvoice";
+
+            [Theory]
+            [InlineData(0, LogLevel.Information, "Succeeded", null, null)]
+            [InlineData(409, LogLevel.Information, "Failed", "billing.refused-409", "409")]
+            [InlineData(403, LogLevel.Warning, "Failed", "billing.refused-403", "403")]
+            [InlineData(503, LogLevel.Error, "Failed", "billing.refused-503", "503")]
+            [InlineData(-1, LogLevel.Error, "Failed", null, "500")]
+            public async Task A_union_result_is_logged_by_the_case_it_holds_and_one_nobody_set_as_the_500_the_host_answers(
+                int statusCode,
+                LogLevel level,
+                string outcome,
+                string? code,
+                string? status)
+            {
+                using var activities = new ActivityRecorder();
+                using var recorder = new LogRecorder();
+                await using var services = ProbeServices.Build(recorder);
+                await using var scope = services.CreateAsyncScope();
+
+                await scope.ServiceProvider.GetRequiredService<IDispatcher>()
+                    .SendAsync(new SettleInvoice(statusCode), TestContext.Current.CancellationToken);
+
+                var entry = recorder.UseCaseEntries(Settle).ShouldHaveSingleItem();
+                entry.Level.ShouldBe(level);
+                entry.Field("Outcome").ShouldBe(outcome);
+                entry.Field("ErrorCode").ShouldBe(code);
+                entry.Field("Status").ShouldBe(status);
+                activities.Of(Settle).ShouldHaveSingleItem().Status
+                    .ShouldBe(level == LogLevel.Error ? ActivityStatusCode.Error : ActivityStatusCode.Unset);
+            }
+        }
+        """;
+
     private const string BreakInvoice = """
         using Shop.BuildingBlocks.Messaging;
 
@@ -146,6 +235,17 @@ public sealed class UseCaseLoggingTests
             public IReadOnlyList<RecordedEntry> UseCaseEntries(string useCase) =>
                 [.. entries.Where(entry => entry.Field("UseCase") == useCase)];
 
+            /// <summary>Waits until the entries meet the condition; fails with what was written when they do not within 30 seconds.</summary>
+            public async Task WaitForAsync(Func<IReadOnlyList<RecordedEntry>, bool> condition)
+            {
+                for (var attempt = 0; attempt < 300 && !condition(Entries); attempt++)
+                {
+                    await Task.Delay(100);
+                }
+
+                condition(Entries).ShouldBeTrue(string.Join(Environment.NewLine, Entries.Select(entry => entry.Message)));
+            }
+
             public ILogger CreateLogger(string categoryName) => new Logger(entries);
 
             public void Dispose()
@@ -157,10 +257,13 @@ public sealed class UseCaseLoggingTests
                 public IDisposable? BeginScope<TState>(TState state)
                     where TState : notnull => null;
 
-                public bool IsEnabled(LogLevel logLevel) => true;
+                public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None;
 
                 public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
                 {
+                    // Every provider drops this level, which switches an entry off.
+                    if (logLevel == LogLevel.None) return;
+
                     Dictionary<string, string?> fields = [];
                     if (state is IEnumerable<KeyValuePair<string, object?>> pairs)
                     {
@@ -222,6 +325,7 @@ public sealed class UseCaseLoggingTests
         using Npgsql;
         using Shop.BuildingBlocks.Messaging;
         using Shop.Modules.Billing.Application.Commands.BreakInvoice;
+        using Shop.Modules.Billing.Application.Commands.ForgetInvoice;
         using Shop.Modules.Billing.Application.Commands.HoldInvoice;
         using Shop.Modules.Billing.Application.Commands.RefuseInvoice;
         using Shop.Modules.Billing.Application.Commands.RenameInvoice;
@@ -238,7 +342,9 @@ public sealed class UseCaseLoggingTests
             private const string Rename = "Shop.Modules.Billing.Application.Commands.RenameInvoice.RenameInvoice";
             private const string Refuse = "Shop.Modules.Billing.Application.Commands.RefuseInvoice.RefuseInvoice";
             private const string Break = "Shop.Modules.Billing.Application.Commands.BreakInvoice.BreakInvoice";
+            private const string Forget = "Shop.Modules.Billing.Application.Commands.ForgetInvoice.ForgetInvoice";
             private const string Hold = "Shop.Modules.Billing.Application.Commands.HoldInvoice.HoldInvoice";
+            private const string Person = "jane.doe@example.com";
             private const string Find = "Shop.Modules.Billing.Application.Queries.FindInvoice.FindInvoice";
 
             [Fact]
@@ -370,6 +476,52 @@ public sealed class UseCaseLoggingTests
                     // caller's input, a duplicate key say, so the entry carries its type and never the exception.
                     entry.Exception.ShouldBeNull();
                 }
+            }
+
+            [Fact]
+            public async Task A_result_nobody_set_is_logged_as_the_500_the_host_answers_and_not_as_a_success()
+            {
+                using var activities = new ActivityRecorder();
+                using var recorder = new LogRecorder();
+                await using var services = ProbeServices.Build(recorder);
+                await using var scope = services.CreateAsyncScope();
+
+                await scope.ServiceProvider.GetRequiredService<IDispatcher>()
+                    .SendAsync(new ForgetInvoice(), TestContext.Current.CancellationToken);
+
+                var entry = recorder.UseCaseEntries(Forget).ShouldHaveSingleItem();
+                entry.Level.ShouldBe(LogLevel.Error);
+                entry.Field("Outcome").ShouldBe("Failed");
+                entry.Field("ErrorCode").ShouldBeNull();
+                entry.Field("Status").ShouldBe("500");
+                activities.Of(Forget).ShouldHaveSingleItem().Status.ShouldBe(ActivityStatusCode.Error);
+            }
+
+            /// <summary>
+            /// Every entry at every level, the mediator's own included, not only the use case's: none holds a member of the
+            /// request, whichever way it ended. The exception a guard throws is attached to none, since its message can quote the
+            /// request; ADR-0025 says which exception is.
+            /// </summary>
+            [Fact]
+            public async Task No_entry_of_any_logger_holds_a_member_of_the_request()
+            {
+                using var recorder = new LogRecorder();
+                await using var services = ProbeServices.Build(recorder);
+                await using var scope = services.CreateAsyncScope();
+                var dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>();
+
+                await dispatcher.SendAsync(new RenameInvoice(Person), TestContext.Current.CancellationToken);
+                await dispatcher.QueryAsync(new FindInvoice(Person), TestContext.Current.CancellationToken);
+                await Should.ThrowAsync<GuardException>(() => dispatcher.SendAsync(
+                    new BreakInvoice(new GuardException($"value must be a number; got {Person}.")),
+                    TestContext.Current.CancellationToken));
+                await Should.ThrowAsync<InvalidOperationException>(() => dispatcher.SendAsync(
+                    new BreakInvoice(new InvalidOperationException($"{Person} has no ledger.")),
+                    TestContext.Current.CancellationToken));
+
+                recorder.Entries.ShouldNotBeEmpty();
+                recorder.Entries.Where(entry => entry.Mentions(Person)).ShouldBeEmpty();
+                recorder.Entries.Where(entry => entry.Exception is GuardException).ShouldBeEmpty();
             }
 
             [Fact]
@@ -561,7 +713,9 @@ public sealed class UseCaseLoggingTests
         {
             public const int Retries = 2;
 
-            public static ServiceProvider Build(LogRecorder recorder)
+            public static ServiceProvider Build(
+                LogRecorder recorder,
+                DurabilityMode mode = DurabilityMode.MediatorOnly)
             {
                 var services = new ServiceCollection()
                     .AddLogging(logging => logging.AddProvider(recorder).SetMinimumLevel(LogLevel.Trace))
@@ -570,7 +724,7 @@ public sealed class UseCaseLoggingTests
                     .AddModuleHandlers(typeof(BillingModule));
                 services.AddWolverine(options =>
                 {
-                    options.Durability.Mode = DurabilityMode.MediatorOnly;
+                    options.Durability.Mode = mode;
                     options.Discovery.DisableConventionalDiscovery();
                     options.Discovery.CustomizeHandlerDiscovery(query => query.Includes.WithNameSuffix("Consumer"));
                     options.Discovery.IncludeAssembly(ModuleAssemblies.Of<BillingModule>("Application"));
@@ -662,6 +816,29 @@ public sealed class UseCaseLoggingTests
                 var consumerActivities = activities.OfKind("Consumer");
                 consumerActivities.Count.ShouldBe(runs);
                 consumerActivities.ShouldAllBe(activity => activity.Status == ActivityStatusCode.Error);
+            }
+
+            /// <summary>
+            /// Every entry at every level, Wolverine's own included, for an event published to a queue as the host does: none
+            /// holds a member of the event, whether its consumer ends, is retried or its message is given up on.
+            /// </summary>
+            [Fact]
+            public async Task No_entry_of_any_logger_holds_a_member_of_a_published_event()
+            {
+                const string Person = "jane.doe@example.com";
+                using var recorder = new LogRecorder();
+                await using var services = ConsumerServices.Build(recorder, DurabilityMode.Solo);
+                await using var scope = services.CreateAsyncScope();
+                var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
+
+                await bus.PublishAsync(new InvoicePaidV1(Person));
+                await bus.PublishAsync(new InvoicePaidV1("unpayable"));
+
+                await recorder.WaitForAsync(entries =>
+                    entries.Any(entry => entry.Message.Contains("error queue", StringComparison.Ordinal))
+                    && entries.Any(entry => entry.Field("UseCase") == Consumer && entry.Field("Outcome") == "Succeeded"));
+                services.GetRequiredService<PaymentAttempts>().Of("unpayable").ShouldBe(ConsumerServices.Retries + 1);
+                recorder.Entries.Where(entry => entry.Mentions(Person) || entry.Mentions("unpayable")).ShouldBeEmpty();
             }
 
             [Fact]
@@ -942,6 +1119,37 @@ public sealed class UseCaseLoggingTests
         }
         """;
 
+    /// <summary>
+    /// Three configurations of Wolverine in one file: the first calls <c>LogConsumers()</c>, the second leaves it to a
+    /// method of the file, the third does not call it.
+    /// </summary>
+    private const string MoreMessaging = """
+        using Wolverine;
+
+        namespace Microsoft.Extensions.DependencyInjection;
+
+        public static class MoreMessaging
+        {
+            extension(IServiceCollection services)
+            {
+                /// <summary>Logged in place.</summary>
+                public IServiceCollection AddLoggedMessaging() =>
+                    services.AddWolverine(options =>
+                    {
+                        options.ServiceName = "logged";
+                        options.LogConsumers();
+                    });
+
+                public IServiceCollection AddHandedOnMessaging() => services.AddWolverine(Configure);
+
+                public IServiceCollection AddUnloggedMessaging() =>
+                    services.AddWolverine(options => options.ServiceName = "unlogged");
+            }
+
+            private static void Configure(WolverineOptions options) => options.LogConsumers();
+        }
+        """;
+
     private const string RecordersDirectory = "tests/Modules/Billing.Tests/UseCaseLogging";
 
     /// <summary>
@@ -981,6 +1189,78 @@ public sealed class UseCaseLoggingTests
 
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
+    }
+
+    /// <summary>
+    /// <c>backend.result-style.union</c>: a handler that returns the union is logged by the case it holds, and one that
+    /// still returns the old <c>Result&lt;T, ApiError&gt;</c> of the transition (ADR-0016 C5) as before.
+    /// </summary>
+    [Fact]
+    public void With_union_results_a_handler_that_returns_the_union_or_still_the_old_result_writes_the_entry_its_outcome_has()
+    {
+        using var project = new GeneratedProject("saas-standard-react", "backend.result-style=union");
+        project.AddModule("billing");
+        WriteRequests(project);
+        project.WriteTypes("src/Modules/Billing/Billing.Application/Commands/SettleInvoice", SettleInvoice);
+        project.Write($"{RecordersDirectory}/ProbeServices.cs", HandRolledServices);
+        project.Write($"{RecordersDirectory}/UseCaseEntryTests.cs", UseCaseEntryTests);
+        project.Write($"{RecordersDirectory}/UnionEntryTests.cs", UnionEntryTests);
+        project.Build();
+
+        var (exitCode, output) = project.Test("tests/Modules/Billing.Tests/Billing.Tests.csproj");
+
+        exitCode.ShouldBe(0, output);
+        output.ShouldContain("failed: 0");
+    }
+
+    /// <summary>
+    /// The gate <c>UseCasesAreLoggedOnce</c> of both mediators reads what ADR-0025 puts on an Activity, not only that there
+    /// is one; and <c>ConsumersAreLoggedOnce</c> reads the same and checks each configuration of Wolverine by itself.
+    /// </summary>
+    [Theory]
+    [InlineData("backend.mediator=hand-rolled")]
+    [InlineData("backend.mediator=wolverine")]
+    public void The_gates_fail_on_an_activity_that_says_something_else_and_on_a_wolverine_configuration_without_logged_consumers(string mediator)
+    {
+        using var project = new GeneratedProject("saas-standard-react", mediator);
+        var log = Path.Combine(project.ProjectDirectory, "src", "BuildingBlocks", "Messaging", "UseCaseLog.cs");
+        File.WriteAllText(log, Replaced(
+            File.ReadAllText(log),
+            ("activity?.SetStatus(ActivityStatusCode.Error);", "activity?.SetTag(\"use_case.level\", level);"),
+            ("activity?.SetTag(\"error.type\", code);", "activity?.SetTag(\"error.type\", \"unknown\");"),
+            ("activity?.SetTag(\"use_case.outcome\", outcome);", "activity?.SetTag(\"use_case.outcome\", \"Ended\");"),
+            ("activity?.SetTag(\"use_case.kind\", kind.ToString());", "activity?.SetTag(\"use_case.kind\", \"Request\");")));
+        project.Write("src/Host/Wiring/MoreMessaging.cs", MoreMessaging);
+        var onWolverine = mediator == "backend.mediator=wolverine";
+        if (onWolverine)
+        {
+            var discovery = Path.Combine(project.ProjectDirectory, "src", "BuildingBlocks", "Messaging", "Wiring", "RequestHandlerDiscovery.cs");
+            File.WriteAllText(discovery, Replaced(File.ReadAllText(discovery), ("LogLevel.None", "LogLevel.Error")));
+        }
+
+        project.Build();
+
+        var (exitCode, output) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
+
+        exitCode.ShouldNotBe(0, output);
+        output.ShouldContain("A command whose handler throws: its Activity's status is Unset; expected Error.");
+        output.ShouldContain("A command whose handler throws: its Activity's error.type is unknown; expected System.InvalidOperationException.");
+        output.ShouldContain("A command whose handler throws: its Activity's use_case.outcome is Ended; expected Threw.");
+        output.ShouldContain("A command whose handler throws: its Activity's use_case.kind is Request; expected Command.");
+        output.ShouldContain("A query that succeeds: its Activity's use_case.kind is Request; expected Query.");
+        output.ShouldContain("A command that fails with 404: its Activity's error.type is unknown; expected probe.refused.");
+        output.ShouldContain("A command that fails with 500: its Activity's status is Unset; expected Error.");
+        output.ShouldContain("answered with 409: its Activity's error.type is unknown; expected Npgsql.PostgresException.");
+        if (onWolverine)
+        {
+            output.ShouldContain("A command whose handler throws wrote the request itself into an entry, with every member it has");
+        }
+
+        output.ShouldContain("A consumer run that throws: its Activity's status is Unset; expected Error.");
+        output.ShouldContain("src/Host/Wiring/MoreMessaging.cs:20: AddWolverine starts Wolverine without LogConsumers()");
+        output.ShouldNotContain("src/Host/Wiring/MoreMessaging.cs:11:");
+        output.ShouldNotContain("src/Host/Wiring/MoreMessaging.cs:17:");
+        output.ShouldNotContain("src/Host/Wiring/Messaging.cs");
     }
 
     /// <summary>
@@ -1087,6 +1367,17 @@ public sealed class UseCaseLoggingTests
         output.ShouldContain("failed: 0");
     }
 
+    private static string Replaced(string source, params (string Old, string New)[] edits)
+    {
+        foreach (var (old, @new) in edits)
+        {
+            source.ShouldContain(old);
+            source = source.Replace(old, @new, StringComparison.Ordinal);
+        }
+
+        return source;
+    }
+
     private static void WriteRequests(GeneratedProject project)
     {
         project.Write("src/Modules/Billing/Billing.Application/InvoiceRefused.cs", InvoiceRefused);
@@ -1094,6 +1385,7 @@ public sealed class UseCaseLoggingTests
         project.WriteTypes("src/Modules/Billing/Billing.Application/Commands/RefuseInvoice", RefuseInvoice);
         project.WriteTypes("src/Modules/Billing/Billing.Application/Commands/BreakInvoice", BreakInvoice);
         project.WriteTypes("src/Modules/Billing/Billing.Application/Commands/HoldInvoice", HoldInvoice);
+        project.WriteTypes("src/Modules/Billing/Billing.Application/Commands/ForgetInvoice", ForgetInvoice);
         project.WriteTypes("src/Modules/Billing/Billing.Application/Queries/FindInvoice", FindInvoice);
         WriteRecorders(project);
     }
