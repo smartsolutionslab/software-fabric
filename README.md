@@ -131,6 +131,15 @@ module: it names both versions, says to run `fabric upgrade` first, and writes
 nothing (ADR-0005, #1059). Before, it only refused when the module had to be
 merged.
 
+**Upgrading to 0.14.0 with a CI step of your own that reads `format.sh`:** on a
+pull request the generated CI now checks only the whitespace of the C# files
+the pull request changed (`format.sh --verify-no-changes --since HEAD^1`, #981),
+and its `backend` job checks out two commits for it. The code style is the
+Release build's, which now also reports `Int32` for `int` (SA1121). Where you
+changed the checkout or the "Check formatting" step, the upgrade leaves a git
+conflict: keep your own lines, with `fetch-depth: 2` if you take `--since`, or
+the step without it to check every file as before.
+
 **Architecture rules of your own declare a scope by 0.15.0.** From 0.14.0
 `IArchitectureRule` has a member `Scope`, what the rule searches, and
 `EveryRuleLooksAtSomething` names each rule whose scope is empty (#926). A rule

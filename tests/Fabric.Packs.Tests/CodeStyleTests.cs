@@ -147,6 +147,16 @@ public sealed class CodeStyleTests
                 """
         },
         {
+            "SA1121", "FrameworkTypeNames.cs", """
+                namespace Shop.Modules.Billing.Domain;
+
+                public static class FrameworkTypeNames
+                {
+                    public static string Echo(Int32 value) => String.Concat("", value);
+                }
+                """
+        },
+        {
             "IDE0033", "TupleItemNames.cs", """
                 namespace Shop.Modules.Billing.Domain;
 
@@ -219,8 +229,8 @@ public sealed class CodeStyleTests
     }
 
     /// <summary>
-    /// IDE0049 comes from Roslyn's name simplifier, which runs in dotnet format but not in dotnet build; the format
-    /// check in the generated CI is where it fails.
+    /// IDE0049 comes from Roslyn's name simplifier, which runs in dotnet format but not in dotnet build. StyleCop's SA1121
+    /// says the same in the build, which is what a pull request's CI has: its format check reads whitespace alone (#981).
     /// </summary>
     [Fact]
     public void A_framework_type_name_fails_the_format_check()
