@@ -136,8 +136,12 @@ Application and Infrastructure holds, takes or answers (#933); from 0.15.0 the
 finding fails the tests. The types fabric wrote change with the upgrade: use
 cases answer an identifier, not a `Guid`, and errors and read models hold value
 objects, so your own code that reads one gets a `.Value` or takes the value
-object. The HTTP contract, the columns and the stored documents stay the same.
-Another service's answer in Infrastructure is marked `[HoldsPrimitives("why")]`.
+object. In a strict `dashboards` module `WidgetPlacement` moves from the
+Application project to the Api project, beside the request that holds it, and an
+event-sourced one has no `DashboardWidget.From` any more: a widget is a record of
+value objects, made with `new`. The HTTP contract, the columns and the stored
+documents stay the same. Another service's answer in Infrastructure is marked
+`[HoldsPrimitives("why")]`.
 
 **Upgrading to 0.14.0 with a changed wait in `web/app/e2e/agent-panel.spec.ts` or
 `web/app/e2e/remotes/<module>.spec.ts`:** the generated tests waited, after the

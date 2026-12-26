@@ -1115,7 +1115,7 @@ public sealed partial class PrimitiveBoundaryTests
     /// passes: a walk that never ends spins without ever reaching a cancellation point, so the platform's own
     /// <c>--timeout</c> cannot end it.
     /// </summary>
-    private static (bool Ended, int ExitCode, string Output) TestWithin(GeneratedProject project, string testProject, TimeSpan limit)
+    internal static (bool Ended, int ExitCode, string Output) TestWithin(GeneratedProject project, string testProject, TimeSpan limit)
     {
         var start = new ProcessStartInfo("dotnet")
         {

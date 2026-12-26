@@ -22,7 +22,8 @@ identity changes no contract and needs no migration.
   reports until fabric 0.15.0 and fails the build from then on;
 - every other type of its Domain, Application and Infrastructure projects (a read model, a copy of another module's
   data, an error, an application model), and the parameters and answers of their public methods: `Result<Guid>` is
-  `Result<InvoiceIdentifier>`. This has a rule of its own too, `<Module>ModelsHoldNoPrimitives`, on the same terms.
+  `Result<InvoiceIdentifier>`. A static property, an indexer and an event count as methods. This has a rule of its own
+  too, `<Module>ModelsHoldNoPrimitives`, on the same terms.
 
 The Api project is not covered: request bodies are the JSON boundary, where primitives belong. An endpoint answers a
 value object's own value (`ToHttpResult(id => id.Value)`), so the HTTP contract is what it was.
@@ -33,11 +34,12 @@ value object's own value (`ToHttpResult(id => id.Value)`), so the HTTP contract 
 | --- | --- | --- |
 | DTO | its name ends in `Dto` | what a query answers is JSON |
 | Mapping | its class's name ends in `Mappings` | it turns one shape into the other, a foreign service's answer included |
-| Settings | its name ends in `Settings` or `Options`, or a constructor takes it as `IOptions<T>`; and what it holds | configuration binds primitives |
+| Settings | its name ends in `Settings` or `Options`, or a constructor takes it as `IOptions<T>`; and a type only settings hold, not one a model holds too | configuration binds primitives |
 | Value object | it implements `IValueObject` | it is where the primitive went |
 | Answer of a method | the whole answer is a `bool`, in a task, a result or an option too, or in a delegate a method takes | a yes or no has no unit to confuse |
+| Constructor | by what it is | the rule reads methods; what a constructor takes and the type shows is named as the type's state |
 | Enum, constant, static field, attribute | by what they are | a named set of values, a limit, an argument the language limits to primitives |
-| A foreign member | a type outside the project declares it, and the module implements or overrides it | its signature is not the module's to choose |
+| A foreign member | the module implements or overrides what a type outside the project declares, or the project's shared code without a type parameter (an agent's `AgentName`) | its signature is not the module's to choose |
 | Written by a tool | the compiler or a source generator wrote it | nobody can change it |
 {{~ if object.has_key(module_defaults, "module.event-store") && module_defaults["module.event-store"] == "marten" ~}}
 | The `Guid Id` of a read model a Marten projection stores | a `SingleStreamProjection` or `MultiStreamProjection` of the module names the type | Marten takes a `Guid` or a struct as a document's id, never a value object, which is a class |

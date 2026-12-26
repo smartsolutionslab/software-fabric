@@ -137,6 +137,10 @@ public sealed partial class ModelPrimitivesTests
                 Guid id,
                 CancellationToken cancellationToken);
 
+            Task<Result<Option<bool>, ApiError>> IsKnownAsync(
+                CustomerName name,
+                CancellationToken cancellationToken);
+
             Task<IReadOnlyList<int>> TotalsAsync(CancellationToken cancellationToken);
 
             IReadOnlyList<CustomerCopy> Where(Func<CustomerCopy, bool> condition);
@@ -160,6 +164,52 @@ public sealed partial class ModelPrimitivesTests
                 Ensure.That(copy).IsNotNull();
 
                 return new CustomerDto(id, copy.Name.Value);
+            }
+        }
+
+        public sealed record PricingOptions
+        {
+            public required Tariff Default { get; init; }
+        }
+
+        public sealed record Tariff(
+            decimal Price,
+            DayOfWeek From);
+
+        public sealed record Quote(
+            CustomerName Customer,
+            Tariff Tariff);
+
+        public sealed class CustomerImport(
+            Guid tenant,
+            string region)
+        {
+            public static readonly int Attempts = 3;
+
+            public event Action<string>? Changed;
+
+            public event EventHandler? Finished;
+
+            public static Guid Current { get; set; }
+
+            public static bool IsRunning => Current != Guid.Empty;
+
+            public CustomerName this[Guid id] => id == tenant ? CustomerName.From(region) : throw new NotSupportedException();
+
+            public void Finish()
+            {
+                Changed?.Invoke(region);
+                Finished?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        public static class CustomerCopyExtensions
+        {
+            extension(CustomerCopy copy)
+            {
+                public int Size => copy.Name.Value.Length;
+
+                public bool HasName => copy.Name is not null;
             }
         }
 
@@ -238,6 +288,33 @@ public sealed partial class ModelPrimitivesTests
         }
         """;
 
+    private const string Steps = """
+        using Shop.Modules.Billing.Domain.Samples;
+
+        namespace Shop.Modules.Billing.Application.Steps;
+
+        public delegate Task Following(
+            SampleName name,
+            Following next);
+
+        public delegate Task Noted(
+            string note,
+            Noted next);
+
+        public delegate Task Growing<T>(
+            T item,
+            Growing<IReadOnlyList<T>> next);
+
+        public interface IPipeline
+        {
+            Task Run(
+                Following following,
+                Growing<SampleName> growing,
+                Growing<int> last,
+                Noted noted);
+        }
+        """;
+
     private const string EventSourcedReadModels = """
         using Shop.Modules.Billing.Domain.Samples;
 
@@ -287,9 +364,10 @@ public sealed partial class ModelPrimitivesTests
 
         var (exitCode, output) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
 
-        // Missing here is every kind that is allowed: a DTO, settings by name, by IOptions<T> and nested, a value object
-        // over one value and over two, an enum, a computed bool, a constant, an attribute, generated code, a method that
-        // answers a bool or takes one that does, a mapping, a foreign interface's method, and a mark with its reason.
+        // Missing here is every kind that is allowed: a DTO, settings by name, by IOptions<T> and held by nothing else, a
+        // value object over one value and over two, an enum, a computed bool, a constant, a static field, an attribute,
+        // generated code, a method that answers a bool or takes one that does, a constructor's parameters, a mapping, a
+        // foreign interface's method, a foreign delegate's own parameters, and a mark with its reason.
         const string Modules = "Shop.Modules.Billing";
         output.ShouldSatisfyAllConditions(
             () => Named(output).ShouldBe(
@@ -297,12 +375,17 @@ public sealed partial class ModelPrimitivesTests
                 $"{Modules}.Application.Commands.Customers.CountCustomersHandler.HandleAsync answers Int32",
                 $"{Modules}.Application.Customers.CustomerCopy.Id holds Guid",
                 $"{Modules}.Application.Customers.CustomerCopy.Since holds DateOnly",
+                $"{Modules}.Application.Customers.CustomerCopyExtensions.Size answers Int32",
+                $"{Modules}.Application.Customers.CustomerImport.Changed holds String",
+                $"{Modules}.Application.Customers.CustomerImport.Current holds Guid",
+                $"{Modules}.Application.Customers.CustomerImport.Item takes Guid as id",
                 $"{Modules}.Application.Customers.CustomerPage.Names holds String",
                 $"{Modules}.Application.Customers.ICustomers.ContainsAsync takes Guid as id",
                 $"{Modules}.Application.Customers.ICustomers.OrderedBy takes String as key",
                 $"{Modules}.Application.Customers.ICustomers.TotalsAsync answers Int32",
                 $"{Modules}.Application.Customers.RateCopy is marked [HoldsPrimitives] outside the Infrastructure project",
                 $"{Modules}.Application.Customers.RateCopy.Rate holds Decimal",
+                $"{Modules}.Application.Customers.Tariff.Price holds Decimal",
                 $"{Modules}.Domain.Customers.Discount.Percent holds Int32",
                 $"{Modules}.Domain.Customers.DiscountTooHigh.Maximum holds Int32",
                 $"{Modules}.Domain.Customers.Reference.Value holds String",
@@ -317,6 +400,30 @@ public sealed partial class ModelPrimitivesTests
         var manifest = Path.Combine(project.ProjectDirectory, "fabric.yaml");
         File.WriteAllText(manifest, GeneratorLine().Replace(File.ReadAllText(manifest), "generator: 0.15.0"));
         project.Test("tests/Architecture.Tests/Architecture.Tests.csproj").ExitCode.ShouldNotBe(0);
+    }
+
+    /// <summary>A delegate that takes itself, and a generic one that takes a larger one of itself, end the walk.</summary>
+    [Fact]
+    public void A_delegate_that_takes_itself_is_read_once()
+    {
+        using var project = new GeneratedProject("saas-standard-react", "module.ddd-depth=strict");
+        project.AddModule("billing");
+
+        project.WriteTypes("src/Modules/Billing/Billing.Application/Steps", Steps);
+        project.Build();
+
+        var (ended, exitCode, output) = PrimitiveBoundaryTests.TestWithin(project, "tests/Architecture.Tests/Architecture.Tests.csproj", TimeSpan.FromMinutes(3));
+
+        output.ShouldSatisfyAllConditions(
+            () => ended.ShouldBeTrue($"The architecture tests did not end within 3 minutes.\n{output}"),
+            () => exitCode.ShouldBe(0, output),
+            () => Named(output).ShouldBe(
+            [
+                "Shop.Modules.Billing.Application.Steps.IPipeline.Run takes Int32 as last",
+                "Shop.Modules.Billing.Application.Steps.IPipeline.Run takes String as noted",
+                "Shop.Modules.Billing.Application.Steps.Noted.Invoke takes String as next",
+                "Shop.Modules.Billing.Application.Steps.Noted.Invoke takes String as note",
+            ]));
     }
 
     [Fact]
