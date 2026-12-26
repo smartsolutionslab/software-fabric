@@ -3,6 +3,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+{{~ if !anonymous ~}}
+using {{ namespace }}.BuildingBlocks.Identity;
+{{~ end ~}}
 
 namespace {{ namespace }}.BuildingBlocks.Agents;
 
@@ -62,6 +65,13 @@ internal static class ToolAccess
             var result = await authorization.AuthorizeAsync(context.User, context, policy);
             if (!result.Succeeded)
             {
+{{~ if !anonymous ~}}
+                if (result.Failure?.FailedRequirements.OfType<TokenNamesAPerson>().Any() == true)
+                {
+                    return $"{endpoint.DisplayName}, which sends {request.Name}, requires a signed-in person, and the caller's token names none.";
+                }
+
+{{~ end ~}}
                 var named = authorizeData.Select(data => data.Policy).OfType<string>().ToList();
                 var requirement = named.Count == 0 ? "a signed-in user" : $"the policy {string.Join(" and ", named)}";
                 return $"{endpoint.DisplayName}, which sends {request.Name}, requires {requirement}, and the caller does not meet it.";

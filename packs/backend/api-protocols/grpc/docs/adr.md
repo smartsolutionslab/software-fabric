@@ -12,7 +12,7 @@ Modules may serve gRPC beside their REST endpoints, through ASP.NET Core's gRPC 
 - **A failed `Result` is an `RpcException`.** `ToGrpcReply` maps the `ApiError`'s status to gRPC's (400 and 422 `InvalidArgument`, 401 `Unauthenticated`, 403 `PermissionDenied`, 404 `NotFound`, 409 `Aborted`, 412 `FailedPrecondition`, 429 `ResourceExhausted`, any other 4xx `FailedPrecondition`, anything else `Internal`), puts its message in the status detail and its code in the `error-code` trailer, as problem details carry it in `code`.
 - **Found by convention.** The host maps every gRPC service of every module's Api assembly (`AddModuleGrpcServices`, `MapModuleGrpcServices`); adding one edits no shared file. Its route is the service's own (`/billing.Invoices/Count`), not under the module's group, because that is where a client calls it.
 {{~ if auth ~}}
-- **Every service needs a signed-in caller**, as the module routes do: the same bearer token in the `authorization` header, the same authentication. A method that needs a permission names its module's policy with `[Authorize(Policy = ...)]`.
+- **Every service needs a signed-in caller**: the same bearer token in the `authorization` header and the same authentication as the module routes. It asks for no person, as those do, so an application's own token reaches it. A method that needs a permission names its module's policy with `[Authorize(Policy = ...)]`.
 {{~ else ~}}
 - **Every service is open**, as every route is without authentication (`backend.auth: none`).
 {{~ end ~}}

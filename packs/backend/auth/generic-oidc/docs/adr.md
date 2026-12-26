@@ -12,6 +12,7 @@ The application accepts the access tokens of any OpenID Connect provider: Auth0,
 |---|---|---|
 | `sub` | `SubjectClaims.SubjectId()`, so whatever records who owns or did something | the user's stable identifier at the provider, any string |
 | `iss` | `SubjectClaims.SubjectId()`, for a `sub` that is no Guid | the provider's issuer URL, which a JWT access token carries and the handler already validates |
+| `idtyp` | `SubjectClaims.IsApplication()` | `app` in every token a client gets for itself (the client-credentials grant), and in no user's |
 | `preferred_username` | `GET /me` | the user's name |
 {{~ if project["backend.authorization"] | array.contains "roles" ~}}
 | `roles` | `OidcRoleClaims`, which copies them into `ClaimTypes.Role` for the modules' policies; the browser reads them from the ID token | the user's roles, a string array (also in the ID token) |
@@ -22,6 +23,8 @@ The application accepts the access tokens of any OpenID Connect provider: Auth0,
 {{~ if project["backend.authorization"] | array.contains "claims" ~}}
 | `department` | the modules' claim policies | the sample claim (also in the ID token) |
 {{~ end ~}}
+
+**An application's own token is no person.** A client that signs in as itself (the client-credentials grant) gets an access token whose subject (`sub`) is a Guid too, so nothing in the id says that nobody stands behind it. `user.IsApplication()` (`src/BuildingBlocks/Identity/SubjectClaims.cs`) tells: the provider marks it with `idtyp` `app` (the table above), or its subject is the client itself (`sub` equals `client_id`, as RFC 9068, section 2.2 has it). `SubjectId()` answers null for it, so every module route refuses it with 403 and the code `<module>.identity-incomplete`, and an agent's tool refuses it as the endpoint does. An endpoint meant for applications says so where it is mapped, `.AllowApplications()`; it still requires the default policy and its own, and it has no caller to act for. The host's own routes (`/me`, a realtime stream, an MCP, gRPC or AG-UI endpoint) are no module's: they require a signed-in caller, and an application's token reaches them. The limit: OpenID Connect has no standard mark, so a provider that does neither has its applications taken for people. Setting `idtyp` on every client that signs in as itself is part of the contract; the local realm does it for its own (a hardcoded claim). Give client credentials a client of its own: a fixed `idtyp` `app` on a client that also signs people in has those people refused.
 
 The audience is the API's identifier at the provider (`<name>-api` locally); the browser signs in with the public PKCE client `<name>-web`.
 

@@ -39,7 +39,8 @@ src/
   Modules/
     Directory.Build.props       base; per-layer package references by slot
     <Module>/<Module>.Domain|Application|Infrastructure|Api/
-                                base owns the csproj files and <Module>Module.cs
+                                base owns the csproj files, <Module>Module.cs and, with an
+                                identity provider, <Module>Caller.cs (ADR-0030)
                                 (per module); module.style / module.cqrs / ... own the code
 tests/
   Directory.Build.props         base; test packages and usings by slot
@@ -53,6 +54,7 @@ web/
   app/                          frontend.framework.react
   modules/<module>/             frontend.mfe-technique.module-federation or .native-federation (per module: the module's remote; micro-frontends only)
 .github/workflows/ci.yml        base; steps by slot
+.github/scripts/affected.sh     base; what a change affects, read by ci.yml's changes job
 .github/dependabot.yml          base; an entry per package ecosystem by slot, held NuGet versions ignored by slot
 ```
 
@@ -151,15 +153,15 @@ pack fill a slot of a choice it can be combined with but does not need
 | `dotnet.tools` *(added with migrations)* | `.config/dotnet-tools.json` | ef-core (`dotnet-ef`) |
 | `dotnet.package-versions` | `Directory.Packages.props` | every pack that brings a NuGet package |
 | `dotnet.build-properties` | `Directory.Build.props` | packs adding analyzers or properties (result, red-first) |
-| `solution.projects` *(added in M1-02)* | `Solution.slnx` | packs owning a project: modular-monolith (Host), aspire-fixture or testcontainers (Integration.Tests, and Fakes.Tests for `tests/Fakes/LoopbackHttpServer.cs`, #928), reads dapper (Reads.Tests), ensure-that, option, the result styles and module.ddd-depth.strict (their tests under `tests/Kernel/`), email smtp (Email.Tests), keycloak, generic-oidc and entra-id (Identity.Tests, #928), postgres (AdvisoryLocks.Tests, #928); the base lists its own, Settings.Tests among them (#928) |
+| `solution.projects` *(added in M1-02)* | `Solution.slnx` | packs owning a project: modular-monolith (Host), aspire-fixture or testcontainers (Integration.Tests; Fakes, the library of the shared test doubles under `tests/Fakes`, #926; and Fakes.Tests for `tests/Fakes/LoopbackHttpServer.cs`, #928), reads dapper (Reads.Tests), ensure-that, option, the result styles and module.ddd-depth.strict (their tests under `tests/Kernel/`), email smtp (Email.Tests), keycloak, generic-oidc and entra-id (Identity.Tests, #928), postgres (AdvisoryLocks.Tests, #928); the base lists its own, Settings.Tests among them (#928) |
 | `modules.packages.domain` | `src/Modules/Directory.Build.props` | — (Domain stays dependency-free) |
 | `modules.packages.application` | 〃 | wolverine, mediator, agent-framework (`Microsoft.Agents.AI`: an agent lives in Application, ADR-0011), reads dapper (`Dapper`: query handlers live in Application) |
 | `modules.packages.infrastructure` | 〃 | ef-core, postgres, wolverine |
 | `modules.packages.api` | 〃 | minimal-apis; api-protocols grpc (`Grpc.AspNetCore`, and the `Protobuf` item that compiles the Api project's `Protos/**/*.proto`, added for #250) |
 | `buildingblocks.packages` | `src/BuildingBlocks/BuildingBlocks.csproj` | ef-core, wolverine, result, blob-storage azure-blob (`Azure.Storage.Blobs`, `Azure.Identity`, and `InternalsVisibleTo` for the blob store tests), email smtp (`MailKit`) |
 | `tests.build-properties` *(added in M1-02)* | `tests/Directory.Build.props` | xunit (`OutputType Exe` for xUnit v3); nunit (`OutputType Exe` and `EnableNUnitRunner`); tunit (`OutputType Exe`, and `TUnitImplicitUsings` false) |
-| `tests.packages` | `tests/Directory.Build.props` | xunit, nunit or tunit, shouldly or awesome-assertions, nsubstitute or moq, aspire-fixture; nunit and tunit also compile `tests/TestRun/*.cs` into every test project; tunit references `TUnit.Engine` from test projects only; awesome-assertions compiles `tests/Assertions/*.cs` into every project under `tests/`; mediator wolverine (`WolverineFx.RuntimeCompilation`: a test that starts Wolverine compiles its handlers' code, #362) |
-| `tests.usings` | `tests/Directory.Build.props` | xunit, nunit or tunit (test projects only: a program under `tests/` keeps `System.ComponentModel`'s `[Description]`), shouldly or awesome-assertions, nsubstitute or moq |
+| `tests.packages` | `tests/Directory.Build.props`, also read by the fakes' library `tests/Fakes/Fakes.csproj` (#926) | xunit, nunit or tunit (their runner, `xunit.v3`, `NUnit3TestAdapter` or `TUnit.Engine`, in test projects only: `tests/Fakes` is no test project, #926; the project named `Fakes` takes `xunit.v3` or `TUnit.Engine` without its build assets, for the framework's types without its runner), shouldly or awesome-assertions, nsubstitute or moq, aspire-fixture; nunit and tunit also compile `tests/TestRun/*.cs` into every test project; awesome-assertions compiles `tests/Assertions/*.cs` into every project under `tests/` but `Fakes`, so a fake does not use them (#926); mediator wolverine (`WolverineFx.RuntimeCompilation`: a test that starts Wolverine compiles its handlers' code, #362) |
+| `tests.usings` | `tests/Directory.Build.props` | xunit, nunit or tunit (test projects and the project named `Fakes`: a program under `tests/` keeps `System.ComponentModel`'s `[Description]`, and a fake uses the framework's types, #926), shouldly or awesome-assertions, nsubstitute or moq |
 | `tests.architecture.generated-folders` *(added with #925)* | `tests/Architecture.Tests/GeneratedCode.cs` | wolverine (`"/Internal/Generated/",`, the handler code `codegen.sh` writes): folders whose C# a tool writes, which the style rules leave alone as they leave EF Core's `/Migrations/` |
 | `tests.architecture.references` *(added with #50)* | `tests/Architecture.Tests/Architecture.Tests.csproj` | keycloak, generic-oidc, entra-id, none (`Microsoft.AspNetCore.Mvc.Testing`, for the endpoint rules `EveryEndpointDeclaresItsAuthorization` and `NoAuthentication`); backend.topology (the hosts those rules start: `src/Host`, or with services every `src/Services/*/Host`, #704); the bus library wolverine (`WolverineFx.RuntimeCompilation`, which `ConsumersAreLoggedOnce` starts Wolverine with; the mediator wolverine already gives it to every test project) |
 | `tests.architecture.host-settings` *(added with #926)* | `tests/Architecture.Tests/MappedHosts.cs` | postgres, sqlserver (`ConnectionStrings:database`); rabbitmq, azure-service-bus, kafka (`ConnectionStrings:messaging`, with services also the queue, subscription or consumer group); keycloak, generic-oidc, entra-id (the authority, `unstarted_host_settings`): what a host a rule builds needs present but never reaches, set once in `MappedHosts.Configure` instead of in each rule |
@@ -167,6 +169,7 @@ pack fill a slot of a choice it can be combined with but does not need
 | `integration-tests.parameters` *(added for #77, declared by aspire-fixture; contributed with `optional: true` since #260)* | `tests/Integration.Tests/AspireFixture.cs`, before the application is built; `builder` in scope | a model provider with a key (a key-shaped value no provider accepts, for its secret parameter); agent-ui ag-ui (`model-stand-in` true: the host's stand-in model answers the agents) |
 | `integration-tests.database` *(added for #260, declared by testcontainers; contributions `optional: true`)* | `tests/Integration.Tests/ContainerFixture.cs` and the database fixture alone (rag's `ApplicationDatabase.cs`), first in the setup; `settings`, `cancellationToken`, `StartAsync(container, …)` and `RunProjectAsync("src/<Project>", …)` in scope | postgres (its container, the pgvector image with rag, with the core `ContainerBuilder`, and `ConnectionStrings:database`), ef-core (runs the MigrationRunner, order 20), tenancy column with `writes_for_tenants` (`Tenancy:Tenants`, order 15) |
 | `integration-tests.resources` *(added for #260, declared by testcontainers; contributions `optional: true`)* | `tests/Integration.Tests/ContainerFixture.cs`, after the database, before the host starts; also `Resources` and `RepositoryDirectory()` | rabbitmq, kafka (the broker and `ConnectionStrings:messaging`), azure-service-bus (the emulator with its SQL Server, `ConnectionStrings:messaging` and `ConnectionStrings:messaging-management`), kurrentdb (the AppHost's image and `ConnectionStrings:eventstore`), keycloak (the realm from `src/AppHost/realms`, its endpoint `keycloak`/`http`, `Authentication:Authority`), the model providers and embeddings (what the AppHost passes as parameters: key-shaped values, the default models, an Ollama endpoint nothing listens on), agent-ui ag-ui (`Agents:ModelStandIn`), blob-storage azure-blob (Azurite, `ConnectionStrings:blobs` and the `storage`/`blob` endpoint) |
+| `integration-tests.references` *(declared by aspire-fixture and testcontainers; contributions `optional: true`)* | `tests/Integration.Tests/Integration.Tests.csproj` | rag (the fakes' library `../Fakes/Fakes.csproj`, whose `FakeEmbeddingGenerator` and `FakeChatClient` the fake embeddings server answers with, #926; with aspire-fixture also `src/BuildingBlocks`), email smtp and blob-storage azure-blob (`src/BuildingBlocks`, with aspire-fixture): a project a fake is in is referenced, never a file under `tests/Fakes` compiled |
 | `integration-tests.packages` *(added for #260, declared by testcontainers; contributions `optional: true`)* | `tests/Integration.Tests/Integration.Tests.csproj` | rabbitmq, kafka, azure-service-bus, keycloak (their Testcontainers modules, whose versions testcontainers declares) |
 
 #### The test vocabulary *(M3-11)*
@@ -335,7 +338,9 @@ with tenancy), plus `visitor`, `clerk` and `analyst` as the roles and
 claims ADRs describe. The base maps `GET /me`, answering `CurrentUser`
 with the claim `user_name_claim` names, whenever `backend.auth` is not
 `none` (the frontend's OpenAPI copy starts with it); a provider carries no
-copy of it (*#322*).
+copy of it (*#322*). The base also gives every module `<Module>Caller(Guid
+Person)` then, over the `SubjectId()` in `BuildingBlocks.Identity` every
+provider brings (ADR-0030, *#930*).
 
 | Function | Returns (keycloak) |
 |---|---|
@@ -495,7 +500,7 @@ AppHost's model with it, declares it instead (*#260*).
 | `modules.application` *(added for #922, ADR-0023; separator newline)* | each module's `<Module>ApplicationModule.cs`, links of the chain in `Add<Module>Application()`, `Layer` (the layer class's type) in scope | 0+ | mediator hand-rolled and wolverine (`.AddModuleHandlers(Layer)`), module.style ddd (`.AddModuleDomainEventReactions(Layer)`), agent-ui ag-ui (`.AddModuleAgentConversations(Layer)`: the module's `IAgentConversation<TSelf>` queries by their agents' names) |
 | `modules.infrastructure` *(links of a chain since #922, ADR-0023)* | each module's `<Module>InfrastructureModule.cs`, links of the chain in `Add<Module>Infrastructure(configuration)`, `Layer` and `configuration` in scope | 0+ | ef-core (`.AddModuleDbContextOf(Layer, configuration)`, `.AddModuleAdapters(Layer)`), bus library wolverine and transport none (`.AddModuleUnitOfWork(Layer)`), event-store marten and kurrentdb (`.AddModuleEventStore(Layer, configuration)`), reads dapper (`.AddReadConnection(configuration)`) |
 | `modules.api` *(added for #922, ADR-0023)* | each module's `<Module>ApiModule.cs`, links of the chain in `Add<Module>Api()`, before the base's own `.AddModulePolicies(Layer)` with authorization choices, `Layer` in scope | 0+ | contract-interface (`.AddModuleApis(Layer)`: the module's implementations of a module API, `I<Module>Api` in Contracts) |
-| `modules.endpoints` *(added in M1-02)* | `src/BuildingBlocks/Modules/ModuleEndpoints.cs` | 0+ | minimal-apis (maps `IEndpoint`s), keycloak, generic-oidc and entra-id (`group.RequireAuthorization().RequireAPerson()`: a signed-in caller whose token names a person, #928) |
+| `modules.endpoints` *(added in M1-02)* | `src/BuildingBlocks/Modules/ModuleEndpoints.cs` | 0+ | minimal-apis (maps `IEndpoint`s), keycloak, generic-oidc and entra-id (`group.RequireAuthorization().RequireAPerson()`: a signed-in caller whose token names a person, #928; an application's own token only where the endpoint is marked `.AllowApplications()`, #1061) |
 | `persistence.options` *(added in M1-03)* | `PersistenceRegistration.cs` and each module's design-time factory (owned and declared by ef-core); `options`, `connectionString` and `schema` in scope | **exactly-one** | postgres (`options.UseNpgsql(connectionString, ...)` with the history table in `schema`) |
 | `persistence.host-options` *(added for #925, declared by ef-core)* | `PersistenceRegistration.cs` only, in place of `persistence.options` where the application runs; dotnet ef's design-time factory keeps `persistence.options` | at-most-one | postgres (`options.UseNpgsql(DatabaseDataSource.For(connectionString), ...)`, the host's one data source) |
 | `persistence.model-conventions` | `src/BuildingBlocks/Persistence/ModuleDbContext.cs` (owned and declared by ef-core) | 0+ | tenancy column |
@@ -632,7 +637,7 @@ Tailwind palette class.
 
 | Slot | File | Filled by |
 |---|---|---|
-| `ci.backend-steps` | `.github/workflows/ci.yml` | xunit, nunit or tunit (runs every test project with code coverage, then the coverage gate; the integration tests need Docker, which GitHub's runners have) |
+| `ci.backend-steps` | `.github/workflows/ci.yml` | xunit, nunit or tunit (runs every test project with code coverage, then the coverage gate; the integration tests need Docker, which GitHub's runners have). Each contributed step carries `if: needs.changes.outputs.backend == 'true'` (#980): the job always runs and fails when the change's scope is unknown, its steps run only where the change reaches the backend; `ChangesJobTests` fails a step without it |
 | `pr-template.sections` *(added in M1-06)* | `.github/pull_request_template.md` | fabric (`## Spec and plan`), red-first (`## Tests observed failing`, `## Tests observed passing before the change`) |
 | `ci.frontend-steps` | 〃 | pnpm, react (`pnpm format:check`), rtk-query-codegen (generated client is current), accessibility |
 | `readme.first-steps` *(added for #11)* | `README.md` (`## First steps`, printed by `fabric new`) | pnpm (create and commit `web/pnpm-lock.yaml`) |

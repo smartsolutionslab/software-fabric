@@ -11,6 +11,9 @@ public sealed class TokenIssuer(
     SigningKey key,
     TimeProvider time)
 {
+    /// <summary>What every user's access token carries in <c>scp</c>, and no application's: the API tells them apart by it.</summary>
+    private const string Scope = "access";
+
     private static readonly JsonWebTokenHandler Handler = new() { SetDefaultTimesOnTokenCreation = false };
 
     /// <summary>The issuer of a directory's tokens at the stand-in's address, as Entra ID's is at login.microsoftonline.com.</summary>
@@ -29,8 +32,8 @@ public sealed class TokenIssuer(
         {{ not_null "name" }}
 
         return new TokenResponse(
-            Create(authority, name, settings.Audience, lifetime, nonce: null),
-            Create(authority, name, settings.Client, lifetime, nonce),
+            Create(authority, name, settings.Audience, lifetime, nonce: null, Scope),
+            Create(authority, name, settings.Client, lifetime, nonce, scope: null),
             "Bearer",
             (int)lifetime.TotalSeconds,
             "openid profile");
@@ -77,7 +80,8 @@ public sealed class TokenIssuer(
         string name,
         string audience,
         TimeSpan lifetime,
-        string? nonce)
+        string? nonce,
+        string? scope)
     {
         var user = settings.Users[name];
         var directory = settings.Directories[user.Directory];
@@ -100,6 +104,11 @@ public sealed class TokenIssuer(
         if (user.Department is { } department)
         {
             claims["department"] = department;
+        }
+
+        if (scope is not null)
+        {
+            claims["scp"] = scope;
         }
 
         if (nonce is not null)

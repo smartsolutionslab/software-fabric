@@ -1,5 +1,9 @@
 {{~ signed_in = project["backend.auth"] != "none" ~}}
+{{~ edge_client = signed_in && project["backend.topology"] == "services" ~}}
 using System.Net;
+{{~ if edge_client ~}}
+using System.Net.Http.Headers;
+{{~ end ~}}
 using System.Text;
 using System.Text.Json.Nodes;
 
@@ -118,6 +122,31 @@ public class AgentUiTests({{ integration_fixture }})
         {{ `response.StatusCode` | should_be `HttpStatusCode.Unauthorized` }};
     }
 {{~ end ~}}
+{{~ if edge_client ~}}
+
+    /// <summary>
+    /// The edge is an application: with its own token it reads a service's list of agents, and a module's route, which
+    /// serves people, refuses it.
+    /// </summary>
+    {{ test_attribute }}
+    public async Task The_edges_own_token_reads_the_agents_and_is_refused_by_a_modules_route()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        using var edge = {{ host_client }};
+        edge.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            await EdgeTokenAsync(cancellationToken));
+
+        using var agents = await edge.GetAsync(new Uri("/assistant/agents", UriKind.Relative), cancellationToken);
+        using var words = await edge.GetAsync(
+            new Uri("/assistant/words/count?text=one", UriKind.Relative),
+            cancellationToken);
+
+        {{ `agents.StatusCode` | should_be `HttpStatusCode.OK` }};
+        {{ `words.StatusCode` | should_be `HttpStatusCode.Forbidden` }};
+        {{ `(await words.Content.ReadAsStringAsync(cancellationToken))` | should_contain `"assistant.identity-incomplete"` }};
+    }
+{{~ end ~}}
 
     {{ test_attribute }}
     public async Task An_agent_no_module_registers_is_not_found()
@@ -158,6 +187,35 @@ public class AgentUiTests({{ integration_fixture }})
         {{ `(await response.Content.ReadAsStringAsync(cancellationToken))` | should_contain `"agents.run-too-large"` }};
     }
 
+{{~ if edge_client ~}}
+    /// <summary>A token as the edge mints it, with the settings the AppHost started it with.</summary>
+    private async Task<string> EdgeTokenAsync(CancellationToken cancellationToken)
+    {
+        var notifications = {{ running_application }}.ResourceNotifications;
+        var edge = await notifications.WaitForResourceHealthyAsync("host", cancellationToken);
+        var settings = edge.Snapshot.EnvironmentVariables
+            .Where(variable => variable.Name.StartsWith("EdgeClient__", StringComparison.Ordinal))
+            .ToDictionary(variable => variable.Name["EdgeClient__".Length..], variable => variable.Value ?? "");
+        Dictionary<string, string> form = new(StringComparer.Ordinal)
+        {
+            ["grant_type"] = "client_credentials",
+            ["client_id"] = settings["ClientId"],
+            ["client_secret"] = settings["ClientSecret"],
+        };
+        if (settings.TryGetValue("Scope", out var scope))
+        {
+            form["scope"] = scope;
+        }
+
+        using var provider = new HttpClient();
+        using var content = new FormUrlEncodedContent(form);
+        using var response = await provider.PostAsync(new Uri(settings["TokenEndpoint"]), content, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var answer = JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellationToken))!;
+        return answer["access_token"]!.GetValue<string>();
+    }
+
+{{~ end ~}}
     private static async Task<HttpResponseMessage> PostAsync(
         HttpClient caller,
         string path,

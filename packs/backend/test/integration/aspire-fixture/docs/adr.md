@@ -11,4 +11,5 @@ The generated tests check what each choice promises at runtime: every resource b
 ## Consequences
 
 - The tests need Docker, locally and in CI. The first run pulls the images.
+- The shared test doubles are a class library, `tests/Fakes/Fakes.csproj` (namespace `{{ namespace }}.Tests.Fakes`), that every test project using one references, so a fake written once reaches every module's tests. It references `src/BuildingBlocks`, ASP.NET Core and the test framework's types, never its runner, and its fakes may be internal to the projects under `tests/`; a fake that needs another project or package adds that reference to the library, and a fake that needs a module's types stays in that module's tests.
 - A module's own behaviour is tested against the same fixture: add a test class taking `AspireFixture` to `tests/Integration.Tests/`.

@@ -112,11 +112,44 @@ add a bare `.RequireAuthorization()` to `/tenants` in `src/Host/Program.cs`. A
 project whose default policy is ASP.NET Core's own, a signed-in user, is not
 affected.
 
+**Upgrading to 0.14.0 with applications that call the API as themselves** (the
+client-credentials grant: a nightly job, another service): every module route
+refuses their tokens from 0.14.0, with 403 and `<module>.identity-incomplete`, as
+an application is no person (#1061). Before, its id passed for a person's. Map
+each endpoint such an application calls with `.AllowApplications()`, before you
+deploy the upgrade; its policies still apply. With `generic-oidc`, the provider
+has to mark these tokens with `idtyp` `app` (docs/adr/fabric/, authentication);
+unmarked ones still pass for people. With `entra-id`, a user's token needs its
+scope (`scp`), which Entra ID always issues: an identity stand-in or a test token
+of your own has to carry it too.
+
+**Upgrading from before 0.14.0, where a branch protection requires CI's checks:**
+require `backend`. The generated CI now runs only what a pull request affects
+(#980), so `frontend` and `e2e` are skipped when a change does not reach them,
+and GitHub counts a skipped check as passed. `backend` always runs and fails
+when what the change affects could not be computed; required beside it,
+`frontend` and `e2e` still block when they run and fail. A job of the project's
+own that `needs` one of them is skipped with it unless it runs under
+`if: ${{ always() }}` and reads their results, and a step of its own in
+`backend` takes `if: needs.changes.outputs.backend == 'true'`. The first pull
+request, whose base has no `.github/scripts/affected.sh`, still runs
+everything; so does one labelled `ci:full`, a label to create once, and one
+against any other branch than the default one.
+
 **Upgrade to 0.14.0 before you add a module with it.** From 0.14.0 `fabric
 add-module` refuses a project another fabric version wrote, whatever the
 module: it names both versions, says to run `fabric upgrade` first, and writes
 nothing (ADR-0005, #1059). Before, it only refused when the module had to be
 merged.
+
+**Upgrading to 0.14.0 with a CI step of your own that reads `format.sh`:** on a
+pull request the generated CI now checks only the whitespace of the C# files
+the pull request changed (`format.sh --verify-no-changes --since HEAD^1`, #981),
+and its `backend` job checks out two commits for it. The code style is the
+Release build's, which now also reports `Int32` for `int` (SA1121). Where you
+changed the checkout or the "Check formatting" step, the upgrade leaves a git
+conflict: keep your own lines, with `fetch-depth: 2` if you take `--since`, or
+the step without it to check every file as before.
 
 **Architecture rules of your own declare a scope by 0.15.0.** From 0.14.0
 `IArchitectureRule` has a member `Scope`, what the rule searches, and
@@ -129,6 +162,10 @@ one of the projects fabric gives it (`Billing.Application`), and on a project
 under `src/Modules` whose assembly the tests do not load: one of your own that is
 no part of a module, a seeder say, moves out of `src/Modules`.
 
+From 0.14.0 the architecture rule `LogPlaceholdersNameNoPersonalData` lists each
+`[LoggerMessage]` placeholder under `src/` named after personal data or a
+credential, such as `{Email}` or `{Token}`; 0.15.0 fails on them.
+
 **Upgrading to 0.14.0 with a changed wait in `web/app/e2e/agent-panel.spec.ts` or
 `web/app/e2e/remotes/<module>.spec.ts`:** the generated tests waited, after the
 click on a page's link, for a heading by part of its name, which a start page
@@ -137,13 +174,37 @@ headed `my-assistant` or "AI assistant" has too (#1062). They now ask for
 yourself, the upgrade leaves a git conflict: keep your own text for the name,
 and `level: 1, exact: true` beside it.
 
+**`tests/Fakes` is a class library from 0.14.0** (#926), which the generated
+test projects reference instead of compiling its sources. A fake of your own
+stays where it is, internal or not, and a line of yours that compiles one source
+of the folder beside the reference is ignored. A fake that uses a module's types
+no longer compiles there: move it to that module's test project. One that uses
+another project or package needs its reference in `tests/Fakes/Fakes.csproj`.
+With awesome-assertions, a fake cannot use the extensions in `tests/Assertions`
+(`.Value()`, `.Be(sequence)`): only test projects compile them. A test project
+of your own that compiles the folder keeps working.
+
+**Upgrading to 0.14.0 with `backend.test.integration: testcontainers`:** the upgrade
+adds `tests/coverage.settings.xml` and `.github/scripts/test.sh` passes it to the
+coverage tool, whose run-time instrumentation it switches off. With the host in the
+test process that clashed with the one on disk in some builds, and every integration
+test failed with an `InvalidProgramException` (#1073). The MigrationRunner and the
+migrations it runs no longer count as covered; the coverage gate never checked them.
+A gated figure can fall slightly, since the two together also counted lines nothing
+ran: if a module or the Kernel falls below its threshold, add the missing test. Where you changed `test.sh`'s `dotnet test` call yourself, the upgrade
+leaves a git conflict: keep yours and add
+`--coverage-settings "$PWD/tests/coverage.settings.xml"`.
+
 `fabric change --set frontend.color-scheme=orange` changes a choice the
 catalog marks `changeable` (ADR-0016 C1 to C3) in a project this fabric and
 catalog wrote, in the same kind of merge: the project written from its
 recorded choices is the merge base, the project written with the changed
 choice is merged in, and `fabric.yaml` ends up recording it. A dimension
 the catalog does not mark is refused, by name, before anything is touched;
-a project an earlier fabric wrote is upgraded first.
+a project an earlier fabric wrote is upgraded first. With `--module billing` it
+changes a module's own choices, one a pack brings (`assistant`, `dashboards`)
+too, along the transitions the catalog lists, such as `module.style` from
+`crud` to `ddd` (ADR-0016 C4).
 
 `fabric remove-sample billing module-sample` removes a sample from a module,
 in the same kind of merge, and records it in `fabric.yaml` (ADR-0029), so an

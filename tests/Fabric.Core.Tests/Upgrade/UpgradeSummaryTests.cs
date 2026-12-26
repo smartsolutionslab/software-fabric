@@ -107,6 +107,40 @@ public class UpgradeSummaryTests
         UpgradeSummary.Write("shop", "0.13.0", "0.14.0", Outcome, false, false, [], [], []).ShouldNotContain("DefaultPolicy");
     }
 
+    /// <summary>#1061: until 0.14.0 an application's own token passed for a person's on every module route.</summary>
+    [Theory]
+    [InlineData("0.13.0", "src/BuildingBlocks/Identity/ApplicationsAllowed.cs", true)]
+    [InlineData("0.14.0", "src/BuildingBlocks/Identity/ApplicationsAllowed.cs", false)]
+    [InlineData("0.13.0", "src/Host/Program.cs", false)]
+    public void Only_a_project_with_sign_in_from_before_0_14_0_hears_that_applications_are_refused(string recorded, string added, bool told)
+    {
+        var taken = new UpgradeOutcome([new ChangedFile('A', added)], [], [], ProjectEdited: false);
+        var conflict = new UpgradeOutcome([], [], [new UpgradeConflict(added, ConflictKind.BothChanged)], ProjectEdited: true);
+
+        foreach (var outcome in new[] { taken, conflict })
+        {
+            UpgradeSummary.Write("shop", recorded, "0.14.1", outcome, false, false, [], [], [])
+                .Contains("AllowApplications()", StringComparison.Ordinal).ShouldBe(told);
+        }
+    }
+
+    /// <summary>#980: from 0.14.0 CI skips the jobs a change does not reach, which a branch protection counts as passed.</summary>
+    [Theory]
+    [InlineData("0.13.0", ".github/scripts/affected.sh", true)]
+    [InlineData("0.14.0", ".github/scripts/affected.sh", false)]
+    [InlineData("0.13.0", ".github/workflows/ci.yml", false)]
+    public void An_upgrade_that_brings_the_scoped_ci_says_which_check_to_require(string recorded, string path, bool told)
+    {
+        var taken = new UpgradeOutcome([new ChangedFile('A', path)], [], [], ProjectEdited: false);
+        var conflict = new UpgradeOutcome([], [], [new UpgradeConflict(path, ConflictKind.BothChanged)], ProjectEdited: true);
+
+        foreach (var outcome in new[] { taken, conflict })
+        {
+            UpgradeSummary.Write("shop", recorded, "0.14.1", outcome, false, false, [], [], [])
+                .Contains("- that the branch protection requires the check backend", StringComparison.Ordinal).ShouldBe(told);
+        }
+    }
+
     /// <summary>#1045: from 0.14.0 a commit of a module on Marten that mixes events, rows and announcements throws.</summary>
     [Theory]
     [InlineData("0.13.0", true, true)]
@@ -154,5 +188,30 @@ public class UpgradeSummaryTests
         var summary = UpgradeSummary.Write("shop", recorded, "0.14.1", Outcome, false, false, [], [], [], hasUnionResults: hasUnionResults);
 
         summary.Contains("- that the project's own code and tests match no result nobody set", StringComparison.Ordinal).ShouldBe(told);
+    }
+
+    /// <summary>ADR-0030 D4: from 0.14.0 every module of a project with sign-in has a caller its endpoints take.</summary>
+    [Theory]
+    [InlineData("0.13.0", "src/Modules/Billing/Billing.Api/BillingCaller.cs", 'A', true)]
+    [InlineData("0.13.0", "src/Modules/Billing/Billing.Api/BillingCaller.cs", 'M', false)]
+    [InlineData("0.13.0", "src/Modules/Billing/Billing.Api/OrdersCaller.cs", 'A', false)]
+    public void An_upgrade_that_adds_a_modules_caller_says_what_the_projects_endpoints_do_with_it(string recorded, string path, char status, bool told)
+    {
+        var outcome = new UpgradeOutcome([new ChangedFile(status, path)], [], [], ProjectEdited: false);
+
+        var summary = UpgradeSummary.Write("shop", recorded, "0.14.0", outcome, false, false, [], [], []);
+
+        summary.Contains("- that the project's endpoints take the caller fabric now writes for every module", StringComparison.Ordinal).ShouldBe(told);
+    }
+
+    [Fact]
+    public void A_caller_left_out_beside_the_projects_own_is_named_with_what_to_do_about_it()
+    {
+        const string Caller = "src/Modules/Billing/Billing.Api/BillingCaller.cs";
+
+        var summary = UpgradeSummary.Write("shop", "0.13.0", "0.14.0", Outcome, false, false, [], [], [], skippedCallers: [Caller]);
+
+        summary.ShouldContain($"- that {Caller} is added: the project's module has a type of that name");
+        summary.ShouldContain("keep yours, or");
     }
 }

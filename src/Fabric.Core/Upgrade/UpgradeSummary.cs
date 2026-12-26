@@ -75,9 +75,29 @@ public static class UpgradeSummary
     /// </summary>
     private const string PersonEndpoints = "src/BuildingBlocks/Identity/Wiring/PersonEndpoints.cs";
 
+    /// <summary>
+    /// The metadata of <c>AllowApplications()</c>, new with <see cref="ApplicationsRefused"/>: until then an application's
+    /// own token passed for a person's on every module route (#1061).
+    /// </summary>
+    private const string ApplicationsAllowed = "src/BuildingBlocks/Identity/ApplicationsAllowed.cs";
+
+    private const string ApplicationsRefused = "0.14.0";
+
+    private const string ApplicationsNote =
+        "- that applications which call the API as themselves (the client-credentials grant) still get in: every module route refuses their " +
+        "own tokens now with 403 and <module>.identity-incomplete, where an application's id passed for a person's before. Map each endpoint " +
+        "one calls with .AllowApplications(); its policies still apply. How such a token is told is in docs/adr/fabric/, authentication: a " +
+        "generic OpenID Connect provider has to mark it (idtyp app), and with Entra ID a user's token has to carry its scope (scp), a test's " +
+        "too (fabric #1061).";
+
     private const string PersonRequired = "0.12.0";
 
     private const string DefaultPolicyKept = "0.14.0";
+
+    /// <summary>What a change affects, which the generated CI asks from <see cref="CiFollowsTheChange"/> on (#980).</summary>
+    private const string AffectedScript = ".github/scripts/affected.sh";
+
+    private const string CiFollowsTheChange = "0.14.0";
 
     /// <summary>
     /// Writes the summary. <paramref name="hasOpenApiDocument"/> and <paramref name="hasBaseApi"/> say whether the
@@ -90,6 +110,7 @@ public static class UpgradeSummary
     /// <paramref name="hasMartenUnitOfWork"/> says whether they write <see cref="MartenUnitOfWork"/>,
     /// <paramref name="hasVueFocusAfter"/> whether they write <see cref="VueFocusAfterTest"/>,
     /// and <paramref name="hasUnionResults"/> whether the project's results are unions (<see cref="UnionResultStyle"/>).
+    /// <paramref name="skippedCallers"/> are the module callers the upgrade left out beside the project's own (ADR-0030).
     /// </summary>
     public static string Write(
         string name,
@@ -104,7 +125,8 @@ public static class UpgradeSummary
         bool hasIdentities = false,
         bool hasMartenUnitOfWork = false,
         bool hasVueFocusAfter = false,
-        bool hasUnionResults = false)
+        bool hasUnionResults = false,
+        IReadOnlyList<string>? skippedCallers = null)
     {
         ArgumentNullException.ThrowIfNull(outcome);
         ArgumentNullException.ThrowIfNull(skippedProbeTests);
@@ -121,11 +143,14 @@ public static class UpgradeSummary
                 $"- that {path} is added: the project's page beside it differs from what fabric {oldVersion} wrote, and the test asserts " +
                 "the generated page; generate it with fabric and add it by hand if the page keeps a Manage section."),
                 .. DefaultPolicyNotes(oldVersion, outcome),
+                .. BringsApplicationsAllowed(oldVersion, outcome) ? (string[])[ApplicationsNote] : [],
+                .. ScopedCiNotes(oldVersion, outcome),
                 .. LegacyAspireNotes(legacyAspireCode),
                 .. hasIdentities && Releases.IsBefore(oldVersion, IdentifierNames) ? IdentityNotes(outcome) : [],
                 .. hasMartenUnitOfWork && Releases.IsBefore(oldVersion, MixedCommitsRefused) ? (string[])[MixedCommitNote] : [],
                 .. hasVueFocusAfter && Releases.IsBefore(oldVersion, FocusAfterNeedsItsComponent) ? (string[])[FocusAfterNote] : [],
-                .. hasUnionResults && Releases.IsBefore(oldVersion, UnsetResultsRefused) ? (string[])[UnsetResultNote] : []]);
+                .. hasUnionResults && Releases.IsBefore(oldVersion, UnsetResultsRefused) ? (string[])[UnsetResultNote] : [],
+                .. CallerNotes(outcome, skippedCallers ?? [])]);
         return WithReportOnlyRules(summary, reportOnlyRules);
     }
 
@@ -147,10 +172,7 @@ public static class UpgradeSummary
     /// </summary>
     private static IEnumerable<string> DefaultPolicyNotes(string oldVersion, UpgradeOutcome outcome)
     {
-        var fixes = outcome.Taken.Concat(outcome.Merged).Select(file => file.Path)
-            .Concat(outcome.Conflicts.Select(conflict => conflict.Path))
-            .Contains(PersonEndpoints, StringComparer.Ordinal);
-        if (!fixes || Releases.IsBefore(oldVersion, PersonRequired) || !Releases.IsBefore(oldVersion, DefaultPolicyKept))
+        if (!Writes(outcome, PersonEndpoints) || Releases.IsBefore(oldVersion, PersonRequired) || !Releases.IsBefore(oldVersion, DefaultPolicyKept))
         {
             yield break;
         }
@@ -162,6 +184,31 @@ public static class UpgradeSummary
             "the default now: keep that when you resolve a conflict there, and check what such tokens could reach. A project whose default " +
             "policy is ASP.NET Core's own, a signed-in user, was not affected (fabric #1046).";
     }
+
+    private static bool BringsApplicationsAllowed(string oldVersion, UpgradeOutcome outcome) =>
+        Releases.IsBefore(oldVersion, ApplicationsRefused)
+        && Writes(outcome, ApplicationsAllowed);
+
+    /// <summary>The note on what a project sets itself once its CI skips the jobs a change does not reach (#980), where the upgrade brings that.</summary>
+    private static IEnumerable<string> ScopedCiNotes(string oldVersion, UpgradeOutcome outcome)
+    {
+        if (!Writes(outcome, AffectedScript) || !Releases.IsBefore(oldVersion, CiFollowsTheChange))
+        {
+            yield break;
+        }
+
+        yield return "- that the branch protection requires the check backend: CI now skips frontend and e2e for a pull request that does not reach " +
+            "them, and GitHub counts a skipped check as passed; backend always runs and fails when what the change affects is unknown " +
+            $"({AffectedScript}). A CI job of the project's own that needs one of them runs under if: ${{{{ always() }}}} and reads its result, " +
+            "and a step of its own in backend takes if: needs.changes.outputs.backend == 'true'. Create the label ci:full, which asks for a " +
+            "full run (fabric #980).";
+    }
+
+    /// <summary>Whether the upgrade brings a file: taken, merged or left as a conflict.</summary>
+    private static bool Writes(UpgradeOutcome outcome, string path) =>
+        outcome.Taken.Concat(outcome.Merged).Select(file => file.Path)
+            .Concat(outcome.Conflicts.Select(conflict => conflict.Path))
+            .Contains(path, StringComparer.Ordinal);
 
     /// <summary>
     /// The note on the project's own code that uses the API for .NET projects Aspire 17 drops (#900), then one line per
@@ -209,6 +256,28 @@ public static class UpgradeSummary
         yield return "- that the project's own identity types are renamed: fabric renames none of them, whether and when to call InvoiceId " +
             "InvoiceIdentifier is up to the project (ADR-0031). In a project with strict depth the rule IdentitiesAreNamedIdentifier lists those " +
             "left, report-only at first. Rename the type only: members of DTOs and events, columns and stored events keep their names.";
+    }
+
+    /// <summary>
+    /// The notes on the callers fabric writes for every module from 0.14.0 (ADR-0030 D4): what the project's endpoints do
+    /// with a new one, and each left out because the module has a type of that name.
+    /// </summary>
+    private static IEnumerable<string> CallerNotes(UpgradeOutcome outcome, IReadOnlyList<string> skippedCallers)
+    {
+        if (outcome.Taken.Any(file => file.Status == 'A' && ModuleCallers.IsCaller(file.Path)))
+        {
+            yield return "- that the project's endpoints take the caller fabric now writes for every module, <Module>Caller(Guid Person) in its Api " +
+                "project: fabric changes none of them, and code that reads the person from the token by hand keeps working. Move an endpoint by " +
+                "taking the caller as a parameter and making the module's identifier of caller.Person in the request's mapping (ADR-0030). Where a " +
+                "module binds its caller with a type of its own under another name, keep one of the two; a " +
+                "<Module>Caller deleted with its test stays deleted until a release changes fabric's, when the upgrade asks.";
+        }
+
+        foreach (var path in skippedCallers)
+        {
+            yield return $"- that {path} is added: the project's module has a type of that name, which stays as it is; keep yours, or rename it " +
+                $"and add fabric's as a new project has it, with {ModuleCallers.TestOf(path)} (ADR-0030).";
+        }
     }
 
     /// <summary>

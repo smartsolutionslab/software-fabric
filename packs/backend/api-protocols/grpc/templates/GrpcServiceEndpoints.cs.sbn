@@ -15,7 +15,7 @@ public static class GrpcServiceEndpoints
     {
         /// <summary>
         /// Maps every gRPC service of the assemblies the host serves (<c>AddModuleGrpcServices</c>){{ if auth }}, for signed-in
-        /// callers only, as the module routes are{{ end }}. A gRPC route is the service's own (<c>/billing.Invoices/Count</c>),
+        /// callers only, a person or an application{{ end }}. A gRPC route is the service's own (<c>/billing.Invoices/Count</c>),
         /// not under the module's group, because a client calls it there.
         /// </summary>
         public IEndpointRouteBuilder MapModuleGrpcServices()

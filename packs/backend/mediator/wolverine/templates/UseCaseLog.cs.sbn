@@ -15,10 +15,10 @@ namespace {{ namespace }}.BuildingBlocks.Messaging;
 /// of a failure and how long it took, never a request's or an event's members. Its
 /// level: a command and a consumer that succeed at Information, a query that succeeds at Debug; a failed result, and an
 /// exception the host answers with a status, at that status's level (Warning for 401, 403 and 429, Information for any
-/// other below 500, Error from 500); an exception the caller's own cancellation caused at Information; every other
-/// exception at Error, with the exception attached. A mapped or cancelled exception is not attached, since its message
-/// can quote the request; its type is the entry's error code. The Activity's status is Error exactly when the entry's
-/// level is.
+/// other below 500, Error from 500), but in a consumer, which has no caller to answer, at Error; an exception the
+/// caller's own cancellation caused at Information; every other exception at Error, with the exception attached. A
+/// mapped or cancelled exception is not attached, since its message can quote the request or the event; its type is the
+/// entry's error code. The Activity's status is Error exactly when the entry's level is.
 /// </summary>
 public static partial class UseCaseLog
 {
@@ -142,8 +142,9 @@ public static partial class UseCaseLog
     }
 
     /// <summary>
-    /// Writes the entry of a use case that threw: at Information when the caller cancelled it, at the level of the
-    /// status the host answers the exception with, or at Error with the exception attached.
+    /// Writes the entry of a use case that threw: at Information when the caller cancelled it; with the status the host
+    /// answers the exception with, at that status's level, or at Error for a consumer; or at Error with the exception
+    /// attached.
     /// </summary>
     public static void Threw(
         ILogger logger,
@@ -159,12 +160,17 @@ public static partial class UseCaseLog
         var code = exception.GetType().FullName;
         var cancelled = exception is OperationCanceledException && cancellationToken.IsCancellationRequested;
         var status = cancelled ? null : StatusOf(exception);
-        var level = cancelled ? LogLevel.Information : LevelOf(status ?? 500);
+        var level = cancelled ? LogLevel.Information : LevelOf(kind == UseCaseKind.Consumer ? 500 : status ?? 500);
+        End(activity, ThrewOutcome, code, level);
+        if (status is not null)
+        {
+            LogFailed(logger, level, kind, useCase, ThrewOutcome, code, status, elapsed.TotalMilliseconds);
+            return;
+        }
 
         // A mapped exception's message can quote the request ("The duplicate key value is (...)", a guard's value),
         // so only an exception nothing answers, which the host logs with its message anyway, is attached.
-        var attached = cancelled || status is not null ? null : exception;
-        End(activity, ThrewOutcome, code, level);
+        var attached = cancelled ? null : exception;
         LogThrew(logger, level, attached, kind, useCase, ThrewOutcome, code, elapsed.TotalMilliseconds);
     }
 
@@ -248,11 +254,11 @@ public static partial class UseCaseLog
     /// <summary>
     /// Reads a handler's result: the code and status of a failure that is an <see cref="ApiError"/>, neither for another
     /// error, null for a success and for anything that is no result. A result nobody set holds neither case; the host
-    /// answers it with 500, so it is a failure with that status and no code.
+    /// answers it with 500, so it is a failure with that status and the code <c>unset-result</c>.
     /// </summary>
     private static class Failure<TResult>
     {
-        private static readonly (string? Code, int? Status) NeverSet = (null, 500);
+        private static readonly (string? Code, int? Status) NeverSet = ("unset-result", 500);
         private static readonly Type? Definition = typeof(TResult).IsGenericType ? typeof(TResult).GetGenericTypeDefinition() : null;
 {{~ if project["backend.result-style"] == "union" ~}}
 

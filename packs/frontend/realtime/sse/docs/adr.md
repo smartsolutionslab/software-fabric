@@ -8,7 +8,7 @@
 
 ## Decision
 
-The host pushes events to the browsers as server-sent events: one stream, `GET /server-events` (`src/Host/Wiring/ServerEventsEndpoints.cs`), which ASP.NET Core writes with `TypedResults.ServerSentEvents`; browsers only listen on it. {{ if signed_in }}It requires a signed-in user, like every other route.{{ else }}It is open to anyone, like every other route (`backend.auth: none`).{{ end }}{{ if tenanted }} A stream belongs to its user's tenant, so a browser receives its own tenant's events and no other's.{{ end }}
+The host pushes events to the browsers as server-sent events: one stream, `GET /server-events` (`src/Host/Wiring/ServerEventsEndpoints.cs`), which ASP.NET Core writes with `TypedResults.ServerSentEvents`; browsers only listen on it. {{ if signed_in }}It requires a signed-in caller, whoever that is: it is the host's route, not a module's, so an application's own token (client credentials) reaches it too.{{ else }}It is open to anyone, like every other route (`backend.auth: none`).{{ end }}{{ if tenanted }} A stream belongs to its user's tenant, so a browser receives its own tenant's events and no other's.{{ end }}
 
 Server code sends through `IBrowserEvents` (`src/BuildingBlocks/Realtime`), never to the streams themselves: `SendAsync(event, cancellationToken)` sends {{ if tenanted }}to the current tenant's browsers, and throws without a tenant{{ else }}to every open stream{{ end }}. The event's type name is the event's name on the stream, and what the browser listens for; its data is the event as JSON. A module shows an integration event in the browser by forwarding it from a consumer.
 

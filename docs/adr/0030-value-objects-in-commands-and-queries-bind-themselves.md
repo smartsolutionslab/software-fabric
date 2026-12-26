@@ -1,8 +1,7 @@
 # ADR-0030: Value objects in commands and queries bind themselves, and share one JSON converter
 
 **Status:** Accepted (owner, 2026-12-23, on #930: the proposal accepted as written). D1 to D4 record the proposal; "As
-built" records how this generator implements it. The caller's binding is accepted in principle and not built: the type
-it holds is open (below).
+built" records how this generator implements it. What the caller of D4 holds: owner, 2026-12-25, on #930.
 **Date:** 2026-12-24
 
 ## Context
@@ -27,9 +26,11 @@ agent's tool whose request holds one was refused at every call, because its fact
 - **D3. One JSON converter for every `IValueObject<T>`,** in the Kernel. The host's JSON options, the event store and
   `DispatcherTool` use it. A tool's schema shows the primitive, and a value the factory refuses is a tool error the
   model sees.
-- **D4. The caller binds too, in the Api layer, after authorization:** `<Module>Caller` with `BindAsync`. **Open:** which
-  type it holds, the token's subject as a `Guid` or an identifier of the module's Domain. The owner decides that on
-  #930; nothing here builds it.
+- **D4. The caller binds too, in the Api layer, after authorization:** `<Module>Caller(Guid Person)`, the token's subject,
+  with `BindAsync` over `SubjectId()`. It binds nothing when there is none, and the request's `*Mappings` makes the
+  module's own identifier of it. The type is the same for every module style and depth, and no Domain type is generated.
+  Rejected: `<Module>Caller(PersonId Person)`. It would generate a `PersonId` into every Domain that nothing in a new
+  module uses, a CRUD module would still hold a `Guid`, and a project with a `PersonId` of its own would meet a second.
 
 ## As built
 
@@ -69,6 +70,38 @@ agent's tool whose request holds one was refused at every call, because its fact
   a model; and in a strict dashboards module `GetDashboard`, `DescribeWidget`, `RunWidget` and `ProposeWidget`, over
   `DashboardIdentifier`, `WidgetSource`, `WidgetVisual` and `WidgetKey`. At light depth only the queries behind a bound
   identifier change (`GetSample`, `GetDashboard`).
+- **The caller** is a file of the base for every module, those a pack brings included, wherever `backend.auth` is not
+  `none`: `<Module>.Api/<Module>Caller.cs`, with `<Module>CallerBindingTests` in the module's tests. No project without
+  sign-in has one, since `SubjectId()` is the identity provider pack's.
+  - A token without a person never reaches it on a module's route: the group's requirement answers 403 first (#955,
+    #1046). Where it binds nothing, on an endpoint mapped with `.AllowAnonymous()`, the framework answers 400 for the
+    missing parameter and the host's problem details give it `invalid-argument`, as for any binding. The OpenAPI document
+    describes no parameter and no schema for it, so the generated client does not change.
+  - **Only a bare parameter binds from the token.** In a request record, with `[FromBody]` or with `[AsParameters]`, the
+    client would fill it and choose whom it acts for. The architecture rule `OnlyTheTokenNamesTheCaller` finds every such
+    place, report-only until 0.15.0 (ADR-0021), and `NotFromJson` refuses the type from JSON at run time, with 400.
+    `[AsParameters]` reads the query without JSON, so the rule alone stands against it.
+  - **An application is no caller** (owner, 2026-12-26, on #1061). A token an application gets for itself (client
+    credentials) carries a Guid too, so from #928 until #1061 it passed the group's requirement and became a caller. Each
+    identity pack now tells it by the provider's own mark (`IsApplication()`), `SubjectId()` answers null for it, and the
+    group's requirement refuses it with 403. An endpoint for applications is mapped with `AllowApplications()`. With
+    Entra ID a token without a mark is an application's when it has no scope; with Keycloak and generic OIDC it is a
+    person's, which their ADRs name as the limit. Only a module's routes and an agent's tools (which ask for
+    what the endpoint that sends their request asks) refuse it. Every route of the host's own asks for a signed-in caller,
+    as before, and an application's token reaches it: MCP, gRPC and AG-UI, `/me`, `/me/tenant`, `GET /tenants` (which
+    also asks for its policy) and the realtime stream (`/hubs/events` or `GET /server-events`). **Open, for the owner:**
+    whether the realtime stream, which exists for browsers, should require a person.
+  - **Never a tool.** A request that holds an identifier made from the caller is not given to an agent or marked as an MCP
+    tool: the model fills a tool's arguments. AGENTS.md says so; no rule checks it.
+  - **No generated endpoint takes it yet:** none reads the person. The dashboards module's use cases read their owner
+    through `ICurrentUser` (ADR-0015), and stay so: a widget's query runs for the user without an endpoint handing it
+    one, and a stored owner is the token's raw `sub`, which `SubjectId()` is not with every provider (Entra ID's `oid`, a
+    derived Guid for an opaque subject), so moving them would hide saved dashboards from their owners.
+  - **An upgrade never replaces a project's own.** Where a module declares a type named `<Module>Caller`, in any of its
+    projects or its tests, whatever its kind, fabric's is left out with its test, and the summary says so and what to do
+    (ADR-0016 D1). Everywhere else the new file is unused until the project's endpoints take it. One a
+    project deletes after that stays deleted while fabric's is unchanged, as any generated file does; a release that
+    changes it makes the upgrade ask.
 - **Tests.** The base's integration test of the sample asks for a malformed, an empty and an unknown id. A token without
   a person is refused by authorization with `<module>.identity-incomplete` before anything binds (#928), a malformed id
   included.

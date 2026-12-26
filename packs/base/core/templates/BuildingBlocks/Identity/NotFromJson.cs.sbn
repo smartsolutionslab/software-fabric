@@ -1,0 +1,24 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace {{ namespace }}.BuildingBlocks.Identity;
+
+/// <summary>
+/// Keeps a module's caller out of JSON: who calls comes from the token, so a request body that holds one is refused, as
+/// any JSON that does not fit its type is.
+/// </summary>
+public sealed class NotFromJson<TCaller> : JsonConverter<TCaller>
+    where TCaller : class
+{
+    public override TCaller Read(
+        ref Utf8JsonReader reader,
+        Type typeToConvert,
+        JsonSerializerOptions options) => throw Refused();
+
+    public override void Write(
+        Utf8JsonWriter writer,
+        TCaller value,
+        JsonSerializerOptions options) => throw Refused();
+
+    private static JsonException Refused() => new($"{typeof(TCaller).Name} comes from the access token, never from JSON.");
+}

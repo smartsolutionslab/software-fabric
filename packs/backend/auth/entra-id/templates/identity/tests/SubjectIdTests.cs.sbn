@@ -14,13 +14,15 @@ public class SubjectIdTests
     {{ test_attribute }}
     public void The_object_id_is_the_person_the_token_names()
     {
-        {{ `User(("oid", Person.ToString())).SubjectId()` | should_be `Person` }};
+        {{ `User(("oid", Person.ToString()), ("scp", "access")).SubjectId()` | should_be `Person` }};
     }
 
     {{ test_attribute }}
     public void An_object_id_the_handler_mapped_to_its_claim_type_is_read_too()
     {
-        {{ `User(("http://schemas.microsoft.com/identity/claims/objectidentifier", Person.ToString())).SubjectId()` | should_be `Person` }};
+        const string mapped = "http://schemas.microsoft.com/identity/claims/objectidentifier";
+
+        {{ `User((mapped, Person.ToString()), ("scp", "access")).SubjectId()` | should_be `Person` }};
     }
 
     {{ test_cases_attribute }}
@@ -29,19 +31,51 @@ public class SubjectIdTests
     {{ test_case_attribute `"00000000-0000-0000-0000-000000000000"` }}
     public void An_object_id_that_is_no_guid_or_the_empty_one_names_no_person(string objectId)
     {
-        {{ `User(("oid", objectId)).SubjectId()` | should_be_null }};
+        {{ `User(("oid", objectId), ("scp", "access")).SubjectId()` | should_be_null }};
     }
 
     {{ test_attribute }}
     public void The_pairwise_subject_alone_names_no_person()
     {
-        {{ `User(("sub", Person.ToString()), (ClaimTypes.NameIdentifier, Person.ToString())).SubjectId()` | should_be_null }};
+        var pairwise = User(("sub", $"{Person}"), (ClaimTypes.NameIdentifier, $"{Person}"), ("scp", "access"));
+
+        {{ `pairwise.SubjectId()` | should_be_null }};
     }
 
     {{ test_attribute }}
     public void A_token_without_an_object_id_names_no_person()
     {
-        {{ `User(("name", "developer")).SubjectId()` | should_be_null }};
+        {{ `User(("name", "developer"), ("scp", "access")).SubjectId()` | should_be_null }};
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `"idtyp", "app"` }}
+    {{ test_case_attribute `"idtyp", "device"` }}
+    {{ test_case_attribute `"name", "billing-sync"` }}
+    public void An_applications_own_token_names_no_person(
+        string type,
+        string value)
+    {
+        var application = User(("oid", "0198c8a8-6a4e-7d0c-9c55-0c4f3a1e2b7d"), (type, value));
+
+        {{ `application.IsApplication()` | should_be_true }};
+        {{ `application.SubjectId()` | should_be_null }};
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `"idtyp", "user"` }}
+    {{ test_case_attribute `"http://schemas.microsoft.com/identity/claims/scope", "access"` }}
+    public void A_users_token_says_so_by_its_type_or_its_scope(
+        string type,
+        string value)
+    {
+        {{ `User(("oid", Person.ToString()), (type, value)).SubjectId()` | should_be `Person` }};
+    }
+
+    {{ test_attribute }}
+    public void No_one_signed_in_is_no_application()
+    {
+        {{ `new ClaimsPrincipal(new ClaimsIdentity()).IsApplication()` | should_be_false }};
     }
 
     private static ClaimsPrincipal User(params (string Type, string Value)[] claims) =>
