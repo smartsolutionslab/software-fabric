@@ -14,8 +14,9 @@ public sealed class OnlyTheTokenNamesTheCaller : IArchitectureRule
 
     public string Description => "A module's caller (<Module>Caller) is only a bare parameter of an endpoint or a mapping: never a member of another type, never inside another parameter's type, and never bound with [AsParameters] or a [From...] attribute.";
 
-    /// <summary>Every module's types are searched; the caller itself is found by the name of the module's Api.</summary>
-    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model).And(RuleScope.OfModules(model, "Api"));
+    /// <summary>It searches every module's types, and finds the caller by the name of the module's Api.</summary>
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.OfModules(model).And(RuleScope.OfModules(model, "Api"));
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
