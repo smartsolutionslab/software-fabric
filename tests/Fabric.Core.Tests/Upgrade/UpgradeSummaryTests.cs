@@ -107,6 +107,20 @@ public class UpgradeSummaryTests
         UpgradeSummary.Write("shop", "0.13.0", "0.14.0", Outcome, false, false, [], [], []).ShouldNotContain("DefaultPolicy");
     }
 
+    /// <summary>#1061: until 0.14.0 an application's own token passed for a person's on every module route.</summary>
+    [Theory]
+    [InlineData("0.13.0", "src/BuildingBlocks/Identity/ApplicationsAllowed.cs", true)]
+    [InlineData("0.14.0", "src/BuildingBlocks/Identity/ApplicationsAllowed.cs", false)]
+    [InlineData("0.13.0", "src/Host/Program.cs", false)]
+    public void Only_a_project_with_sign_in_from_before_0_14_0_hears_that_applications_are_refused(string recorded, string added, bool told)
+    {
+        var outcome = new UpgradeOutcome([new ChangedFile('A', added)], [], [], ProjectEdited: false);
+
+        var summary = UpgradeSummary.Write("shop", recorded, "0.14.1", outcome, false, false, [], [], []);
+
+        summary.Contains("AllowApplications()", StringComparison.Ordinal).ShouldBe(told);
+    }
+
     /// <summary>#1045: from 0.14.0 a commit of a module on Marten that mixes events, rows and announcements throws.</summary>
     [Theory]
     [InlineData("0.13.0", true, true)]

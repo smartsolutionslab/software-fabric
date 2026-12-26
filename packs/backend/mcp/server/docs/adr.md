@@ -24,7 +24,7 @@ The project exposes MCP tools over HTTP at `/mcp`, through the official C# SDK (
 {{~ end ~}}
 - **A tool is its request.** Its name is `<module>_<request>` in snake case (`billing_find_invoice`), its input schema is the request record's, and a call reads the arguments into the record and sends it through `IDispatcher`, exactly as an endpoint does. The tool holds no logic: a successful `Result` comes back as JSON, a failed one as a tool error starting with the `ApiError`'s code. Arguments that do not become the request, a value the record or a value in it refuses included, are a tool error too.
 {{~ if auth ~}}
-- **The endpoint needs a signed-in caller**, as the module routes do: the same bearer token, the same authentication.
+- **The endpoint needs a signed-in caller**: the same bearer token and authentication as the module routes. It asks for no person, as those do, so an application's own token reaches it.
 {{~ else ~}}
 - **The endpoint is open**, as every route is without authentication (`backend.auth: none`): anyone who reaches the host may list and call the tools.
 {{~ end ~}}

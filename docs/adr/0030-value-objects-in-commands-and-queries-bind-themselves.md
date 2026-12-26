@@ -81,10 +81,13 @@ agent's tool whose request holds one was refused at every call, because its fact
     client would fill it and choose whom it acts for. The architecture rule `OnlyTheTokenNamesTheCaller` finds every such
     place, report-only until 0.15.0 (ADR-0021), and `NotFromJson` refuses the type from JSON at run time, with 400.
     `[AsParameters]` reads the query without JSON, so the rule alone stands against it.
-  - **A person is whoever the subject names, an application included.** A token an application gets for itself (client
-    credentials: Entra ID's `oid` with `idtyp=app`, the `sub` of a Keycloak service account) carries a Guid too, so it
-    passes the group's requirement and becomes a caller, as `SubjectId()` has read it since #928. Telling the two apart is
-    a decision of its own, not made here.
+  - **An application is no caller** (owner, 2026-12-26, on #1061). A token an application gets for itself (client
+    credentials) carries a Guid too, so from #928 until #1061 it passed the group's requirement and became a caller. Each
+    identity pack now tells it by the provider's own mark (`IsApplication()`), `SubjectId()` answers null for it, and the
+    group's requirement refuses it with 403. An endpoint for applications is mapped with `AllowApplications()`. With
+    Entra ID a token without a mark is an application's when it has no scope; with Keycloak and generic OIDC it is a
+    person's, which their ADRs name as the limit. MCP, gRPC and AG-UI endpoints ask for a signed-in caller only, as
+    before; an agent's tool asks for what the endpoint that sends its request asks.
   - **Never a tool.** A request that holds an identifier made from the caller is not given to an agent or marked as an MCP
     tool: the model fills a tool's arguments. AGENTS.md says so; no rule checks it.
   - **No generated endpoint takes it yet:** none reads the person. The dashboards module's use cases read their owner

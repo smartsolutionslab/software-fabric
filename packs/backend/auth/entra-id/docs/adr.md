@@ -25,6 +25,7 @@ The application accepts Microsoft Entra ID access tokens (v2.0). The host valida
 | Claim | Read by | Holds |
 |---|---|---|
 | `oid` / `sub` | whatever records who owns or did something | the user's stable identifier |
+| `scp`, `idtyp` (optional) | `SubjectClaims.IsApplication()` | whether a user's or an application's own token: `scp` is in every user's; `idtyp` says `app` in an application's |
 | `preferred_username` | `GET /me` | the user's name |
 | `tid` | the issuer check{{ if project["backend.tenancy"] != "none" }}; the tenancy's `HttpTenantContext`, which maps it to the tenant through `AzureAd:Tenants`{{ end }} | the directory that issued the token |
 {{~ if project["backend.authorization"] | array.contains "roles" ~}}
@@ -33,6 +34,8 @@ The application accepts Microsoft Entra ID access tokens (v2.0). The host valida
 {{~ if project["backend.authorization"] | array.contains "claims" ~}}
 | `department` | the modules' claim policies | the sample claim, an optional claim or a claims-mapping policy in Entra ID (also in the ID token) |
 {{~ end ~}}
+
+**An application's own token is no person.** A client that signs in as itself (the client-credentials grant) gets an access token whose object id (`oid`, the service principal's) is a Guid too, so nothing in the id says that nobody stands behind it. `user.IsApplication()` (`src/BuildingBlocks/Identity/SubjectClaims.cs`) tells: the optional claim `idtyp` decides when the token has it (`app` is an application, anything else a person); without it, a token without a scope (`scp`) is an application's, since Entra ID puts `scp` into every user's access token and into no application's. `SubjectId()` answers null for it, so every module route refuses it with 403 and the code `<module>.identity-incomplete`, and an agent's tool refuses it as the endpoint does. An endpoint meant for applications says so where it is mapped, `.AllowApplications()`; it still requires the default policy and its own, and it has no caller to act for. So this errs towards refusing: a user's token without a scope, which Entra ID does not issue for an API, would be refused. The stand-in issues `scp` with users' access tokens and `idtyp` with an application's.
 
 The browser signs in with the public PKCE client `<name>-web` at `<instance>/organizations/v2.0`, so a user of any listed directory can.
 

@@ -75,6 +75,21 @@ public static class UpgradeSummary
     /// </summary>
     private const string PersonEndpoints = "src/BuildingBlocks/Identity/Wiring/PersonEndpoints.cs";
 
+    /// <summary>
+    /// The metadata of <c>AllowApplications()</c>, new with <see cref="ApplicationsRefused"/>: until then an application's
+    /// own token passed for a person's on every module route (#1061).
+    /// </summary>
+    private const string ApplicationsAllowed = "src/BuildingBlocks/Identity/ApplicationsAllowed.cs";
+
+    private const string ApplicationsRefused = "0.14.0";
+
+    private const string ApplicationsNote =
+        "- that applications which call the API as themselves (the client-credentials grant) still get in: every module route refuses their " +
+        "own tokens now with 403 and <module>.identity-incomplete, where an application's id passed for a person's before. Map each endpoint " +
+        "one calls with .AllowApplications(); its policies still apply. How such a token is told is in docs/adr/fabric/, authentication: a " +
+        "generic OpenID Connect provider has to mark it (idtyp app), and with Entra ID a user's token has to carry its scope (scp), a test's " +
+        "too (fabric #1061).";
+
     private const string PersonRequired = "0.12.0";
 
     private const string DefaultPolicyKept = "0.14.0";
@@ -123,6 +138,7 @@ public static class UpgradeSummary
                 $"- that {path} is added: the project's page beside it differs from what fabric {oldVersion} wrote, and the test asserts " +
                 "the generated page; generate it with fabric and add it by hand if the page keeps a Manage section."),
                 .. DefaultPolicyNotes(oldVersion, outcome),
+                .. BringsApplicationsAllowed(oldVersion, outcome) ? (string[])[ApplicationsNote] : [],
                 .. LegacyAspireNotes(legacyAspireCode),
                 .. hasIdentities && Releases.IsBefore(oldVersion, IdentifierNames) ? IdentityNotes(outcome) : [],
                 .. hasMartenUnitOfWork && Releases.IsBefore(oldVersion, MixedCommitsRefused) ? (string[])[MixedCommitNote] : [],
@@ -165,6 +181,10 @@ public static class UpgradeSummary
             "the default now: keep that when you resolve a conflict there, and check what such tokens could reach. A project whose default " +
             "policy is ASP.NET Core's own, a signed-in user, was not affected (fabric #1046).";
     }
+
+    private static bool BringsApplicationsAllowed(string oldVersion, UpgradeOutcome outcome) =>
+        Releases.IsBefore(oldVersion, ApplicationsRefused)
+        && outcome.Taken.Any(file => file.Path == ApplicationsAllowed);
 
     /// <summary>
     /// The note on the project's own code that uses the API for .NET projects Aspire 17 drops (#900), then one line per
