@@ -76,10 +76,11 @@ public sealed class ToolsForApplicationsTests
             count.AllowApplications();
         }
 
+        var endpoints = new CompositeEndpointDataSource(((IEndpointRouteBuilder)host).DataSources);
         await using var request = new ServiceCollection()
             .AddLogging()
             .AddAuthorizationCore()
-            .AddSingleton<EndpointDataSource>(new CompositeEndpointDataSource(((IEndpointRouteBuilder)host).DataSources))
+            .AddSingleton<EndpointDataSource>(endpoints)
             .BuildServiceProvider();
         var caller = new ClaimsIdentity(claims.Select(claim => new Claim(claim.Type, claim.Value)), "Test");
         var context = new DefaultHttpContext { User = new ClaimsPrincipal(caller), RequestServices = request };

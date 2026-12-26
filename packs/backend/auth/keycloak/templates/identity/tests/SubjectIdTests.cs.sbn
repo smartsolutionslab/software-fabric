@@ -38,7 +38,9 @@ public class SubjectIdTests
     {{ test_cases_attribute }}
     {{ test_case_attribute `"preferred_username", "service-account-billing-sync"` }}
     {{ test_case_attribute `"client_id", "billing-sync"` }}
-    public void An_applications_own_token_names_no_person(string type, string value)
+    public void An_applications_own_token_names_no_person(
+        string type,
+        string value)
     {
         var application = User(("sub", "0198c8a8-6a4e-7d0c-9c55-0c4f3a1e2b7d"), (type, value));
 
@@ -49,7 +51,9 @@ public class SubjectIdTests
     {{ test_attribute }}
     public void A_person_is_no_application()
     {
-        {{ `User(("sub", Person.ToString()), ("preferred_username", "developer"), ("azp", "shop-web")).IsApplication()` | should_be_false }};
+        var person = User(("sub", $"{Person}"), ("preferred_username", "developer"), ("azp", "shop-web"));
+
+        {{ `person.IsApplication()` | should_be_false }};
     }
 
     private static ClaimsPrincipal User(params (string Type, string Value)[] claims) =>
