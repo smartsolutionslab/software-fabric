@@ -129,6 +129,10 @@ one of the projects fabric gives it (`Billing.Application`), and on a project
 under `src/Modules` whose assembly the tests do not load: one of your own that is
 no part of a module, a seeder say, moves out of `src/Modules`.
 
+From 0.14.0 the architecture rule `LogPlaceholdersNameNoPersonalData` lists each
+`[LoggerMessage]` placeholder under `src/` named after personal data or a
+credential, such as `{Email}` or `{Token}`; 0.15.0 fails on them.
+
 **Upgrading to 0.14.0 with a changed wait in `web/app/e2e/agent-panel.spec.ts` or
 `web/app/e2e/remotes/<module>.spec.ts`:** the generated tests waited, after the
 click on a page's link, for a heading by part of its name, which a start page
