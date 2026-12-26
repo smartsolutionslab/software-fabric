@@ -21,7 +21,8 @@
 #
 # The first row that matches a path decides, and the file's readers add to it; M is a directory of src/Modules at HEAD,
 # never a name listed here:
-#    0  a path with a control character         full
+#    0  a path with a control character or one  full
+#       of " ' ` \ ? # ;
 #    1  src/Modules/M/...                       backend, e2e, modules += M
 #    2  src/Services/M/...                      backend, e2e, modules += M
 #    3  tests/Modules/M.Tests/...               backend, modules += M
@@ -46,8 +47,16 @@
 # Rows 1 to 4 look for readers in web/ and rows 5 and 6 outside it: the row runs its own half whole. Rows 7 and 8 also
 # list the web tests. A document that src/ or web/ lists by its folder (docs/*, docs/**, "docs") is built too, and
 # anything a symbolic link leads to makes the run full. Sources under .github/ and .claude/ and Markdown read nothing.
-# Unseen: a name put together at run time, a folder outside docs/ listed without a pattern, the repository's root listed
-# without a pattern or ".md", a name without quotes. Name such a file in the test.
+#
+# Unseen, so name such a file in the test as well:
+#   - a name put together at run time ("billing-" + topic), or one without quotes
+#   - several names in one Include, with spaces around them or over lines without a quote
+#   - alternation: /\.mdx?$/, "\.(md|txt)$", "*.@(md|mdx)", a slash inside braces
+#   - a "*" constant declared above the listing call that uses it
+#   - an extension without its dot ("md")
+#   - a file git treats as binary, as a source that names another
+#   - the repository's root listed without a pattern or ".md"
+#   - any file but a document by its extension or its folder: those two count for documents only
 #
 # A path no row knows makes the run full, so a new kind of path is safe until it has a row here. CI runs the base
 # branch's copy of this script: a change to it takes effect once it is merged.
@@ -215,6 +224,10 @@ classify() {
     *[[:cntrl:]]*)
       select_full "$path" "a control character in its name"
       ;;
+    # The search for readers splits at these, so it would never find the name.
+    *[\"\'\`\\?#\;]*)
+      select_full "$path" "a quote, \\, ?, # or ; in its name"
+      ;;
     src/Modules/*/* | src/Services/*/*)
       rest="${path#src/*/}"
       module="${rest%%/*}"
@@ -351,6 +364,13 @@ if [ "$full" = false ]; then
       esac
     done
     target="${target%/}"
+    # Only dots are left of a link to a folder it is in, such as the repository's root.
+    case "$target" in
+      "" | . | ..)
+        select_full "$link" "a symbolic link to a folder it is in"
+        continue
+        ;;
+    esac
     while IFS= read -r -d '' path; do
       case "/$path/" in
         *"/$target/"*) select_full "$path" "the symbolic link $(q "$link") leads to it" ;;
@@ -406,7 +426,10 @@ FILENAME == ARGV[1] {
     before = substr(line, at, 1)
     at += length(piece[p]) + 1
     if (index(ends, before)) folder = ""
-    look(piece[p], substr(line, at, 1))
+    after = substr(line, at, 1)
+    look(piece[p], after)
+    # What follows an MSBuild property or an interpolation: $(Root)docs, ${root}README.md.
+    if (sub(/.*[)}]/, "", piece[p]) && piece[p] != "") look(piece[p], after)
   }
 }
 
@@ -414,12 +437,12 @@ FILENAME == ARGV[1] {
 function look(text, after,    i, class, whole, extension) {
   whole = index(ends, after) > 0
 
-  # The folder of a document, or everything in it.
-  if (text in parents && (test || text == "docs")) {
+  # The folder of a document, or everything in it. In what is built, a folder counts only in a path that has docs in it.
+  if (text in parents && (test || text == "docs" || folder != "")) {
     folder = parents[text]
     if (whole) hit("D", folder)
   }
-  if (whole && folder != "" && (text == "" || text == "*" || text == "**")) hit("D", folder)
+  if (whole && folder != "" && (text == "" || text == "*" || text == "**" || text == "*.*")) hit("D", folder)
   if (text == "*" || text == "**" || text == "*.*") {
     if (whole && test && lists) for (i in names) if (substr(i, 1, 1) == "D") hit("D", names[i])
     return
