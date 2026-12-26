@@ -7,6 +7,8 @@ public sealed partial class IntegrationEventsAreVersionedRecords : IArchitecture
 {
     public string Description => "Every integration event is a record in Contracts deriving from IntegrationEvent, so its unit of work fills its metadata, and its name ends in V<number>.";
 
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

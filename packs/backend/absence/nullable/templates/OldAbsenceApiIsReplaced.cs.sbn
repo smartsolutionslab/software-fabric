@@ -34,6 +34,11 @@ public sealed class OldAbsenceApiIsReplaced : IArchitectureRule
 
     public string Description => "Nothing under src/ uses the old option API, which fabric 0.14.0 removes: write T?, and read it with is not { } value.";
 
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.Of(
+            "the sources under src",
+            Sources.All.Where(tree => IsChecked(tree.FilePath)));
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
