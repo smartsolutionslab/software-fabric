@@ -1,2 +1,2 @@
-    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.v3" Condition="'$(IsTestProject)' != 'false'" />
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
