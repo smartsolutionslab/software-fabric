@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The browsers' hub on a Kestrel of its own: whose token may listen. -->
+  <PropertyGroup>
+    <RootNamespace>{{ namespace }}.Realtime.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../src/BuildingBlocks/BuildingBlocks.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Compiled in: a host would bring every module. Named one by one, so a file of the project's own beside them may use what this project does not reference. -->
+{{~ if project["backend.topology"] == "services" ~}}
+    <Compile Include="../../src/Edge/Realtime/EventsHub.cs" Link="Edge/Realtime/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Edge/Wiring/HubApplications.cs" Link="Edge/Wiring/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Edge/Wiring/ServerEventsEndpoints.cs" Link="Edge/Wiring/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Host/Realtime/TestEvent.cs" Link="Host/Realtime/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Host/Wiring/BrowserEventsTestEndpoint.cs" Link="Host/Wiring/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Host/Wiring/ServiceModule.cs" Link="Host/Wiring/%(Filename)%(Extension)" />
+    <AssemblyMetadata Include="ModuleName" Value="sample" />
+{{~ else ~}}
+    <Compile Include="../../src/Host/Realtime/EventsHub.cs" Link="Host/Realtime/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Host/Realtime/HubBrowserEvents.cs" Link="Host/Realtime/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Host/Realtime/TestEvent.cs" Link="Host/Realtime/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Host/Wiring/HubApplications.cs" Link="Host/Wiring/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Host/Wiring/ServerEventsEndpoints.cs" Link="Host/Wiring/%(Filename)%(Extension)" />
+{{~ end ~}}
+  </ItemGroup>
+
+  <!-- What the web SDK imports into the host's files. -->
+  <ItemGroup>
+    <Using Include="Microsoft.AspNetCore.Builder" />
+    <Using Include="Microsoft.AspNetCore.Http" />
+    <Using Include="Microsoft.AspNetCore.Routing" />
+    <Using Include="Microsoft.Extensions.Configuration" />
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+    <Using Include="Microsoft.Extensions.Hosting" />
+    <Using Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+
+</Project>

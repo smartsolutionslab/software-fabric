@@ -1,0 +1,9 @@
+using {{ namespace }}.BuildingBlocks.Tenancy;
+
+namespace {{ namespace }}.Realtime.Tests;
+
+/// <summary>Every caller of these tests belongs to one tenant.</summary>
+public sealed class SampleTenant : ITenantContext
+{
+    public string? TenantId => "sample";
+}

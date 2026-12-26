@@ -125,6 +125,13 @@ unmarked ones still pass for people. With `entra-id`, a user's token needs its
 scope (`scp`), which Entra ID always issues: an identity stand-in or a test token
 of your own has to carry it too.
 
+**Upgrading to 0.15.0 with a realtime stream and sign-in:** the browsers' stream
+(`/hubs/events` or `/server-events`) serves people only (#1086). An application
+that listens with a token of its own gets 403. If one has to listen, map the
+stream in `ServerEventsEndpoints.cs` with `.AllowApplications()` before you
+deploy the upgrade; it then receives every event a browser of its tenant would,
+or every event without tenancy.
+
 **Upgrading from before 0.14.0, where a branch protection requires CI's checks:**
 require `backend`. The generated CI now runs only what a pull request affects
 (#980), so `frontend` and `e2e` are skipped when a change does not reach them,

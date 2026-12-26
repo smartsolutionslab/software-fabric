@@ -1,0 +1,215 @@
+{{~ tenanted = project["backend.tenancy"] != "none"
+   services = project["backend.topology"] == "services" ~}}
+using System.Net;
+using System.Net.Http.Json;
+using System.Net.WebSockets;
+using System.Text.Json;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Hosting;
+using {{ namespace }}.BuildingBlocks.Realtime;
+{{~ if tenanted ~}}
+using {{ namespace }}.BuildingBlocks.Tenancy;
+{{~ end ~}}
+using {{ namespace }}.{{ if services }}Edge{{ else }}Host{{ end }}.Realtime;
+
+namespace {{ namespace }}.Realtime.Tests;
+
+/// <summary>
+/// Whose token may listen at /hubs/events, as <c>MapServerEvents()</c> maps it: a person's, and an application's own only
+/// where the hub is mapped with <c>AllowApplications()</c>.
+/// </summary>
+public class StreamAccessTests
+{
+    private const string Listen = "/hubs/events";
+
+    private const string ListenApplicationsToo = "/hubs/open";
+
+    private const string SendATestEvent = "{{ if services }}/sample/server-events/test{{ else }}/hubs/events/test{{ end }}";
+
+    // Marked every way an identity provider marks one: the building block of the project's own reads one of them.
+    private const string AnApplication =
+        "sub=0198c8a8-6a4e-7d0c-9c55-0c4f3a1e2b7d;oid=0198c8a8-6a4e-7d0c-9c55-0c4f3a1e2b7d;idtyp=app;"
+        + "client_id=billing-sync;preferred_username=service-account-billing-sync";
+
+    private const string APerson =
+        "sub=0198c8a8-6a4e-7d0c-9c55-0c4f3a1e2b7e;oid=0198c8a8-6a4e-7d0c-9c55-0c4f3a1e2b7e;scp=access";
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `APerson, HttpStatusCode.OK` }}
+    {{ test_case_attribute `AnApplication, HttpStatusCode.Forbidden` }}
+    {{ test_case_attribute `null, HttpStatusCode.Unauthorized` }}
+    public async Task A_browsers_negotiation_is_answered_for_a_person_only(
+        string? claims,
+        HttpStatusCode expected)
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var app = await StartAsync(cancellationToken);
+
+        using var response = await NegotiateAsync(app, Listen, claims, cancellationToken);
+
+        {{ `response.StatusCode` | should_be `expected` }};
+    }
+
+    {{ test_attribute }}
+    public async Task An_application_is_told_that_the_hub_serves_people()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var app = await StartAsync(cancellationToken);
+
+        using var response = await NegotiateAsync(app, Listen, AnApplication, cancellationToken);
+
+        {{ `response.StatusCode` | should_be `HttpStatusCode.Forbidden` }};
+        {{ ((`response.Content.Headers.ContentType` | should_not_be_null_as `System.Net.Http.Headers.MediaTypeHeaderValue`) + `.MediaType`) | should_be `"application/problem+json"` }};
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        {{ `problem.RootElement.GetProperty("code").GetString()` | should_be `"hubs.identity-incomplete"` }};
+    }
+
+    /// <summary>SignalR's client may skip the negotiation and open the WebSocket at once.</summary>
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `APerson, HttpStatusCode.SwitchingProtocols` }}
+    {{ test_case_attribute `AnApplication, HttpStatusCode.Forbidden` }}
+    {{ test_case_attribute `null, HttpStatusCode.Unauthorized` }}
+    public async Task A_WebSocket_opened_without_a_negotiation_is_for_a_person_only(
+        string? claims,
+        HttpStatusCode expected)
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var app = await StartAsync(cancellationToken);
+
+        var status = await ConnectAsync(app, Listen, claims, cancellationToken);
+
+        {{ `status` | should_be `expected` }};
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `APerson` }}
+    {{ test_case_attribute `AnApplication` }}
+    public async Task A_hub_mapped_with_AllowApplications_serves_an_application_too(string claims)
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var app = await StartAsync(cancellationToken);
+
+        using var negotiation = await NegotiateAsync(app, ListenApplicationsToo, claims, cancellationToken);
+        var connection = await ConnectAsync(app, ListenApplicationsToo, claims, cancellationToken);
+
+        {{ `negotiation.StatusCode` | should_be `HttpStatusCode.OK` }};
+        {{ `connection` | should_be `HttpStatusCode.SwitchingProtocols` }};
+    }
+
+    {{ test_attribute }}
+    public async Task The_projects_default_policy_is_required_of_a_listener_too()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var app = await StartAsync(
+            cancellationToken,
+            services => services.AddAuthorizationBuilder().SetDefaultPolicy(
+                new AuthorizationPolicyBuilder().RequireAuthenticatedUser().RequireClaim("aud", "api").Build()));
+
+        using var refused = await NegotiateAsync(app, Listen, APerson, cancellationToken);
+        using var served = await NegotiateAsync(app, Listen, APerson + ";aud=api", cancellationToken);
+
+        {{ `refused.StatusCode` | should_be `HttpStatusCode.Forbidden` }};
+        {{ `served.StatusCode` | should_be `HttpStatusCode.OK` }};
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `APerson, HttpStatusCode.NoContent` }}
+    {{ test_case_attribute `AnApplication, HttpStatusCode.Forbidden` }}
+    {{ test_case_attribute `null, HttpStatusCode.Unauthorized` }}
+    public async Task In_Development_a_person_only_sends_a_test_event(
+        string? claims,
+        HttpStatusCode expected)
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var app = await StartAsync(cancellationToken);
+        using var client = Client(app, claims);
+
+        using var response = await client.PostAsJsonAsync(
+            new Uri(SendATestEvent, UriKind.Relative),
+            new { text = "sample" },
+            cancellationToken);
+
+        {{ `response.StatusCode` | should_be `expected` }};
+    }
+
+    private static async Task<WebApplication> StartAsync(
+        CancellationToken cancellationToken,
+        Action<IServiceCollection>? configure = null)
+    {
+        var development = new WebApplicationOptions { EnvironmentName = Environments.Development };
+        var builder = WebApplication.CreateSlimBuilder(development);
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Logging.ClearProviders();
+        builder.Services.AddAuthentication(SignedInByHeader.Name)
+            .AddScheme<AuthenticationSchemeOptions, SignedInByHeader>(SignedInByHeader.Name, null);
+        builder.Services.AddAuthorization().AddPersonRequirement();
+        builder.Services.AddSignalR();
+        builder.Services.AddSingleton<IBrowserEvents, SilentBrowserEvents>();
+{{~ if tenanted ~}}
+        builder.Services.AddSingleton<ITenantContext, SampleTenant>();
+{{~ end ~}}
+        configure?.Invoke(builder.Services);
+        var app = builder.Build();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.MapServerEvents();
+{{~ if services ~}}
+        app.MapBrowserEventsTest();
+{{~ end ~}}
+        app.MapHub<EventsHub>(ListenApplicationsToo).RequireAPerson().AllowApplications();
+        await app.StartAsync(cancellationToken);
+        return app;
+    }
+
+    private static async Task<HttpResponseMessage> NegotiateAsync(
+        WebApplication app,
+        string hub,
+        string? claims,
+        CancellationToken cancellationToken)
+    {
+        using var client = Client(app, claims);
+        var negotiate = new Uri(hub + "/negotiate?negotiateVersion=1", UriKind.Relative);
+        return await client.PostAsync(negotiate, null, cancellationToken);
+    }
+
+    /// <summary>What the host answers a WebSocket that names no negotiated connection.</summary>
+    private static async Task<HttpStatusCode> ConnectAsync(
+        WebApplication app,
+        string hub,
+        string? claims,
+        CancellationToken cancellationToken)
+    {
+        using var socket = new ClientWebSocket();
+        socket.Options.CollectHttpResponseDetails = true;
+        if (claims is not null)
+        {
+            socket.Options.SetRequestHeader(SignedInByHeader.Header, claims);
+        }
+
+        var address = new UriBuilder(app.Urls.Single()) { Scheme = Uri.UriSchemeWs, Path = hub };
+        try
+        {
+            await socket.ConnectAsync(address.Uri, cancellationToken);
+        }
+        catch (WebSocketException) when (socket.HttpStatusCode != 0)
+        {
+            // Refused: the status says how.
+        }
+
+        return socket.HttpStatusCode;
+    }
+
+    private static HttpClient Client(
+        WebApplication app,
+        string? claims)
+    {
+        var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        if (claims is not null)
+        {
+            client.DefaultRequestHeaders.Add(SignedInByHeader.Header, claims);
+        }
+
+        return client;
+    }
+}
