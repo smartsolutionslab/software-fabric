@@ -72,7 +72,13 @@ public sealed class FormattingTests
     }
 
     /// <summary>Runs the backend CI's "Check formatting" step, as written in the generated ci.yml.</summary>
-    internal static (int ExitCode, string Output) RunFormatCheck(GeneratedProject project)
+    internal static (int ExitCode, string Output) RunFormatCheck(GeneratedProject project) =>
+        RunFormatCheck(project, new Dictionary<string, string>());
+
+    /// <summary>Runs that step with the environment its <c>env:</c> gives it on an event.</summary>
+    internal static (int ExitCode, string Output) RunFormatCheck(
+        GeneratedProject project,
+        IReadOnlyDictionary<string, string> environment)
     {
         var lines = File.ReadAllLines(Path.Combine(project.ProjectDirectory, ".github", "workflows", "ci.yml"));
         var step = Array.FindIndex(lines, line => line.Trim() == StepName);
@@ -80,6 +86,6 @@ public sealed class FormattingTests
         var run = lines[step + 1].Trim();
         run.ShouldStartWith("run: ");
 
-        return Shell.Run(project.ProjectDirectory, "bash", "-c", run["run: ".Length..]);
+        return Shell.Run(project.ProjectDirectory, environment, "bash", "-c", run["run: ".Length..]);
     }
 }
