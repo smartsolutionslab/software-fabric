@@ -25,6 +25,7 @@ files:
   - { template: templates/build.proj.sbn, target: build.proj }
   - { template: templates/Solution.slnx.sbn, target: Solution.slnx }
   - { template: templates/ci.yml.sbn, target: ".github/workflows/ci.yml" }
+  - { template: templates/affected.sh.sbn, target: ".github/scripts/affected.sh" }
   - { template: templates/format.sh.sbn, target: ".github/scripts/format.sh" }
   - { template: templates/check-test-runner.sh.sbn, target: ".github/scripts/check-test-runner.sh" }
   - { template: templates/dependabot.yml.sbn, target: ".github/dependabot.yml" }
@@ -197,7 +198,7 @@ declares-slots:
   - { slot: tests.architecture.references, description: "<PackageReference> and <ProjectReference> lines for tests/Architecture.Tests, for a rule that looks at more than the module assemblies (the host, say)." }
   - { slot: tests.architecture.host-settings, description: "Lines of MappedHosts.Configure that set what a host a rule builds needs present but never reaches (builder.UseSetting(\"ConnectionStrings:database\", ...);), each indented eight spaces: the database's and the broker's connection strings, the identity provider's authority." }
   - { slot: pr-template.sections, description: "Sections every pull request description has, each starting with a ## heading.", separator: "\n\n" }
-  - { slot: ci.backend-steps, description: "Steps of the backend CI job, indented six spaces." }
+  - { slot: ci.backend-steps, description: "Steps of the backend CI job, indented six spaces, each with if: needs.changes.outputs.backend == 'true': the job runs whatever changed, its steps only where the change reaches the backend." }
   - { slot: ci.frontend-steps, description: "Steps of the frontend CI job, indented six spaces." }
   - { slot: dependabot.updates, description: "Entries of .github/dependabot.yml's updates list, indented two spaces: one per package ecosystem a pack adds (NuGet and GitHub Actions are the base's).", separator: "\n\n" }
   - { slot: dependabot.nuget-ignore, description: "Entries of the NuGet entry's ignore list in .github/dependabot.yml, indented six spaces: one per package version the contributing pack holds back on purpose, each under a comment saying why and naming the smartsolutionslab/software-fabric issue that lifts the hold (whose change removes the entry)." }
@@ -244,6 +245,7 @@ gates:
   - { kind: analyzer, describes: "Guid.NewGuid is banned (RS0030) in every project but the AppHost, tests included; every Guid is a time-ordered Guid.CreateVersion7().", file: templates/IdentifierBannedSymbols.txt.sbn }
   - { kind: analyzer, describes: "One top-level type per file, named after the type (StyleCop SA1402, SA1649); nested types and generated migrations excepted.", file: templates/stylecop.json.sbn }
   - { kind: ci-step, describes: "build.proj builds every project with warnings as errors.", file: templates/ci.yml.sbn }
+  - { kind: ci-step, describes: "The backend job runs whatever changed and fails when the changes job did not say what the change affects, so a job skipped by a broken scope never passes a run.", file: templates/ci.yml.sbn }
   - { kind: ci-step, describes: "Before any dotnet test --project (the test framework's test.sh, the evals workflow), .github/scripts/check-test-runner.sh fails naming global.json when its test.runner is missing or not Microsoft.Testing.Platform, instead of MSB1001: Unknown switch.", file: templates/check-test-runner.sh.sbn }
   - { kind: ci-step, describes: "Every project under src/ and tests/ is formatted as dotnet format would format it (whitespace and code style).", file: templates/format.sh.sbn }
   - { kind: architecture-test, describes: "With a backend.llm provider: no module's Domain or Application references a model client or provider SDK, only Microsoft.Extensions.AI.Abstractions (IChatClient).", file: templates/Llm/ProviderSdksStayOutOfDomainAndApplication.cs.sbn }

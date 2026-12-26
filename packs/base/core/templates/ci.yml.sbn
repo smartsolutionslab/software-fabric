@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Everything, every night and by hand, whatever changed.
+  schedule:
+    - cron: "41 0 * * *"
+  workflow_dispatch:
 
 # One run per workflow and ref. A newer push to a pull request makes the run before it pointless, so it is cancelled;
 # a run on main is never cancelled while it runs (one that is still waiting gives way to the newer push's).
@@ -18,9 +22,81 @@ permissions:
   contents: read
 
 jobs:
-  backend:
+{%{  # What a pull request affects: .github/scripts/affected.sh sorts its changed paths, and the jobs below run only what
+  # it selects. Any other event runs everything, and so does a pull request labelled ci:full. Never trigger on labeled:
+  # with cancel-in-progress, adding any other label would cancel the run.
+  changes:
     runs-on: ubuntu-latest
-    # A hang ends here, not at GitHub's six-hour default. Each limit leaves room above the job's slowest measured run.
+    timeout-minutes: 5
+    # pull-requests: read for the pull request's labels, in this job alone.
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      scope: ${{ steps.affected.outputs.scope }}
+      backend: ${{ steps.affected.outputs.backend }}
+      web: ${{ steps.affected.outputs.web }}
+      e2e: ${{ steps.affected.outputs.e2e }}
+      modules: ${{ steps.affected.outputs.modules }}
+      integration-classes: ${{ steps.affected.outputs.integration-classes }}
+      e2e-specs: ${{ steps.affected.outputs.e2e-specs }}
+      doc-tests: ${{ steps.affected.outputs.doc-tests }}
+    steps:
+      # The merge of the pull request and its two parents: the first is the base branch it was merged into.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      # From the API, not the event: a re-run gets the event as it was when the run first started. A failed call fails
+      # the job, and with it backend.
+      - id: labels
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          REPOSITORY: ${{ github.repository }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Assigned first: inside the condition below, a failed call would not stop the step.
+          labels="$(gh api "repos/$REPOSITORY/pulls/$PULL_REQUEST" --jq '.labels[].name')"
+          if grep -qxF ci:full <<< "$labels"; then
+            echo "full=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "full=false" >> "$GITHUB_OUTPUT"
+          fi
+      # The base branch's affected.sh decides, so a pull request cannot narrow its own run. Whatever keeps it from
+      # deciding makes the run full.
+      - id: affected
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          FULL: ${{ steps.labels.outputs.full }}
+        run: |
+          full() {
+            echo "::notice title=changes::Everything runs: $1"
+            bash .github/scripts/affected.sh --full > "$RUNNER_TEMP/affected"
+          }
+          if [ "$EVENT" != pull_request ]; then
+            full "the run is not a pull request's."
+          elif [ "$FULL" != false ]; then
+            full "the pull request is labelled ci:full."
+          elif ! git rev-parse --verify --quiet "HEAD^2^{commit}" > /dev/null; then
+            full "HEAD is not the merge of the pull request and its base branch."
+          elif ! git show HEAD^1:.github/scripts/affected.sh > "$RUNNER_TEMP/affected.sh"; then
+            full "the base branch has no .github/scripts/affected.sh."
+          elif ! bash "$RUNNER_TEMP/affected.sh" HEAD^1 > "$RUNNER_TEMP/affected"; then
+            full "the base branch's .github/scripts/affected.sh failed."
+          fi
+          cat "$RUNNER_TEMP/affected"
+          cat "$RUNNER_TEMP/affected" >> "$GITHUB_OUTPUT"
+
+}%}  backend:
+    runs-on: ubuntu-latest
+    needs: changes
+{%{    # The check a required check has to be: GitHub counts a skipped job as passed, so this one runs also when changes
+    # failed or was cancelled, and fails then. A newer push still cancels it while it tests; always() would stop that.
+    if: ${{ !cancelled() || needs.changes.result != 'success' }}
+}%}    # A hang ends here, not at GitHub's six-hour default. Each limit leaves room above the job's slowest measured run.
     timeout-minutes: 25
 {{~ if project["backend.test.integration"] == "aspire-fixture" ~}}
     # The integration tests start the AppHost through Aspire's testing host.
@@ -30,19 +106,45 @@ jobs:
       ASPIRE_CONTAINER_RUNTIME: docker
 {{~ end ~}}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+{%{      # No if: here, and every step after this one only where the change reaches the backend.
+      - name: The change's scope is known
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          BACKEND: ${{ needs.changes.outputs.backend }}
+          WEB: ${{ needs.changes.outputs.web }}
+          E2E: ${{ needs.changes.outputs.e2e }}
+        run: |
+          echo "changes: $CHANGES, backend: $BACKEND, web: $WEB, e2e: $E2E"
+          if [ "$CHANGES" != success ]; then
+            echo "::error title=changes::What the change affects could not be computed; see the changes job."
+            exit 1
+          fi
+          for flag in "$BACKEND" "$WEB" "$E2E"; do
+            case "$flag" in
+              true | false) ;;
+              *) echo "::error title=changes::changes gave '$flag' where it gives true or false."; exit 1 ;;
+            esac
+          done
+}%}      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.changes.outputs.backend == 'true'
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: needs.changes.outputs.backend == 'true'
         with:
           global-json-file: global.json
       # The AppHost uses the Aspire CLI bundle (DCP and dashboard); set it up before anything builds the AppHost.
       - run: dnx --yes aspire.cli@17.0.1 -- setup --install-path "$HOME/.aspire"
+        if: needs.changes.outputs.backend == 'true'
       - name: Check formatting
+        if: needs.changes.outputs.backend == 'true'
         run: bash .github/scripts/format.sh --verify-no-changes
       - run: dotnet build build.proj -c Release
+        if: needs.changes.outputs.backend == 'true'
 {{ slots["ci.backend-steps"] }}
 
   frontend:
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -51,6 +153,8 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
     timeout-minutes: 30
     # The end-to-end tests start the AppHost.
     # Aspire's orchestrator also asks podman whether it runs unless the runtime is named; GitHub's runners carry podman,

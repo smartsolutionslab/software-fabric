@@ -107,6 +107,23 @@ public class UpgradeSummaryTests
         UpgradeSummary.Write("shop", "0.13.0", "0.14.0", Outcome, false, false, [], [], []).ShouldNotContain("DefaultPolicy");
     }
 
+    /// <summary>#980: from 0.14.0 CI skips the jobs a change does not reach, which a branch protection counts as passed.</summary>
+    [Theory]
+    [InlineData("0.13.0", ".github/scripts/affected.sh", true)]
+    [InlineData("0.14.0", ".github/scripts/affected.sh", false)]
+    [InlineData("0.13.0", ".github/workflows/ci.yml", false)]
+    public void An_upgrade_that_brings_the_scoped_ci_says_which_check_to_require(string recorded, string path, bool told)
+    {
+        var taken = new UpgradeOutcome([new ChangedFile('A', path)], [], [], ProjectEdited: false);
+        var conflict = new UpgradeOutcome([], [], [new UpgradeConflict(path, ConflictKind.BothChanged)], ProjectEdited: true);
+
+        foreach (var outcome in new[] { taken, conflict })
+        {
+            UpgradeSummary.Write("shop", recorded, "0.14.1", outcome, false, false, [], [], [])
+                .Contains("- that the branch protection requires the check backend", StringComparison.Ordinal).ShouldBe(told);
+        }
+    }
+
     /// <summary>#1045: from 0.14.0 a commit of a module on Marten that mixes events, rows and announcements throws.</summary>
     [Theory]
     [InlineData("0.13.0", true, true)]

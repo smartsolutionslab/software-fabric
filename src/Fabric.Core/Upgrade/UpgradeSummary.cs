@@ -55,6 +55,11 @@ public static class UpgradeSummary
 
     private const string DefaultPolicyKept = "0.14.0";
 
+    /// <summary>What a change affects, which the generated CI asks from <see cref="CiFollowsTheChange"/> on (#980).</summary>
+    private const string AffectedScript = ".github/scripts/affected.sh";
+
+    private const string CiFollowsTheChange = "0.14.0";
+
     /// <summary>
     /// Writes the summary. <paramref name="hasOpenApiDocument"/> and <paramref name="hasBaseApi"/> say whether the
     /// project's choices write <see cref="OpenApiDocument"/> and <see cref="BaseApi"/>, so the summary names each only
@@ -93,6 +98,7 @@ public static class UpgradeSummary
                 $"- that {path} is added: the project's page beside it differs from what fabric {oldVersion} wrote, and the test asserts " +
                 "the generated page; generate it with fabric and add it by hand if the page keeps a Manage section."),
                 .. DefaultPolicyNotes(oldVersion, outcome),
+                .. ScopedCiNotes(oldVersion, outcome),
                 .. LegacyAspireNotes(legacyAspireCode),
                 .. hasIdentities && Releases.IsBefore(oldVersion, IdentifierNames) ? IdentityNotes(outcome) : [],
                 .. hasMartenUnitOfWork && Releases.IsBefore(oldVersion, MixedCommitsRefused) ? (string[])[MixedCommitNote] : []]);
@@ -117,10 +123,7 @@ public static class UpgradeSummary
     /// </summary>
     private static IEnumerable<string> DefaultPolicyNotes(string oldVersion, UpgradeOutcome outcome)
     {
-        var fixes = outcome.Taken.Concat(outcome.Merged).Select(file => file.Path)
-            .Concat(outcome.Conflicts.Select(conflict => conflict.Path))
-            .Contains(PersonEndpoints, StringComparer.Ordinal);
-        if (!fixes || Releases.IsBefore(oldVersion, PersonRequired) || !Releases.IsBefore(oldVersion, DefaultPolicyKept))
+        if (!Writes(outcome, PersonEndpoints) || Releases.IsBefore(oldVersion, PersonRequired) || !Releases.IsBefore(oldVersion, DefaultPolicyKept))
         {
             yield break;
         }
@@ -132,6 +135,27 @@ public static class UpgradeSummary
             "the default now: keep that when you resolve a conflict there, and check what such tokens could reach. A project whose default " +
             "policy is ASP.NET Core's own, a signed-in user, was not affected (fabric #1046).";
     }
+
+    /// <summary>The note on what a project sets itself once its CI skips the jobs a change does not reach (#980), where the upgrade brings that.</summary>
+    private static IEnumerable<string> ScopedCiNotes(string oldVersion, UpgradeOutcome outcome)
+    {
+        if (!Writes(outcome, AffectedScript) || !Releases.IsBefore(oldVersion, CiFollowsTheChange))
+        {
+            yield break;
+        }
+
+        yield return "- that the branch protection requires the check backend: CI now skips frontend and e2e for a pull request that does not reach " +
+            "them, and GitHub counts a skipped check as passed; backend always runs and fails when what the change affects is unknown " +
+            $"({AffectedScript}). A CI job of the project's own that needs one of them runs under if: ${{{{ always() }}}} and reads its result, " +
+            "and a step of its own in backend takes if: needs.changes.outputs.backend == 'true'. Create the label ci:full, which asks for a " +
+            "full run (fabric #980).";
+    }
+
+    /// <summary>Whether the upgrade brings a file: taken, merged or left as a conflict.</summary>
+    private static bool Writes(UpgradeOutcome outcome, string path) =>
+        outcome.Taken.Concat(outcome.Merged).Select(file => file.Path)
+            .Concat(outcome.Conflicts.Select(conflict => conflict.Path))
+            .Contains(path, StringComparer.Ordinal);
 
     /// <summary>
     /// The note on the project's own code that uses the API for .NET projects Aspire 17 drops (#900), then one line per

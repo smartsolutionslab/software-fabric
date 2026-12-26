@@ -49,8 +49,14 @@ public sealed partial class WorkflowTests
     /// <summary>The generator's own check also wants the version in a comment, which line 21 lacks.</summary>
     private static readonly int[] SpellingsUnpinnedOrUncommentedLines = [.. SpellingsUnpinnedLines, 21];
 
-    /// <summary>The workflows that write nothing: their token reads the repository's contents and nothing else.</summary>
+    /// <summary>
+    /// The workflows that write nothing: their token reads the repository's contents and nothing else, but for a job
+    /// named in <see cref="ReadingJobs"/>.
+    /// </summary>
     private static readonly string[] ReadOnlyWorkflows = ["agent-executor.yml", "ci.yml", "commit-messages.yml", "evals.yml", "red-first.yml"];
+
+    /// <summary>The jobs of those workflows that read more: changes also reads the pull request's labels (#980).</summary>
+    private static readonly string[] ReadingJobs = ["ci.yml changes: contents: read, pull-requests: read"];
 
     /// <summary>A workflow whose only permissions are a job's: every other job, and a job added later, gets the default.</summary>
     private const string JobPermissionsOnly = """
@@ -140,7 +146,9 @@ public sealed partial class WorkflowTests
             permissions.Children.Select(entry => $"{entry.Key}: {entry.Value}").ShouldBe(["contents: read"], name);
 
             var jobs = (YamlMappingNode)TopLevel(path, "jobs")!;
-            jobs.Children.Where(job => Value(job.Value, "permissions") is not null).Select(job => job.Key.ToString()).ShouldBeEmpty(name);
+            jobs.Children.Where(job => Value(job.Value, "permissions") is not null)
+                .Select(job => $"{name} {job.Key}: {string.Join(", ", ((YamlMappingNode)Value(job.Value, "permissions")!).Children.Select(entry => $"{entry.Key}: {entry.Value}"))}")
+                .ShouldBe(ReadingJobs.Where(job => job.StartsWith($"{name} ", StringComparison.Ordinal)));
         }
     }
 

@@ -62,7 +62,7 @@ public sealed class AffectedScopeTests(ScopedProjects projects) : IClassFixture<
         { Monolith, "fabric.yaml", Full },
         { Monolith, ".editorconfig", Full },
         { Monolith, ".github/workflows/ci.yml", Full },
-        { Monolith, ".github/scripts/affected.sh", Full },
+        { Monolith, ".github/scripts/format.sh", Full },
         { Monolith, "docs/owners.yml", Full },
         { Monolith, "tools/unknown.sh", Full },
         { Monolith, "notes.txt", Full },
@@ -147,7 +147,11 @@ public sealed class AffectedScopeTests(ScopedProjects projects) : IClassFixture<
     [InlineData("web/Dockerfile", "tests/Architecture.Tests/Rules/Own.cs", "Path.Combine(root, \"web\", \"Dockerfile\")", "partial backend web e2e")]
     [InlineData("web/.dockerignore", "tests/Integration.Tests/OwnTests.cs", "\"web/.dockerignore\"", "partial backend web e2e")]
     [InlineData("web/app/openapi.json", "web/app/e2e/contract.spec.ts", "'openapi.json'", "partial backend web e2e")]
-    public void A_file_outside_the_code_runs_the_tests_that_read_it(string path, string reader, string source, string expected)
+    [InlineData("src/Modules/Billing/Billing.Domain/rates.json", "web/app/src/rates.test.tsx", "'../../../src/Modules/Billing/Billing.Domain/rates.json'", "partial backend web e2e Billing")]
+    [InlineData("tests/Integration.Tests/RatesTests.cs", "web/app/e2e/rates.spec.ts", "'../../../tests/Integration.Tests/RatesTests.cs'", "partial backend e2e")]
+    [InlineData("web/app/src/modules/billing/rates.json", "tests/Modules/Billing.Tests/RatesTests.cs", "\"rates.json\"", "partial backend web e2e Billing")]
+    [InlineData("web/app/e2e/rates.spec.ts", "tests/Architecture.Tests/Rules/Own.cs", "Directory.EnumerateFiles(e2e, \"*.spec.ts\")", "partial backend web e2e")]
+    public void A_file_another_job_s_tests_read_runs_them_too(string path, string reader, string source, string expected)
     {
         using var project = projects.Of(Monolith).PullRequest(
             project => project.Change(path),
@@ -159,14 +163,16 @@ public sealed class AffectedScopeTests(ScopedProjects projects) : IClassFixture<
         List(run, "doc-tests").ShouldContain(reader, run.ToString());
     }
 
-    [Fact]
-    public void A_settings_file_of_the_web_app_runs_the_generated_rule_that_reads_every_one()
+    [Theory]
+    [InlineData("web/app/public/appsettings.json", "partial backend web e2e")]
+    [InlineData("web/app/src/modules/billing/appsettings.json", "partial backend web e2e Billing")]
+    public void A_settings_file_of_the_web_app_runs_the_generated_rule_that_reads_every_one(string path, string expected)
     {
-        using var project = projects.Of(Monolith).PullRequest(project => project.Change("web/app/public/appsettings.json"));
+        using var project = projects.Of(Monolith).PullRequest(project => project.Change(path));
 
         var run = project.Affected("HEAD^1");
 
-        Selected(run).ShouldBe("partial backend web e2e", run.ToString());
+        Selected(run).ShouldBe(expected, run.ToString());
         List(run, "doc-tests").ShouldContain("tests/Architecture.Tests/Rules/NoSecretInSettings.cs", run.ToString());
     }
 

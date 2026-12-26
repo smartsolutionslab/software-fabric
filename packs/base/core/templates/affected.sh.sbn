@@ -1,0 +1,437 @@
+{%{#!/usr/bin/env bash
+# What a change affects, so CI builds and tests only that: the changes job of .github/workflows/ci.yml runs it, and the
+# jobs after it read what it prints.
+#
+# Given a base, it diffs <base> and HEAD and sorts every changed path into the table below. In CI the base is HEAD^1,
+# the base branch as GitHub merged the pull request into it, so the diff is the pull request's own change. Given --full,
+# it selects everything. It reads the repository it is run in, not the one it is stored in.
+#
+# It prints eight key=value lines on stdout, which the changes job appends to $GITHUB_OUTPUT:
+#   scope=none|partial|full
+#   backend=true|false          the .NET build and tests (job backend)
+#   web=true|false              the web workspace's build, lint and tests (job frontend)
+#   e2e=true|false              the end-to-end tests (job e2e)
+#   modules=[...]               modules, as named under src/Modules
+#   integration-classes=[...]   the Integration.Tests classes the change touches, by name
+#   e2e-specs=[...]             the end-to-end specs the change touches, by path; every one for a web change all see
+#   doc-tests=[...]             the test sources that read a changed file, by path; for rows 1 to 6 see below
+# A list is compact JSON on one line, sorted and without duplicates, and names only files at HEAD. A full run sets every
+# flag, lists every module at HEAD and leaves the other lists empty, so read scope first. On stderr it names every
+# changed path and what it selects.
+#
+# The first row that matches a path decides; M is a directory of src/Modules at HEAD, never a name listed here:
+#    0  a path with a control character         full
+#    1  src/Modules/M/...                       backend, e2e, modules += M
+#    2  src/Services/M/...                      backend, e2e, modules += M
+#    3  tests/Modules/M.Tests/...               backend, modules += M
+#    4  tests/Integration.Tests/<Name>Tests.cs  backend, integration-classes += <Name>Tests
+#    5  web/app/src/modules/<m>/...             web, e2e, modules += M, where <m> is M ignoring case and '-'
+#    6  web/app/e2e/<name>.spec.ts              e2e, e2e-specs += that spec, and web, whose lint and format checks it
+#    7  web/app/openapi.json                    web, and its readers
+#    8  any other path under web/               web, e2e, e2e-specs += every spec, and its readers
+#    9  *.md at the root or under docs/         its readers; nothing when it has none
+#   10  anything else                           full
+# No change at all is a full run too: a pull request without one is not what this table was written for.
+#
+# Rows 1 to 6 also select a file's readers in the other half of the repository: a web test that reads a module's file
+# sets web or e2e, a test under tests/ that reads a file of the web app sets backend.
+#
+# A file's readers are the test sources at HEAD that name it between quotes, alone or after a path
+# ("name", 'docs/name'), or that match it with a quoted pattern ("*.md"): one under tests/ sets backend, one under
+# web/app/e2e/ sets e2e, any other web test sets web, and doc-tests lists them. A mention outside quotes is no read. A
+# document that anything but a test, a script under .github/ or .claude/ names between quotes (an embedded resource, a
+# page's import) is part of what is built: full.
+#
+# A path no row knows makes the run full, so a new kind of path is safe until it has a row here. CI runs the base
+# branch's copy of this script: a change to it takes effect once it is merged.
+#
+# Usage: bash .github/scripts/affected.sh <base-ref>
+#        bash .github/scripts/affected.sh --full
+# Exits 0 with the eight lines, 1 when git or jq fails (no repository, a base that is no commit), and 2 for any other
+# arguments; it prints nothing on stdout unless it succeeds. Needs jq. Runs on bash 3.2 (macOS) as on GNU bash.
+set -euo pipefail
+
+# Bytes, not characters, whatever the caller's locale: [[:cntrl:]] is then exactly ASCII's control characters, and
+# printf %q escapes every byte that is not printable ASCII.
+export LC_ALL=C
+
+usage() {
+  {
+    echo "Usage: bash .github/scripts/affected.sh <base-ref>"
+    echo "       bash .github/scripts/affected.sh --full"
+  } >&2
+  exit 2
+}
+
+fail() {
+  echo "affected.sh: $*" >&2
+  exit 1
+}
+
+# A value as stderr shows it, never with a raw control character: in a job's log, a line that starts with '::' is a
+# command to the runner.
+q() {
+  printf '%q' "$1"
+}
+
+# One line per changed path: what it selects. Every value in $2 is already written with q.
+note() {
+  echo "affected.sh: $(q "$1"): $2" >&2
+}
+
+[ "$#" -eq 1 ] || usage
+case "$1" in
+  --full) base="" ;;
+  "" | -*) usage ;;
+  *) base="$1" ;;
+esac
+
+# Assigned first: a failing command substitution inside cd would not stop the script.
+top="$(git rev-parse --show-toplevel)" || fail "$(q "$PWD") is not inside a git work tree."
+cd "$top"
+
+work="$(mktemp -d "${TMPDIR:-/tmp}/affected.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+
+# The modules at HEAD, and their names in lower case without '-', as the web app's module folders spell them.
+modules=()
+folded=()
+git ls-tree -z -d --name-only HEAD src/Modules/ > "$work/modules" || fail "git could not list src/Modules at HEAD."
+while IFS= read -r -d '' directory; do
+  name="${directory##*/}"
+  lower="$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')"
+  modules+=("$name")
+  folded+=("${lower//-/}")
+done < "$work/modules"
+
+full=false
+full_because=""
+backend=false
+web=false
+e2e=false
+every_spec=false
+selected=()
+classes=()
+specs=()
+doc_tests=()
+
+is_module() {
+  local module
+  for module in "${modules[@]+"${modules[@]}"}"; do
+    if [ "$module" = "$1" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+# Sets page_module to the module whose name is $1 ignoring case and '-'.
+page_module=""
+find_page_module() {
+  local lower wanted index=0
+  lower="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
+  wanted="${lower//-/}"
+  while [ "$index" -lt "${#folded[@]}" ]; do
+    if [ "${folded[$index]}" = "$wanted" ]; then
+      page_module="${modules[$index]}"
+      return 0
+    fi
+    index=$((index + 1))
+  done
+  return 1
+}
+
+at_head() {
+  git cat-file -e "HEAD:$1" 2> /dev/null
+}
+
+select_full() {
+  full=true
+  if [ -z "$full_because" ]; then
+    full_because="$1"
+  fi
+  note "$1" "full ($2)"
+}
+
+# The test sources, as pathspecs of the tree at HEAD ('*' also matches '/').
+test_sources=(tests/ 'web/*.test.*' 'web/*.spec.*' web/app/e2e/)
+
+# What opens and closes a name in a source: a quote, or before it the last separator of a path between quotes, and
+# after it the query or fragment of a module's import ('terms.md?raw').
+opens='["'\''`/\\]'
+closes='["'\''`?#]'
+
+# git grep over the tree at HEAD, NUL after each file name, into the file $1; 1 is git grep finding nothing.
+search() {
+  local into="$1" status=0
+  shift
+  git grep -I -z --no-color --full-name "$@" > "$into" || status=$?
+  [ "$status" -le 1 ] || fail "git grep could not search the sources at HEAD."
+}
+
+# The quoted patterns in the test sources ("*.md", './**/*Page.vue'), each beside the source that holds it: a test that
+# reads every file of a kind names none of them.
+patterns_read=false
+pattern_sources=()
+patterns=()
+read_patterns() {
+  local source pattern part='[^"'\''`/\\[:space:]]*'
+  [ "$patterns_read" = false ] || return 0
+  patterns_read=true
+  search "$work/patterns" -o -E -e "$opens$part\\*$part\\.$part$closes" HEAD -- "${test_sources[@]}"
+  while IFS= read -r -d '' source && IFS= read -r pattern; do
+    pattern="${pattern#?}"
+    pattern_sources+=("${source#HEAD:}")
+    patterns+=("${pattern%?}")
+  done < "$work/patterns"
+}
+
+# Adds the test source $1, and what runs it, to the selection.
+reader() {
+  case "$1" in
+    tests/*)
+      backend=true
+      readers="$readers${readers:+, }backend for $(q "$1")"
+      ;;
+    web/app/e2e/*)
+      e2e=true
+      case "$1" in
+        *.spec.ts | *.screenshot.ts) specs+=("$1") ;;
+        *) every_spec=true ;;
+      esac
+      readers="$readers${readers:+, }e2e for $(q "$1")"
+      ;;
+    *)
+      web=true
+      readers="$readers${readers:+, }web for $(q "$1")"
+      ;;
+  esac
+  doc_tests+=("$1")
+}
+
+# The readers of the file $1, added to the row's own selection: all of them, or with $2 only those under tests/ or web/,
+# where the row itself runs the others. Sets readers to what they select, for the path's line on stderr, or to nothing
+# when no test reads the file.
+readers=""
+select_readers() {
+  local name="${1##*/}" under="${2:-}" escaped source index=0
+  readers=""
+  # A full run runs every test already.
+  [ "$full" = false ] || return 0
+  escaped="$(printf '%s' "$name" | sed 's/[][\.^$*+?(){}|]/\\&/g')"
+  search "$work/readers" -l -E -e "$opens$escaped$closes" HEAD -- "${test_sources[@]}"
+  while IFS= read -r -d '' source; do
+    source="${source#HEAD:}"
+    [[ "$source" != "$under"* ]] || reader "$source"
+  done < "$work/readers"
+  read_patterns
+  while [ "$index" -lt "${#patterns[@]}" ]; do
+    source="${pattern_sources[$index]}"
+    # Unquoted on purpose: the pattern a test holds is matched as one.
+    # shellcheck disable=SC2254
+    case "$name" in
+      ${patterns[$index]}) [[ "$source" != "$under"* ]] || reader "$source" ;;
+    esac
+    index=$((index + 1))
+  done
+}
+
+# Row 8: the web app's own code, its build and its end-to-end helpers reach every page; a test may read the file too.
+web_path() {
+  web=true
+  e2e=true
+  every_spec=true
+  select_readers "$1"
+  note "$1" "web, e2e, every end-to-end spec${readers:+, and }$readers"
+}
+
+# Row 9: a document runs what reads it, and everything when the code itself does.
+document() {
+  local name="${1##*/}" escaped
+  if [ "$full" = false ]; then
+    escaped="$(printf '%s' "$name" | sed 's/[][\.^$*+?(){}|]/\\&/g')"
+    search "$work/builds" -l -E -e "$opens$escaped$closes" HEAD -- . \
+      ':(exclude)*.md' ':(exclude).github' ':(exclude).claude' \
+      ':(exclude)tests' ':(exclude)web/*.test.*' ':(exclude)web/*.spec.*' ':(exclude)web/app/e2e'
+    if [ -s "$work/builds" ]; then
+      select_full "$1" "the code names it"
+      return
+    fi
+  fi
+  select_readers "$1"
+  note "$1" "${readers:-nothing (no test reads it)}"
+}
+
+classify() {
+  local path="$1" rest first module
+  case "$path" in
+    # Row 0, before any other: such a name could break the log's lines, and no row is written for it.
+    *[[:cntrl:]]*)
+      select_full "$path" "a control character in its name"
+      ;;
+    src/Modules/*/* | src/Services/*/*)
+      rest="${path#src/*/}"
+      module="${rest%%/*}"
+      if ! is_module "$module"; then
+        select_full "$path" "no module $(q "$module") at HEAD"
+        return
+      fi
+      backend=true
+      e2e=true
+      selected+=("$module")
+      select_readers "$path" web/
+      note "$path" "backend, e2e, module $(q "$module")${readers:+, and }$readers"
+      ;;
+    tests/Modules/*/*)
+      rest="${path#tests/Modules/}"
+      first="${rest%%/*}"
+      module="${first%.Tests}"
+      if [ "$module" = "$first" ] || ! is_module "$module"; then
+        select_full "$path" "no module's unit tests at HEAD"
+        return
+      fi
+      backend=true
+      selected+=("$module")
+      select_readers "$path" web/
+      note "$path" "backend, module $(q "$module") (its tests)${readers:+, and }$readers"
+      ;;
+    tests/Integration.Tests/*Tests.cs)
+      rest="${path#tests/Integration.Tests/}"
+      case "$rest" in
+        */*)
+          select_full "$path" "shared by the integration tests"
+          return
+          ;;
+      esac
+      backend=true
+      select_readers "$path" web/
+      if at_head "$path"; then
+        classes+=("${rest%.cs}")
+        note "$path" "backend, integration class $(q "${rest%.cs}")${readers:+, and }$readers"
+      else
+        note "$path" "backend (gone at HEAD, so no class is listed)${readers:+, and }$readers"
+      fi
+      ;;
+    web/app/src/modules/*/*)
+      rest="${path#web/app/src/modules/}"
+      if ! find_page_module "${rest%%/*}"; then
+        web_path "$path"
+        return
+      fi
+      web=true
+      e2e=true
+      selected+=("$page_module")
+      select_readers "$path" tests/
+      note "$path" "web, e2e, module $(q "$page_module") (its pages)${readers:+, and }$readers"
+      ;;
+    web/app/e2e/*.spec.ts)
+      rest="${path#web/app/e2e/}"
+      case "$rest" in
+        */*)
+          web_path "$path"
+          return
+          ;;
+      esac
+      web=true
+      e2e=true
+      select_readers "$path" tests/
+      if at_head "$path"; then
+        specs+=("$path")
+        note "$path" "web, e2e, this spec${readers:+, and }$readers"
+      else
+        note "$path" "web, e2e (gone at HEAD, so no spec is listed)${readers:+, and }$readers"
+      fi
+      ;;
+    web/app/openapi.json)
+      web=true
+      select_readers "$path"
+      note "$path" "web${readers:+, and }$readers"
+      ;;
+    web/*)
+      web_path "$path"
+      ;;
+    docs/*.md)
+      document "$path"
+      ;;
+    */*)
+      select_full "$path" "shared, or no row of the scope table knows it"
+      ;;
+    *.md)
+      document "$path"
+      ;;
+    *)
+      select_full "$path" "shared, or no row of the scope table knows it"
+      ;;
+  esac
+}
+
+changed=0
+if [ -z "$base" ]; then
+  full=true
+  full_because="--full"
+else
+  git rev-parse --verify --quiet "$base^{commit}" > /dev/null \
+    || fail "$(q "$base") is not a commit here. In CI the base is HEAD^1, which actions/checkout fetches with" \
+      "fetch-depth: 2 only."
+  # --no-renames lists a rename as its old path and its new one, so both count.
+  git -c core.quotePath=false diff --no-color --name-only --no-renames -z "$base" HEAD > "$work/changed" \
+    || fail "git could not diff $(q "$base") and HEAD."
+  while IFS= read -r -d '' path; do
+    changed=$((changed + 1))
+    classify "$path"
+  done < "$work/changed"
+  if [ "$changed" -eq 0 ]; then
+    full=true
+    full_because="no changed path"
+  fi
+fi
+
+if [ "$full" = false ] && [ "$every_spec" = true ]; then
+  git ls-tree -r -z --name-only HEAD web/app/e2e/ > "$work/specs" || fail "git could not list web/app/e2e at HEAD."
+  while IFS= read -r -d '' spec; do
+    case "$spec" in
+      *.spec.ts | *.screenshot.ts) specs+=("$spec") ;;
+    esac
+  done < "$work/specs"
+fi
+
+if [ "$full" = true ]; then
+  scope=full
+  backend=true
+  web=true
+  e2e=true
+  selected=("${modules[@]+"${modules[@]}"}")
+  classes=()
+  specs=()
+  doc_tests=()
+  echo "affected.sh: scope=full: $(q "$full_because") runs every job." >&2
+elif [ "$backend" = true ] || [ "$web" = true ] || [ "$e2e" = true ]; then
+  scope=partial
+  echo "affected.sh: scope=partial: $changed changed path(s)." >&2
+else
+  scope=none
+  echo "affected.sh: scope=none: none of $changed changed path(s) needs a job." >&2
+fi
+
+# A list as compact JSON, sorted by code point (the C locale's order) and without duplicates. After --, jq takes every
+# argument as a value, so a name that starts with '-' is not read as one of its options.
+json() {
+  jq -cn '$ARGS.positional | unique' --args -- "$@"
+}
+
+# All computed before anything is printed, so a failure leaves stdout empty.
+modules_json="$(json "${selected[@]+"${selected[@]}"}")" || fail "jq could not write the modules."
+classes_json="$(json "${classes[@]+"${classes[@]}"}")" || fail "jq could not write the integration classes."
+specs_json="$(json "${specs[@]+"${specs[@]}"}")" || fail "jq could not write the end-to-end specs."
+doc_tests_json="$(json "${doc_tests[@]+"${doc_tests[@]}"}")" || fail "jq could not write doc-tests."
+
+printf '%s\n' \
+  "scope=$scope" \
+  "backend=$backend" \
+  "web=$web" \
+  "e2e=$e2e" \
+  "modules=$modules_json" \
+  "integration-classes=$classes_json" \
+  "e2e-specs=$specs_json" \
+  "doc-tests=$doc_tests_json"
+}%}

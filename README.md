@@ -94,6 +94,18 @@ add a bare `.RequireAuthorization()` to `/tenants` in `src/Host/Program.cs`. A
 project whose default policy is ASP.NET Core's own, a signed-in user, is not
 affected.
 
+**Upgrading from before 0.14.0, where a branch protection requires CI's checks:**
+require `backend`. The generated CI now runs only what a pull request affects
+(#980), so `frontend` and `e2e` are skipped when a change does not reach them,
+and GitHub counts a skipped check as passed. `backend` always runs and fails
+when what the change affects could not be computed; required beside it,
+`frontend` and `e2e` still block when they run and fail. A job of the project's
+own that `needs` one of them is skipped with it unless it runs under
+`if: ${{ always() }}` and reads their results, and a step of its own in
+`backend` takes `if: needs.changes.outputs.backend == 'true'`. The first pull
+request, whose base has no `.github/scripts/affected.sh`, still runs
+everything; so does one labelled `ci:full`, a label to create once.
+
 `fabric change --set frontend.color-scheme=orange` changes a choice the
 catalog marks `changeable` (ADR-0016 C1 to C3) in a project this fabric and
 catalog wrote, in the same kind of merge: the project written from its

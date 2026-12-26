@@ -77,7 +77,7 @@ public sealed class FormattingTests
         var lines = File.ReadAllLines(Path.Combine(project.ProjectDirectory, ".github", "workflows", "ci.yml"));
         var step = Array.FindIndex(lines, line => line.Trim() == StepName);
         step.ShouldBeGreaterThanOrEqualTo(0, "the generated ci.yml has no \"Check formatting\" step");
-        var run = lines[step + 1].Trim();
+        var run = lines.Skip(step + 1).Select(line => line.Trim()).First(line => !line.StartsWith("if: ", StringComparison.Ordinal));
         run.ShouldStartWith("run: ");
 
         return Shell.Run(project.ProjectDirectory, "bash", "-c", run["run: ".Length..]);
