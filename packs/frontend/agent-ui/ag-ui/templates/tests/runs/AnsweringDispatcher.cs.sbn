@@ -5,9 +5,14 @@ using Microsoft.Extensions.AI;
 
 namespace {{ namespace }}.AgentRuns.Tests;
 
-/// <summary>Answers every run with one word, and keeps the runs it was sent: a refused run is not among them.</summary>
+/// <summary>
+/// Answers every run with its reasoning and one word, as a reasoning model does, and keeps the runs it was sent: a
+/// refused run is not among them.
+/// </summary>
 public sealed class AnsweringDispatcher : IDispatcher
 {
+    public const string Reasoning = "The user wants a number.";
+
     private readonly List<object> runs = [];
 
     public IReadOnlyList<object> Runs => runs;
@@ -28,7 +33,12 @@ public sealed class AnsweringDispatcher : IDispatcher
 
     private static Result<IAsyncEnumerable<ChatResponseUpdate>{{ api_error }}> Answer()
     {
-        ChatResponseUpdate[] updates = [new ChatResponseUpdate(ChatRole.Assistant, "Counted.")];
+        var reasoning = new TextReasoningContent(Reasoning);
+        ChatResponseUpdate[] updates =
+        [
+            new ChatResponseUpdate(ChatRole.Assistant, [reasoning]),
+            new ChatResponseUpdate(ChatRole.Assistant, "Counted."),
+        ];
         var stream = updates.ToAsyncEnumerable();
 {{~ if style == "union" ~}}
         return new Result<IAsyncEnumerable<ChatResponseUpdate>>(stream);

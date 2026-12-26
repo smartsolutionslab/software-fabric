@@ -4,7 +4,8 @@ namespace {{ namespace }}.Edge.Agents;
 
 /// <summary>
 /// Which service owns each agent, from the names every service lists, and the edge's route to each: POST
-/// /agents/{name} goes to the owning service's POST /&lt;module&gt;/agents/{name}, unchanged otherwise.
+/// /agents/{name} goes to the owning service's POST /&lt;module&gt;/agents/{name}, unchanged but for an expectation: the edge
+/// sends the body once the service asks for it, or after a second, so the service can refuse a run by its head alone.
 /// </summary>
 public sealed class AgentRouteTable
 {
@@ -52,6 +53,10 @@ public sealed class AgentRouteTable
             RouteId = "agents-" + agent,
             ClusterId = module,
             Match = new RouteMatch { Path = "/agents/" + agent, Methods = ["POST"] },
-            Transforms = [new Dictionary<string, string>(StringComparer.Ordinal) { ["PathPrefix"] = "/" + module }],
+            Transforms =
+            [
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["PathPrefix"] = "/" + module },
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["RequestHeader"] = "Expect", ["Set"] = "100-continue" },
+            ],
         };
 }
