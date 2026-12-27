@@ -21,7 +21,9 @@ internal sealed class PlantedProject : IDisposable
     private static readonly Lazy<IReadOnlyList<MetadataReference>> References = new(() =>
         [.. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
             .Split(Path.PathSeparator)
-            .Where(path => !Path.GetFileName(path).StartsWith("{{ namespace }}.Modules.", StringComparison.Ordinal))
+            .Where(path => !Path.GetFileName(path).StartsWith(
+                "{{ namespace }}.Modules.",
+                StringComparison.Ordinal))
             .Select(path => MetadataReference.CreateFromFile(path))]);
 
     private readonly string root = Directory.CreateTempSubdirectory("fabric-probe-").FullName;
@@ -97,7 +99,7 @@ internal sealed class PlantedProject : IDisposable
                 nullableContextOptions: NullableContextOptions.Enable);
             var compilation = CSharpCompilation.Create(
                 $"{{ namespace }}.Modules.{Path.GetFileName(project.Key)}",
-                project.Select(file => CSharpSyntaxTree.ParseText(file.Content, Sources.ParseOptions, file.Path)),
+                project.Select(file => Model.Sources.Single(tree => tree.FilePath == file.Path)),
                 references,
                 options);
             using var image = new MemoryStream();
