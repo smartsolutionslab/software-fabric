@@ -792,7 +792,8 @@ What "As built" above says is what 0.13.0 ships. In 0.14.0 it is gone:
   Its tests write the old API's files themselves. The upgrade test
   (`TransitionUpgradeTests`) does too, from
   `tests/fixtures/transition-upgrade/old`; `ChangedToUnionAndNullableTests` went
-  with the change it tested.
+  with the change it tested. `UnionWithNullableTests` builds a project with
+  both options, REST, gRPC, agents and an MCP server.
 
 ## Consequences
 
