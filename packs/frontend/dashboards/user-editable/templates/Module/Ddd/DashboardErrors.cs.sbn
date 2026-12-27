@@ -1,8 +1,18 @@
+{{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
 namespace {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
 
 /// <summary>Every rule of a dashboard it can break, each with its own code.</summary>
 public static class DashboardErrors
 {
+{{~ if strict ~}}
+    public static DomainError InvalidName() => new InvalidDashboardName();
+
+    public static DomainError TooManyWidgets() => new TooManyWidgets();
+
+    public static DomainError MisplacedWidget(
+        WidgetKey? key,
+        WidgetMisplacement reason) => new MisplacedWidget(key, reason);
+{{~ else ~}}
     public static DomainError InvalidName(int maximum) => new InvalidDashboardName(maximum);
 
     public static DomainError TooManyWidgets(int maximum) => new TooManyWidgets(maximum);
@@ -10,4 +20,5 @@ public static class DashboardErrors
     public static DomainError MisplacedWidget(
         string? key,
         string reason) => new MisplacedWidget(key, reason);
+{{~ end ~}}
 }

@@ -1,3 +1,15 @@
+{{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
+{{~ if strict ~}}
+using System.Net;
+using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
+
+namespace {{ namespace }}.Modules.Dashboards.Application;
+
+public sealed record DashboardAlreadyExists(DashboardIdentifier Id) : ApiError(
+    "dashboards.already-exists",
+    $"The dashboard {Id} is someone else's.",
+    HttpStatusCode.Conflict);
+{{~ else ~}}
 using System.Net;
 
 namespace {{ namespace }}.Modules.Dashboards.Application;
@@ -6,3 +18,4 @@ public sealed record DashboardAlreadyExists(Guid Id) : ApiError(
     "dashboards.already-exists",
     $"The dashboard {Id} is someone else's.",
     HttpStatusCode.Conflict);
+{{~ end ~}}

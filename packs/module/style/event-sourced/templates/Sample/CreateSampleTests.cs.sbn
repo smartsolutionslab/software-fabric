@@ -1,7 +1,12 @@
+{{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
+{{~ physical = module.values["module.cqrs"] == "physical" ~}}
 {{~ union = project["backend.result-style"] == "union" ~}}
-{{~ created = union ? (`created.Value` | should_be_of_type `Guid`) : `created.Value` ~}}
+{{~ created = union ? (`created.Value` | should_be_of_type (strict ? "SampleIdentifier" : "Guid")) : `created.Value` ~}}
 {{~ handler = module.values["module.cqrs"] == "physical" ? "new CreateSampleHandler(samples, samples)" : "new CreateSampleHandler(samples, samples, samples)" ~}}
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.Commands.CreateSample;
+{{~ if strict && union ~}}
+using {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples;
+{{~ end ~}}
 
 namespace {{ namespace }}.Modules.{{ module.namespace }}.Tests.Samples;
 
@@ -16,10 +21,10 @@ public class CreateSampleTests
             SampleMother.CreateSample("Ada"),
             {{ test_cancellation_token }});
 
-        {{ ("samples.Streams[" + created + "]") | should_have_single_item }};
+        {{ ("samples.Streams[" + created + (strict ? ".Value" : "") + "]") | should_have_single_item }};
         var summary = {{ `samples.Summaries` | should_have_single_item }};
-        {{ `summary.Id` | should_be created }};
-        {{ `summary.Name` | should_be `"Ada"` }};
-        {{ (created + ".Version") | should_be `7` }};
+        {{ `summary.Id` | should_be (strict && physical ? (created + ".Value") : created) }};
+        {{ (strict ? `summary.Name.Value` : `summary.Name`) | should_be `"Ada"` }};
+        {{ (created + (strict ? ".Value" : "") + ".Version") | should_be `7` }};
     }
 }

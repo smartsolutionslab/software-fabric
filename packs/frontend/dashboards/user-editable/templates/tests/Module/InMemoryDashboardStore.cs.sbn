@@ -169,7 +169,10 @@ internal sealed class InMemoryDashboardStore : IDashboardStore, IDashboardsUnitO
 }
 {{ else ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
-{{~ value = module.values["module.ddd-depth"] == "strict" ? ".Value" : "" ~}}
+{{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
+{{~ # Under strict a row holds the value objects themselves; elsewhere, their values. ~}}
+{{~ value = strict ? "" : ".Value" ~}}
+{{~ held = strict ? ".Value" : "" ~}}
 using {{ namespace }}.BuildingBlocks.EventSourcing;
 using {{ namespace }}.Contracts;
 using {{ namespace }}.Modules.Dashboards.Application;
@@ -257,10 +260,10 @@ internal sealed class InMemoryDashboardStore : IDashboardStore, IDashboardsUnitO
     {
         recorded[dashboard.Id.Value] = dashboard.IsRemoved() ? null : new DashboardRow
         {
-            Id = dashboard.Id.Value,
-            Owner = dashboard.Owner.Value,
-            Name = dashboard.Name.Value,
-            Widgets = [.. dashboard.Widgets.Select(widget => new DashboardRowWidget { Key = widget.Key{{ value }}, Source = widget.Source{{ value }}, Visual = widget.Visual{{ value }}, X = widget.X{{ value }}, Y = widget.Y{{ value }}, Width = widget.Width{{ value }}, Height = widget.Height{{ value }} })],
+            Id = dashboard.Id{{ value }},
+            Owner = dashboard.Owner{{ value }},
+            Name = dashboard.Name{{ value }},
+            Widgets = [.. dashboard.Widgets.Select(widget => new DashboardRowWidget { Key = widget.Key, Source = widget.Source, Visual = widget.Visual, X = widget.X, Y = widget.Y, Width = widget.Width, Height = widget.Height })],
         };
         return Task.CompletedTask;
     }
@@ -272,7 +275,7 @@ internal sealed class InMemoryDashboardStore : IDashboardStore, IDashboardsUnitO
     {
         foreach (var (id, row) in recorded)
         {
-            stored.RemoveAll(existing => existing.Id == id);
+            stored.RemoveAll(existing => existing.Id{{ held }} == id);
             if (row is not null)
             {
                 stored.Add(row);
@@ -285,8 +288,8 @@ internal sealed class InMemoryDashboardStore : IDashboardStore, IDashboardsUnitO
     }
 
     private IEnumerable<DashboardRow> Owned(DashboardOwner owner) =>
-        stored.Where(row => row.Owner == owner.Value).OrderBy(
-            row => row.Name,
-            StringComparer.Ordinal).ThenBy(row => row.Id);
+        stored.Where(row => row.Owner == owner{{ value }}).OrderBy(
+            row => row.Name{{ held }},
+            StringComparer.Ordinal).ThenBy(row => row.Id{{ held }});
 }
 {{ end ~}}

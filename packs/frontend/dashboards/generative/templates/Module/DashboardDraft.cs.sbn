@@ -1,3 +1,4 @@
+{{~ strict = object.has_key(module.values, "module.ddd-depth") && module.values["module.ddd-depth"] == "strict" ~}}
 {{~ union = project["backend.result-style"] == "union" ~}}
 {{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
@@ -22,7 +23,14 @@ end ~}}
 using System.Text.Json;
 using {{ namespace }}.BuildingBlocks.Messaging;
 using {{ namespace }}.Modules.Dashboards.Application.Commands.SaveDashboard;
+{{~ if strict ~}}
+using {{ namespace }}.Modules.Dashboards.Application.DTOs;
+{{~ end ~}}
 using {{ namespace }}.Modules.Dashboards.Application.Queries.ProposeWidget;
+{{~ if strict ~}}
+using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
+using Microsoft.Extensions.AI;
+{{~ end ~}}
 
 namespace {{ namespace }}.Modules.Dashboards.Application.Queries.TalkToTheDashboards;
 
@@ -45,7 +53,14 @@ public static class DashboardDraft
 {{~ if union ~}}
         if (state is not { } given || given.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return Empty;
 
+{{~ if strict ~}}
+        if (given.ValueKind != JsonValueKind.Object)
+        {
+            return DashboardAgentFailures.InvalidDraft(DraftRefusal.NotAnObject);
+        }
+{{~ else ~}}
         if (given.ValueKind != JsonValueKind.Object) return DashboardAgentFailures.InvalidDraft("is not an object.");
+{{~ end ~}}
 {{~ else ~}}
         if (state is not { } given || given.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
         {
@@ -54,7 +69,7 @@ public static class DashboardDraft
 
         if (given.ValueKind != JsonValueKind.Object)
         {
-            return {{ fail "IReadOnlyList<DraftWidget>" "DashboardAgentFailures.InvalidDraft(\"is not an object.\")" }};
+            return {{ fail "IReadOnlyList<DraftWidget>" (strict ? "DashboardAgentFailures.InvalidDraft(DraftRefusal.NotAnObject)" : "DashboardAgentFailures.InvalidDraft(\"is not an object.\")") }};
         }
 {{~ end ~}}
 
@@ -67,7 +82,7 @@ public static class DashboardDraft
 
         if (widgets.ValueKind != JsonValueKind.Array || widgets.GetArrayLength() > SaveDashboardHandler.MaximumWidgets)
         {
-            return {{ fail "IReadOnlyList<DraftWidget>" "DashboardAgentFailures.InvalidDraft($\"has widgets that are not a list of at most {SaveDashboardHandler.MaximumWidgets}.\")" }};
+            return {{ fail "IReadOnlyList<DraftWidget>" (strict ? "DashboardAgentFailures.InvalidDraft(DraftRefusal.NotAListOfWidgets)" : "DashboardAgentFailures.InvalidDraft($\"has widgets that are not a list of at most {SaveDashboardHandler.MaximumWidgets}.\")") }};
         }
 
         List<DraftWidget> read = [];
@@ -78,10 +93,14 @@ public static class DashboardDraft
             var visual = Text(widget, "visual", MaximumVisualLength);
             if (key.Length == 0 || source.Length == 0 || visual.Length == 0)
             {
-                return {{ fail "IReadOnlyList<DraftWidget>" "DashboardAgentFailures.InvalidDraft(\"has a widget without a key, a source and a visual, each a short text.\")" }};
+                return {{ fail "IReadOnlyList<DraftWidget>" (strict ? "DashboardAgentFailures.InvalidDraft(DraftRefusal.IncompleteWidget)" : "DashboardAgentFailures.InvalidDraft(\"has a widget without a key, a source and a visual, each a short text.\")") }};
             }
 
+{{~ if strict ~}}
+            read.Add(new DraftWidget(WidgetKey.From(key), WidgetSource.From(source), WidgetVisual.From(visual)));
+{{~ else ~}}
             read.Add(new DraftWidget(key, source, visual, string.Empty));
+{{~ end ~}}
         }
 
         IReadOnlyList<DraftWidget> draft = read;
@@ -89,10 +108,18 @@ public static class DashboardDraft
     }
 
     /// <summary>The draft as the message the model reads before the conversation.</summary>
+{{~ if strict ~}}
+    public static ChatMessage Describe(IReadOnlyList<DescribedWidgetDto> widgets) => new(
+        ChatRole.User,
+        "The dashboard open in the browser shows these widgets, as JSON. A proposal that changes one of them names its key in replaces: "
+        + JsonSerializer.Serialize(widgets, Json));
+
+{{~ else ~}}
     public static string Describe(IReadOnlyList<DraftWidget> widgets) =>
         "The dashboard open in the browser shows these widgets, as JSON. A proposal that changes one of them names its key in replaces: "
         + JsonSerializer.Serialize(widgets, Json);
 
+{{~ end ~}}
     /// <summary>The property's text when it is a string of 1 to <paramref name="maximum"/> characters, not blank; otherwise empty.</summary>
     private static string Text(
         JsonElement widget,

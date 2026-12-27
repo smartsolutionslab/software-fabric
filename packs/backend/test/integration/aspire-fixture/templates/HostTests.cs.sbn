@@ -21,6 +21,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace {{ namespace }}.Integration.Tests;
 
+{{ test_trait "Module" "All" }}
 {{~ integration_fixture_attributes ~}}
 public class HostTests(AspireFixture aspire)
 {

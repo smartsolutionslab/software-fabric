@@ -1,0 +1,13 @@
+namespace {{ namespace }}.Modules.Dashboards.Application;
+
+/// <summary>What keeps a run's state from being read as the open dashboard's draft.</summary>
+public enum DraftRefusal
+{
+    NotAnObject,
+
+    /// <summary>Its widgets are no list, or more than a dashboard holds.</summary>
+    NotAListOfWidgets,
+
+    /// <summary>A widget has no key, source or visual, or one too long.</summary>
+    IncompleteWidget,
+}

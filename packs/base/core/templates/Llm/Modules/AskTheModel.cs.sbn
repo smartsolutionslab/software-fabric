@@ -5,4 +5,4 @@ using {{ namespace }}.BuildingBlocks.Messaging;
 namespace {{ namespace }}.Modules.{{ module.namespace }}.Application.Queries.AskTheModel;
 
 /// <summary>A sample of a use case that asks the project's model something; replace it with the module's own.</summary>
-public sealed record AskTheModel({{ if strict }}Question{{ else }}string{{ end }} Question) : IQuery<Result<string{{ api_error }}>>;
+public sealed record AskTheModel({{ if strict }}Question{{ else }}string{{ end }} Question) : IQuery<Result<{{ if strict }}Answer{{ else }}string{{ end }}{{ api_error }}>>;

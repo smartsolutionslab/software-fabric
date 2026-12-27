@@ -1,7 +1,4 @@
-using System.Reflection;
 using Fabric.Core.Generation;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 
 namespace Fabric.Packs.Tests;
 
@@ -24,55 +21,12 @@ public sealed class ArgumentsHoldNoLongOrNestedCreationTests
 
     private const string ProbeFile = "src/Probe.cs";
 
-    private static readonly string[] SourceFolders = ["src", "tests"];
-
     private static readonly string[] SampleTestsWithACommand = ["CreateSampleTests.cs", "GetSampleTests.cs", "ListSamplesTests.cs"];
-
-    /// <summary>What the rule needs of its project besides its own files: the sources to read, a scope and a guard.</summary>
-    private const string Surroundings = """
-        global using System;
-        global using System.Collections.Generic;
-        global using System.IO;
-        global using System.Linq;
-        global using Shop.Kernel;
-
-        namespace Shop.Kernel
-        {
-            public static class Ensure
-            {
-                public static Subject That(object? value) => new(value);
-
-                public sealed record Subject(object? Value)
-                {
-                    public void IsNotNull() => _ = Value ?? throw new ArgumentException("null");
-                }
-            }
-        }
-
-        namespace Shop.Architecture.Tests
-        {
-            public sealed class ArchitectureModel;
-
-            public sealed class RuleScope
-            {
-                public static RuleScope Undeclared { get; } = new();
-
-                public static RuleScope Of<T>(string what, IEnumerable<T> searched) => new();
-            }
-
-            public static class Sources
-            {
-                public static IReadOnlyList<Microsoft.CodeAnalysis.SyntaxTree> All { get; set; } = [];
-            }
-        }
-        """;
-
-    private static readonly CSharpParseOptions ParseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
 
     private static readonly Lazy<Func<IReadOnlyList<(string Path, string Source)>, IReadOnlyList<string>>> LeanRule = new(() =>
     {
         using var project = new GeneratedProject("lean-crud");
-        return RuleOf(project);
+        return GeneratedRules.Of(project, Rule);
     });
 
     [Fact]
@@ -288,13 +242,8 @@ public sealed class ArgumentsHoldNoLongOrNestedCreationTests
     {
         using var project = new GeneratedProject(profile, overrides.Split(' ', StringSplitOptions.RemoveEmptyEntries));
         project.AddModule("billing");
-        var sources = SourceFolders
-            .SelectMany(folder => Directory.EnumerateFiles(Path.Combine(project.ProjectDirectory, folder), "*.cs", SearchOption.AllDirectories))
-            .Select(path => (Path.GetRelativePath(project.ProjectDirectory, path).Replace('\\', '/'), File.ReadAllText(path)))
-            .OrderBy(file => file.Item1, StringComparer.Ordinal)
-            .ToList();
 
-        var findings = RuleOf(project)(sources);
+        var findings = GeneratedRules.Of(project, Rule)(GeneratedRules.SourcesOf(project));
 
         findings.ShouldBeEmpty($"{profile} {overrides}, {findings.Count} arguments:{Environment.NewLine}{string.Join(Environment.NewLine, findings)}");
     }
@@ -385,40 +334,6 @@ public sealed class ArgumentsHoldNoLongOrNestedCreationTests
 
     private static string InMethod(string statement) =>
         $"public class Probe\n{{\n    public object Run()\n    {{\n{statement}\n    }}\n}}\n";
-
-    /// <summary>The generated project's rule, compiled from the files it consists of, as a function of the sources it reads.</summary>
-    private static Func<IReadOnlyList<(string Path, string Source)>, IReadOnlyList<string>> RuleOf(GeneratedProject project)
-    {
-        var directory = Path.Combine(project.ProjectDirectory, "tests", "Architecture.Tests");
-        var trees = new[] { $"Rules/{Rule}.cs", "GeneratedCode.cs", "IArchitectureRule.cs" }
-            .Select(file => File.ReadAllText(Path.Combine(directory, file)))
-            .Append(Surroundings)
-            .Select(source => CSharpSyntaxTree.ParseText(source, ParseOptions));
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-            .Split(Path.PathSeparator)
-            .Select(path => MetadataReference.CreateFromFile(path));
-        var compilation = CSharpCompilation.Create(
-            $"{Rule}-{Guid.NewGuid():N}",
-            trees,
-            references,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
-        using var image = new MemoryStream();
-        var emitted = compilation.Emit(image);
-        emitted.Success.ShouldBeTrue(string.Join(Environment.NewLine, emitted.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)));
-
-        var assembly = Assembly.Load(image.ToArray());
-        var rule = Activator.CreateInstance(assembly.GetType($"Shop.Architecture.Tests.Rules.{Rule}", throwOnError: true)!)!;
-        var all = assembly.GetType("Shop.Architecture.Tests.Sources", throwOnError: true)!.GetProperty("All")!;
-        var model = Activator.CreateInstance(assembly.GetType("Shop.Architecture.Tests.ArchitectureModel", throwOnError: true)!);
-        return sources =>
-        {
-            lock (rule)
-            {
-                all.SetValue(null, sources.Select(file => CSharpSyntaxTree.ParseText(file.Source, ParseOptions, file.Path)).ToList());
-                return [.. (IEnumerable<string>)rule.GetType().GetMethod("Violations", [model!.GetType()])!.Invoke(rule, [model])!];
-            }
-        };
-    }
 
     private static void RecordGenerator(
         GeneratedProject project,

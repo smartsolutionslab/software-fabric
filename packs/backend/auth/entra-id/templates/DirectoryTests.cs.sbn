@@ -3,6 +3,7 @@ using System.Net;
 namespace {{ namespace }}.Integration.Tests;
 
 /// <summary>The host accepts tokens of the Entra ID directories AzureAd:Tenants lists, and of no other.</summary>
+{{ test_trait "Scope" "Platform" }}
 {{~ integration_fixture_attributes ~}}
 public class DirectoryTests({{ integration_fixture }})
 {

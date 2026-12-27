@@ -22,6 +22,7 @@ public sealed partial class TestVocabularyTests
         "test_setup",
         "test_teardown",
         "test_takes_run_fixture",
+        "test_trait",
     ];
 
     private static readonly string[] AssertionVocabulary =
@@ -119,7 +120,7 @@ public sealed partial class TestVocabularyTests
     [GeneratedRegex(@"Shouldly only so far")]
     private static partial Regex ShouldlyOnly();
 
-    [GeneratedRegex(@"\[(Fact|Theory|InlineData)\b|\bAssemblyFixture\b|\bIAsyncLifetime\b|TestContext\.Current|\.Should[A-Z]\w*(<[^()]*>)?\(|\bShould\.[A-Z]")]
+    [GeneratedRegex(@"\[(Fact|Theory|InlineData|Trait)\b|\bAssemblyFixture\b|\bIAsyncLifetime\b|TestContext\.Current|\.Should[A-Z]\w*(<[^()]*>)?\(|\bShould\.[A-Z]")]
     private static partial Regex XunitOrShouldly();
 
 }

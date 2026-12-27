@@ -188,6 +188,22 @@ public sealed class GenerativeDashboardsTests
         output.ShouldContain("succeeded: 59");
     }
 
+    /// <summary>The longest way to write a result, <c>Result&lt;DashboardIdentifier, ApiError&gt;.Failure(...)</c>, keeps the style rules.</summary>
+    [Fact]
+    public void With_minimal_results_a_strict_ddd_dashboards_module_passes_every_rule_and_its_tests()
+    {
+        using var project = NewProject("saas-strict-react", Anthropic, AgentFramework, AgUi, Generative, "backend.absence=nullable", "backend.result-style=minimal", "backend.guards=bcl");
+        project.Build();
+
+        foreach (var tests in new[] { "tests/Modules/Dashboards.Tests/Dashboards.Tests.csproj", "tests/Architecture.Tests/Architecture.Tests.csproj" })
+        {
+            var (exitCode, output) = project.Test(tests);
+            exitCode.ShouldBe(0, output);
+            output.ShouldContain("failed: 0");
+            output.ShouldContain("skipped: 0", customMessage: output);
+        }
+    }
+
     /// <summary>
     /// With an authorization choice the proposal checks a widget's access, which asks ASP.NET Core's authorization
     /// service; under Wolverine's mediator the module tests' own host refused to build the handlers for it (#465).

@@ -1083,7 +1083,7 @@ public sealed class UseCaseLoggingTests
         """;
 
     private const string CustomerRegistered = """
-        using Shop.Compliance;
+        using Shop.DataClassification;
 
         namespace Shop.Contracts.Billing;
 
@@ -1091,7 +1091,7 @@ public sealed class UseCaseLoggingTests
         """;
 
     private const string InvoiceMail = """
-        using Shop.Compliance;
+        using Shop.DataClassification;
 
         namespace Shop.Modules.Billing.Application.Mailing;
 
@@ -1100,7 +1100,7 @@ public sealed class UseCaseLoggingTests
 
     private const string InvoiceMailLog = """
         using Microsoft.Extensions.Logging;
-        using Shop.Compliance;
+        using Shop.DataClassification;
 
         namespace Shop.Modules.Billing.Application.Mailing;
 
@@ -1202,6 +1202,73 @@ public sealed class UseCaseLoggingTests
         }
         """;
 
+    /// <summary>
+    /// Configurations of Wolverine that turn conventional discovery off, none of them calling <c>LogConsumers()</c>: the
+    /// first two include nothing, so no consumer can run there; each of the others can run one.
+    /// </summary>
+    private const string QuietMessaging = """
+        using Shop.Modules.Billing.Application.Consumers;
+        using Wolverine;
+
+        namespace Microsoft.Extensions.DependencyInjection;
+
+        public static class QuietMessaging
+        {
+            extension(IServiceCollection services)
+            {
+                public IServiceCollection AddStorageAlone() =>
+                    services.AddWolverine(options =>
+                    {
+                        options.Discovery.DisableConventionalDiscovery();
+                        options.NameTheStorage();
+                    });
+
+                public IServiceCollection AddQuietMessaging() => services.AddWolverine(KeepQuiet);
+
+                public IServiceCollection AddOneConsumer() =>
+                    services.AddWolverine(options =>
+                        options.Discovery.DisableConventionalDiscovery().IncludeType<InvoicePaidConsumer>());
+
+                public IServiceCollection AddConsumersElsewhere() =>
+                    services.AddWolverine(options =>
+                    {
+                        options.Discovery.DisableConventionalDiscovery();
+                        options.IncludeTheConsumers();
+                    });
+
+                public IServiceCollection AddEveryConsumer() =>
+                    services.AddWolverine(options => options.Discovery.DisableConventionalDiscovery(false));
+
+                public IServiceCollection AddMessagingWith(Action<WolverineOptions> configure) =>
+                    services.AddWolverine(options =>
+                    {
+                        options.Discovery.DisableConventionalDiscovery();
+                        configure(options);
+                    });
+            }
+
+            private static void KeepQuiet(WolverineOptions options) => options.Discovery.DisableConventionalDiscovery();
+        }
+        """;
+
+    /// <summary>What <see cref="QuietMessaging"/> hands its options to, in a file of its own: one method includes consumers, one does not.</summary>
+    private const string MessagingParts = """
+        using Shop.Modules.Billing.Application.Consumers;
+        using Wolverine;
+
+        namespace Microsoft.Extensions.DependencyInjection;
+
+        public static class MessagingParts
+        {
+            extension(WolverineOptions options)
+            {
+                public void NameTheStorage() => options.ServiceName = "storage";
+
+                public void IncludeTheConsumers() => options.Discovery.IncludeAssembly(typeof(InvoicePaidConsumer).Assembly);
+            }
+        }
+        """;
+
     private const string CurrentUserTextTests = """
         using Shop.Host;
 
@@ -1215,6 +1282,20 @@ public sealed class UseCaseLoggingTests
         }
         """;
 
+    /// <summary>A file that names a module by an alias above its file-scoped namespace, which an enclosing namespace of that name would hide.</summary>
+    private const string ComplianceAliasTests = """
+        using Compliance = Shop.Modules.Compliance.Domain.Samples;
+
+        namespace Shop.Architecture.Tests;
+
+        public sealed class ComplianceAliasTests
+        {
+            [Fact]
+            public void The_alias_names_the_modules_type() =>
+                typeof(Compliance.Sample).Namespace.ShouldBe("Shop.Modules.Compliance.Domain.Samples");
+        }
+        """;
+
     private const string RecordersDirectory = "tests/Modules/Billing.Tests/UseCaseLogging";
 
     /// <summary>
@@ -1224,16 +1305,27 @@ public sealed class UseCaseLoggingTests
     [Theory]
     [InlineData("saas-standard-react")]
     [InlineData("lean-crud")]
-    public void A_generated_project_classifies_personal_data_in_a_compliance_project_beside_a_kernel_without_dependencies(string profile)
+    public void A_generated_project_classifies_personal_data_in_a_project_beside_a_kernel_without_dependencies(string profile)
     {
         using var project = new GeneratedProject(profile);
 
-        File.Exists(Path.Combine(project.ProjectDirectory, "src", "Compliance", "Compliance.csproj")).ShouldBeTrue();
-        File.ReadAllText(Path.Combine(project.ProjectDirectory, "Solution.slnx")).ShouldContain("src/Compliance/Compliance.csproj");
+        File.Exists(Path.Combine(project.ProjectDirectory, "src", "DataClassification", "DataClassification.csproj")).ShouldBeTrue();
+        File.ReadAllText(Path.Combine(project.ProjectDirectory, "Solution.slnx")).ShouldContain("src/DataClassification/DataClassification.csproj");
         var kernel = File.ReadAllText(Path.Combine(project.ProjectDirectory, "src", "Kernel", "Kernel.csproj"));
         kernel.ShouldNotContain("<PackageReference");
         kernel.ShouldNotContain("<ProjectReference");
         File.ReadAllText(Path.Combine(project.ProjectDirectory, "src", "ServiceDefaults", "Wiring", "Extensions.cs")).ShouldContain("\"Shop.UseCases\"");
+    }
+
+    /// <summary>No project of the generator's is named like a module a project may well have (#1093).</summary>
+    [Fact]
+    public void A_project_with_a_module_named_compliance_compiles_a_file_that_names_it_by_an_alias()
+    {
+        using var project = new GeneratedProject("saas-standard-react");
+        project.AddModule("compliance");
+        project.Write("tests/Architecture.Tests/ComplianceAliasTests.cs", ComplianceAliasTests);
+
+        project.Build("tests/Architecture.Tests");
     }
 
     /// <summary>
@@ -1328,6 +1420,33 @@ public sealed class UseCaseLoggingTests
         output.ShouldNotContain("src/Host/Wiring/MoreMessaging.cs:11:");
         output.ShouldNotContain("src/Host/Wiring/MoreMessaging.cs:17:");
         output.ShouldNotContain("src/Host/Wiring/Messaging.cs");
+    }
+
+    /// <summary>
+    /// <c>ConsumersAreLoggedOnce</c> asks no <c>LogConsumers()</c> of a configuration that can run no consumer (#1097): one
+    /// that turns conventional discovery off and includes nothing, itself or in a method it hands its options to.
+    /// </summary>
+    [Fact]
+    public void A_wolverine_configuration_that_can_run_no_consumer_needs_no_logged_consumers_and_one_that_includes_a_type_does()
+    {
+        using var project = new GeneratedProject("saas-standard-react");
+        project.AddModule("billing");
+        project.Write("src/Contracts/Billing/InvoicePaidV1.cs", InvoicePaid);
+        project.Write("src/Modules/Billing/Billing.Application/Consumers/InvoicePaidConsumer.cs", InvoicePaidConsumer);
+        project.Write("src/Host/Wiring/QuietMessaging.cs", QuietMessaging);
+        project.Write("src/Host/Wiring/MessagingParts.cs", MessagingParts);
+        project.Build("tests/Architecture.Tests");
+
+        var (_, output) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
+
+        const string file = "src/Host/Wiring/QuietMessaging.cs";
+        const string unlogged = "AddWolverine starts Wolverine without LogConsumers()";
+        output.ShouldContain($"{file}:20: {unlogged}");
+        output.ShouldContain($"{file}:24: {unlogged}");
+        output.ShouldContain($"{file}:31: {unlogged}");
+        output.ShouldContain($"{file}:34: {unlogged}");
+        output.ShouldNotContain($"{file}:11: ");
+        output.ShouldNotContain($"{file}:17: ");
     }
 
     /// <summary>

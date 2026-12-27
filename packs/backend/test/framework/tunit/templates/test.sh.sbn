@@ -1,3 +1,6 @@
+{{~ framework = project["backend.test.framework"]
+   trait = framework == "xunit" ? "Trait" : "Property"
+   test = framework == "xunit" ? "(Fact|Theory)" : "Test" ~}}
 #!/usr/bin/env bash
 # Runs the test projects with code coverage, then the coverage gate: each module's Domain and Application, and the
 # Kernel, keep the line coverage tests/coverage.props sets (docs/adr). Needs a Release build (dotnet build build.proj
@@ -8,9 +11,14 @@
 #
 # Without a selection it runs every *.Tests.csproj under tests/. --modules Billing,Shipping runs the tests a change to
 # those modules can break: each module's own, every project that references them, through other projects too, the
-# architecture tests and Integration.Tests; the gate then checks those modules alone, since the others' tests did not
-# run. --source runs the project a test source belongs to, and the architecture tests, without the gate; a source of no
-# test project (tests/Fakes) runs everything. CI's backend job passes both from its changes job.
+# architecture tests and, of Integration.Tests, the classes tagged with those modules or with All; the gate then checks
+# those modules alone, since the others' tests did not run. --source runs the project a test source belongs to, and the
+# architecture tests, without the gate; a source of no test project (tests/Fakes) runs everything. CI's backend job passes
+# both from its changes job.
+#
+# A class of Integration.Tests is tagged on a line of its own above it (AGENTS.md): [{{ trait }}("Module", "Billing")],
+# [{{ trait }}("Module", "All")] or [{{ trait }}("Scope", "Platform")]. --source with one adds the classes tagged as it is, and
+# with a file that has no tag, a helper, runs every class; so does a selection while any test class there has no tag.
 #
 # --parallel is how many projects run at once, by default one per core; each one's output is printed when it ends.
 # What starts the AppHost, and Integration.Tests, runs alone after the others: two at once would fight over its ports
@@ -80,7 +88,60 @@ is_selected() {
   grep -qE "$module_path" "$1" || [ ! -f "$assets" ] || grep -qE "\"path\": \"[^\"]*$module_path" "$assets"
 }
 
-gate=(-p:CoverageDirectory="$work")
+# The tags in sources of Integration.Tests, one Module=<M> or Scope=Platform per line.
+tags_in() {
+  { grep -hE '^[[:space:]]*\[' "$@" || true; } |
+    { grep -oE '{{ trait }}\("(Module|Scope)", *"[^"]*"\)' || true; } |
+    sed -E 's/^{{ trait }}\("([^"]*)", *"([^"]*)"\)$/\1=\2/'
+}
+
+# Limits Integration.Tests to what the selection needs, in integration_filter: the classes tagged with one of the modules
+# or All, and those tagged as a source given is. Leaves it empty, so every class runs, when a source or a test class has
+# no tag: what such a class needs is not known. Fails when no class has a tag that was selected.
+integration_filter=()
+filter_integration_tests() {
+  local file files tags="" wanted=() tag
+  files="$(find tests/Integration.Tests -name '*.cs' -not -path '*/bin/*' -not -path '*/obj/*' | sort)"
+  for file in $files; do
+    if grep -qE '^[[:space:]]*\[{{ test }}' "$file" && [ -z "$(tags_in "$file")" ]; then
+      echo "test.sh: $file has no tag, so every integration test runs."
+      return
+    fi
+  done
+  for module in ${modules//,/ }; do
+    tags+="Module=$module"$'\n'
+  done
+  [ -z "$modules" ] || tags+="Module=All"$'\n'
+  for file in ${sources[@]+"${sources[@]}"}; do
+    case "$file" in tests/Integration.Tests/*) ;; *) continue ;; esac
+    if [ -z "$(tags_in "$file")" ]; then
+      echo "test.sh: $file has no tag, so every integration test runs."
+      return
+    fi
+    tags+="$(tags_in "$file")"$'\n'
+  done
+
+  # Only tags a class has: dotnet test fails when a filter leaves no test.
+  # shellcheck disable=SC2086 # one file per word
+  for tag in $(sort -u <<< "$tags" | grep -xF -f <(tags_in $files /dev/null) || true); do
+    wanted+=("$tag")
+  done
+  if [ "${#wanted[@]}" -eq 0 ]; then
+    echo "test.sh: no integration test is tagged with what was selected, so none runs."
+    return 1
+  fi
+{{~ if framework == "xunit" ~}}
+  for tag in "${wanted[@]}"; do
+    integration_filter+=(--filter-trait "$tag")
+  done
+{{~ else if framework == "nunit" ~}}
+  integration_filter=(--filter "$(IFS='|' && echo "${wanted[*]}")")
+{{~ else ~}}
+  integration_filter=(--treenode-filter "/*/*/*/*[$(printf '(%s)|' "${wanted[@]}" | sed 's/|$//')]")
+{{~ end ~}}
+}
+
+gate_modules=""
 with_gate=true
 if [ -n "$modules" ] || [ "${#sources[@]}" -gt 0 ]; then
   [ "${#projects[@]}" -eq 0 ] || usage "name test projects, or select them with --modules and --source, not both."
@@ -102,13 +163,13 @@ if [ -n "$modules" ] || [ "${#sources[@]}" -gt 0 ]; then
 
   if [ "$everything" = false ]; then
     for project in $all; do
-      if is_selected "$project"; then
-        projects+=("$project")
-      fi
+      is_selected "$project" || continue
+      case "$project" in tests/Integration.Tests/*) filter_integration_tests || continue ;; esac
+      projects+=("$project")
     done
     # A ; would end the property on msbuild's command line; %3B is one inside it.
     if [ -n "$modules" ]; then
-      gate+=(-p:Modules="${modules//,/%3B}")
+      gate_modules="${modules//,/%3B}"
     else
       with_gate=false
     fi
@@ -143,9 +204,12 @@ fi
 
 failed=()
 coverage() {
+  local filter=()
+  case "$1" in tests/Integration.Tests/*) filter=(${integration_filter[@]+"${integration_filter[@]}"}) ;; esac
   exec dotnet test --project "$1" -c Release --no-build \
     --coverage --coverage-output-format cobertura --coverage-output "$work/$(basename "$1" .csproj).cobertura.xml"{{ if project["backend.test.integration"] == "testcontainers" }} \
-    --coverage-settings "$PWD/tests/coverage.settings.xml"{{ end }}
+    --coverage-settings "$PWD/tests/coverage.settings.xml"{{ end }} \
+    ${filter[@]+"${filter[@]}"}
 }
 
 # The projects running now, one process each; their index is their place in both lists.
@@ -197,7 +261,9 @@ if [ "${#failed[@]}" -gt 0 ]; then
 fi
 
 if [ "$with_gate" = true ]; then
-  dotnet msbuild .github/scripts/coverage-gate.proj -nologo "${gate[@]}"
+  # Modules is given even when empty: MSBuild would otherwise take an environment variable MODULES for it, and check no
+  # assembly.
+  dotnet msbuild .github/scripts/coverage-gate.proj -nologo -p:CoverageDirectory="$work" -p:Modules="$gate_modules"
 else
   echo "test.sh: no module was given, so the coverage gate has nothing to check."
 fi

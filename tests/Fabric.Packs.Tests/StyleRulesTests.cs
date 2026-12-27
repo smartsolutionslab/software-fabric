@@ -100,6 +100,40 @@ public sealed class StyleRulesTests
         output.ShouldContain("failed: 0");
     }
 
+    /// <summary>
+    /// The same under strict depth, whose own rules and value objects the rows above do not choose (#933). The rules that
+    /// count characters read only sources, so they run over the generated files here without building the project. The
+    /// rows choose the event stores and the two modules packs bring.
+    /// </summary>
+    [Theory]
+    [InlineData(
+        "saas-strict-react",
+        "backend.authorization=roles backend.llm=azure-openai backend.llm.agents=agent-framework frontend.agent-ui=ag-ui frontend.dashboards=user-editable,generative")]
+    [InlineData("saas-strict-react", "backend.result-style=minimal backend.absence=nullable backend.guards=bcl frontend.dashboards=user-editable")]
+    [InlineData("industrial-event-driven-mfe", "module.ddd-depth=strict module.cqrs=logical")]
+    [InlineData("industrial-event-driven-mfe", "module.ddd-depth=strict module.cqrs=physical")]
+    [InlineData("industrial-event-driven-mfe", "module.ddd-depth=strict module.cqrs=logical module.event-store=kurrentdb")]
+    public void A_strict_project_whose_names_outgrow_a_line_follows_the_rules_on_a_lines_length(string profile, string overrides)
+    {
+        using var project = GeneratedProject.Named(
+            profile,
+            "pharma-training-and-certification",
+            "SmartSolutionsLab.PharmaceuticalTrainingAndCertification",
+            overrides.Split(' '));
+        project.AddModule(new string('m', Core.Generation.Names.MaxModuleLength));
+        var sources = GeneratedRules.SourcesOf(project);
+
+        string[] findings =
+        [
+            .. GeneratedRules.Of(project, "ArgumentsOfALongCallAreOnePerLine")(sources),
+            .. GeneratedRules.Of(project, "GuardClausesStandOnOneLine")(sources),
+            .. GeneratedRules.Of(project, "OnlyGuardsGoWithoutBraces", "GuardClausesStandOnOneLine")(sources),
+        ];
+
+        sources.ShouldContain(file => file.Path == "tests/Architecture.Tests/PrimitiveBoundary.cs");
+        findings.ShouldBeEmpty(string.Join(Environment.NewLine, findings));
+    }
+
     [Fact]
     public void Each_style_rule_fails_on_a_probe_that_breaks_it_naming_the_line()
     {

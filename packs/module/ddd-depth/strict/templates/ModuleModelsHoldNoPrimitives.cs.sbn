@@ -1,0 +1,29 @@
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// The rule a strict module's own class names itself in, beside the ones for its aggregates, commands, events and
+/// queries: every other type of its Domain, Application and Infrastructure projects.
+/// </summary>
+/// <param name="module">The module, as in its namespace.</param>
+/// <param name="aggregateRoot">The full name of the aggregate roots' generic base type definition.</param>
+/// <param name="domainEvent">The full name of the domain event interface.</param>
+public abstract class ModuleModelsHoldNoPrimitives(
+    string module,
+    string aggregateRoot,
+    string domainEvent) : IArchitectureRule
+{
+    public string Description =>
+        $"The {module} module is strict: no other type of its Domain, Application and Infrastructure holds a primitive or takes or answers one in a public method.";
+
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModule(model, module);
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        return PrimitiveBoundary.ModelViolations(
+            [.. model.AssembliesOf(module)],
+            aggregateRoot,
+            domainEvent);
+    }
+}

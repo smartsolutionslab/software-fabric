@@ -1,11 +1,25 @@
+{{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
+{{~ physical = module.values["module.cqrs"] == "physical" ~}}
+{{~ if strict ~}}
+using {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples;
+
+{{~ end ~}}
 namespace {{ namespace }}.Modules.{{ module.namespace }}.Application.ReadModels;
 
 /// <summary>
-/// A sample as its list and its page read it{{ if module.values["module.cqrs"] == "physical" }}: a Marten document its projection writes from the sample's events{{ else }}: a row of the samples' table, written right after the sample's events are stored{{ end }}.
+/// A sample as its list and its page read it{{ if module.values["module.cqrs"] == "physical" }}: a Marten document its projection writes from the sample's events{{ else }}: a row of the samples' table, written right after the sample's events are stored{{ end }}.{{ if strict && physical }} Its <c>Id</c> is a Guid, as Marten takes no class as one.{{ end }}
 /// </summary>
 public sealed class SampleSummary
 {
+{{~ if strict && !physical ~}}
+    public required SampleIdentifier Id { get; set; }
+{{~ else ~}}
     public Guid Id { get; set; }
+{{~ end ~}}
 
+{{~ if strict ~}}
+    public required SampleName Name { get; set; }
+{{~ else ~}}
     public string Name { get; set; } = string.Empty;
+{{~ end ~}}
 }

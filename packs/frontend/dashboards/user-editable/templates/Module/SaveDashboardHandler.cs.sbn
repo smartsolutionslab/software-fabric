@@ -152,10 +152,25 @@ public sealed class SaveDashboardHandler(
     }
 }
 {{ else if module.values["module.style"] == "ddd" ~}}
+{{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
+{{~ # Under strict the use case answers the identifier; the endpoint answers its Guid. ~}}
+{{~ identity = strict ? "DashboardIdentifier" : "Guid" ~}}
+{{~ saved = strict ? "" : ".Value" ~}}
+{{~ no_widgets = strict ? "DashboardErrors.TooManyWidgets()" : "DashboardErrors.TooManyWidgets(Dashboard.MaximumWidgets)" ~}}
 {{~ union = project["backend.result-style"] == "union" ~}}
 {{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
+{{~ # A guard on one line where it fits in 120 characters, in a block where it does not. ~}}
+{{~ func guard(indent, condition, statement)
+  line = indent + "if (" + condition + ") " + statement
+  if string.size(line) <= 120
+    ret line
+  end
+  ret indent + "if (" + condition + ")\n" + indent + "{\n" + indent + "    " + statement + "\n" + indent + "}"
+end ~}}
+{{~ outer = "        " ~}}
+{{~ inner = "            " ~}}
 {{~ func ok(type, value)
   if union
     ret value
@@ -191,29 +206,26 @@ public sealed class SaveDashboardHandler(
     WidgetCatalog catalog,
     IWidgetAccess access,
     ICurrentUser user)
-    : ICommandHandler<SaveDashboard, Result<Guid{{ api_error }}>>
+    : ICommandHandler<SaveDashboard, Result<{{ identity }}{{ api_error }}>>
 {
     /// <summary>How many widgets a dashboard holds; the dashboard's rule (<see cref="Dashboard.MaximumWidgets"/>).</summary>
     public const int MaximumWidgets = Dashboard.MaximumWidgets;
 
     private static readonly string[] ChartVisuals = ["bar", "line", "pie"];
 
-    public async Task<Result<Guid{{ api_error }}>> HandleAsync(
+    public async Task<Result<{{ identity }}{{ api_error }}>> HandleAsync(
         SaveDashboard command,
         CancellationToken cancellationToken)
     {
         {{ not_null "command" }}
 
-        if (user.Subject is not { } subject) return {{ fail "Guid" "DashboardsFailures.NotSignedIn()" }};
+{{ guard outer "user.Subject is not { } subject" ("return " + fail(identity, "DashboardsFailures.NotSignedIn()") + ";") }}
 
         // A request without a list of widgets is refused, as one with too many is: an empty list is the way to clear them.
-        if (command.Widgets is not { } widgets)
-        {
-            return {{ fail "Guid" "DashboardsFailures.From(DashboardErrors.TooManyWidgets(Dashboard.MaximumWidgets))" }};
-        }
+{{ guard outer "command.Widgets is not { } widgets" ("return " + fail(identity, "DashboardsFailures.From(" + no_widgets + ")") + ";") }}
 
         var problem = await ProblemAsync(widgets, cancellationToken);
-        if (problem is not null) return {{ fail "Guid" "problem" }};
+        if (problem is not null) return {{ fail identity "problem" }};
 
         var owner = DashboardOwner.From(subject);
 {{~ if option ~}}
@@ -227,7 +239,7 @@ public sealed class SaveDashboardHandler(
             }
 {{~ else ~}}
             var rearranged = found.Value.Rearrange(command.Name, widgets);
-            if (!rearranged.IsSuccess) return {{ fail "Guid" "DashboardsFailures.From(rearranged.Error)" }};
+{{ guard inner "!rearranged.IsSuccess" ("return " + fail(identity, "DashboardsFailures.From(rearranged.Error)") + ";") }}
 {{~ end ~}}
         }
 {{~ else ~}}
@@ -238,7 +250,7 @@ public sealed class SaveDashboardHandler(
             if (dashboard.Rearrange(command.Name, widgets) is DomainError error) return DashboardsFailures.From(error);
 {{~ else ~}}
             var rearranged = dashboard.Rearrange(command.Name, widgets);
-            if (!rearranged.IsSuccess) return {{ fail "Guid" "DashboardsFailures.From(rearranged.Error)" }};
+{{ guard inner "!rearranged.IsSuccess" ("return " + fail(identity, "DashboardsFailures.From(rearranged.Error)") + ";") }}
 {{~ end ~}}
         }
 {{~ end ~}}
@@ -252,7 +264,7 @@ public sealed class SaveDashboardHandler(
             };
 {{~ else ~}}
             var created = Dashboard.Create(command.Id, owner, command.Name, widgets);
-            if (!created.IsSuccess) return {{ fail "Guid" "DashboardsFailures.From(created.Error)" }};
+{{ guard inner "!created.IsSuccess" ("return " + fail(identity, "DashboardsFailures.From(created.Error)") + ";") }}
 
             dashboards.Add(created.Value);
 {{~ end ~}}
@@ -261,7 +273,7 @@ public sealed class SaveDashboardHandler(
         // A dashboard with this id that belongs to someone else is not found above; inserting it then fails on the
         // primary key and answers 409 already-exists, so no one replaces another user's dashboard.
         await unitOfWork.CommitAsync(cancellationToken);
-        return {{ ok "Guid" "command.Id.Value" }};
+        return {{ ok identity ("command.Id" + saved) }};
     }
 
 {{~ if union ~}}
@@ -269,13 +281,13 @@ public sealed class SaveDashboardHandler(
     /// Adds a new dashboard and commits it. Another user's dashboard with this id was not found above; inserting it then fails
     /// on the primary key and answers 409 already-exists, so no one replaces another user's dashboard.
     /// </summary>
-    private async Task<Guid> AddedAsync(
+    private async Task<{{ identity }}> AddedAsync(
         Dashboard dashboard,
         CancellationToken cancellationToken)
     {
         dashboards.Add(dashboard);
         await unitOfWork.CommitAsync(cancellationToken);
-        return dashboard.Id.Value;
+        return dashboard.Id{{ saved }};
     }
 
 {{~ end ~}}
@@ -291,7 +303,7 @@ public sealed class SaveDashboardHandler(
                 placed.Source,
                 out var widget) || !await access.AllowsAsync(widget, cancellationToken))
             {
-                return DashboardsFailures.UnknownWidget(placed.Source);
+                return DashboardsFailures.UnknownWidget({{ if strict }}placed.Source is { } source ? WidgetSource.From(source) : null{{ else }}placed.Source{{ end }});
             }
 
             var fits = widget.Kind == WidgetKind.Chart ? ChartVisuals.Contains(
@@ -300,8 +312,8 @@ public sealed class SaveDashboardHandler(
             if (!fits)
             {
                 return DashboardsFailures.InvalidWidget(
-                    placed.Key,
-                    widget.Kind == WidgetKind.Chart ? "shows a chart: bar, line or pie." : "shows a table: table.");
+                    {{ if strict }}WidgetKey.From(placed.Key){{ else }}placed.Key{{ end }},
+                    widget.Kind == WidgetKind.Chart ? {{ if strict }}WidgetRefusal.Chart : WidgetRefusal.Table{{ else }}"shows a chart: bar, line or pie." : "shows a table: table."{{ end }});
             }
         }
 
@@ -314,9 +326,23 @@ public sealed class SaveDashboardHandler(
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
 {{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
+{{~ # Under strict the use case answers the identifier; the endpoint answers its Guid. ~}}
+{{~ identity = strict ? "DashboardIdentifier" : "Guid" ~}}
+{{~ saved = strict ? "" : ".Value" ~}}
+{{~ no_widgets = strict ? "DashboardErrors.TooManyWidgets()" : "DashboardErrors.TooManyWidgets(Dashboard.MaximumWidgets)" ~}}
 {{~ value = strict ? ".Value" : "" ~}}
 {{~ # Under strict the request's widget holds a value object per part, or none where the request left the part out. ~}}
 {{~ absent = strict ? "?.Value" : "" ~}}
+{{~ # A guard on one line where it fits in 120 characters, in a block where it does not. ~}}
+{{~ func guard(indent, condition, statement)
+  line = indent + "if (" + condition + ") " + statement
+  if string.size(line) <= 120
+    ret line
+  end
+  ret indent + "if (" + condition + ")\n" + indent + "{\n" + indent + "    " + statement + "\n" + indent + "}"
+end ~}}
+{{~ outer = "        " ~}}
+{{~ inner = "            " ~}}
 {{~ func ok(type, value)
   if union
     ret value
@@ -354,30 +380,27 @@ public sealed class SaveDashboardHandler(
     WidgetCatalog catalog,
     IWidgetAccess access,
     ICurrentUser user)
-    : ICommandHandler<SaveDashboard, Result<Guid{{ api_error }}>>
+    : ICommandHandler<SaveDashboard, Result<{{ identity }}{{ api_error }}>>
 {
     /// <summary>How many widgets a dashboard holds; the dashboard's rule (<see cref="Dashboard.MaximumWidgets"/>).</summary>
     public const int MaximumWidgets = Dashboard.MaximumWidgets;
 
     private static readonly string[] ChartVisuals = ["bar", "line", "pie"];
 
-    public async Task<Result<Guid{{ api_error }}>> HandleAsync(
+    public async Task<Result<{{ identity }}{{ api_error }}>> HandleAsync(
         SaveDashboard command,
         CancellationToken cancellationToken)
     {
         {{ not_null "command" }}
 
-        if (user.Subject is not { } subject) return {{ fail "Guid" "DashboardsFailures.NotSignedIn()" }};
+{{ guard outer "user.Subject is not { } subject" ("return " + fail(identity, "DashboardsFailures.NotSignedIn()") + ";") }}
 
         // A request without a list of widgets is refused, as one with too many is: an empty list is the way to clear them.
 {{~ if strict ~}}
-        if (command.Widgets is not { } requested)
-        {
-            return {{ fail "Guid" "DashboardsFailures.From(DashboardErrors.TooManyWidgets(Dashboard.MaximumWidgets))" }};
-        }
+{{ guard outer "command.Widgets is not { } requested" ("return " + fail(identity, "DashboardsFailures.From(" + no_widgets + ")") + ";") }}
 
         var problem = await ProblemAsync(requested, cancellationToken);
-        if (problem is not null) return {{ fail "Guid" "problem" }};
+        if (problem is not null) return {{ fail identity "problem" }};
 
         // A widget the request left a part out of is passed on as none, for the dashboard to refuse.
         IReadOnlyList<DashboardWidget?> widgets = [.. requested.Select(widget =>
@@ -385,13 +408,10 @@ public sealed class SaveDashboardHandler(
                 ? new DashboardWidget(key, source, visual, widget.X, widget.Y, widget.Width, widget.Height)
                 : null)];
 {{~ else ~}}
-        if (command.Widgets is not { } widgets)
-        {
-            return {{ fail "Guid" "DashboardsFailures.From(DashboardErrors.TooManyWidgets(Dashboard.MaximumWidgets))" }};
-        }
+{{ guard outer "command.Widgets is not { } widgets" ("return " + fail(identity, "DashboardsFailures.From(" + no_widgets + ")") + ";") }}
 
         var problem = await ProblemAsync(widgets, cancellationToken);
-        if (problem is not null) return {{ fail "Guid" "problem" }};
+        if (problem is not null) return {{ fail identity "problem" }};
 {{~ end ~}}
 
         var owner = DashboardOwner.From(subject);
@@ -408,11 +428,11 @@ public sealed class SaveDashboardHandler(
 {{~ end ~}}
             // The stream keeps its owner, removed or not: no one saves over someone else's dashboard.
 {{~ if typed || union ~}}
-            if (dashboard.Owner != owner) return {{ fail "Guid" "DashboardsFailures.AlreadyExists(command.Id.Value)" }};
+            if (dashboard.Owner != owner) return {{ fail identity ("DashboardsFailures.AlreadyExists(command.Id" + saved + ")") }};
 {{~ else ~}}
             if (dashboard.Owner != owner)
             {
-                return {{ fail "Guid" "DashboardsFailures.AlreadyExists(command.Id.Value)" }};
+                return {{ fail identity ("DashboardsFailures.AlreadyExists(command.Id" + saved + ")") }};
             }
 {{~ end ~}}
 
@@ -420,7 +440,7 @@ public sealed class SaveDashboardHandler(
             if (dashboard.Rearrange(command.Name, widgets) is DomainError error) return DashboardsFailures.From(error);
 {{~ else ~}}
             var rearranged = dashboard.Rearrange(command.Name, widgets);
-            if (!rearranged.IsSuccess) return {{ fail "Guid" "DashboardsFailures.From(rearranged.Error)" }};
+{{ guard inner "!rearranged.IsSuccess" ("return " + fail(identity, "DashboardsFailures.From(rearranged.Error)") + ";") }}
 {{~ end ~}}
         }
         else
@@ -433,7 +453,7 @@ public sealed class SaveDashboardHandler(
             };
 {{~ else ~}}
             var created = Dashboard.Create(command.Id, owner, command.Name, widgets);
-            if (!created.IsSuccess) return {{ fail "Guid" "DashboardsFailures.From(created.Error)" }};
+{{ guard inner "!created.IsSuccess" ("return " + fail(identity, "DashboardsFailures.From(created.Error)") + ";") }}
 
             dashboard = created.Value;
 {{~ end ~}}
@@ -446,20 +466,20 @@ public sealed class SaveDashboardHandler(
         await aggregates.SaveAsync(dashboard, cancellationToken);
         await dashboards.RecordAsync(dashboard, cancellationToken);
         await unitOfWork.CommitAsync(cancellationToken);
-        return {{ ok "Guid" "command.Id.Value" }};
+        return {{ ok identity ("command.Id" + saved) }};
 {{~ end ~}}
     }
 
 {{~ if union ~}}
     /// <summary>The events are the dashboard; its row follows them, in a transaction of its own.</summary>
-    private async Task<Guid> SavedAsync(
+    private async Task<{{ identity }}> SavedAsync(
         Dashboard dashboard,
         CancellationToken cancellationToken)
     {
         await aggregates.SaveAsync(dashboard, cancellationToken);
         await dashboards.RecordAsync(dashboard, cancellationToken);
         await unitOfWork.CommitAsync(cancellationToken);
-        return dashboard.Id.Value;
+        return dashboard.Id{{ saved }};
     }
 
 {{~ end ~}}
@@ -483,7 +503,7 @@ public sealed class SaveDashboardHandler(
                 placed.Source{{ value }},
                 out var widget) || !await access.AllowsAsync(widget, cancellationToken))
             {
-                return DashboardsFailures.UnknownWidget(placed.Source{{ absent }});
+                return DashboardsFailures.UnknownWidget(placed.Source);
             }
 
             var fits = widget.Kind == WidgetKind.Chart ? ChartVisuals.Contains(
@@ -492,8 +512,8 @@ public sealed class SaveDashboardHandler(
             if (!fits)
             {
                 return DashboardsFailures.InvalidWidget(
-                    placed.Key{{ absent }},
-                    widget.Kind == WidgetKind.Chart ? "shows a chart: bar, line or pie." : "shows a table: table.");
+                    placed.Key,
+                    widget.Kind == WidgetKind.Chart ? {{ if strict }}WidgetRefusal.Chart : WidgetRefusal.Table{{ else }}"shows a chart: bar, line or pie." : "shows a table: table."{{ end }});
             }
         }
 

@@ -478,6 +478,62 @@ public sealed class RendererTests : IDisposable
     }
 
     [Theory]
+    [InlineData(15)]
+    [InlineData(300)]
+    public void A_template_may_build_a_list_from_what_every_module_has(int modules)
+    {
+        // array.add copies the list it adds to, so the iterations Scriban counts grow with the square of the modules (#1089).
+        var rendered = RenderWithModules(
+            modules,
+            "{{ all = []; for m in modules; for part in [\"a\", \"b\", \"c\"]; all = all | array.add (m.name + part); end; end; all | array.size }}");
+
+        rendered.Errors.ShouldBeEmpty();
+        rendered.Files.ShouldHaveSingleItem().Content.ShouldBe($"{3 * modules}");
+    }
+
+    [Fact]
+    public void A_file_with_much_text_for_every_module_is_written_whole()
+    {
+        var text = new string('x', 10_000);
+        var rendered = RenderWithModules(300, $"{{{{ for m in modules }}}}{text}{{{{ end }}}}end");
+
+        rendered.Errors.ShouldBeEmpty();
+        var content = rendered.Files.ShouldHaveSingleItem().Content;
+        content.Length.ShouldBe(300 * text.Length + 3);
+        content.ShouldEndWith("xend");
+    }
+
+    [Theory]
+    [InlineData("{{ while true }}{{ end }}")]
+    [InlineData("{{ while true }}{{ for m in modules }}{{ m.name }}{{ end }}{{ end }}")]
+    [InlineData("{{ func again; again; end; again }}")]
+    public void A_template_that_never_ends_is_an_error(string template)
+    {
+        var rendered = RenderWithModules(300, template);
+
+        rendered.Files.ShouldBeEmpty();
+        rendered.Errors.ShouldHaveSingleItem().ShouldContain("limit");
+    }
+
+    [Fact]
+    public void A_file_longer_than_the_limit_is_an_error_and_never_cut_short()
+    {
+        var text = new string('x', 10_000);
+
+        SingleError($"{{{{ for i in 1..500 }}}}{text}{{{{ end }}}}").ShouldContain("limit", Case.Insensitive);
+    }
+
+    private RenderedProject RenderWithModules(int modules, string template)
+    {
+        var pack = Pack("base.core", ("t.sbn", template));
+        var choices = Choices with
+        {
+            Modules = Enumerable.Range(1, modules).ToDictionary(number => $"module-{number}", _ => Choices.Modules["billing"]),
+        };
+        return Renderer.Render(Catalog, Compose([Composed(pack, "t.sbn", "out.txt")]), choices, "shop");
+    }
+
+    [Theory]
     [InlineData("line one\nline two\n  {{ missing }}\n", "t.sbn(3,6)")]
     [InlineData("line one\nline two\n  {{ end }}\n", "t.sbn(3,8)")]
     [InlineData("{{ missing }}\n", "t.sbn(1,4)")]

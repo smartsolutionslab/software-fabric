@@ -37,8 +37,14 @@
 #
 # A file's readers are the sources at HEAD that name it between quotes, alone or at the end of a path ("name",
 # '../docs/name', "a;docs\name"), or hold a pattern that fits it ("*.md", '**/*.{md,mdx}'). A document's are also those
-# that quote its extension (".md"), and the tests that quote one of its folders ("docs") or list every file ("*"). What
-# a reader sets:
+# that quote its extension (".md"), and the tests that quote one of its folders ("docs") or list every file ("*").
+#
+# Three things look like one and are none: three stars or more ("***") as a pattern; a "*" after Path.GetFileName or
+# Path.GetDirectoryName, which list nothing; and a name before a ' that closes no string, because a letter follows it
+# (name's) or because it stands in a string of another kind ("the name' here"). Only a line that shows it by itself
+# counts as such a string: a " or a ` may end what an earlier line opened, so those always end a name.
+#
+# What a reader sets:
 #   tests/                 backend, doc-tests += it
 #   web/app/e2e/           e2e, doc-tests += it
 #   any other web test     web, doc-tests += it
@@ -412,9 +418,13 @@ FILENAME == ARGV[1] {
   }
   line = substr($0, length($1) + 2)
 
+  # Path.GetFileName and Path.GetDirectoryName take a path apart and list nothing.
+  calls = line " "
+  gsub(/Get(FileName(WithoutExtension)?|DirectoryName)[^A-Za-z0-9_]/, " ", calls)
+
   # Which kind of listing a "*" after it belongs to; C# breaks a long call's arguments onto lines of their own.
-  if (line ~ /EnumerateFile|GetFile|FileSystem|AddInclude|readdir|[Gg]lob(Sync)?[(<]/) lists = 1
-  else if (line ~ /EnumerateDirector|GetDirector/) lists = 0
+  if (calls ~ /EnumerateFile|GetFile|FileSystem|AddInclude|readdir|[Gg]lob(Sync)?[(<]/) lists = 1
+  else if (calls ~ /EnumerateDirector|GetDirector/) lists = 0
 
   # '*' in C# is a character, not a pattern.
   if (source ~ /\.cs$/) gsub(/'\*'/, "", line)
@@ -427,10 +437,24 @@ FILENAME == ARGV[1] {
     at += length(piece[p]) + 1
     if (index(ends, before)) folder = ""
     after = substr(line, at, 1)
+    if (after == "'" && !closes(line, at)) after = " "
     look(piece[p], after)
     # What follows an MSBuild property or an interpolation: $(Root)docs, ${root}README.md.
     if (sub(/.*[)}]/, "", piece[p]) && piece[p] != "") look(piece[p], after)
   }
+}
+
+# Whether the ' at this place can close a string. It cannot when a letter follows, as in name's, nor inside a string of
+# another kind that this line opens and closes, unless a ' stands before it on the line and may have opened one in there.
+function closes(line, at,    i, one, open) {
+  if (substr(line, at + 1, 1) ~ /[A-Za-z]/) return 0
+  if (index(substr(line, 1, at - 1), "'")) return 1
+  for (i = 1; i < at; i++) {
+    one = substr(line, i, 1)
+    if (open == "" && (one == "\"" || one == "`")) open = one
+    else if (one == open) open = ""
+  }
+  return open == "" || !index(substr(line, at + 1), open)
 }
 
 # A piece of a quoted string, and the mark after it.
@@ -442,11 +466,12 @@ function look(text, after,    i, class, whole, extension) {
     folder = parents[text]
     if (whole) hit("D", folder)
   }
-  if (whole && folder != "" && (text == "" || text == "*" || text == "**" || text == "*.*")) hit("D", folder)
+  if (whole && folder != "" && (text ~ /^\**$/ || text == "*.*")) hit("D", folder)
   if (text == "*" || text == "**" || text == "*.*") {
     if (whole && test && lists) for (i in names) if (substr(i, 1, 1) == "D") hit("D", names[i])
     return
   }
+  if (text ~ /^\*+$/) return
 
   # In JavaScript a regular expression's end is a '/': /\.md$/.
   extension = text

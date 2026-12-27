@@ -1,3 +1,6 @@
+{{~ strict = object.has_key(module.values, "module.ddd-depth") && module.values["module.ddd-depth"] == "strict" ~}}
+{{~ described = strict ? "DescribedWidgetDto" : "DraftWidget" ~}}
+{{~ declared = strict ? "widget.Source.Value" : "widget.Source" ~}}
 {{~ union = project["backend.result-style"] == "union" ~}}
 {{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
@@ -22,6 +25,9 @@ end ~}}
 using {{ namespace }}.BuildingBlocks.Dashboards;
 using {{ namespace }}.BuildingBlocks.Messaging;
 using {{ namespace }}.Modules.Dashboards.Application.Agents;
+{{~ if strict ~}}
+using {{ namespace }}.Modules.Dashboards.Application.DTOs;
+{{~ end ~}}
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 
@@ -59,28 +65,28 @@ public sealed class TalkToTheDashboardsHandler(
         IReadOnlyList<DraftWidget> draft,
         CancellationToken cancellationToken)
     {
-        List<DraftWidget> described = [];
+        List<{{ described }}> described = [];
         foreach (var widget in draft)
 {{~ else ~}}
         var draft = DashboardDraft.Read(query.State);
         if (!draft.IsSuccess) return {{ fail "IAsyncEnumerable<ChatResponseUpdate>" "draft.Error" }};
 
-        List<DraftWidget> described = [];
+        List<{{ described }}> described = [];
         foreach (var widget in draft.Value)
 {{~ end ~}}
         {
             if (catalog.TryFind(
-                widget.Source,
+                {{ declared }},
                 out var declared) && await access.AllowsAsync(declared, cancellationToken))
             {
-                described.Add(widget with { Title = declared.Title });
+                described.Add({{ if strict }}widget.ToDescribedWidgetDto(declared){{ else }}widget with { Title = declared.Title }{{ end }});
             }
         }
 
         List<ChatMessage> messages = [.. query.Messages];
         if (described.Count > 0)
         {
-            messages.Insert(0, new ChatMessage(ChatRole.User, DashboardDraft.Describe(described)));
+            messages.Insert(0, {{ if strict }}DashboardDraft.Describe(described){{ else }}new ChatMessage(ChatRole.User, DashboardDraft.Describe(described)){{ end }});
         }
 
         var updates = DashboardAgent.Create(model, dispatcher).RunStreamingAsync(

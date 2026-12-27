@@ -1,3 +1,4 @@
+{{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.ReadModels;
 using {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples;
@@ -16,7 +17,7 @@ public interface ISampleSummaries
         CancellationToken cancellationToken);
 
     Task<{{ if option }}Option<SampleSummary>{{ else }}SampleSummary?{{ end }}> FindAsync(
-        Guid id,
+        {{ if strict }}SampleIdentifier{{ else }}Guid{{ end }} id,
         CancellationToken cancellationToken);
 
     /// <summary>One page of the samples, by name.</summary>

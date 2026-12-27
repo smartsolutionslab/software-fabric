@@ -1,3 +1,4 @@
+{{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
 {{~ physical = module.values["module.cqrs"] == "physical" ~}}
 {{~ func none(type)
@@ -20,6 +21,9 @@ using {{ namespace }}.Contracts;
 using {{ namespace }}.Modules.{{ module.namespace }}.Application;
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.ReadModels;
 {{~ if physical ~}}
+{{~ if strict ~}}
+using {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples;
+{{~ end ~}}
 using {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples.Events;
 using {{ namespace }}.Modules.{{ module.namespace }}.Infrastructure.Projections;
 {{~ else ~}}
@@ -111,30 +115,47 @@ internal sealed class InMemorySamples : I{{ module.namespace }}AggregateStore, I
         CancellationToken cancellationToken)
         where TReadModel : class
     {
+{{~ if strict ~}}
+        // The store orders a value object by the value it is stored as.
+        var byValue = Comparer<TKey>.Create((left, right) => string.CompareOrdinal(Stored(left), Stored(right)));
+        List<TReadModel> items =
+        [
+            .. Summaries.OfType<TReadModel>()
+                .AsQueryable()
+                .OrderBy(orderBy, byValue)
+                .Skip(page.Skip(pageSize))
+                .Take(pageSize.Value),
+        ];
+{{~ else ~}}
         List<TReadModel> items = [.. Summaries.OfType<TReadModel>().AsQueryable().OrderBy(orderBy).Skip(page.Skip(pageSize)).Take(pageSize.Value)];
+{{~ end ~}}
         return Task.FromResult(new PagedResult<TReadModel>(items, Summaries.Count, page.Value, pageSize.Value));
     }
 
     public Task PublishAsync(IntegrationEvent integrationEvent) => Task.CompletedTask;
 
     public Task CommitAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+{{~ if strict ~}}
+
+    private static string? Stored<TKey>(TKey key) => key is SampleName name ? name.Value : key?.ToString();
+{{~ end ~}}
 {{~ else ~}}
 
     public Task RecordAsync(
         Sample sample,
         CancellationToken cancellationToken)
     {
-        recorded[sample.Id.Value] = new SampleSummary { Id = sample.Id.Value, Name = sample.Name.Value };
+        recorded[sample.Id.Value] = new SampleSummary { Id = sample.Id{{ if !strict }}.Value{{ end }}, Name = sample.Name{{ if !strict }}.Value{{ end }} };
         return Task.CompletedTask;
     }
 
 {{~ if option ~}}
     public Task<Option<SampleSummary>> FindAsync(
-        Guid id,
+        {{ if strict }}SampleIdentifier{{ else }}Guid{{ end }} id,
         CancellationToken cancellationToken) =>
 {{~ else ~}}
     public Task<SampleSummary?> FindAsync(
-        Guid id,
+        {{ if strict }}SampleIdentifier{{ else }}Guid{{ end }} id,
         CancellationToken cancellationToken) =>
 {{~ end ~}}
         Summaries.SingleOrDefault(summary => summary.Id == id) is { } found ? {{ some "SampleSummary" "found" }} : {{ none "SampleSummary" }};
@@ -145,8 +166,8 @@ internal sealed class InMemorySamples : I{{ module.namespace }}AggregateStore, I
         CancellationToken cancellationToken)
     {
         List<SampleSummary> items = [.. Summaries
-            .OrderBy(summary => summary.Name, StringComparer.Ordinal)
-            .ThenBy(summary => summary.Id)
+            .OrderBy(summary => summary.Name{{ if strict }}.Value{{ end }}, StringComparer.Ordinal)
+            .ThenBy(summary => summary.Id{{ if strict }}.Value{{ end }})
             .Skip(page.Skip(pageSize))
             .Take(pageSize.Value)];
         return Task.FromResult(new PagedResult<SampleSummary>(items, Summaries.Count, page.Value, pageSize.Value));

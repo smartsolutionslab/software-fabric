@@ -1,8 +1,12 @@
+{{~ strict = object.has_key(module.values, "module.ddd-depth") && module.values["module.ddd-depth"] == "strict" ~}}
 using System.Net;
+{{~ if strict ~}}
+using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
+{{~ end ~}}
 
 namespace {{ namespace }}.Modules.Dashboards.Application;
 
-public sealed record DashboardNotFound(Guid Id) : ApiError(
+public sealed record DashboardNotFound({{ if strict }}DashboardIdentifier{{ else }}Guid{{ end }} Id) : ApiError(
     "dashboards.dashboard-not-found",
     $"You have no dashboard {Id}.",
     HttpStatusCode.NotFound);

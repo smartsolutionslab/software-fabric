@@ -1,0 +1,14 @@
+namespace {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
+
+/// <summary>The rule of the dashboard's that a widget placed on it breaks.</summary>
+public enum WidgetMisplacement
+{
+    /// <summary>Its key is missing, too long or another widget's.</summary>
+    Key,
+
+    /// <summary>It is shown as something a dashboard does not know.</summary>
+    Visual,
+
+    /// <summary>It lies outside the grid.</summary>
+    Grid,
+}
