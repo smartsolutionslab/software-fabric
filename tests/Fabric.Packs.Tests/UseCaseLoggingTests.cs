@@ -114,7 +114,7 @@ public sealed class UseCaseLoggingTests
             [InlineData(409, LogLevel.Information, "Failed", "billing.refused-409", "409")]
             [InlineData(403, LogLevel.Warning, "Failed", "billing.refused-403", "403")]
             [InlineData(503, LogLevel.Error, "Failed", "billing.refused-503", "503")]
-            [InlineData(-1, LogLevel.Error, "Failed", null, "500")]
+            [InlineData(-1, LogLevel.Error, "Failed", "unset-result", "500")]
             public async Task A_union_result_is_logged_by_the_case_it_holds_and_one_nobody_set_as_the_500_the_host_answers(
                 int statusCode,
                 LogLevel level,
@@ -437,14 +437,14 @@ public sealed class UseCaseLoggingTests
             }
 
             [Theory]
-            [InlineData("guard", LogLevel.Information)]
-            [InlineData("unique-violation", LogLevel.Information)]
-            [InlineData("unique-violation-on-save", LogLevel.Information)]
-            [InlineData("concurrency-conflict", LogLevel.Information)]
-            [InlineData("deadlock-on-save", LogLevel.Information)]
-            [InlineData("foreign-key-violation", LogLevel.Error)]
-            [InlineData("invalid-operation", LogLevel.Error)]
-            public async Task A_handler_that_throws_writes_one_entry_at_the_level_of_the_status_the_host_answers_and_the_caller_gets_the_exception_unwrapped(string kind, LogLevel level)
+            [InlineData("guard", LogLevel.Information, "400")]
+            [InlineData("unique-violation", LogLevel.Information, "409")]
+            [InlineData("unique-violation-on-save", LogLevel.Information, "409")]
+            [InlineData("concurrency-conflict", LogLevel.Information, "409")]
+            [InlineData("deadlock-on-save", LogLevel.Information, "409")]
+            [InlineData("foreign-key-violation", LogLevel.Error, null)]
+            [InlineData("invalid-operation", LogLevel.Error, null)]
+            public async Task A_handler_that_throws_writes_one_entry_at_the_level_of_the_status_the_host_answers_and_the_caller_gets_the_exception_unwrapped(string kind, LogLevel level, string? status)
             {
                 using var activities = new ActivityRecorder();
                 using var recorder = new LogRecorder();
@@ -462,6 +462,7 @@ public sealed class UseCaseLoggingTests
                 entry.Field("UseCaseKind").ShouldBe("Command");
                 entry.Field("Outcome").ShouldBe("Threw");
                 entry.Field("ErrorCode").ShouldBe(failure.GetType().FullName);
+                entry.Field("Status").ShouldBe(status);
 
                 var activity = activities.Of(Break).ShouldHaveSingleItem();
                 activity.GetTagItem("use_case.outcome").ShouldBe("Threw");
@@ -492,9 +493,11 @@ public sealed class UseCaseLoggingTests
                 var entry = recorder.UseCaseEntries(Forget).ShouldHaveSingleItem();
                 entry.Level.ShouldBe(LogLevel.Error);
                 entry.Field("Outcome").ShouldBe("Failed");
-                entry.Field("ErrorCode").ShouldBeNull();
+                entry.Field("ErrorCode").ShouldBe("unset-result");
                 entry.Field("Status").ShouldBe("500");
-                activities.Of(Forget).ShouldHaveSingleItem().Status.ShouldBe(ActivityStatusCode.Error);
+                var activity = activities.Of(Forget).ShouldHaveSingleItem();
+                activity.Status.ShouldBe(ActivityStatusCode.Error);
+                activity.GetTagItem("error.type").ShouldBe("unset-result");
             }
 
             /// <summary>
@@ -655,6 +658,7 @@ public sealed class UseCaseLoggingTests
                 Ensure.That(message).IsNotNull();
 
                 attempts.Record(message.Number);
+                Ensure.That(message.Number).Satisfies(number => number != "refused", "The number refused is refused.");
                 return message.Number == "unpayable"
                     ? throw new InvalidOperationException("The payment provider is down.")
                     : Task.CompletedTask;
@@ -819,6 +823,35 @@ public sealed class UseCaseLoggingTests
             }
 
             /// <summary>
+            /// The host would answer a guard's exception with 400, but a consumer has no caller to answer: the run failed. The
+            /// exception is not attached, since its message can quote the event.
+            /// </summary>
+            [Fact]
+            public async Task A_consumer_that_throws_an_exception_mapped_to_a_status_writes_its_entry_at_error_with_the_status_and_without_the_exception()
+            {
+                using var activities = new ActivityRecorder();
+                using var recorder = new LogRecorder();
+                await using var services = ConsumerServices.Build(recorder);
+                await using var scope = services.CreateAsyncScope();
+
+                await Should.ThrowAsync<GuardException>(() => scope.ServiceProvider.GetRequiredService<IMessageBus>()
+                    .InvokeAsync(new InvoicePaidV1("refused"), TestContext.Current.CancellationToken));
+
+                var entries = recorder.UseCaseEntries(Consumer);
+                entries.Count.ShouldBe(ConsumerServices.Retries + 1);
+                foreach (var entry in entries)
+                {
+                    entry.Level.ShouldBe(LogLevel.Error);
+                    entry.Field("Outcome").ShouldBe("Threw");
+                    entry.Field("ErrorCode").ShouldBe(typeof(GuardException).FullName);
+                    entry.Field("Status").ShouldBe("400");
+                    entry.Exception.ShouldBeNull();
+                }
+
+                activities.OfKind("Consumer").ShouldAllBe(activity => activity.Status == ActivityStatusCode.Error);
+            }
+
+            /// <summary>
             /// Every entry at every level, Wolverine's own included, for an event published to a queue as the host does: none
             /// holds a member of the event, whether its consumer ends, is retried or its message is given up on.
             /// </summary>
@@ -952,6 +985,7 @@ public sealed class UseCaseLoggingTests
             public static Task HandleAsync(InvoiceVoidedV1 message, CancellationToken cancellationToken)
             {
                 Ensure.That(message).IsNotNull();
+                Ensure.That(message.Number).Satisfies(number => number != "refused", "The number refused is refused.");
                 throw new InvalidOperationException("The carrier is down.");
             }
         }
@@ -1020,6 +1054,24 @@ public sealed class UseCaseLoggingTests
                 entry.Field("Outcome").ShouldBe("Threw");
                 entry.Field("ErrorCode").ShouldBe(typeof(InvalidOperationException).FullName);
                 entry.Exception.ShouldBeSameAs(thrown);
+                activities.OfKind("Consumer").ShouldHaveSingleItem().Status.ShouldBe(ActivityStatusCode.Error);
+            }
+
+            [Fact]
+            public async Task A_consumer_that_throws_an_exception_mapped_to_a_status_writes_its_entry_at_error_with_the_status_and_without_the_exception()
+            {
+                using var activities = new ActivityRecorder();
+                using var recorder = new LogRecorder();
+                await using var services = Services(recorder);
+
+                await Should.ThrowAsync<GuardException>(() => consumers.DeliverAsync(
+                    new InvoiceVoidedV1("refused"), services.GetRequiredService<IServiceScopeFactory>(), TestContext.Current.CancellationToken));
+
+                var entry = recorder.UseCaseEntries(Voided).ShouldHaveSingleItem();
+                entry.Level.ShouldBe(LogLevel.Error);
+                entry.Field("ErrorCode").ShouldBe(typeof(GuardException).FullName);
+                entry.Field("Status").ShouldBe("400");
+                entry.Exception.ShouldBeNull();
                 activities.OfKind("Consumer").ShouldHaveSingleItem().Status.ShouldBe(ActivityStatusCode.Error);
             }
 
@@ -1150,6 +1202,19 @@ public sealed class UseCaseLoggingTests
         }
         """;
 
+    private const string CurrentUserTextTests = """
+        using Shop.Host;
+
+        namespace Shop.Architecture.Tests;
+
+        public sealed class CurrentUserTextTests
+        {
+            [Fact]
+            public void The_callers_text_leaves_their_name_out() =>
+                new CurrentUser("jane.doe").ToString().ShouldBe("CurrentUser");
+        }
+        """;
+
     private const string RecordersDirectory = "tests/Modules/Billing.Tests/UseCaseLogging";
 
     /// <summary>
@@ -1229,7 +1294,8 @@ public sealed class UseCaseLoggingTests
             ("activity?.SetStatus(ActivityStatusCode.Error);", "activity?.SetTag(\"use_case.level\", level);"),
             ("activity?.SetTag(\"error.type\", code);", "activity?.SetTag(\"error.type\", \"unknown\");"),
             ("activity?.SetTag(\"use_case.outcome\", outcome);", "activity?.SetTag(\"use_case.outcome\", \"Ended\");"),
-            ("activity?.SetTag(\"use_case.kind\", kind.ToString());", "activity?.SetTag(\"use_case.kind\", \"Request\");")));
+            ("activity?.SetTag(\"use_case.kind\", kind.ToString());", "activity?.SetTag(\"use_case.kind\", \"Request\");"),
+            ("ThrewOutcome, code, status, ", "ThrewOutcome, code, null, ")));
         project.Write("src/Host/Wiring/MoreMessaging.cs", MoreMessaging);
         var onWolverine = mediator == "backend.mediator=wolverine";
         if (onWolverine)
@@ -1250,6 +1316,7 @@ public sealed class UseCaseLoggingTests
         output.ShouldContain("A query that succeeds: its Activity's use_case.kind is Request; expected Query.");
         output.ShouldContain("A command that fails with 404: its Activity's error.type is unknown; expected probe.refused.");
         output.ShouldContain("A command that fails with 500: its Activity's status is Unset; expected Error.");
+        output.ShouldContain("answered with 409: the entry has no Status; the host answers the exception with one, so the entry carries it.");
         output.ShouldContain("answered with 409: its Activity's error.type is unknown; expected Npgsql.PostgresException.");
         if (onWolverine)
         {
@@ -1365,6 +1432,19 @@ public sealed class UseCaseLoggingTests
 
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
+    }
+
+    /// <summary><c>base.core</c>: what <c>/me</c> answers names a person, so its text, which any log could take, does not.</summary>
+    [Fact]
+    public void The_text_of_the_current_user_leaves_the_name_out()
+    {
+        using var project = new GeneratedProject("saas-standard-react");
+        project.Write("tests/Architecture.Tests/CurrentUserTextTests.cs", CurrentUserTextTests);
+        project.Build();
+
+        var (exitCode, output) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
+
+        exitCode.ShouldBe(0, output);
     }
 
     private static string Replaced(string source, params (string Old, string New)[] edits)
