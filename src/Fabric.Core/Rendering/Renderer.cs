@@ -19,6 +19,19 @@ namespace Fabric.Core.Rendering;
 /// </summary>
 public static partial class Renderer
 {
+    /// <summary>
+    /// The iterations a template may take for each module, and once more for the project. Building a list with
+    /// <c>array.add</c> takes the square of its length, so a project reached Scriban's own limit, 1000 whatever its size,
+    /// at 10 to 15 modules (#1089); this one it reaches at some 2000.
+    /// </summary>
+    private const int IterationsPerModule = 10_000;
+
+    /// <summary>
+    /// The characters a template may write for each module, and once more for the project; Scriban's own limit is this
+    /// whatever its size.
+    /// </summary>
+    private const int CharactersPerModule = 1024 * 1024;
+
     public static RenderedProject Render(CatalogModel catalog, Composition composition, ProjectChoices choices, string name)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -216,9 +229,23 @@ public static partial class Renderer
         }
     }
 
+    /// <summary>
+    /// The limits on iterations and text, which stop a template that never ends, grow with the project's modules. Text over
+    /// its limit is an error; by default Scriban cuts it short and says nothing. Its other limits, on nested calls and on
+    /// one regular expression's time, do not depend on the number of modules and stay as they are.
+    /// </summary>
     private static TemplateContext Context(ScriptObject[] globals)
     {
-        var context = new TemplateContext(Builtins()) { StrictVariables = true };
+        var modules = globals.Select(global => global.GetSafeValue<ScriptArray>("modules")).FirstOrDefault(found => found is not null);
+        var units = 1 + (modules?.Count ?? 0);
+        var context = new TemplateContext(Builtins())
+        {
+            StrictVariables = true,
+            LoopLimit = int.CreateSaturating((long)IterationsPerModule * units),
+            LimitToString = int.CreateSaturating((long)CharactersPerModule * units),
+            OnStringLimit = ScriptLimitBehavior.Throw,
+            OnOutputLimit = ScriptLimitBehavior.Throw,
+        };
         foreach (var global in globals)
         {
             context.PushGlobal(global);
