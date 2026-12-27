@@ -1083,7 +1083,7 @@ public sealed class UseCaseLoggingTests
         """;
 
     private const string CustomerRegistered = """
-        using Shop.Compliance;
+        using Shop.DataClassification;
 
         namespace Shop.Contracts.Billing;
 
@@ -1091,7 +1091,7 @@ public sealed class UseCaseLoggingTests
         """;
 
     private const string InvoiceMail = """
-        using Shop.Compliance;
+        using Shop.DataClassification;
 
         namespace Shop.Modules.Billing.Application.Mailing;
 
@@ -1100,7 +1100,7 @@ public sealed class UseCaseLoggingTests
 
     private const string InvoiceMailLog = """
         using Microsoft.Extensions.Logging;
-        using Shop.Compliance;
+        using Shop.DataClassification;
 
         namespace Shop.Modules.Billing.Application.Mailing;
 
@@ -1282,6 +1282,20 @@ public sealed class UseCaseLoggingTests
         }
         """;
 
+    /// <summary>A file that names a module by an alias above its file-scoped namespace, which an enclosing namespace of that name would hide.</summary>
+    private const string ComplianceAliasTests = """
+        using Compliance = Shop.Modules.Compliance.Domain.Samples;
+
+        namespace Shop.Architecture.Tests;
+
+        public sealed class ComplianceAliasTests
+        {
+            [Fact]
+            public void The_alias_names_the_modules_type() =>
+                typeof(Compliance.Sample).Namespace.ShouldBe("Shop.Modules.Compliance.Domain.Samples");
+        }
+        """;
+
     private const string RecordersDirectory = "tests/Modules/Billing.Tests/UseCaseLogging";
 
     /// <summary>
@@ -1291,16 +1305,27 @@ public sealed class UseCaseLoggingTests
     [Theory]
     [InlineData("saas-standard-react")]
     [InlineData("lean-crud")]
-    public void A_generated_project_classifies_personal_data_in_a_compliance_project_beside_a_kernel_without_dependencies(string profile)
+    public void A_generated_project_classifies_personal_data_in_a_project_beside_a_kernel_without_dependencies(string profile)
     {
         using var project = new GeneratedProject(profile);
 
-        File.Exists(Path.Combine(project.ProjectDirectory, "src", "Compliance", "Compliance.csproj")).ShouldBeTrue();
-        File.ReadAllText(Path.Combine(project.ProjectDirectory, "Solution.slnx")).ShouldContain("src/Compliance/Compliance.csproj");
+        File.Exists(Path.Combine(project.ProjectDirectory, "src", "DataClassification", "DataClassification.csproj")).ShouldBeTrue();
+        File.ReadAllText(Path.Combine(project.ProjectDirectory, "Solution.slnx")).ShouldContain("src/DataClassification/DataClassification.csproj");
         var kernel = File.ReadAllText(Path.Combine(project.ProjectDirectory, "src", "Kernel", "Kernel.csproj"));
         kernel.ShouldNotContain("<PackageReference");
         kernel.ShouldNotContain("<ProjectReference");
         File.ReadAllText(Path.Combine(project.ProjectDirectory, "src", "ServiceDefaults", "Wiring", "Extensions.cs")).ShouldContain("\"Shop.UseCases\"");
+    }
+
+    /// <summary>No project of the generator's is named like a module a project may well have (#1093).</summary>
+    [Fact]
+    public void A_project_with_a_module_named_compliance_compiles_a_file_that_names_it_by_an_alias()
+    {
+        using var project = new GeneratedProject("saas-standard-react");
+        project.AddModule("compliance");
+        project.Write("tests/Architecture.Tests/ComplianceAliasTests.cs", ComplianceAliasTests);
+
+        project.Build("tests/Architecture.Tests");
     }
 
     /// <summary>
