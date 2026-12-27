@@ -22,7 +22,7 @@ public sealed class TestScriptTests(RestoredProject restored) : IClassFixture<Re
         run.ExitCode.ShouldBe(0, run.Output);
         run.Tested.Order(StringComparer.Ordinal).ShouldBe(restored.TestProjects.Order(StringComparer.Ordinal));
         run.Tested[^1].ShouldBe(Integration);
-        run.Gate.ShouldNotBeNull(run.Output).ShouldNotContain("-p:Modules");
+        run.Gate.ShouldNotBeNull(run.Output).ShouldContain("-p:Modules= ");
         run.AtOnce("Rag.Tests").ShouldBe(1, "it starts the AppHost's database");
         run.AtOnce(Integration).ShouldBe(1);
     }
@@ -77,7 +77,7 @@ public sealed class TestScriptTests(RestoredProject restored) : IClassFixture<Re
         module.Tested.Order(StringComparer.Ordinal).ShouldBe([Architecture, Shipping]);
         module.Gate.ShouldBeNull(module.Output);
         shared.Tested.Order(StringComparer.Ordinal).ShouldBe(restored.TestProjects.Order(StringComparer.Ordinal));
-        shared.Gate.ShouldNotBeNull(shared.Output);
+        shared.Gate.ShouldNotBeNull(shared.Output).ShouldContain("-p:Modules= ");
     }
 
     /// <summary>
