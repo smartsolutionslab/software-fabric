@@ -27,7 +27,7 @@ public sealed class ScopeRuleTests
             ("- name: The change's scope is known\n", "- name: The change's scope is known\n        if: needs.changes.outputs.backend == 'true'\n", "runs only if: needs.changes.outputs.backend == 'true'"),
             (guard, guard.Replace("exit 1", "exit 0", StringComparison.Ordinal), "has no `exit 1` in its run"),
             ("  backend:\n    runs-on: ubuntu-latest\n", "  backend:\n    runs-on: ubuntu-latest\n    continue-on-error: true\n", "ci.yml: backend has continue-on-error: true"),
-            ("  backend:\n    runs-on: ubuntu-latest\n    needs: changes\n", "  backend:\n    runs-on: ubuntu-latest\n", "ci.yml: backend does not need changes"),
+            ("  backend:\n    runs-on: ubuntu-latest\n    needs: [changes, unit, integration]\n", "  backend:\n    runs-on: ubuntu-latest\n    needs: [unit, integration]\n", "ci.yml: backend does not need changes"),
             ("  backend:\n", "  report:\n    runs-on: ubuntu-latest\n    needs: changes\n    if: needs.changes.outputs.backend == 'true'\n    steps:\n      - run: exit 1\n\n  backend:\n", "ci.yml: report runs only when needs.changes.outputs.backend says so"),
         })
         {

@@ -21,6 +21,7 @@ public sealed class RestoredProject : IDisposable
         name="$(basename "$3" .csproj)"
         mkdir "$RECORD/$name"
         printf '%s\n' "$@" > "$RECORD/$name/arguments"
+        for last; do case "$last" in *.cobertura.xml) mkdir -p "$(dirname "$last")"; echo report > "$last" ;; esac; done
         date +%s%N > "$RECORD/$name/start"
         for line in 1 2 3; do
           echo "$name line $line"
@@ -30,11 +31,18 @@ public sealed class RestoredProject : IDisposable
         [ "$name" != "$FAILING" ]
         """;
 
-    private readonly GeneratedProject project = new("saas-ai-react");
+    private readonly GeneratedProject project;
     private readonly DirectoryInfo work = Directory.CreateTempSubdirectory("fabric-test-script-");
 
     public RestoredProject()
+        : this([])
     {
+    }
+
+    /// <summary>With more overrides than the profile's own choices.</summary>
+    internal RestoredProject(string[] overrides)
+    {
+        project = new GeneratedProject("saas-ai-react", overrides);
         project.AddModule("billing");
         project.AddModule("shipping");
         var evals = Path.Combine(project.ProjectDirectory, "tests", "Evals", "Evals.csproj");
@@ -54,6 +62,10 @@ public sealed class RestoredProject : IDisposable
                 .Select(path => Path.GetFileNameWithoutExtension(path)),
         ];
     }
+
+    internal string Root => project.ProjectDirectory;
+
+    internal CiWorkflow Workflow => new(File.ReadAllText(Path.Combine(Root, CiWorkflow.File)));
 
     /// <summary>The names of the project's test projects.</summary>
     internal IReadOnlyList<string> TestProjects { get; }
@@ -77,13 +89,30 @@ public sealed class RestoredProject : IDisposable
     internal TestScriptRun Test(string[] arguments, string failing = "") =>
         Run(environment => Shell.Run(project.ProjectDirectory, environment, "bash", [".github/scripts/test.sh", .. arguments]), failing);
 
-    /// <summary>Runs the script of the backend job's test step as the runner does, with these values in the workflow's context.</summary>
-    internal TestScriptRun TestStep(IReadOnlyDictionary<string, string> context)
+    /// <summary>
+    /// Runs the script of the backend job's test step as the runner does, for these outputs of affected.sh, after the
+    /// changes job made of them what test.sh is given.
+    /// </summary>
+    internal TestScriptRun TestStep(IReadOnlyDictionary<string, string> affected)
     {
-        var ci = new CiWorkflow(File.ReadAllText(Path.Combine(project.ProjectDirectory, CiWorkflow.File)));
-        var step = ci.Steps("backend").Where(step => CiWorkflow.Scalar(step, "name") == "Test").ShouldHaveSingleItem();
-        return Run(environment => CiWorkflow.Run(step, project.ProjectDirectory, context, environment), "");
+        var step = Workflow.Steps("backend").Where(step => CiWorkflow.Scalar(step, "name") == "Test").ShouldHaveSingleItem();
+        return Step(step, Plan(affected).ToDictionary(entry => $"needs.changes.outputs.{entry.Key}", entry => entry.Value));
     }
+
+    /// <summary>What the changes job's step <c>integration</c> makes of the outputs of affected.sh.</summary>
+    internal IReadOnlyDictionary<string, string> Plan(IReadOnlyDictionary<string, string> affected)
+    {
+        var output = Path.Combine(work.FullName, $"{Guid.CreateVersion7()}.output");
+        var step = Workflow.Steps("changes").Where(step => CiWorkflow.Scalar(step, "id") == "integration").ShouldHaveSingleItem();
+        var context = affected.ToDictionary(entry => $"steps.affected.outputs.{entry.Key}", entry => entry.Value);
+        var (exitCode, log) = CiWorkflow.Run(step, Root, context, new Dictionary<string, string> { ["GITHUB_OUTPUT"] = output });
+        exitCode.ShouldBe(0, log);
+        return File.ReadAllLines(output).Select(line => line.Split('=', 2)).ToDictionary(parts => parts[0], parts => parts[1]);
+    }
+
+    /// <summary>Runs the script of a step of the workflow as the runner does, with these values in the workflow's context.</summary>
+    internal TestScriptRun Step(YamlDotNet.RepresentationModel.YamlMappingNode step, IReadOnlyDictionary<string, string> context) =>
+        Run(environment => CiWorkflow.Run(step, project.ProjectDirectory, context, environment), "");
 
     public void Dispose()
     {

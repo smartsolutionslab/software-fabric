@@ -55,10 +55,8 @@ public sealed class CoverageGateModulesTests : IDisposable
         var step = ci.Steps("backend").Where(step => CiWorkflow.Scalar(step, "name") == "Test").ShouldHaveSingleItem();
         var context = new Dictionary<string, string>
         {
-            ["needs.changes.outputs.scope"] = "full",
-            ["needs.changes.outputs.modules"] = "[\"Billing\",\"Shipping\"]",
-            ["needs.changes.outputs.integration-classes"] = "[]",
-            ["needs.changes.outputs.doc-tests"] = "[]",
+            ["needs.changes.outputs.test-selection"] = "[]",
+            ["needs.changes.outputs.integration-shards"] = "[]",
         };
 
         var (exitCode, output) = CiWorkflow.Run(step, project.ProjectDirectory, context, Environment());

@@ -58,10 +58,14 @@ public sealed class ContainerRuntimeTests
                 .Select(step => Scalar(step, "run") ?? "")
                 .ToList();
             var startsAnAppHost = runs.Any(run => run.Contains(".github/scripts/e2e.sh", StringComparison.Ordinal))
-                || (testsStartTheAppHost && runs.Any(run => run.Contains(".github/scripts/test.sh", StringComparison.Ordinal)));
+                || (testsStartTheAppHost && runs.SelectMany(run => run.Split('\n')).Any(RunsTests));
             return new Job(((YamlScalarNode)job.Key).Value!, startsAnAppHost, Scalar(Value(job.Value, "env"), Variable));
         })];
     }
+
+    /// <summary>Whether a script's line runs test.sh, unless it only asks for the plan of the shards, which starts nothing.</summary>
+    private static bool RunsTests(string line) =>
+        line.Contains(".github/scripts/test.sh", StringComparison.Ordinal) && !line.Contains(" --shards", StringComparison.Ordinal);
 
     private static YamlNode? Value(YamlNode? node, string key) =>
         node is YamlMappingNode mapping && mapping.Children.TryGetValue(new YamlScalarNode(key), out var value) ? value : null;

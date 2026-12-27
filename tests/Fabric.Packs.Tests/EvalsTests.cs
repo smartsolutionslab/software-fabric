@@ -183,7 +183,7 @@ public sealed partial class EvalsTests
             files.Keys.ShouldContain(path => path.Contains("Evals", StringComparison.Ordinal), profile);
             files.Keys.ShouldContain(path => path.Contains("FakeJudge", StringComparison.Ordinal), profile);
             files.Keys.ShouldContain(Workflow, profile);
-            files["fabric.yaml"].ShouldContain("settings:", customMessage: profile);
+            files["fabric.yaml"].ShouldContain("  backend.llm.extras.evals.threshold: ", customMessage: profile);
         }
 
         foreach (var profile in without)
@@ -191,7 +191,7 @@ public sealed partial class EvalsTests
             var files = ProfileFiles(profile);
             files.Keys.ShouldNotContain(path => path.Contains("Evals", StringComparison.Ordinal) || path.Contains("FakeJudge", StringComparison.Ordinal), profile);
             files.Keys.ShouldNotContain(Workflow, profile);
-            files["fabric.yaml"].ShouldNotContain("settings:", customMessage: profile);
+            files["fabric.yaml"].ShouldNotContain("backend.llm.extras.evals.", customMessage: profile);
         }
     }
 
