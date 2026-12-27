@@ -21,6 +21,11 @@ namespace {{ namespace }}.Architecture.Tests;
 /// </remarks>
 public static class PrimitiveBoundary
 {
+    /// <summary>How the namespace of each of the project's types starts.</summary>
+    private const string ProjectNamespace = "{{ namespace }}.";
+
+    private const string ModulesNamespace = ProjectNamespace + "Modules.";
+
     /// <summary>
     /// What the rule bans, as a category rather than a list someone has to remember: every type with a C# keyword
     /// (the CLR primitives, which include nint and nuint, plus decimal, string and object) and the BCL types that carry
@@ -240,7 +245,7 @@ public static class PrimitiveBoundary
         var declaring = declared.DeclaringType!;
         if (!IsTheProjects(declaring)) return false;
 
-        if (declaring.Namespace!.StartsWith("{{ namespace }}.Modules.", StringComparison.Ordinal)) return true;
+        if (declaring.Namespace!.StartsWith(ModulesNamespace, StringComparison.Ordinal)) return true;
 
         var definition = (MethodInfo)declaring.Module.ResolveMethod(declared.MetadataToken)!;
         return definition.ReturnType.ContainsGenericParameters
@@ -265,7 +270,7 @@ public static class PrimitiveBoundary
     }
 
     private static bool IsTheProjects(Type type) =>
-        type.Namespace?.StartsWith("{{ namespace }}.", StringComparison.Ordinal) == true;
+        type.Namespace?.StartsWith(ProjectNamespace, StringComparison.Ordinal) == true;
 
     private static bool IsAccessor(MethodInfo method) =>
         method.IsSpecialName && !method.Name.StartsWith("op_", StringComparison.Ordinal);
