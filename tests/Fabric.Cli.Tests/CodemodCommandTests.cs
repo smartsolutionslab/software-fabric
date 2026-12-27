@@ -194,16 +194,47 @@ public sealed class CodemodCommandTests : IDisposable
         File.ReadAllBytes(Path.Combine(project, declares)).ShouldBe(bytes);
     }
 
-    [Fact]
-    public void A_project_nobody_edited_has_nothing_to_rewrite_and_nothing_left()
+    [Theory]
+    [InlineData(Transition, OldApi)]
+    [InlineData("src/Kernel/Option.cs", "namespace Shop.Kernel;\n\npublic readonly struct Option<T>\n    where T : notnull;\n")]
+    public void A_project_that_has_the_old_api_of_results_or_of_absence_and_uses_none_of_it_has_nothing_to_rewrite(
+        string path,
+        string content)
     {
         Generate("union", "nullable");
+        Write(path, content);
         Git.Commit(project, "generate");
 
         var run = Codemod();
 
         run.ExitCode.ShouldBe(0, run.Error);
         run.Output.ShouldBe("shop has nothing to rewrite.\n");
+    }
+
+    [Fact]
+    public void A_project_without_the_old_api_is_refused_since_nothing_tells_what_its_code_means()
+    {
+        Generate("union", "nullable");
+        Write(FindInvoice, """
+            namespace Shop.Modules.Billing.Application;
+
+            public static class FindInvoice
+            {
+                public static Result<string, ApiError> Find(string text) => Success(text);
+
+                public static Option<string> Maybe() => Option<string>.None;
+            }
+            """);
+        Git.Commit(project, "code on the old API, after the upgrade that removed it");
+
+        var run = Codemod();
+
+        run.ExitCode.ShouldBe(1, run.Output);
+        run.Output.ShouldBeEmpty();
+        run.Error.ShouldContain("shop has neither src/Kernel/ResultTransition.cs nor src/Kernel/Option.cs");
+        run.Error.ShouldContain("fabric 0.14.0 removed");
+        run.Error.ShouldContain("go back to the commit before the upgrade, run the codemod of fabric 0.13.0 there, then upgrade");
+        Git.Run(project, "status", "--porcelain", "--untracked-files=all").ShouldBeEmpty();
     }
 
     [Fact]

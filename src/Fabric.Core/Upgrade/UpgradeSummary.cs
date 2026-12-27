@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Fabric.Core.Codemod;
 using Fabric.Core.Generation;
 using Fabric.Core.Packs;
 
@@ -65,11 +66,6 @@ public static class UpgradeSummary
         "result is ApiError and IsFailure took it for a success. In src/, look for a result that starts as default and may stay so, such as " +
         "one a loop over an empty list never assigns: its request answers 500 now; start it with a value. In tests, stub the call with a " +
         "value or an error (docs/adr/fabric/, the result style's ADR).";
-
-    /// <summary>The Kernel's files of the API of <c>typed-outcomes</c> and <c>option</c> that fabric 0.13.0 alone wrote with <c>union</c> and <c>nullable</c> (ADR-0016 C5).</summary>
-    private static readonly IReadOnlyList<string> OldApiFiles = ["src/Kernel/ResultTransition.cs", "src/Kernel/Option.cs"];
-
-    private const string OldApiRemoved = "0.14.0";
 
     /// <summary>The ef-core pack's rule that fails on a store registered by hand and by AddModuleAdapters (#845).</summary>
     private const string RegisteredOnceRule = "tests/Architecture.Tests/Rules/EveryModuleServiceIsRegisteredOnce.cs";
@@ -225,7 +221,7 @@ public static class UpgradeSummary
     {
         var deleted = outcome.Taken.Where(file => file.Status == 'D').Select(file => file.Path)
             .Concat(outcome.Conflicts.Where(conflict => conflict.Kind == ConflictKind.DeletedByGenerator).Select(conflict => conflict.Path));
-        if (!Releases.IsBefore(oldVersion, OldApiRemoved) || !deleted.Intersect(OldApiFiles, StringComparer.Ordinal).Any())
+        if (!Releases.IsBefore(oldVersion, OldApi.RemovedIn) || !deleted.Any(path => path is OldApi.Results or OldApi.Absence))
         {
             yield break;
         }

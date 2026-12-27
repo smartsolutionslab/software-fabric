@@ -208,9 +208,12 @@ public sealed partial class UnionResultStyleTests
     [InlineData("saas-standard-react")]
     [InlineData("lean-crud")]
     [InlineData("industrial-event-driven-mfe")]
-    public void A_union_project_of_each_module_style_builds_and_passes_its_kernel_module_and_architecture_tests(string profile)
+    [InlineData("saas-standard-react", "backend.mediator=wolverine")]
+    public void A_union_project_of_each_module_style_and_mediator_builds_and_passes_its_kernel_module_and_architecture_tests(
+        string profile,
+        params string[] overrides)
     {
-        using var project = new GeneratedProject(profile, Union);
+        using var project = new GeneratedProject(profile, [Union, .. overrides]);
         project.AddModule("billing");
         project.Build();
 

@@ -788,7 +788,11 @@ What "As built" above says is what 0.13.0 ships. In 0.14.0 it is gone:
   summary says that code still on the old API no longer compiles and moves
   with 0.13.0's `fabric codemod`, before the upgrade. It cannot do so after:
   the codemod asks the old types what a member means.
-- **`fabric codemod` stays in the tool,** and says so to a project it refuses.
+- **`fabric codemod` stays in the tool, but only refuses** (#1096): a project
+  0.14.0 wrote has neither of the two Kernel files that tell what a use means,
+  and "nothing to rewrite" would be wrong for code that does not compile. The
+  refusal names the way: back to the commit before the upgrade, 0.13.0's
+  codemod there, then the upgrade. Removing the command is a separate decision.
   Its tests write the old API's files themselves. The upgrade test
   (`TransitionUpgradeTests`) does too, from
   `tests/fixtures/transition-upgrade/old`; `ChangedToUnionAndNullableTests` went

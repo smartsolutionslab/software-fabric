@@ -58,6 +58,13 @@ public static class ProjectCodemod
                 "Fabric 0.14.0 removed the API this command rewrites: move the code of a project fabric 0.13.0 wrote before that upgrade, with the codemod of fabric 0.13.0 (ADR-0016 C5).");
         }
 
+        if (!File.Exists(Path.Combine(projectDirectory, OldApi.Results)) && !File.Exists(Path.Combine(projectDirectory, OldApi.Absence)))
+        {
+            return Failure(
+                $"{record.Name} has neither {OldApi.Results} nor {OldApi.Absence}, the old API that tells what the project's code means: fabric {OldApi.RemovedIn} " +
+                "removed it. If the code still uses it, go back to the commit before the upgrade, run the codemod of fabric 0.13.0 there, then upgrade (ADR-0016 C5).");
+        }
+
         var generated = Generator.Regenerate(catalog, packs, record);
         if (generated.Errors.Count > 0)
         {

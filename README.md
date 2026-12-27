@@ -141,7 +141,9 @@ a result, `Option<T>`, and `HasValue`, `Value`, `Match`, `Map` and
 `GetOrDefault` on a `T?`. Code of yours that still uses it no longer compiles.
 Run `fabric codemod` with fabric 0.13.0 first, rewrite what it names, and
 upgrade when `OldResultApiIsReplaced` and `OldAbsenceApiIsReplaced` list nothing
-any more; the codemod of 0.14.0 cannot do it afterwards. The upgrade then deletes
+any more. The codemod of 0.14.0 only refuses: the old API it asks is gone. If you
+have upgraded already, go back to the commit before the upgrade, run 0.13.0's
+codemod there, and upgrade again. The upgrade then deletes
 fabric's files of the old API. `HandlersReturnResults` refuses a handler that
 returns a `Result<T, ApiError>` again; answer `Result<T>`.
 
@@ -295,7 +297,8 @@ does not compile with 0.14.0.
 `fabric codemod` rewrites a project's own code from the API of
 `typed-outcomes` and `option` to `union` and `nullable`, once the project
 records those choices (ADR-0016 C5). Run it with fabric 0.13.0: it asks the old
-API's own types what a use means, and 0.14.0 no longer writes them. It rewrites
+API's own types what a use means, which 0.14.0 no longer writes, so the codemod
+of 0.14.0 refuses the project (exit code 1) and changes nothing. It rewrites
 these shapes and no others:
 
 - `Success(x)`, `Failure(e)` and a returned `Result<T, E>.Success(x)` become
