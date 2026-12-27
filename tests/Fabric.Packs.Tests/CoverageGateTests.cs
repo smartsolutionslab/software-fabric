@@ -10,7 +10,7 @@ namespace Fabric.Packs.Tests;
 public sealed class CoverageGateTests
 {
     private const string Profile = "lean-crud";
-    private const string TestStep = "run: bash .github/scripts/test.sh";
+    private const string TestStep = "bash .github/scripts/test.sh";
     private const string Thresholds = "tests/coverage.props";
 
     public static TheoryData<string, string, int> Layers => new()

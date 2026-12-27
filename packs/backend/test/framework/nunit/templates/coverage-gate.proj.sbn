@@ -6,6 +6,8 @@
     Application assembly ({{ namespace }}.Modules.<Module>.<Layer>, named after the project's ModuleLayer) and the
     Kernel are checked against tests/coverage.props; an assembly with no executable lines has nothing to check. Code
     source generators write (under obj/) is not counted.
+    With -p:Modules=Billing%3BShipping (a ; ends a property on the command line) it checks those modules alone, and not
+    the Kernel: the other modules' tests did not run, and the architecture tests report their assemblies all the same.
   -->
   <Import Project="$(MSBuildThisFileDirectory)../../tests/coverage.props" />
 
@@ -15,6 +17,7 @@
       <Domain Required="true" />
       <Application Required="true" />
       <Kernel Required="true" />
+      <Modules />
     </ParameterGroup>
     <Task>
       <Using Namespace="System.Globalization" />
@@ -29,8 +32,15 @@
             ["Kernel"] = double.Parse(Kernel, CultureInfo.InvariantCulture),
         };
 
+        var only = (Modules ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
+
         string LayerOf(string assembly)
         {
+            if (only.Length > 0 && !only.Any(module => assembly.StartsWith("{{ namespace }}.Modules." + module + ".", StringComparison.Ordinal)))
+            {
+                return null;
+            }
+
             if (assembly == "{{ namespace }}.Kernel")
             {
                 return "Kernel";
@@ -109,6 +119,6 @@
       <CoverageReport Include="$(CoverageDirectory)/*.cobertura.xml" />
     </ItemGroup>
     <Error Condition="'@(CoverageReport)' == ''" Text="No coverage reports in '$(CoverageDirectory)'." />
-    <CheckCoverage Reports="@(CoverageReport)" Domain="$(CoverageThresholdDomain)" Application="$(CoverageThresholdApplication)" Kernel="$(CoverageThresholdKernel)" />
+    <CheckCoverage Reports="@(CoverageReport)" Domain="$(CoverageThresholdDomain)" Application="$(CoverageThresholdApplication)" Kernel="$(CoverageThresholdKernel)" Modules="$(Modules)" />
   </Target>
 </Project>

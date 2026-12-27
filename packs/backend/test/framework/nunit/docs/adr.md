@@ -32,7 +32,8 @@ The gate belongs to the test framework, not to the test discipline: it applies w
 
 ## Consequences
 
-- CI runs each test project; a new module's tests run without editing the workflow.
+- CI runs each test project; a new module's tests run without editing the workflow. On a pull request that changes some modules only, it runs `test.sh --modules` with them: what references a module is read from the restore's `obj/project.assets.json`, so a project that reaches it through another is run too, and one that was not restored is run rather than skipped. The gate checks those modules alone and not the Kernel, whose change runs everything.
+- Test projects run side by side, one per core, and each one's output is printed whole when it ends. A project that references the AppHost, and `Integration.Tests`, runs alone afterwards: two applications at once would fight over fixed ports and the machine. A failing project does not stop the others; the script names every one that failed.
 - Tests run one after another, as NUnit runs them unless told otherwise; a slow project is slower than under a framework that runs classes in parallel.
 - Untested Domain or Application code fails CI with the assembly, the layer and the number: `Shop.Modules.Billing.Domain: 61.5 % line coverage, below the Domain threshold of 90 % (tests/coverage.props).`
 - The same check runs locally with `bash .github/scripts/test.sh` after `dotnet build build.proj -c Release`. Given test projects, it runs only those (`bash .github/scripts/test.sh tests/Modules/Billing.Tests/Billing.Tests.csproj`); the integration tests need Docker.
