@@ -133,6 +133,18 @@ cannot run beside others (a fixed port, a shared file) runs after them when it
 references `src/AppHost`; otherwise pass `--parallel 1`. Every project now runs
 when one fails, and the script names the failed ones at the end.
 
+**Before you upgrade to 0.14.0 with `backend.result-style: union` or
+`backend.absence: nullable`:** 0.14.0 deletes the old API of `typed-outcomes` and
+`option` that 0.13.0 kept beside the new one for code moved over (ADR-0016 C5,
+#1096): `Success`, `Failure`, `IsSuccess`, `IsFailure`, `Match` and `MapError` on
+a result, `Option<T>`, and `HasValue`, `Value`, `Match`, `Map` and
+`GetOrDefault` on a `T?`. Code of yours that still uses it no longer compiles.
+Run `fabric codemod` with fabric 0.13.0 first, rewrite what it names, and
+upgrade when `OldResultApiIsReplaced` and `OldAbsenceApiIsReplaced` list nothing
+any more; the codemod of 0.14.0 cannot do it afterwards. The upgrade then deletes
+fabric's files of the old API. `HandlersReturnResults` refuses a handler that
+returns a `Result<T, ApiError>` again; answer `Result<T>`.
+
 **Upgrade to 0.14.0 before you add a module with it.** From 0.14.0 `fabric
 add-module` refuses a project another fabric version wrote, whatever the
 module: it names both versions, says to run `fabric upgrade` first, and writes
@@ -251,8 +263,11 @@ project that deleted a sample by hand runs the command once to record it.
 
 Two choices change in one direction only, and only with fabric 0.13.0 (C5):
 `backend.result-style` from `typed-outcomes` to `union`, and
-`backend.absence` from `option` to `nullable`. The project's own code keeps
-building on the old API, with these exceptions:
+`backend.absence` from `option` to `nullable`. 0.13.0 keeps the old API beside
+the new one, so the project's own code still builds after the change; 0.14.0
+has removed it and refuses the change. To move a project, use fabric 0.13.0 for
+`fabric change` and `fabric codemod`, and upgrade to 0.14.0 once nothing is left
+of the old API. What does not build after the change with 0.13.0:
 
 - A `switch` or a pattern on the cases of a result or an option does not
   compile.
@@ -271,15 +286,17 @@ building on the old API, with these exceptions:
   `is not { } invoice` there. An `Option<T>` the project declares is not
   affected.
 
-The architecture rules `OldResultApiIsReplaced` and `OldAbsenceApiIsReplaced`
-list what is left of the old API until fabric 0.14.0 removes it and fails on
-them. Known limit of both: they do not count an old member used only inside an
-expression tree, `Expression<Func<Result<string, ApiError>, bool>>` with
-`r => r.IsSuccess`. It fails to compile once 0.14.0 has removed the member.
+In a project 0.13.0 wrote, the architecture rules `OldResultApiIsReplaced` and
+`OldAbsenceApiIsReplaced` list what is left of the old API. Known limit of both:
+they do not count an old member used only inside an expression tree,
+`Expression<Func<Result<string, ApiError>, bool>>` with `r => r.IsSuccess`. It
+does not compile with 0.14.0.
 
 `fabric codemod` rewrites a project's own code from the API of
 `typed-outcomes` and `option` to `union` and `nullable`, once the project
-records those choices (ADR-0016 C5). It rewrites these shapes and no others:
+records those choices (ADR-0016 C5). Run it with fabric 0.13.0: it asks the old
+API's own types what a use means, and 0.14.0 no longer writes them. It rewrites
+these shapes and no others:
 
 - `Success(x)`, `Failure(e)` and a returned `Result<T, E>.Success(x)` become
   `x`, `e` and `x`;
@@ -320,8 +337,7 @@ UTF-32 is read by its byte order mark, and stays as it is.
 Known limits, all rare. Look for them before you run it:
 
 - An old member in a property pattern, `r is { IsFailure: true }`, is neither
-  rewritten nor named. It fails to compile once fabric 0.14.0 has removed the
-  member.
+  rewritten nor named. It does not compile with 0.14.0, which has no such member.
 - `r.IsFailure` is taken for fabric's. A project that declares an extension
   property `IsFailure` of its own, which comes first, gets its guards rewritten
   as if it did not, and they may then answer differently.

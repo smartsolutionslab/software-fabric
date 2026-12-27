@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.RegularExpressions;
-using Fabric.Core.Codemod;
 using Fabric.Core.Generation;
 using Fabric.Core.Upgrade;
 
@@ -117,16 +116,9 @@ internal sealed partial class GeneratedProject : IDisposable
         }
     }
 
-    /// <summary>Changes the committed project's choices as <c>fabric change</c> does, and answers with its summary.</summary>
-    public string Change(params string[] assignments) =>
-        Summary(ChoiceChanger.Change(ProjectDirectory, assignments, Repository.Catalog, packs));
-
     /// <summary>Changes a module's own choices in the committed project as <c>fabric change --module</c> does, and answers with its summary.</summary>
     public string ChangeModule(string module, params string[] assignments) =>
         Summary(ChoiceChanger.Change(ProjectDirectory, assignments, Repository.Catalog, packs, module));
-
-    /// <summary>Rewrites the committed project's own code as <c>fabric codemod</c> does, and answers with its summary.</summary>
-    public string Codemod() => Summary(ProjectCodemod.Run(ProjectDirectory, Repository.Catalog, packs));
 
     private static string Summary(UpgradeResult result)
     {

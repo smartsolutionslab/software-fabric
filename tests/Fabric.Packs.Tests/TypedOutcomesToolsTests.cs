@@ -1,12 +1,11 @@
 namespace Fabric.Packs.Tests;
 
 /// <summary>
-/// The use cases a model calls (ADR-0016 C5): an agent's tool and an MCP tool read their handler's result by reflection,
-/// so one that still returns a <c>Result&lt;T, ApiError&gt;</c>, which <c>fabric codemod</c> leaves as it is, has to answer
-/// with its value or its error's code on the union too, as it did on <c>typed-outcomes</c>.
+/// The use cases a model calls, on <c>backend.result-style.typed-outcomes</c>: an agent's tool and an MCP tool read their
+/// handler's result by reflection, and answer with its value or its error's code, whatever the value's type is.
 /// </summary>
 [Collection(FixedPorts.Name)]
-public sealed class OldResultToolsTests
+public sealed class TypedOutcomesToolsTests
 {
     private const string Letters = """
         using System.Net;
@@ -72,12 +71,12 @@ public sealed class OldResultToolsTests
 
         namespace Shop.Agents.Tests;
 
-        public class OldResultTests
+        public class ResultTests
         {
             [Theory]
             [InlineData("four", "4")]
             [InlineData("", "Failed: billing.no-letters: There are no letters.")]
-            public async Task An_old_result_reaches_the_model_as_its_value_or_its_error(
+            public async Task A_result_reaches_the_model_as_its_value_or_its_error(
                 string text,
                 string expected)
             {
@@ -94,7 +93,7 @@ public sealed class OldResultToolsTests
             }
 
             [Fact]
-            public async Task An_error_that_is_an_old_results_value_reaches_the_model_as_a_value()
+            public async Task An_error_that_is_a_results_value_reaches_the_model_as_a_value()
             {
                 using var caller = AgentCaller.SignedIn("developer", AgentCaller.Sending<ReadLastError>());
                 await using var services = new ServiceCollection()
@@ -111,7 +110,7 @@ public sealed class OldResultToolsTests
             [Theory]
             [InlineData("four", "four")]
             [InlineData("", "Failed: \"nothing\"")]
-            public async Task An_old_result_of_one_type_reaches_the_model_as_what_it_was_made_with(
+            public async Task A_result_of_one_type_reaches_the_model_as_what_it_was_made_with(
                 string text,
                 string expected)
             {
@@ -134,12 +133,12 @@ public sealed class OldResultToolsTests
 
         namespace Shop.Mcp.Server.Tests;
 
-        public class OldResultTests
+        public class ResultTests
         {
             [Theory]
             [InlineData("four", false, "4")]
             [InlineData("", true, "billing.no-letters: There are no letters.")]
-            public async Task An_old_result_answers_with_its_value_or_its_error(
+            public async Task A_result_answers_with_its_value_or_its_error(
                 string text,
                 bool failed,
                 string expected)
@@ -158,7 +157,7 @@ public sealed class OldResultToolsTests
             }
 
             [Fact]
-            public async Task An_error_that_is_an_old_results_value_answers_as_a_value()
+            public async Task An_error_that_is_a_results_value_answers_as_a_value()
             {
                 var cancellationToken = TestContext.Current.CancellationToken;
                 await using var host = new McpHost();
@@ -176,7 +175,7 @@ public sealed class OldResultToolsTests
             [Theory]
             [InlineData("four", false, "\"four\"")]
             [InlineData("", true, "\"nothing\"")]
-            public async Task An_old_result_of_one_type_answers_with_what_it_was_made_with(
+            public async Task A_result_of_one_type_answers_with_what_it_was_made_with(
                 string text,
                 bool failed,
                 string expected)
@@ -196,21 +195,19 @@ public sealed class OldResultToolsTests
         }
         """;
 
-    [Theory]
-    [InlineData("typed-outcomes")]
-    [InlineData("union")]
-    public void An_agents_tool_and_an_mcp_tool_answer_with_what_an_old_result_holds(string resultStyle)
+    [Fact]
+    public void An_agents_tool_and_an_mcp_tool_answer_with_what_a_result_holds()
     {
         using var project = new GeneratedProject(
             "lean-crud",
             "backend.llm=anthropic",
             "backend.llm.agents=agent-framework",
             "backend.mcp=server",
-            $"backend.result-style={resultStyle}");
+            "backend.result-style=typed-outcomes");
         project.AddModule("billing");
         project.WriteTypes("src/Modules/Billing/Billing.Application/Queries/CountLetters", Letters);
-        project.Write("tests/Agents.Tests/OldResultTests.cs", AgentTool + "\n");
-        project.Write("tests/Mcp.Server.Tests/OldResultTests.cs", McpTool + "\n");
+        project.Write("tests/Agents.Tests/ResultTests.cs", AgentTool + "\n");
+        project.Write("tests/Mcp.Server.Tests/ResultTests.cs", McpTool + "\n");
         var agents = Path.Combine(project.ProjectDirectory, "tests", "Agents.Tests", "Agents.Tests.csproj");
         var reference = "<ProjectReference Include=\"../../src/Modules/Billing/Billing.Application/Billing.Application.csproj\" />";
         File.WriteAllText(

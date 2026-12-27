@@ -36,7 +36,7 @@ public static class ProjectCodemod
         {
             return Failure(
                 $"{FabricFile.FileName} records neither backend.result-style=union nor backend.absence=nullable, the choices this command moves " +
-                "code to; change one with fabric change first (ADR-0016 C5).");
+                "code to; fabric 0.13.0 alone changes a project to them, and its codemod moves the code (ADR-0016 C5).");
         }
 
         var (repository, gitError) = GitRepository.Open(projectDirectory);
@@ -54,7 +54,8 @@ public static class ProjectCodemod
         {
             return Failure(
                 $"{FabricFile.FileName} was written by fabric {record.Generator ?? "without a version"} with catalog {record.Catalog ?? "none"}, not by this " +
-                $"fabric {GeneratorVersion.Current} with catalog {catalog.Hash}; run fabric upgrade first, so that the files fabric wrote are told from the project's own.");
+                $"fabric {GeneratorVersion.Current} with catalog {catalog.Hash}; run fabric upgrade first, so that the files fabric wrote are told from the project's own. " +
+                "Fabric 0.14.0 removed the API this command rewrites: move the code of a project fabric 0.13.0 wrote before that upgrade, with the codemod of fabric 0.13.0 (ADR-0016 C5).");
         }
 
         var generated = Generator.Regenerate(catalog, packs, record);

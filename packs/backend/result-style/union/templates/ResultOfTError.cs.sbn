@@ -1,4 +1,4 @@
-using System.Runtime.CompilerServices;
+using System.Diagnostics.CodeAnalysis;
 
 namespace {{ namespace }}.Kernel;
 
@@ -8,86 +8,44 @@ namespace {{ namespace }}.Kernel;
 /// chooses: <c>if (paid is DomainError error) return ApiError.From(error, HttpStatusCode.Conflict);</c>.
 /// </summary>
 /// <remarks>
-/// A union written by hand for one release, so that code moved from <c>typed-outcomes</c> keeps the members below;
-/// fabric 0.14.0 declares it <c>public union Result&lt;T, TError&gt;(T, TError)</c> and removes them. New code uses none:
-/// return the value or the error as it is, and match the result's cases.
+/// As with <see cref="Result{T}"/>, a default one holds neither case, and the members below, which the compiler matches
+/// a pattern with, throw for it instead of passing it as a success.
 /// </remarks>
-[Union]
-public readonly struct Result<T, TError> : Result<T, TError>.IUnionMembers
+public union Result<T, TError>(
+    T,
+    TError)
     where T : notnull
     where TError : notnull
 {
-    private readonly object? held;
-    private readonly bool isSuccess;
+    /// <summary>Whether the result holds a case; one nobody set holds none. <c>result is null</c> asks it.</summary>
+    public bool HasValue => Value is not null;
 
-    private Result(
-        object held,
-        bool isSuccess)
-    {
-        this.held = held;
-        this.isSuccess = isSuccess;
-    }
-
-    /// <summary>What makes the result a union, kept apart so that <see cref="Value"/> stays the success's value.</summary>
-    public interface IUnionMembers
-    {
-        object? Value { get; }
-
-        static abstract Result<T, TError> Create(T value);
-
-        static abstract Result<T, TError> Create(TError failure);
-    }
-
-    public bool IsSuccess => isSuccess;
-
-    public bool IsFailure => !isSuccess;
-
-    public T Value => Held is T value && isSuccess
-        ? value
-        : throw new InvalidOperationException("Result is a failure; no value.");
-
-    public TError Error => Held is TError error && !isSuccess
-        ? error
-        : throw new InvalidOperationException("Result is a success; no error.");
-
-    // What a pattern on the result reads: it throws for a result nobody set, which holds neither case.
-    object? IUnionMembers.Value => Held;
-
-    private object Held => held ?? throw new InvalidOperationException(
+    private object Held => Value ?? throw new InvalidOperationException(
         "The result was never set: it holds neither a value nor an error.");
 
-    static Result<T, TError> IUnionMembers.Create(T value) => new(value, isSuccess: true);
-
-    static Result<T, TError> IUnionMembers.Create(TError failure) => new(failure, isSuccess: false);
-
-    // The compiler prefers these to Create, a static abstract member, whose constrained call code coverage made into IL
-    // the runtime refuses (InvalidProgramException) in typed-outcomes. A value typed as an interface still goes through it.
-    public static implicit operator Result<T, TError>(T value) => new(value, isSuccess: true);
-
-    public static implicit operator Result<T, TError>(TError error) => new(error, isSuccess: false);
-
-#pragma warning disable CA1000 // Static factories on the generic type are the old API; they go with it in fabric 0.14.0.
-    public static Result<T, TError> Success(T value) => new(value, isSuccess: true);
-
-    public static Result<T, TError> Failure(TError error) => new(error, isSuccess: false);
-#pragma warning restore CA1000
-
-    public TOut Match<TOut>(
-        Func<T, TOut> onSuccess,
-        Func<TError, TOut> onFailure)
+    /// <summary>What <c>result is T value</c> asks: write that. Throws for a result nobody set.</summary>
+    public bool TryGetValue([MaybeNullWhen(false)] out T value)
     {
-        {{ not_null "onSuccess" }}
-        {{ not_null "onFailure" }}
+        if (Held is T held)
+        {
+            value = held;
+            return true;
+        }
 
-        return isSuccess ? onSuccess(Value) : onFailure(Error);
+        value = default;
+        return false;
     }
 
-    /// <summary>The same outcome with the error translated: write <c>result is DomainError error</c>.</summary>
-    public Result<T, TOut> MapError<TOut>(Func<TError, TOut> map)
-        where TOut : notnull
+    /// <summary>What <c>result is TError error</c> asks: write that. Throws for a result nobody set.</summary>
+    public bool TryGetValue([MaybeNullWhen(false)] out TError value)
     {
-        {{ not_null "map" }}
+        if (Held is TError held)
+        {
+            value = held;
+            return true;
+        }
 
-        return isSuccess ? Result<T, TOut>.Success(Value) : Result<T, TOut>.Failure(map(Error));
+        value = default;
+        return false;
     }
 }

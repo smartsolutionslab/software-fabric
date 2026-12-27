@@ -123,6 +123,7 @@ public class ResultTests
         {{ `(Unset<Result<int>>() is null)` | should_be_true }};
         {{ `(value is null)` | should_be_false }};
         {{ `(error is null)` | should_be_false }};
+        {{ `(Unset<Result<Unit, DomainError>>() is null)` | should_be_true }};
     }
 
     {{ test_attribute }}

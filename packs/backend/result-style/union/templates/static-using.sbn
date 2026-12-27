@@ -1,3 +1,0 @@
-  <ItemGroup Condition="'$(MSBuildProjectName)' != 'Kernel' And '$(MSBuildProjectName)' != 'AppHost'">
-    <Using Include="{{ namespace }}.Kernel.ResultTransition" Static="true" />
-  </ItemGroup>

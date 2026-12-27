@@ -101,7 +101,7 @@ public sealed class TransitionApiIsGoneTests
     [Fact]
     public void The_domains_result_is_declared_as_a_union_without_a_suppression()
     {
-        var kernel = Generated("lean-crud", [Union]).Where(file => file.Path.StartsWith("src/Kernel/", StringComparison.Ordinal)).ToList();
+        var kernel = Generated("lean-crud", [Union, Nullable]).Where(file => file.Path.StartsWith("src/Kernel/", StringComparison.Ordinal)).ToList();
 
         kernel.Single(file => file.Path == "src/Kernel/Result{T,TError}.cs").Content
             .ShouldContain("public union Result<T, TError>(\n    T,\n    TError)\n    where T : notnull\n    where TError : notnull\n");
