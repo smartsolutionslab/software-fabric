@@ -1,0 +1,176 @@
+using System.Text.RegularExpressions;
+using YamlDotNet.RepresentationModel;
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// A pull request's CI runs only what its change affects: a job of <c>ci.yml</c> runs <c>.github/scripts/affected.sh</c>
+/// and the other jobs follow its outputs. A job whose need failed is skipped, and a required check that is skipped
+/// counts as passed. So <c>backend</c>, the check to require, needs the job that computes the scope, runs under exactly
+/// <c>always()</c> with no <c>continue-on-error</c> but false, and has a step that names that job's result and holds an
+/// <c>exit 1</c>. That step has no <c>if:</c> or exactly <c>always()</c>, and no <c>continue-on-error</c> but false:
+/// otherwise it may be skipped, or fail without failing the job. And <c>backend</c> needs every job the scope's
+/// <c>backend</c> output gates. The rule reads the YAML, not the shell: when the step reaches its <c>exit 1</c>, and what
+/// <c>backend</c> does with the result of another job it needs, are for review.
+/// </summary>
+public sealed partial class BackendFailsWithoutAScope : IArchitectureRule
+{
+    private const string Workflow = "ci.yml";
+
+    private const string Script = ".github/scripts/affected.sh";
+
+    private const string Backend = "backend";
+
+    public string Description => "ci.yml's backend job needs the job that runs affected.sh, runs under always() alone without continue-on-error, has a step that names that job's result and holds an exit 1, with no if: but always() and no continue-on-error, and needs every job gated on its backend output.";
+
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.Of($".github/workflows/{Workflow}", Workflows.Names().Where(name => name == Workflow));
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        var (workflow, problem) = Workflows.Load(Workflow);
+        if (workflow is null) return [problem!];
+
+        return Violations(workflow);
+    }
+
+    /// <summary>The violations in a workflow read as YAML, named as <see cref="Workflow"/>.</summary>
+    public static IEnumerable<string> Violations(YamlMappingNode workflow)
+    {
+        {{ not_null "workflow" }}
+
+        var jobs = Workflows.Jobs(workflow).ToList();
+        var scopeJobs = jobs.Where(job => RunsTheScript(job.Job)).Select(job => job.Id).ToList();
+        if (scopeJobs.Count == 0)
+        {
+            return [$"{Workflow}: no job runs {Script}, so no run knows what its change affects. Add a job that runs it, and make {Backend} need it."];
+        }
+
+        var backend = jobs.Where(job => job.Id == Backend).Select(job => job.Job).FirstOrDefault();
+        if (backend is null) return [$"{Workflow}: has no {Backend} job, the check a branch protection requires."];
+
+        var needs = Needs(backend);
+        var scope = scopeJobs.FirstOrDefault(needs.Contains);
+        if (scope is null)
+        {
+            return [$"{Workflow}: {Backend} does not need {string.Join(" or ", scopeJobs)}, the job that runs {Script}, so a run whose scope could not be computed passes {Backend}."];
+        }
+
+        List<string> violations = [];
+        if (!IsAlways(Workflows.Scalar(backend, "if")))
+        {
+{%{            violations.Add($"{Workflow}: {Backend} has no `if: ${{{{ always() }}}}`, so a failed {scope} skips it, and a skipped required check counts as passed.");}%}
+        }
+
+        if (LetsItsFailurePass(backend) is { } jobReason)
+        {
+            violations.Add($"{Workflow}: {Backend} {jobReason}, so it passes whatever fails in it. Remove it.");
+        }
+
+        var checks = Workflows.Steps(backend)
+            .Select((step, index) => (Step: step, Name: StepName(step, index)))
+            .Where(check => ReadsResultOf(check.Step, scope))
+            .ToList();
+        if (checks.Count == 0)
+        {
+            violations.Add($"{Workflow}: no step of {Backend} reads needs.{scope}.result, so {Backend} passes when the scope could not be computed. Give it a first step that fails unless needs.{scope}.result is success.");
+        }
+        else if (checks.All(check => WhatLetsItPass(check.Step).Count > 0))
+        {
+            violations.AddRange(checks.Select(check => $"{Workflow}: {Backend}'s step \"{check.Name}\" reads needs.{scope}.result but {string.Join(" and ", WhatLetsItPass(check.Step))}, so a run whose scope could not be computed can pass {Backend}. Give that step an `exit 1` for that case, no if: or exactly `if: always()`, and no continue-on-error but false."));
+        }
+
+        foreach (var (id, job) in jobs.Where(candidate => candidate.Id != Backend && !needs.Contains(candidate.Id)))
+        {
+            var gates = Workflows.Scalar(job, "if") is { } gate
+                && BackendOutput().Matches(gate).Any(output => scopeJobs.Contains(output.Groups["job"].Value));
+            if (gates)
+            {
+                violations.Add($"{Workflow}: {id} runs only when needs.{scope}.outputs.backend says so, but {Backend} does not need it, so a failed {id} passes {Backend}. Add {id} to {Backend}'s needs.");
+            }
+        }
+
+        return violations;
+    }
+
+    /// <summary>Whether a step of the job runs <see cref="Script"/>.</summary>
+    private static bool RunsTheScript(YamlNode job) =>
+        Workflows.Steps(job).Select(step => Workflows.Scalar(step, "run")).Any(run => run?.Contains(
+            Script,
+            StringComparison.Ordinal) == true);
+
+    /// <summary>Whether the step reads <c>needs.&lt;need&gt;.result</c>, in its env or its run.</summary>
+    private static bool ReadsResultOf(
+        YamlNode step,
+        string need)
+    {
+        var result = $"needs.{need}.result";
+        return Workflows.Scalar(step, "run")?.Contains(result, StringComparison.Ordinal) == true
+            || Workflows.Env(step).Any(entry => entry.Value.Contains(result, StringComparison.Ordinal));
+    }
+
+    /// <summary>A step by its name, else its id, else its place among the job's steps.</summary>
+    private static string StepName(
+        YamlNode step,
+        int index) => Workflows.Scalar(step, "name") ?? Workflows.Scalar(step, "id") ?? $"number {index + 1}";
+
+    /// <summary>
+    /// What lets the step pass while the scope job failed or was skipped: an <c>if:</c> other than <c>always()</c>
+    /// alone, which may skip it, a <c>continue-on-error</c> other than false, which keeps its failure from failing the
+    /// job, or a run without <c>exit 1</c>.
+    /// </summary>
+    private static List<string> WhatLetsItPass(YamlNode step)
+    {
+        List<string> reasons = [];
+        var gate = Workflows.Scalar(step, "if");
+        if (Workflows.Value(step, "if") is not null && !IsAlways(gate))
+        {
+            reasons.Add($"runs only if: {gate}");
+        }
+
+        if (LetsItsFailurePass(step) is { } reason)
+        {
+            reasons.Add(reason);
+        }
+
+        if (Workflows.Scalar(step, "run")?.Contains("exit 1", StringComparison.Ordinal) != true)
+        {
+            reasons.Add("has no `exit 1` in its run");
+        }
+
+        return reasons;
+    }
+
+    /// <summary>The <c>continue-on-error</c> of a job or a step when it is anything but false, else null.</summary>
+    private static string? LetsItsFailurePass(YamlNode jobOrStep) =>
+        Workflows.Value(jobOrStep, "continue-on-error") is { } value && (value as YamlScalarNode)?.Value != "false"
+            ? $"has continue-on-error: {value}"
+            : null;
+
+{%{    /// <summary>Whether the condition is <c>always()</c> alone, with or without <c>${{ }}</c> around it.</summary>}%}
+    private static bool IsAlways(string? condition)
+    {
+        var expression = condition?.Trim() ?? string.Empty;
+{%{        var wrapped = expression.StartsWith("${{", StringComparison.Ordinal);}%}
+        if (wrapped && expression.EndsWith("}}", StringComparison.Ordinal))
+        {
+            expression = expression[3..^2].Trim();
+        }
+
+        return expression == "always()";
+    }
+
+    /// <summary>A job's <c>needs</c>, given as one name or a list.</summary>
+    private static HashSet<string> Needs(YamlNode job) => Workflows.Value(job, "needs") switch
+    {
+        YamlScalarNode { Value: { } one } => [with(StringComparer.Ordinal), one],
+        YamlSequenceNode many => [with(StringComparer.Ordinal), .. many.Children.OfType<YamlScalarNode>().Select(need => need.Value ?? string.Empty)],
+        _ => [with(StringComparer.Ordinal)],
+    };
+
+    /// <summary><c>needs.&lt;job&gt;.outputs.backend</c>, and not an output whose name only starts with it.</summary>
+    [GeneratedRegex(@"\bneeds\.(?<job>[A-Za-z0-9_-]+)\.outputs\.backend(?![A-Za-z0-9_-])")]
+    private static partial Regex BackendOutput();
+}
