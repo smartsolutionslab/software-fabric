@@ -90,9 +90,9 @@ public class AgentRunLimitsTests
     }
 
     {{ test_cases_attribute }}
-    {{ test_case_attribute `200, false` }}
-    {{ test_case_attribute `201, true` }}
-    public void All_messages_together_have_at_most_200_contents(
+    {{ test_case_attribute `AgentRunLimits.MaxContents, false` }}
+    {{ test_case_attribute `AgentRunLimits.MaxContents + 1, true` }}
+    public void All_messages_together_have_at_most_the_limits_contents(
         int contents,
         bool refused)
     {
@@ -105,8 +105,8 @@ public class AgentRunLimitsTests
     }
 
     {{ test_cases_attribute }}
-    {{ test_case_attribute `100, false` }}
-    {{ test_case_attribute `101, true` }}
+    {{ test_case_attribute `AgentRunLimits.MaxMessages, false` }}
+    {{ test_case_attribute `AgentRunLimits.MaxMessages + 1, true` }}
     public void Messages_count_as_they_arrived_and_as_the_agent_gets_them(
         int messages,
         bool refused)

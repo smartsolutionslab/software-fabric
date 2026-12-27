@@ -147,7 +147,9 @@ public class AgentUiTests({{ integration_fixture }})
         var run = JsonNode.Parse(Run)!.AsObject();
         var messages = run["messages"]!.AsArray();
         var message = messages[0]!;
-        while (messages.Count <= 100)
+
+        // Far more messages than AgentRunLimits takes, whose number a project may raise, in a body it still reads.
+        while (messages.Count < 1_000)
         {
             messages.Add(message.DeepClone());
         }
