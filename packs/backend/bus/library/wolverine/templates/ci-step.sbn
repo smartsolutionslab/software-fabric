@@ -1,2 +1,3 @@
       - name: Wolverine's generated code is current
+        if: needs.changes.outputs.backend == 'true'
         run: bash .github/scripts/codegen.sh --verify-no-changes

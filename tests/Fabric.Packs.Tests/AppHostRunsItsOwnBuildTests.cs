@@ -146,7 +146,7 @@ public sealed partial class AppHostRunsItsOwnBuildTests
             job => ((YamlScalarNode)job.Key).Value!,
             job => ((YamlMappingNode)job.Value).Children.TryGetValue(new YamlScalarNode("timeout-minutes"), out var minutes) ? ((YamlScalarNode)minutes).Value : null);
 
-        timeouts.ShouldBe(new Dictionary<string, string?> { ["backend"] = "25", ["frontend"] = "10", ["e2e"] = "30" }, ignoreOrder: true);
+        timeouts.ShouldBe(new Dictionary<string, string?> { ["changes"] = "5", ["backend"] = "25", ["frontend"] = "10", ["e2e"] = "30" }, ignoreOrder: true);
     }
 
     [Fact]

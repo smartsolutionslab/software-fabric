@@ -178,6 +178,9 @@ rows and an announcement together (ADR-0024's amendment, #1045);
 that, upgrading from 0.12.0 or 0.13.0, a default authorization policy of the
 project's own was enforced on the module routes and on the host's
 `GET /tenants` until then (#1046);
+that, upgrading from before 0.14.0, the branch protection requires `backend`,
+the one job of the generated CI that always runs, and the project's own CI jobs
+and steps follow the scope of a change (#980);
 that, upgrading a project with shadcn-vue from before 0.14.0, its own components
 call `useFocusAfter` where they stay, since from then on it moves no focus once
 the component that called it has gone (#1047);
