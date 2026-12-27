@@ -72,7 +72,7 @@ public sealed class AgUiTests
         using Microsoft.Agents.AI;
         using Microsoft.Extensions.AI;
 
-        namespace Shop.Host.Agents;
+        namespace Shop.Host.Direct;
 
         public static class DirectAgent
         {
@@ -776,7 +776,8 @@ public sealed class AgUiTests
             "</Project>",
             "  <ItemGroup>\n    <PackageReference Include=\"Microsoft.Agents.AI\" />\n  </ItemGroup>\n\n</Project>",
             StringComparison.Ordinal));
-        project.WriteTypes("src/Host/Agents", HostRunningAnAgent);
+        // Beside src/Host/Agents: tests/AgentRuns.Tests compiles that folder, and does not reference Agent Framework.
+        project.WriteTypes("src/Host/Direct", HostRunningAnAgent);
         project.Build();
 
         var (exitCode, output) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
