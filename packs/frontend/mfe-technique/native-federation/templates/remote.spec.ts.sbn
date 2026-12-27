@@ -1,6 +1,9 @@
 {{~ fw = project["frontend.framework"] ~}}
 import { expect, test } from '@playwright/test';
 
+// The module this remote serves: CI runs these tests when it changes.
+const tag = '@{{ module.name }}';
+
 {{~ if fw == "vue" ~}}
 /**
  * A remote's build of a package it shares, as native federation names it in dist: vue.<hash>-dev.js. The shell's own
@@ -15,7 +18,7 @@ const sharedPackage = /\/(vue|_{{ name }}_ui)\.[^/.]+\.js$/;
 const sharedPackage = /\/(react|react_dom|react_jsx_runtime|react_jsx_dev_runtime|_{{ name }}_ui)\.[^/]+\.js$/;
 {{~ end ~}}
 
-test("{{ module.name }}'s page comes from its own remote, with the shell's {{ fw }} and design system", async ({ page }) => {
+test("the page comes from its own remote, with the shell's {{ fw }} and design system", { tag }, async ({ page }) => {
   const entries: string[] = [];
   const shared: string[] = [];
   page.on('request', (request) => {
@@ -44,7 +47,7 @@ test("{{ module.name }}'s page comes from its own remote, with the shell's {{ fw
   expect(shared).toEqual([]);
 });
 
-test("{{ module.name }}'s page loads again once its remote is back, without a reload", async ({ page, baseURL }) => {
+test('the page loads again once its remote is back, without a reload', { tag }, async ({ page, baseURL }) => {
   // The remote's server is down: the browser's request for its remoteEntry.json fails, as when it is stopped.
   const shell = new URL(baseURL ?? 'http://localhost:5173').origin;
   let down = true;
@@ -70,7 +73,7 @@ test("{{ module.name }}'s page loads again once its remote is back, without a re
   await expect(page.getByRole('heading', { name: '{{ module.namespace }}', level: 1, exact: true })).toBeVisible();
 });
 
-test("{{ module.name }}'s page loads again once its failed module is back", async ({ page, baseURL }) => {
+test('the page loads again once its failed module is back', { tag }, async ({ page, baseURL }) => {
   // The remote's entry loads, but the module of its page fails, as when the server stops between the two requests.
   const shell = new URL(baseURL ?? 'http://localhost:5173').origin;
   let down = true;

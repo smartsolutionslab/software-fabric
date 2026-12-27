@@ -5,9 +5,9 @@ import { expect, test } from '@playwright/test';
 const title = `a server event from the {{ module.name }} service reaches the {{ if project["backend.auth"] == "none" }}browser{{ else }}signed-in browser{{ end }} over its own stream`;
 const testEndpoint = `/api/{{ module.name }}/server-events/test`;
 
-test(title, async ({ page }) => {
+test(title, { tag: '@{{ module.name }}' }, async ({ page }) => {
 {{~ else ~}}
-test('a server event reaches the {{ if project["backend.auth"] == "none" }}browser{{ else }}signed-in browser{{ end }} over its own stream', async ({ page }) => {
+test('a server event reaches the {{ if project["backend.auth"] == "none" }}browser{{ else }}signed-in browser{{ end }} over its own stream', { tag: '@app' }, async ({ page }) => {
 {{~ end ~}}
   // Records what the app's own EventSource receives, without changing what it does.
   await page.addInitScript(() => {
