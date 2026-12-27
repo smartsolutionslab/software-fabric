@@ -28,3 +28,6 @@ end
 func test_takes_run_fixture(type)
   ret "[ClassDataSource<" + type + ">(Shared = SharedType.PerTestSession)]\n"
 end
+func test_trait(name, value)
+  ret `[Property("` + name + `", "` + value + `")]`
+end

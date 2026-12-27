@@ -20,6 +20,7 @@ namespace {{ namespace }}.Integration.Tests;
 /// never to the caller: one tenant cannot read another's file, not even by the full name it is stored under.
 {{~ end ~}}
 /// </summary>
+{{ test_trait "Scope" "Platform" }}
 {{~ integration_fixture_attributes ~}}
 public sealed class BlobStoreTests({{ integration_fixture }})
 {
