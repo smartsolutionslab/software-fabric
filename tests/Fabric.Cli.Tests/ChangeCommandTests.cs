@@ -16,7 +16,9 @@ public sealed class ChangeCommandTests : IDisposable
 
     private readonly string root = Directory.CreateTempSubdirectory("fabric-change-").FullName;
 
-    private readonly string project;
+    private string project;
+
+    private string catalog = Paths.RepositoryCatalog;
 
     public ChangeCommandTests()
     {
@@ -86,42 +88,43 @@ public sealed class ChangeCommandTests : IDisposable
         Tree(project).ShouldBe(fresh);
     }
 
+    /// <summary>
+    /// ADR-0016 C5, O6: a project dimension's option that lists <c>changeable-from</c>. The catalog lists none since fabric
+    /// 0.14.0, so the test's own copy lists the two that 0.13.0 had.
+    /// </summary>
     [Fact]
-    public void A_project_moved_to_the_union_and_to_nullable_absence_is_what_a_fresh_one_is_and_keeps_an_edit_elsewhere()
+    public void A_transition_a_catalog_lists_for_a_project_dimension_makes_the_project_what_a_fresh_one_is_and_names_only_the_report_only_rules_it_brings()
     {
+        ListTransitions();
+        project = Path.Combine(root, "listed", "shop");
+        New(project).ExitCode.ShouldBe(0);
+        Git.Run(project, "init", "-q");
         Write("README.md", Read("README.md") + OwnNotes);
-        Git.Commit(project, "our notes");
+        Git.Commit(project, "generate, and our notes");
 
-        var run = Change("--set", "backend.result-style=union", "--set", "backend.absence=nullable");
+        var union = Change("--set", "backend.result-style=union");
 
-        run.ExitCode.ShouldBe(0, run.Error);
-        run.Output.ShouldStartWith(
-            "changed shop's backend.result-style from typed-outcomes to union, backend.absence from option to nullable; nothing is committed.");
-        run.Output.ShouldNotContain("conflict");
-        run.Output.ShouldContain(
-            "rules report-only until a later release, which fails on their findings; dotnet test --project tests/Architecture.Tests lists them, each as a skipped test (ADR-0021)");
-        run.Output.ShouldContain("  OldAbsenceApiIsReplaced: fails from fabric 0.14.0");
-        run.Output.ShouldContain("  OldResultApiIsReplaced: fails from fabric 0.14.0");
-        Read("fabric.yaml").ShouldContain("\n  backend.result-style: union\n", Case.Sensitive);
-        Read("fabric.yaml").ShouldContain("\n  backend.absence: nullable\n", Case.Sensitive);
-        Read("src/Kernel/Option.cs").ShouldContain("removes it");
-
-        var fresh = Fresh("--set", "backend.result-style=union", "--set", "backend.absence=nullable");
-        fresh["README.md"] += OwnNotes;
-        Tree(project).ShouldBe(fresh);
-    }
-
-    [Fact]
-    public void A_change_names_only_the_report_only_rules_it_brings()
-    {
-        Change("--set", "backend.result-style=union").ExitCode.ShouldBe(0);
+        union.ExitCode.ShouldBe(0, union.Error);
+        union.Output.ShouldStartWith("changed shop's backend.result-style from typed-outcomes to union; nothing is committed.");
+        union.Output.ShouldNotContain("conflict");
+        union.Output.ShouldNotContain("rules report-only until a later release");
         Git.Commit(project, "the union");
 
-        var run = Change("--set", "backend.absence=nullable");
+        var nullable = Change("--set", "backend.absence=nullable");
 
-        run.ExitCode.ShouldBe(0, run.Error);
-        run.Output.ShouldContain("  OldAbsenceApiIsReplaced: fails from fabric 0.14.0");
-        run.Output.ShouldNotContain("OldResultApiIsReplaced: fails");
+        nullable.ExitCode.ShouldBe(0, nullable.Error);
+        nullable.Output.ShouldContain(
+            "rules report-only until a later release, which fails on their findings; dotnet test --project tests/Architecture.Tests lists them, each as a skipped test (ADR-0021) (2):");
+        nullable.Output.ShouldContain("  NoNullForgivingOperatorInSrc: fails from fabric 0.14.0");
+        nullable.Output.ShouldContain("  NoSentinelStandsForAbsence: fails from fabric 0.14.0");
+        Read("fabric.yaml").ShouldContain("\n  backend.result-style: union\n", Case.Sensitive);
+        Read("fabric.yaml").ShouldContain("\n  backend.absence: nullable\n", Case.Sensitive);
+
+        var fresh = Path.Combine(root, "fresh", "shop");
+        New(fresh, "--set", "backend.result-style=union", "--set", "backend.absence=nullable").ExitCode.ShouldBe(0);
+        var expected = Tree(fresh);
+        expected["README.md"] += OwnNotes;
+        Tree(project).ShouldBe(expected);
     }
 
     [Theory]
@@ -131,16 +134,30 @@ public sealed class ChangeCommandTests : IDisposable
     [InlineData("backend.absence", "nullable", "option")]
     public void A_change_the_catalog_lists_no_transition_for_is_refused_and_the_project_left_untouched(string dimension, string from, string to)
     {
-        var other = Path.Combine(root, "other");
-        New(other, "--set", $"{dimension}={from}").ExitCode.ShouldBe(0);
-        Git.Run(other, "init", "-q");
-        Git.Commit(other, "generate");
+        ListTransitions();
+        project = Path.Combine(root, "other");
+        New(project, "--set", $"{dimension}={from}").ExitCode.ShouldBe(0);
+        Git.Run(project, "init", "-q");
+        Git.Commit(project, "generate");
 
-        var run = CliRun.Of(["change", "--project", other, "--set", $"{dimension}={to}", "--catalog", Paths.RepositoryCatalog, "--packs", Paths.RepositoryPacks]);
+        var run = Change("--set", $"{dimension}={to}");
 
         run.ExitCode.ShouldBe(1);
         run.Error.ShouldContain($"{dimension} cannot change from {from} to {to}: the catalog lists no such transition (ADR-0016 C5).");
-        Git.Run(other, "status", "--porcelain", "--untracked-files=all").ShouldBeEmpty();
+        Git.Run(project, "status", "--porcelain", "--untracked-files=all").ShouldBeEmpty();
+    }
+
+    /// <summary>ADR-0016 C5: fabric 0.13.0 alone moves a project to the union and to nullable absence.</summary>
+    [Theory]
+    [InlineData("backend.result-style", "union")]
+    [InlineData("backend.absence", "nullable")]
+    public void The_move_to_the_union_or_to_nullable_absence_is_refused_and_the_project_left_untouched(string dimension, string to)
+    {
+        var run = Change("--set", $"{dimension}={to}");
+
+        run.ExitCode.ShouldBe(1);
+        run.Error.ShouldContain($"{dimension} cannot be changed after generation: the catalog does not mark it changeable (ADR-0016 C2).");
+        Git.Run(project, "status", "--porcelain", "--untracked-files=all").ShouldBeEmpty();
     }
 
     [Fact]
@@ -213,11 +230,25 @@ public sealed class ChangeCommandTests : IDisposable
         Git.Run(project, "rev-parse", "HEAD").ShouldBe(head);
     }
 
-    private static CliRun New(string directory, params string[] extra) =>
-        CliRun.Of(["new", directory, "--profile", Profile, .. extra, "--catalog", Paths.RepositoryCatalog, "--packs", Paths.RepositoryPacks]);
+    /// <summary>Takes the test on with a copy of the catalog that lists the transitions fabric 0.13.0's did.</summary>
+    private void ListTransitions()
+    {
+        const string union = "      union:\n        tier: experimental\n";
+        const string nullable = "      nullable: { tier: supported,";
+        var text = File.ReadAllText(Paths.RepositoryCatalog);
+        text.ShouldContain(union, Case.Sensitive);
+        text.ShouldContain(nullable, Case.Sensitive);
+        catalog = Path.Combine(root, "catalog.yaml");
+        File.WriteAllText(catalog, text
+            .Replace(union, union + "        changeable-from: [typed-outcomes]\n", StringComparison.Ordinal)
+            .Replace(nullable, nullable + " changeable-from: [option],", StringComparison.Ordinal));
+    }
+
+    private CliRun New(string directory, params string[] extra) =>
+        CliRun.Of(["new", directory, "--profile", Profile, .. extra, "--catalog", catalog, "--packs", Paths.RepositoryPacks]);
 
     private CliRun Change(params string[] arguments) =>
-        CliRun.Of(["change", "--project", project, .. arguments, "--catalog", Paths.RepositoryCatalog, "--packs", Paths.RepositoryPacks]);
+        CliRun.Of(["change", "--project", project, .. arguments, "--catalog", catalog, "--packs", Paths.RepositoryPacks]);
 
     /// <summary>What this build writes from scratch for the changed choices: the tree an unedited project must change to.</summary>
     private Dictionary<string, string> Fresh(params string[] extra)

@@ -1,0 +1,23 @@
+namespace Grpc.Core;
+
+/// <summary>
+/// The gRPC reply of a result that still names its error type, <c>Result&lt;T, ApiError&gt;</c>, for code moved from
+/// <c>typed-outcomes</c>; fabric 0.14.0 removes it. New code returns <c>Result&lt;T&gt;</c>.
+/// </summary>
+public static class ResultTransitionGrpcExtensions
+{
+    extension<TValue, TError>(Result<TValue, TError> result)
+        where TValue : notnull
+        where TError : ApiError
+    {
+        /// <summary>The reply built from the value, or the <see cref="RpcException"/> a <c>Result&lt;T&gt;</c> answers its error with.</summary>
+        public TReply ToGrpcReply<TReply>(Func<TValue, TReply> reply)
+        {
+            {{ not_null "reply" }}
+
+            return result.Match<TReply>(
+                reply,
+                error => throw ResultGrpcExtensions.Refused(error));
+        }
+    }
+}

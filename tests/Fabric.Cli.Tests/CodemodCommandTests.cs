@@ -210,7 +210,7 @@ public sealed class CodemodCommandTests : IDisposable
     }
 
     [Fact]
-    public void A_project_that_did_not_move_is_refused_with_the_change_to_make_first()
+    public void A_project_that_did_not_move_is_refused_with_the_fabric_that_moves_it()
     {
         Generate("typed-outcomes", "option");
         Git.Commit(project, "generate");
@@ -219,6 +219,7 @@ public sealed class CodemodCommandTests : IDisposable
 
         run.ExitCode.ShouldBe(1);
         run.Error.ShouldContain("fabric.yaml records neither backend.result-style=union nor backend.absence=nullable");
+        run.Error.ShouldContain("fabric 0.13.0 alone changes a project to them");
     }
 
     [Fact]
@@ -239,6 +240,7 @@ public sealed class CodemodCommandTests : IDisposable
         run.ExitCode.ShouldBe(1);
         run.Error.ShouldContain("fabric.yaml was written by fabric 0.0.1");
         run.Error.ShouldContain("run fabric upgrade first");
+        run.Error.ShouldContain("with the codemod of fabric 0.13.0");
     }
 
     [Fact]

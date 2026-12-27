@@ -1,0 +1,56 @@
+namespace {{ namespace }}.Kernel;
+
+/// <summary>
+/// The old API of <c>option</c> code: a thin adapter over <c>T?</c>, which converts into it, kept so that a project moved
+/// to nullable absence builds and can be rewritten step by step; fabric 0.14.0 removes it. New code writes <c>T?</c>.
+/// </summary>
+#pragma warning disable CA1716 // Option is a keyword in Visual Basic only, and the name of the old API; it goes with it in fabric 0.14.0.
+public readonly record struct Option<T>
+    where T : notnull
+{
+    private readonly T? held;
+    private readonly bool hasValue;
+
+    private Option(T value)
+    {
+        held = value;
+        hasValue = true;
+    }
+
+    public bool HasValue => hasValue;
+
+    public T Value =>
+        hasValue && held is { } value ? value : throw new InvalidOperationException("Option has no value.");
+
+    public static implicit operator Option<T>(T? value) => value is null ? default : new Option<T>(value);
+
+#pragma warning disable CA1000 // Option<Invoice>.Some(invoice) / Option<Invoice>.None are the old API; they go with it in fabric 0.14.0.
+    public static Option<T> Some(T value) =>
+        value is null ? throw new ArgumentNullException(nameof(value)) : new Option<T>(value);
+
+    public static Option<T> None => default;
+#pragma warning restore CA1000
+
+    public TOut Match<TOut>(
+        Func<T, TOut> some,
+        Func<TOut> none)
+    {
+        {{ not_null "some" }}
+        {{ not_null "none" }}
+
+        return hasValue ? some(Value) : none();
+    }
+
+    public Option<TOut> Map<TOut>(Func<T, TOut> mapper)
+        where TOut : notnull
+    {
+        {{ not_null "mapper" }}
+
+        return hasValue ? Option<TOut>.Some(mapper(Value)) : Option<TOut>.None;
+    }
+
+    public T GetOrDefault(T fallback) => hasValue ? Value : fallback;
+
+    public override string ToString() => hasValue ? $"Some({held})" : "None";
+}
+#pragma warning restore CA1716

@@ -173,6 +173,33 @@ public class UpgradeSummaryTests
         summary.Contains("- that the project's own code and tests match no result nobody set", StringComparison.Ordinal).ShouldBe(told);
     }
 
+    /// <summary>
+    /// ADR-0016 C5: 0.14.0 removes the API of <c>typed-outcomes</c> and <c>option</c> that 0.13.0 kept, so an upgrade that
+    /// deletes one of its files, edited or not, says how to move what still uses it.
+    /// </summary>
+    [Theory]
+    [InlineData("0.13.0", "src/Kernel/ResultTransition.cs", 'D', true)]
+    [InlineData("0.13.0", "src/Kernel/Option.cs", 'D', true)]
+    [InlineData("0.13.0", "src/Kernel/ResultTransition.cs", 'M', false)]
+    [InlineData("0.13.0", "src/Kernel/Unit.cs", 'D', false)]
+    [InlineData("0.14.0", "src/Kernel/Option.cs", 'D', false)]
+    public void An_upgrade_that_removes_the_old_api_says_what_code_that_still_uses_it_does_first(string recorded, string path, char status, bool told)
+    {
+        var taken = new UpgradeOutcome([new ChangedFile(status, path)], [], [], ProjectEdited: false);
+
+        var summary = UpgradeSummary.Write("shop", recorded, "0.14.1", taken, false, false, [], [], []);
+
+        summary.Contains("the codemod of fabric 0.13.0", StringComparison.Ordinal).ShouldBe(told);
+    }
+
+    [Fact]
+    public void An_upgrade_that_removes_an_edited_file_of_the_old_api_says_the_same()
+    {
+        var conflict = new UpgradeOutcome([], [], [new UpgradeConflict("src/Kernel/Option.cs", ConflictKind.DeletedByGenerator)], ProjectEdited: true);
+
+        UpgradeSummary.Write("shop", "0.13.0", "0.14.0", conflict, false, false, [], [], []).ShouldContain("the codemod of fabric 0.13.0");
+    }
+
     /// <summary>ADR-0030 D4: from 0.14.0 every module of a project with sign-in has a caller its endpoints take.</summary>
     [Theory]
     [InlineData("0.13.0", "src/Modules/Billing/Billing.Api/BillingCaller.cs", 'A', true)]
