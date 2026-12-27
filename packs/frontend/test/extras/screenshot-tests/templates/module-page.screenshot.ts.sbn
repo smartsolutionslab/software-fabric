@@ -6,12 +6,24 @@
 {{~ # The hook the data file keys the samples by: the generated client's, or the page's own where it reads them. ~}}
 {{~ stands_in = rtk || (project["frontend.api-client"] == "orval" && (project["frontend.framework"] == "react" || project["frontend.state"] != "pinia")) ~}}
 {{~ hook = stands_in ? "useGet" + ns + "Samples" + (rtk ? "Query" : "") : "use" + ns + "Samples" ~}}
+{{~ # Prettier prints a statement on one line when it fits the web app's printWidth (120) and breaks it when it does not, so
+    # every line the module's name lengthens is written the way Prettier prints it at that length. ~}}
+{{~ func fits(indent, line)
+  ret indent + (line | string.size) <= 120
+end ~}}
 import { expect, type Page, test } from '@playwright/test';
 {{~ if data_file ~}}
 import { examples } from '../src/modules/{{ module.name }}/{{ ns }}Page.data';
 
 // The page shows its data file's example, never the samples other tests created in the database.
-const samples = examples.{{ hook }} as { items: { name: string }[] };
+{{~ line = "const samples = examples." + hook + " as { items: { name: string }[] };" ~}}
+{{~ if fits 0 line ~}}
+{{ line }}
+{{~ else ~}}
+const samples = examples.{{ hook }} as {
+  items: { name: string }[];
+};
+{{~ end ~}}
 {{~ else ~}}
 
 // The page shows this example, never the samples other tests created in the database.
@@ -45,12 +57,33 @@ async function open{{ ns }}(page: Page) {
 }
 
 for (const colorScheme of ['light', 'dark'] as const) {
-  test(`the {{ ns }} page looks as its committed screenshot in the ${colorScheme} theme`, async ({ page }) => {
+  test(`the page looks as its committed screenshot in the ${colorScheme} theme`, async ({ page }) => {
     // The system's theme before the first page loads, which the app follows until the user chooses one.
     await page.emulateMedia({ colorScheme });
-    await page.route(/\/api\/{{ module.name }}\/samples\?/, (route) => route.fulfill({ json: samples }));
+{{~ line = "await page.route(/\\/api\\/" + module.name + "\\/samples\\?/, (route) => route.fulfill({ json: samples }));" ~}}
+{{~ if fits 4 line ~}}
+    {{ line }}
+{{~ else ~}}
+    await page.route(/\/api\/{{ module.name }}\/samples\?/, (route) =>
+      route.fulfill({ json: samples }),
+    );
+{{~ end ~}}
     await open{{ ns }}(page);
 
-    await expect(page).toHaveScreenshot(`{{ module.name }}-page-${colorScheme}.png`, { fullPage: true });
+{{~ line = "await expect(page).toHaveScreenshot(`" + module.name + "-page-${colorScheme}.png`, { fullPage: true });" ~}}
+{{~ if fits 4 line ~}}
+    {{ line }}
+{{~ else if fits 4 (line | string.replace " fullPage: true });" "") ~}}
+    await expect(page).toHaveScreenshot(`{{ module.name }}-page-${colorScheme}.png`, {
+      fullPage: true,
+    });
+{{~ else ~}}
+    await expect(page).toHaveScreenshot(
+      `{{ module.name }}-page-${colorScheme}.png`,
+      {
+        fullPage: true,
+      },
+    );
+{{~ end ~}}
   });
 }

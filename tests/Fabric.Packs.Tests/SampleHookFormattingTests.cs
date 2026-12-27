@@ -4,13 +4,15 @@ namespace Fabric.Packs.Tests;
 
 /// <summary>
 /// #844, #853: every file <c>fabric add-module</c> writes under <c>web/</c> (the sample hook <c>use&lt;Module&gt;Samples.ts</c>
-/// and its test, the page, its data, routes, form and tests, the e2e spec) is printed as Prettier prints it at the web
+/// and its test, the page, its data, routes, form and tests, the e2e and screenshot specs) is printed as Prettier prints it at the web
 /// app's own <c>printWidth</c> for a module name of any length up to 63, so <c>pnpm format:check</c> passes straight after
 /// <c>fabric add-module</c>. The profiles' modules have short names, so their own format checks cannot see a line that
 /// only breaks, or only joins, for a longer or a shorter one.
 /// </summary>
 public sealed class SampleHookFormattingTests
 {
+    private const string Screenshots = "frontend.test.extras=accessibility,screenshot-tests";
+
     /// <summary>
     /// Every prefix of these names that does not end in a hyphen is a module: from one letter to 63, the most a name can
     /// have and still be its module's PostgreSQL schema whole (PostgreSQL cuts an identifier at 63 bytes). One has
@@ -33,6 +35,14 @@ public sealed class SampleHookFormattingTests
         { "lean-crud", ["frontend.api-client=openapi-fetch"] },
         { "saas-standard-vue", ["frontend.api-client=openapi-fetch"] },
         { "saas-standard-vue", ["frontend.api-client=openapi-fetch", "frontend.state=pinia"] },
+
+        // The page's screenshot spec: with the data file's example or its own, with a sign-in or without, per hook's name.
+        { "saas-standard-react", [Screenshots] },
+        { "saas-standard-vue", [Screenshots, "frontend.api-client=orval"] },
+        { "saas-standard-vue", [Screenshots, "frontend.api-client=openapi-fetch"] },
+        { "saas-standard-react", ["frontend.test.extras=screenshot-tests"] },
+        { "lean-crud", [Screenshots, "backend.auth=none"] },
+        { "lean-crud", ["frontend.test.extras=screenshot-tests", "backend.auth=none"] },
     };
 
     [Theory]
@@ -55,6 +65,10 @@ public sealed class SampleHookFormattingTests
         }
 
         files.ShouldContain($"src/modules/{LongestNames[0]}/use{Names.ToPascalCase(LongestNames[0])}Samples.ts");
+        if (overrides.Any(choice => choice.Contains("screenshot-tests", StringComparison.Ordinal)))
+        {
+            files.ShouldContain($"e2e/{LongestNames[0]}-page.screenshot.ts");
+        }
 
         var web = Path.Combine(project.ProjectDirectory, "web");
         var (installExitCode, installOutput) = Shell.Run(web, "pnpm", "install");
