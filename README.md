@@ -125,6 +125,14 @@ request, whose base has no `.github/scripts/affected.sh`, still runs
 everything; so does one labelled `ci:full`, a label to create once, and one
 against any other branch than the default one.
 
+**Upgrading to 0.14.0 with a `.github/scripts/test.sh` or a "Test" step you
+changed:** `test.sh` now runs the test projects side by side, one per core, and
+those that start the AppHost alone after them; on a pull request CI gives it the
+modules and test files the change reaches (#982). A test project of yours that
+cannot run beside others (a fixed port, a shared file) runs after them when it
+references `src/AppHost`; otherwise pass `--parallel 1`. Every project now runs
+when one fails, and the script names the failed ones at the end.
+
 **Upgrade to 0.14.0 before you add a module with it.** From 0.14.0 `fabric
 add-module` refuses a project another fabric version wrote, whatever the
 module: it names both versions, says to run `fabric upgrade` first, and writes
@@ -139,6 +147,19 @@ Release build's, which now also reports `Int32` for `int` (SA1121). Where you
 changed the checkout or the "Check formatting" step, the upgrade leaves a git
 conflict: keep your own lines, with `fetch-depth: 2` if you take `--since`, or
 the step without it to check every file as before.
+
+**Upgrading to 0.14.0 with shadcn/ui or shadcn-vue and focus rings of your own:**
+`src/theme/contrast.test.ts` now also reads the classes in `src/` that colour a
+ring for the focus or for a refused field, and fails below 3:1 (#1085). The
+generated components had `focus-visible:ring-ring/50` and
+`aria-invalid:ring-destructive/20`; the upgrade writes them at full opacity. A
+field of your own that copied those classes, or a component the shadcn CLI
+added, fails `pnpm test` at once, named with its file and class: take the
+opacity off (`focus-visible:ring-ring`, `aria-invalid:ring-destructive`) and
+delete the `dark:aria-invalid:ring-destructive/40` beside it. With the
+`screenshot-tests` extra, a baseline that shows a focused control is stale. With
+radix-headless or Reka UI the generated rings change the same way, but no test
+reads yours.
 
 **Architecture rules of your own declare a scope by 0.15.0.** From 0.14.0
 `IArchitectureRule` has a member `Scope`, what the rule searches, and
