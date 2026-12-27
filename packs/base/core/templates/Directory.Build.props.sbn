@@ -34,9 +34,9 @@
     <Using Include="{{ namespace }}.Kernel" />
   </ItemGroup>
 
-  <!-- src/Compliance (the [PersonalData] classification) is available wherever src/Kernel is. -->
-  <ItemGroup Condition="'$(MSBuildProjectName)' != 'Kernel' And '$(MSBuildProjectName)' != 'Compliance' And '$(MSBuildProjectName)' != 'AppHost'">
-    <ProjectReference Include="$(MSBuildThisFileDirectory)src/Compliance/Compliance.csproj" />
+  <!-- src/DataClassification (the [PersonalData] classification) is available wherever src/Kernel is. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'Kernel' And '$(MSBuildProjectName)' != 'DataClassification' And '$(MSBuildProjectName)' != 'AppHost'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)src/DataClassification/DataClassification.csproj" />
   </ItemGroup>
 
   <!--
@@ -45,7 +45,7 @@
     one of them, so each project that may log references it itself; the kernel, the classifications, the contracts and
     the domains log nothing.
   -->
-  <ItemGroup Condition="'$(MSBuildProjectName)' != 'AppHost' And '$(MSBuildProjectName)' != 'Kernel' And '$(MSBuildProjectName)' != 'Compliance' And '$(MSBuildProjectName)' != 'Contracts' And !$(MSBuildProjectName.EndsWith('.Domain'))">
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'AppHost' And '$(MSBuildProjectName)' != 'Kernel' And '$(MSBuildProjectName)' != 'DataClassification' And '$(MSBuildProjectName)' != 'Contracts' And !$(MSBuildProjectName.EndsWith('.Domain'))">
     <PackageReference Include="Microsoft.Extensions.Telemetry.Abstractions" />
   </ItemGroup>
 

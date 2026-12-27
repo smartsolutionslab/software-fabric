@@ -39,6 +39,7 @@ public sealed partial class IntegrationVocabularyTests
         "test_setup",
         "test_teardown",
         "test_takes_run_fixture",
+        "test_trait",
     ];
 
     /// <summary>

@@ -24,6 +24,7 @@ namespace {{ namespace }}.Integration.Tests;
 /// The {{ module.name }} module's sample through the running application: a sample is created, read back and listed a
 /// page at a time{{ if tenancy }}, inside the tenant of the user who created it{{ end }}. It goes with the sample (AGENTS.md).
 /// </summary>
+{{ test_trait "Module" module.namespace }}
 {{~ integration_fixture_attributes ~}}
 public class {{ module.namespace }}SamplesTests({{ integration_fixture }})
 {

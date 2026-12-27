@@ -3,7 +3,7 @@ using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using {{ namespace }}.Compliance;
+using {{ namespace }}.DataClassification;
 
 namespace {{ namespace }}.Architecture.Tests.Rules;
 

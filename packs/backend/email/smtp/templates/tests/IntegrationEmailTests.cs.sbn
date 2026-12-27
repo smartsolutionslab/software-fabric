@@ -11,6 +11,7 @@ namespace {{ namespace }}.Integration.Tests;
 /// the host in run mode: Mailpit offers no TLS, so only leave to send unencrypted (Email:AllowUnencryptedSmtp) reaches
 /// it, and without that leave the send is refused before anything is delivered.
 /// </summary>
+{{ test_trait "Scope" "Platform" }}
 {{~ integration_fixture_attributes ~}}
 public class EmailTests({{ integration_fixture }})
 {

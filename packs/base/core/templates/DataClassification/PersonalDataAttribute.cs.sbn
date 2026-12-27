@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Compliance.Classification;
 
-namespace {{ namespace }}.Compliance;
+namespace {{ namespace }}.DataClassification;
 
 /// <summary>
 /// Marks a member or a parameter that holds personal data (<see cref="DataTaxonomy.PersonalData"/>): a

@@ -22,7 +22,7 @@ public sealed class TestScriptTests(RestoredProject restored) : IClassFixture<Re
         run.ExitCode.ShouldBe(0, run.Output);
         run.Tested.Order(StringComparer.Ordinal).ShouldBe(restored.TestProjects.Order(StringComparer.Ordinal));
         run.Tested[^1].ShouldBe(Integration);
-        run.Gate.ShouldNotBeNull(run.Output).ShouldNotContain("-p:Modules");
+        run.Gate.ShouldNotBeNull(run.Output).ShouldContain("-p:Modules= ");
         run.AtOnce("Rag.Tests").ShouldBe(1, "it starts the AppHost's database");
         run.AtOnce(Integration).ShouldBe(1);
     }
@@ -77,7 +77,36 @@ public sealed class TestScriptTests(RestoredProject restored) : IClassFixture<Re
         module.Tested.Order(StringComparer.Ordinal).ShouldBe([Architecture, Shipping]);
         module.Gate.ShouldBeNull(module.Output);
         shared.Tested.Order(StringComparer.Ordinal).ShouldBe(restored.TestProjects.Order(StringComparer.Ordinal));
-        shared.Gate.ShouldNotBeNull(shared.Output);
+        shared.Gate.ShouldNotBeNull(shared.Output).ShouldContain("-p:Modules= ");
+    }
+
+    /// <summary>
+    /// Of the integration tests a selection runs the classes tagged with its modules or All (#984), and with a test source
+    /// the classes tagged as it is. A helper has no tag, and one untagged class could need the change unseen: both run all.
+    /// </summary>
+    [Fact]
+    public void The_integration_tests_run_the_classes_tagged_with_the_modules_and_every_class_when_a_tag_is_missing()
+    {
+        const string Host = "tests/Integration.Tests/HostTests.cs";
+        const string Untagged = "public class OwnTests\n{\n    [Fact]\n    public void Runs() => 1.ShouldBe(1);\n}\n";
+        const string Platform = "[Trait(\"Scope\", \"Platform\")]\n" + Untagged;
+        const string Own = "tests/Integration.Tests/OwnTests.cs";
+
+        restored.Test([]).Traits.ShouldBeEmpty();
+        restored.Test(["--modules", "Billing"]).Traits.ShouldBe(["Module=All", "Module=Billing"]);
+        restored.Test(["--modules", "Billing,Shipping"]).Traits.ShouldBe(["Module=All", "Module=Billing", "Module=Shipping"]);
+        restored.Test(["--source", Host]).Traits.ShouldBe(["Module=All"]);
+        restored.Test(["--source", "tests/Integration.Tests/AspireFixture.cs"]).Traits.ShouldBeEmpty();
+        restored.Test(["--modules", "Billing", "--source", "tests/Integration.Tests/AspireFixture.cs"]).Traits.ShouldBeEmpty();
+        restored.TestWith("OwnTests.cs", Platform, "--modules", "Billing", "--source", Own)
+            .Traits.ShouldBe(["Module=All", "Module=Billing", "Scope=Platform"]);
+        restored.TestWith("OwnTests.cs", Platform, "--modules", "Billing").Traits.ShouldBe(["Module=All", "Module=Billing"]);
+
+        var untagged = restored.TestWith("OwnTests.cs", Untagged, "--modules", "Billing");
+
+        untagged.ExitCode.ShouldBe(0, untagged.Output);
+        untagged.Traits.ShouldBeEmpty();
+        untagged.Output.ShouldContain($"test.sh: {Own} has no tag, so every integration test runs.");
     }
 
     [Fact]

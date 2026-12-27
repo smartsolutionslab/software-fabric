@@ -2,8 +2,8 @@
 
   <!-- The data classifications every project may put on a member or parameter, so the log redacts what they mark. -->
   <PropertyGroup>
-    <AssemblyName>{{ namespace }}.Compliance</AssemblyName>
-    <RootNamespace>{{ namespace }}.Compliance</RootNamespace>
+    <AssemblyName>{{ namespace }}.DataClassification</AssemblyName>
+    <RootNamespace>{{ namespace }}.DataClassification</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>

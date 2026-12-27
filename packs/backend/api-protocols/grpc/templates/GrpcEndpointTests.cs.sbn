@@ -7,6 +7,7 @@ namespace {{ namespace }}.Integration.Tests;
 /// The host's grpc endpoint, started through Aspire: gRPC needs HTTP/2, which Kestrel speaks without TLS only on an
 /// endpoint that speaks nothing else, so the host has one of its own beside http.
 /// </summary>
+{{ test_trait "Scope" "Platform" }}
 {{~ integration_fixture_attributes ~}}
 public class GrpcEndpointTests({{ integration_fixture }})
 {

@@ -12,6 +12,7 @@ namespace {{ namespace }}.Integration.Tests;
 /// MSAL signs the browser in at the stand-in's https address, while the host reads the stand-in's keys at its http one:
 /// a token issued at the https address names its issuer there, and the host accepts it (AzureAd:BrowserInstance).
 /// </summary>
+{{ test_trait "Scope" "Platform" }}
 {{~ integration_fixture_attributes ~}}
 public class BrowserIssuerTests({{ integration_fixture }})
 {

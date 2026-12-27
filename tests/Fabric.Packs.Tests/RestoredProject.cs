@@ -9,8 +9,8 @@ namespace Fabric.Packs.Tests;
 public sealed class RestoredProject : IDisposable
 {
     /// <summary>
-    /// <c>dotnet test</c> writes the project's name, when it started and when it ended, and three lines; it fails for the
-    /// project FAILING names. <c>dotnet msbuild</c>, the coverage gate, writes its arguments.
+    /// <c>dotnet test</c> writes the project's name, its arguments, when it started and when it ended, and three lines; it
+    /// fails for the project FAILING names. <c>dotnet msbuild</c>, the coverage gate, writes its arguments.
     /// </summary>
     private const string StandIn = """
         #!/usr/bin/env bash
@@ -20,6 +20,7 @@ public sealed class RestoredProject : IDisposable
         fi
         name="$(basename "$3" .csproj)"
         mkdir "$RECORD/$name"
+        printf '%s\n' "$@" > "$RECORD/$name/arguments"
         date +%s%N > "$RECORD/$name/start"
         for line in 1 2 3; do
           echo "$name line $line"
@@ -57,6 +58,21 @@ public sealed class RestoredProject : IDisposable
     /// <summary>The names of the project's test projects.</summary>
     internal IReadOnlyList<string> TestProjects { get; }
 
+    /// <summary>Runs test.sh with these arguments and a source of tests/Integration.Tests more, which it takes away again.</summary>
+    internal TestScriptRun TestWith(string file, string content, params string[] arguments)
+    {
+        var path = Path.Combine("tests", "Integration.Tests", file);
+        project.Write(path, content);
+        try
+        {
+            return Test(arguments);
+        }
+        finally
+        {
+            File.Delete(Path.Combine(project.ProjectDirectory, path));
+        }
+    }
+
     /// <summary>Runs test.sh with these arguments.</summary>
     internal TestScriptRun Test(string[] arguments, string failing = "") =>
         Run(environment => Shell.Run(project.ProjectDirectory, environment, "bash", [".github/scripts/test.sh", .. arguments]), failing);
@@ -89,8 +105,11 @@ public sealed class RestoredProject : IDisposable
             .Select(directory => (directory.Name, Start: Read(directory, "start"), End: Read(directory, "end")))
             .OrderBy(entry => entry.Start)
             .ToList();
+        var arguments = record.EnumerateDirectories().ToDictionary(
+            directory => directory.Name,
+            directory => (IReadOnlyList<string>)File.ReadAllLines(Path.Combine(directory.FullName, "arguments")));
         var gate = Path.Combine(record.FullName, "gate");
-        return new TestScriptRun(exitCode, output, times, File.Exists(gate) ? File.ReadAllText(gate) : null);
+        return new TestScriptRun(exitCode, output, times, arguments, File.Exists(gate) ? File.ReadAllText(gate) : null);
     }
 
     private static long Read(DirectoryInfo directory, string file) =>

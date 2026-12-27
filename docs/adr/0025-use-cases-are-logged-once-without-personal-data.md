@@ -2,6 +2,8 @@
 
 **Status:** Accepted (owner, 2026-12-09, #923). It records the proposal on #923, accepted as written, the owner's
 decisions 1 to 4 of 2026-12-09 and the owner's decisions on N1 to N3 of the same day.
+**Amended:** 2026-12-27 (owner, #1093): the classification's project is `src/DataClassification`, no longer
+`src/Compliance`, see "No personal data".
 **Date:** 2026-12-09
 
 ## Context
@@ -108,8 +110,10 @@ Wolverine's entry for a consumer's failed message, which names the event's type 
 
 ### No personal data (owner decision 4, N3)
 
-- **One classification**, `DataTaxonomy.PersonalData`, with `[PersonalData]`, in a new project `src/Compliance`
-  (namespace `<namespace>.Compliance`), referenced wherever the kernel is (N3: the kernel stays dependency-free).
+- **One classification**, `DataTaxonomy.PersonalData`, with `[PersonalData]`, in a new project
+  `src/DataClassification` (namespace `<namespace>.DataClassification`), referenced wherever the kernel is (N3: the
+  kernel stays dependency-free). It was `src/Compliance` until 2026-12-27 (owner, #1093), in no release: a namespace
+  `<namespace>.Compliance` hides an alias `Compliance` that a project gives its own module of that name.
   Positional records take `[property: PersonalData]`. The generated members that hold personal data carry it:
   `EmailMessage.To` and `SmtpCredentials.UserName` (email smtp) and `CurrentUser.Name` (base, `/me`).
 - **A classified member stays out of its type's text** (owner, 2026-12-26): `ToString()` of `EmailMessage`,
@@ -160,10 +164,10 @@ generates meets it from the start.
 - A handler or consumer no longer logs its own start, end, duration, outcome or failure, and never catches an
   exception to log and rethrow it; what a module still logs is a business event, through `[LoggerMessage]`, with
   `[PersonalData]` on what names a person.
-- Every project gains `src/Compliance` and the four `Microsoft.Extensions.Compliance`/`Telemetry` packages, and every
-  project that logs gets the extended logging generator, with its own diagnostics.
+- Every project gains `src/DataClassification` and the four `Microsoft.Extensions.Compliance`/`Telemetry` packages, and
+  every project that logs gets the extended logging generator, with its own diagnostics.
 - A Domain does not mark members `[PersonalData]` for now (owner, 2026-12-26): that needs a reference to
-  `src/Compliance`, which the domain-purity rules of the module styles refuse. Contracts and DTOs classify.
+  `src/DataClassification`, which the domain-purity rules of the module styles refuse. Contracts and DTOs classify.
 - The hand-rolled dispatcher now looks its handler up inside the logged run, so a request without a registered handler
   fails as a faulted task when it is awaited, not as an exception thrown by `SendAsync` or `QueryAsync` itself.
 - A consumer that throws is logged at Error twice where Wolverine or the outbox also logs the failure, once as the use
