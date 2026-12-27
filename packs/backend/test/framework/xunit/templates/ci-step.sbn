@@ -1,3 +1,15 @@
+{{~ if project["backend.test.integration"] == "aspire-fixture" ~}}
+{%{      - name: Test
+        if: needs.changes.outputs.backend == 'true'
+        # What the changes job made of the change; everything when it is empty. Beside shards, the unit part alone.
+        env:
+          SELECTION: ${{ needs.changes.outputs.test-selection }}
+          PART: ${{ needs.changes.outputs.integration-shards != '[]' && 'unit' || '' }}
+        run: |
+          mapfile -t selection < <(jq -r '.[]' <<< "$SELECTION")
+          bash .github/scripts/test.sh "${selection[@]}" ${PART:+--part "$PART"}
+}%}
+{{~ else ~}}
 {%{      - name: Test
         if: needs.changes.outputs.backend == 'true'
         # On a pull request, the modules and the test sources the change reaches; everything when it names none.
@@ -19,3 +31,4 @@
           fi
           bash .github/scripts/test.sh "${selection[@]}"
 }%}
+{{~ end ~}}

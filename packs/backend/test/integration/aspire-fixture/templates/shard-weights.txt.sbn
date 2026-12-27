@@ -1,0 +1,5 @@
+# How long a test class takes in CI, for .github/scripts/integration-shards.sh: "<whole seconds> <class>", one per line.
+# A class without a line counts as 5 seconds. Only the proportions matter much: measure again when one shard takes much
+# longer than the others. After a Release build,
+#   dotnet test --project tests/Integration.Tests/Integration.Tests.csproj -c Release --no-build --output Detailed
+# prints the time of each test.

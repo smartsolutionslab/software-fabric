@@ -1,3 +1,4 @@
+{{~ sharded = project["backend.test.integration"] == "aspire-fixture" ~}}
 name: ci
 
 on:
@@ -41,7 +42,9 @@ jobs:
       integration-classes: ${{ steps.affected.outputs.integration-classes }}
       e2e-specs: ${{ steps.affected.outputs.e2e-specs }}
       doc-tests: ${{ steps.affected.outputs.doc-tests }}
-    steps:
+}%}{{ if sharded }}{%{      test-selection: ${{ steps.integration.outputs.test-selection }}
+      integration-shards: ${{ steps.integration.outputs.integration-shards }}
+}%}{{ end }}{%{    steps:
       # The merge of the pull request and its two parents: the first is the base branch it was merged into.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -94,10 +97,122 @@ jobs:
           fi
           cat "$RUNNER_TEMP/affected"
           cat "$RUNNER_TEMP/affected" >> "$GITHUB_OUTPUT"
+}%}{{ if sharded }}{%{      # What the jobs below give test.sh, and the shards its integration tests run in: [] when one job is enough, as it
+      # always is at fabric.yaml's setting backend.test.integration.aspire-fixture.shards of 1. Then backend tests
+      # everything, and unit and integration are skipped.
+      - id: integration
+        shell: bash
+        env:
+          SCOPE: ${{ steps.affected.outputs.scope }}
+          BACKEND: ${{ steps.affected.outputs.backend }}
+          MODULES: ${{ steps.affected.outputs.modules }}
+          CLASSES: ${{ steps.affected.outputs.integration-classes }}
+          DOC_TESTS: ${{ steps.affected.outputs.doc-tests }}
+        run: |
+          selection='[]'
+          shards='[]'
+          # On a pull request, the modules and the test sources the change reaches; everything when it names none.
+          if [ "$BACKEND" = true ] && [ "$SCOPE" = partial ]; then
+            selection="$(jq -cn --argjson modules "$MODULES" --argjson classes "$CLASSES" --argjson sources "$DOC_TESTS" \
+              '(if $modules == [] then [] else ["--modules", ($modules | join(","))] end)
+                + ([($classes[] | "tests/Integration.Tests/\(.).cs"), ($sources[] | select(startswith("tests/")))]
+                  | map("--source", .))')"
+          fi
+          if [ "$BACKEND" = true ]; then
+            mapfile -t arguments < <(jq -r '.[]' <<< "$selection")
+            shards="$(bash .github/scripts/test.sh "${arguments[@]}" --shards)"
+          fi
+          echo "test-selection=$selection" >> "$GITHUB_OUTPUT"
+          echo "integration-shards=$shards" >> "$GITHUB_OUTPUT"
+}%}{{ end }}
 
-}%}  backend:
+{{~ capture checks ~}}
+      # Two commits: on a pull request HEAD is its merge into the base branch, and HEAD^1 that branch.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.changes.outputs.backend == 'true'
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: needs.changes.outputs.backend == 'true'
+        with:
+          global-json-file: global.json
+      # The AppHost uses the Aspire CLI bundle (DCP and dashboard); set it up before anything builds the AppHost.
+      - run: dnx --yes aspire.cli@17.0.1 -- setup --install-path "$HOME/.aspire"
+        if: needs.changes.outputs.backend == 'true'
+      - name: Check formatting
+        if: needs.changes.outputs.backend == 'true'
+        run: bash .github/scripts/format.sh --verify-no-changes ${SINCE:+--since "$SINCE"}
+        # A pull request's own files; everything on any other event.
+        env:
+          SINCE: {%{${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}}%}
+      - run: dotnet build build.proj -c Release
+        if: needs.changes.outputs.backend == 'true'
+{{ slots["ci.backend-steps"] }}
+{{~ end ~}}
+{{~ if sharded ~}}
+  # The backend's checks and tests but its integration tests, when those run in shards. Each step also asks for backend,
+  # which is true whenever there are shards: backend has the same steps for itself.
+  unit:
     runs-on: ubuntu-latest
     needs: changes
+{%{    if: needs.changes.outputs.integration-shards != '[]'
+}%}    timeout-minutes: 25
+    # A test project beside the integration tests may start the AppHost through Aspire's testing host.
+    # Aspire's orchestrator also asks podman whether it runs unless the runtime is named; GitHub's runners carry podman,
+    # and that call can hang past the job and fail the AppHost's dependency check.
+    env:
+      ASPIRE_CONTAINER_RUNTIME: docker
+    steps:
+{{ checks | string.rstrip }}
+{%{      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-unit
+          path: TestResults/coverage/
+          if-no-files-found: error
+
+}%}  # The integration tests in shards, as many as their measured time asks for up to the setting: each starts the application
+  # on a runner of its own.
+  integration:
+    runs-on: ubuntu-latest
+    needs: changes
+{%{    if: needs.changes.outputs.integration-shards != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.integration-shards) }}
+}%}    timeout-minutes: 25
+    # The integration tests start the AppHost through Aspire's testing host.
+    # Aspire's orchestrator also asks podman whether it runs unless the runtime is named; GitHub's runners carry podman,
+    # and that call can hang past the job and fail the AppHost's dependency check.
+    env:
+      ASPIRE_CONTAINER_RUNTIME: docker
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - run: dnx --yes aspire.cli@17.0.1 -- setup --install-path "$HOME/.aspire"
+{{ slots["ci.integration-steps"] }}
+      - run: dotnet build build.proj -c Release
+{%{      - name: Test
+        env:
+          SELECTION: ${{ needs.changes.outputs.test-selection }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ strategy.job-total }}
+        run: |
+          mapfile -t selection < <(jq -r '.[]' <<< "$SELECTION")
+          bash .github/scripts/test.sh "${selection[@]}" --part "$SHARD/$SHARDS"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-integration-${{ matrix.shard }}
+          path: TestResults/coverage/
+          if-no-files-found: error
+
+}%}
+{{~ end ~}}
+  backend:
+    runs-on: ubuntu-latest
+    needs: {{ if sharded }}[changes, unit, integration]{{ else }}changes{{ end }}
 {%{    # The check a required check has to be: GitHub counts a skipped job as passed, so this one always runs, and fails
     # when changes failed or was cancelled. No other condition: one that a cancelled run makes false may skip it.
     if: ${{ always() }}
@@ -130,27 +245,53 @@ jobs:
               *) echo "::error title=changes::changes gave '$flag' where it gives true or false."; exit 1 ;;
             esac
           done
-}%}      # Two commits: on a pull request HEAD is its merge into the base branch, and HEAD^1 that branch.
+}%}{{ if sharded }}{%{      # A skipped job counts as passed on GitHub, so this says when unit and integration may be skipped: only together,
+      # when the changes job planned no shards.
+      - name: The unit and integration jobs passed where there are shards
+        if: needs.changes.outputs.backend == 'true'
+        env:
+          SHARDS: ${{ needs.changes.outputs.integration-shards }}
+          UNIT: ${{ needs.unit.result }}
+          INTEGRATION: ${{ needs.integration.result }}
+        run: |
+          echo "shards: $SHARDS, unit: $UNIT, integration: $INTEGRATION"
+          case "$SHARDS" in
+            '[]') expected=skipped ;;
+            '['*']') expected=success ;;
+            *) echo "::error title=changes::changes gave '$SHARDS' where it gives the integration tests' shards."; exit 1 ;;
+          esac
+          if [ "$UNIT" != "$expected" ] || [ "$INTEGRATION" != "$expected" ]; then
+            echo "::error title=backend::unit came to '$UNIT' and integration to '$INTEGRATION', not $expected."
+            exit 1
+          fi
+}%}{{ end }}{{ if sharded ~}}
+{{ checks | string.replace "needs.changes.outputs.backend == 'true'" "needs.changes.outputs.backend == 'true' && needs.changes.outputs.integration-shards == '[]'" | string.rstrip }}
+{{~ else ~}}
+{{ checks }}
+{{~ end ~}}
+{{~ if sharded ~}}
+{%{      # With shards, the coverage gate over every job's reports; the tests themselves ran there.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: needs.changes.outputs.backend == 'true'
-        with:
-          fetch-depth: 2
+        if: needs.changes.outputs.backend == 'true' && needs.changes.outputs.integration-shards != '[]'
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        if: needs.changes.outputs.backend == 'true'
+        if: needs.changes.outputs.backend == 'true' && needs.changes.outputs.integration-shards != '[]'
         with:
           global-json-file: global.json
-      # The AppHost uses the Aspire CLI bundle (DCP and dashboard); set it up before anything builds the AppHost.
-      - run: dnx --yes aspire.cli@17.0.1 -- setup --install-path "$HOME/.aspire"
-        if: needs.changes.outputs.backend == 'true'
-      - name: Check formatting
-        if: needs.changes.outputs.backend == 'true'
-        run: bash .github/scripts/format.sh --verify-no-changes ${SINCE:+--since "$SINCE"}
-        # A pull request's own files; everything on any other event.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.changes.outputs.backend == 'true' && needs.changes.outputs.integration-shards != '[]'
+        with:
+          pattern: coverage-*
+          path: TestResults/coverage/
+          merge-multiple: true
+      - name: Coverage gate
+        if: needs.changes.outputs.backend == 'true' && needs.changes.outputs.integration-shards != '[]'
         env:
-          SINCE: {%{${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}}%}
-      - run: dotnet build build.proj -c Release
-        if: needs.changes.outputs.backend == 'true'
-{{ slots["ci.backend-steps"] }}
+          SELECTION: ${{ needs.changes.outputs.test-selection }}
+        run: |
+          mapfile -t selection < <(jq -r '.[]' <<< "$SELECTION")
+          bash .github/scripts/test.sh "${selection[@]}" --part gate
+}%}
+{{~ end ~}}
 
   frontend:
     runs-on: ubuntu-latest

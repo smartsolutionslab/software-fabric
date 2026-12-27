@@ -142,6 +142,16 @@ generated classes are tagged. Tag yours: until the last one is, every
 integration test runs, as before. The architecture rule
 `IntegrationTestsDeclareTheirModules` lists them, report-only until 0.15.0.
 
+**Integration tests may run in several CI jobs at once** (#985). Every project
+with the `aspire-fixture` tests gets the same, longer `ci.yml` (about 160 lines
+more), planner scripts in `.github/scripts/`, `shard-weights.txt` beside the
+tests and the setting `backend.test.integration.aspire-fixture.shards`
+in `fabric.yaml`. At its default of 1 the work stays what it was: `backend` runs
+everything, and two more jobs, `unit` and `integration`, show as skipped. Keep
+`backend` as the required check, not those two. To split the tests, set the
+number in `fabric.yaml` to 3, say, and give the slow classes their seconds in
+`tests/Integration.Tests/shard-weights.txt`; nothing is generated again.
+
 **Upgrade to 0.14.0 before you add a module with it.** From 0.14.0 `fabric
 add-module` refuses a project another fabric version wrote, whatever the
 module: it names both versions, says to run `fabric upgrade` first, and writes

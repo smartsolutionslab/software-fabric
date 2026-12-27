@@ -1,0 +1,101 @@
+{{~ methods = [test_attribute, test_cases_attribute] | array.uniq ~}}
+using System.Diagnostics;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// CI may run <c>tests/Integration.Tests</c> in shards, which <c>.github/scripts/integration-shards.sh</c> plans, by the
+/// seconds in <c>tests/Integration.Tests/shard-weights.txt</c>. Whatever the number of shards, up to the setting's
+/// maximum of ten, every test class is in exactly one and no shard is empty. The rule runs the script with bash and
+/// starts no application.
+/// </summary>
+public sealed class EveryIntegrationTestClassRunsInOneShard : IArchitectureRule
+{
+    private const string Folder = "tests/Integration.Tests/";
+
+    private const string Script = ".github/scripts/integration-shards.sh";
+
+    private const int MostShards = 10;
+
+    /// <summary>How the test framework's test attributes begin.</summary>
+    private static readonly string[] TestAttributes = [{{ for method in methods }}{{ if !for.first }}, {{ end }}"{{ method | string.remove "[" | string.remove "]" }}"{{ end }}];
+
+    public string Description => $"{Script} plans every integration test class for exactly one shard and leaves none empty.";
+
+    private static IEnumerable<SyntaxTree> Searched =>
+        Sources.All.Where(tree => tree.FilePath.StartsWith(Folder, StringComparison.Ordinal));
+
+    public RuleScope Scope(ArchitectureModel model) =>
+        Directory.Exists(Path.Combine(Repository.Root, Folder))
+            ? RuleScope.Of($"the sources under {Folder}", Searched)
+            : RuleScope.MayBeEmpty("a project without tests/Integration.Tests has no integration test to plan");
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        var classes = Searched
+            .SelectMany(tree => tree.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>())
+            .Where(declaration => !declaration.Modifiers.Any(SyntaxKind.AbstractKeyword) && HasATest(declaration))
+            .Select(declaration => declaration.Identifier.ValueText)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        return Enumerable.Range(1, Math.Min(MostShards, classes.Count))
+            .Select(count => Violations(classes, count))
+            .FirstOrDefault(violations => violations.Count > 0) ?? [];
+    }
+
+    private static List<string> Violations(
+        List<string> classes,
+        int count)
+    {
+        var (exitCode, output) = Plan(classes, count);
+        if (exitCode != 0) return [$"{Script} plan {count} failed: {output.Trim()}"];
+
+        var shards = Enumerable.Range(1, count).Select(shard => $"{shard}").ToList();
+        var planned = output
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.Split(' '))
+            .Where(parts => parts.Length == 2 && shards.Contains(parts[0], StringComparer.Ordinal))
+            .ToList();
+        var misplaced = classes
+            .Select(name => (Name: name, Times: planned.Count(parts => parts[1] == name)))
+            .Where(found => found.Times != 1)
+            .Select(found => $"{Script}: {found.Name} is planned for {found.Times} shards of {count}, not one.");
+        var empty = shards
+            .Where(shard => planned.TrueForAll(parts => parts[0] != shard))
+            .Select(shard => $"{Script}: shard {shard} of {count} has no class.");
+        return [.. misplaced, .. empty];
+    }
+
+    private static bool HasATest(ClassDeclarationSyntax declaration) =>
+        declaration.Members
+            .OfType<MethodDeclarationSyntax>()
+            .SelectMany(method => method.AttributeLists)
+            .SelectMany(list => list.Attributes)
+            .Select(attribute => attribute.Name.ToString().Split('.', ':')[^1])
+            .Any(name => TestAttributes.Any(test => name.StartsWith(test, StringComparison.Ordinal)));
+
+    private static (int ExitCode, string Output) Plan(
+        List<string> classes,
+        int count)
+    {
+        var start = new ProcessStartInfo("bash", [Script, "plan", $"{count}"])
+        {
+            WorkingDirectory = Repository.Root,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("bash did not start.");
+        var errors = process.StandardError.ReadToEndAsync();
+        process.StandardInput.Write(string.Join('\n', classes) + "\n");
+        process.StandardInput.Close();
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return (process.ExitCode, process.ExitCode == 0 ? output : errors.GetAwaiter().GetResult());
+    }
+}
