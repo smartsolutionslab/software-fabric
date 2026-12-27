@@ -157,15 +157,16 @@ public sealed class TestScriptTests(RestoredProject restored) : IClassFixture<Re
         string docTests,
         string expected)
     {
-        var context = new Dictionary<string, string>
+        var affected = new Dictionary<string, string>
         {
-            ["needs.changes.outputs.scope"] = scope,
-            ["needs.changes.outputs.modules"] = modules,
-            ["needs.changes.outputs.integration-classes"] = classes,
-            ["needs.changes.outputs.doc-tests"] = docTests,
+            ["scope"] = scope,
+            ["backend"] = "true",
+            ["modules"] = modules,
+            ["integration-classes"] = classes,
+            ["doc-tests"] = docTests,
         };
 
-        var run = restored.TestStep(context);
+        var run = restored.TestStep(affected);
 
         run.ExitCode.ShouldBe(0, run.Output);
         string[] tested = expected switch

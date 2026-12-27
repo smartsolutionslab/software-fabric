@@ -350,7 +350,22 @@ public class ChoiceResolverTests
     public void Evals_brings_its_threshold_at_the_default()
     {
         ResolveSuccessfully("lean-crud", "backend.llm=openai", "backend.llm.extras=evals")
-            .Settings.ShouldBe(new Dictionary<string, decimal> { ["backend.llm.extras.evals.threshold"] = 4m });
+            .Settings.ShouldBe(
+                new Dictionary<string, decimal>
+                {
+                    ["backend.test.integration.aspire-fixture.shards"] = 1m,
+                    ["backend.llm.extras.evals.threshold"] = 4m,
+                },
+                ignoreOrder: true);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("11")]
+    public void Rejects_a_number_of_integration_test_shards_outside_its_range(string value)
+    {
+        SingleError(RepositoryCatalog, "lean-crud", $"backend.test.integration.aspire-fixture.shards={value}").ShouldBe(
+            $"backend.test.integration.aspire-fixture.shards is {value}, but it must be between 1 and 10.");
     }
 
     [Fact]
@@ -365,8 +380,8 @@ public class ChoiceResolverTests
     [InlineData("lean-crud")]
     public void A_project_without_an_option_that_declares_settings_has_none(string profile)
     {
-        ResolveSuccessfully(profile).Settings.ShouldBeEmpty();
-        ResolveSuccessfully(profile, "backend.llm=openai", "backend.llm.extras=rag").Settings.ShouldBeEmpty();
+        ResolveSuccessfully(profile, "backend.test.integration=testcontainers").Settings.ShouldBeEmpty();
+        ResolveSuccessfully(profile, "backend.test.integration=testcontainers", "backend.llm=openai", "backend.llm.extras=rag").Settings.ShouldBeEmpty();
     }
 
     [Theory]

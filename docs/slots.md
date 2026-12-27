@@ -639,7 +639,8 @@ Tailwind palette class.
 
 | Slot | File | Filled by |
 |---|---|---|
-| `ci.backend-steps` | `.github/workflows/ci.yml` | xunit, nunit or tunit (runs every test project with code coverage, then the coverage gate; the integration tests need Docker, which GitHub's runners have). Each contributed step carries `if: needs.changes.outputs.backend == 'true'` (#980): the job always runs and fails when the change's scope is unknown, its steps run only where the change reaches the backend; `ChangesJobTests` fails a step without it |
+| `ci.backend-steps` | `.github/workflows/ci.yml` (with `aspire-fixture` in the job `unit` too, and in `backend` with `&& needs.changes.outputs.integration-shards == '[]'` added to each condition: with shards those steps run in `unit`) | xunit, nunit or tunit (runs every test project with code coverage, then the coverage gate; the integration tests need Docker, which GitHub's runners have). Each contributed step carries `if: needs.changes.outputs.backend == 'true'` (#980): the job always runs and fails when the change's scope is unknown, its steps run only where the change reaches the backend; `ChangesJobTests` fails a step without it |
+| `ci.integration-steps` *(added for #985)* | `.github/workflows/ci.yml` (the `integration` job, before the build; rendered only with `aspire-fixture`; it runs only when the tests are split into shards) | react, vue (pnpm and Node.js for the web app the application starts; the same steps are in `ci.backend-steps`) |
 | `pr-template.sections` *(added in M1-06)* | `.github/pull_request_template.md` | fabric (`## Spec and plan`), red-first (`## Tests observed failing`, `## Tests observed passing before the change`) |
 | `ci.frontend-steps` | 〃 | pnpm, react (`pnpm format:check`), rtk-query-codegen (generated client is current), accessibility |
 | `readme.first-steps` *(added for #11)* | `README.md` (`## First steps`, printed by `fabric new`) | pnpm (create and commit `web/pnpm-lock.yaml`) |

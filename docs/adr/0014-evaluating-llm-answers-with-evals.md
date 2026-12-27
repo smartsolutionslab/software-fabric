@@ -149,3 +149,12 @@ and XML documentation.
 - What the threshold cannot catch: an evaluator that scores generously, a
   judge model too small to judge, and examples that do not cover the use case.
   An eval run costs money and sends its examples and answers to the provider.
+
+## Note: a second setting (#985)
+
+`backend.test.integration.aspire-fixture.shards`, a whole number from 1 to 10, is
+the most CI jobs the integration tests are split over. Every profile that takes
+`aspire-fixture` records it, so the first and third consequences above held only
+until 0.14.0. As with the threshold, no template branches on it: the generated
+planner reads it from `fabric.yaml` on every CI run, and the workflow is the same
+at every value.

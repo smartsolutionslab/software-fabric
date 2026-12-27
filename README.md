@@ -227,6 +227,18 @@ the failure names each. On a pull request CI then runs the changed modules'
 tests alone. The generated tests are tagged, some under a shorter title: where
 you changed one of those, the upgrade leaves a git conflict.
 
+**Upgrading to 0.14.0 with `backend.test.integration: aspire-fixture`:** the
+integration tests may now run in several CI jobs at once (#985). Every such
+project gets the same, longer `ci.yml` (about 160 lines more) and `test.sh`
+(about 130 more), a planner, `.github/scripts/integration-shards.sh`, its
+architecture rule, `shard-weights.txt` beside the tests, and the setting
+`backend.test.integration.aspire-fixture.shards` in `fabric.yaml`. At its
+default of 1 the work stays what it was: `backend` runs everything, and two more
+jobs, `unit` and `integration`, show as skipped. Keep `backend` as the required
+check, not those two. To split the tests, set the number in `fabric.yaml` to 3,
+say, and give the slow classes their seconds in `shard-weights.txt`; nothing is
+generated again.
+
 **Upgrading to 0.14.0 with `backend.test.integration: testcontainers`:** the upgrade
 adds `tests/coverage.settings.xml` and `.github/scripts/test.sh` passes it to the
 coverage tool, whose run-time instrumentation it switches off. With the host in the

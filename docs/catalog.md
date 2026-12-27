@@ -316,6 +316,10 @@ Settings:
 | `aspire-fixture` | supported | — | — | `industrial-event-driven-mfe`, `lean-crud`, `saas-ai-react`, `saas-services-vue`, `saas-standard-react`, `saas-standard-vue`, `saas-strict-react` | — |
 | `testcontainers` | supported | — | `backend.topology == services` | — | monolith only: with services the integration tests run through the AppHost (aspire-fixture), ADR-0017 |
 
+Settings:
+
+- `aspire-fixture.shards`: default 1, from 1 to 10. The most CI jobs the integration tests are split over, a whole number; 1 runs them in the backend job. CI reads it from fabric.yaml, so it is changed there
+
 ### `backend.test.mocks`
 
 - Scope: project

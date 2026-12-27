@@ -349,7 +349,10 @@ dimensions:
     scope: project
     default: aspire-fixture
     options:
-      aspire-fixture: { tier: supported }
+      aspire-fixture:
+        tier: supported
+        settings:
+          shards: { default: 1, minimum: 1, maximum: 10, note: "The most CI jobs the integration tests are split over, a whole number; 1 runs them in the backend job. CI reads it from fabric.yaml, so it is changed there" }
       # A services project is integration-tested through its AppHost, which wires every service host, the edge and a
       # database per service; testcontainers would have to rebuild that by hand (ADR-0017, owner on #723).
       testcontainers:

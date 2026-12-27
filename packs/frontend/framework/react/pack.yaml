@@ -44,6 +44,7 @@ slots:
   - { slot: apphost.web, template: templates/apphost-web.sbn }
   - { slot: apphost.web-wiring, template: templates/apphost-web-wiring.sbn }
   - { slot: ci.backend-steps, template: templates/ci-backend-steps.sbn, order: 5 }
+  - { slot: ci.integration-steps, template: templates/ci-integration-steps.sbn }
   - { slot: ci.e2e-steps, template: templates/ci-e2e-steps.sbn }
   - { slot: ci.frontend-steps, template: templates/ci-frontend-steps.sbn, order: 20 }
 agents:

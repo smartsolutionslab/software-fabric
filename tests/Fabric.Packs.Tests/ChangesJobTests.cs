@@ -12,6 +12,8 @@ public sealed class ChangesJobTests(ScopedProjects projects) : IClassFixture<Sco
 {
     private const string Profile = "saas-standard-react";
     private const string OnlyBackend = "needs.changes.outputs.backend == 'true'";
+    private const string OneJob = "needs.changes.outputs.integration-shards == '[]'";
+    private const string Sharded = "needs.changes.outputs.integration-shards != '[]'";
     private const string Module = "src/Modules/Billing/Billing.Domain/Invoice.cs";
 
     private static readonly string[] Outputs = ["scope", "backend", "web", "e2e", "modules", "integration-classes", "e2e-specs", "doc-tests"];
@@ -46,12 +48,16 @@ public sealed class ChangesJobTests(ScopedProjects projects) : IClassFixture<Sco
     {
         var ci = CiWorkflow.Of(profile, Overrides(choice));
 
-        ci.Jobs.ShouldBe(["changes", "backend", "frontend", "e2e"]);
+        // The Aspire integration tests may run in shards (#985); IntegrationShardTests has what backend makes of those jobs.
+        string[] testJobs = choice == "backend.test.integration=testcontainers" ? [] : ["unit", "integration"];
+        ci.Jobs.ShouldBe(["changes", .. testJobs, "backend", "frontend", "e2e"]);
         ci.Needs("changes").ShouldBeEmpty();
-        foreach (var job in ci.Jobs.Skip(1))
+        foreach (var job in ci.Jobs.Skip(1).Where(job => job != "backend"))
         {
             ci.Needs(job).ShouldBe(["changes"], job);
         }
+
+        ci.Needs("backend").ShouldBe(["changes", .. testJobs]);
 
         CiWorkflow.Scalar(ci.Job("frontend"), "if").ShouldBe("needs.changes.outputs.web == 'true'");
         CiWorkflow.Scalar(ci.Job("e2e"), "if").ShouldBe("needs.changes.outputs.e2e == 'true'");
@@ -61,7 +67,9 @@ public sealed class ChangesJobTests(ScopedProjects projects) : IClassFixture<Sco
         CiWorkflow.Value(ci.Job("backend"), "continue-on-error").ShouldBeNull();
         foreach (var step in ci.Steps("backend").Skip(1))
         {
-            CiWorkflow.Scalar(step, "if").ShouldBe(OnlyBackend, CiWorkflow.Name(step));
+            var condition = CiWorkflow.Scalar(step, "if").ShouldNotBeNull(CiWorkflow.Name(step));
+            string[] allowed = testJobs.Length == 0 ? [OnlyBackend] : [OnlyBackend, $"{OnlyBackend} && {OneJob}", $"{OnlyBackend} && {Sharded}"];
+            allowed.ShouldContain(condition, CiWorkflow.Name(step));
         }
     }
 
@@ -84,7 +92,12 @@ public sealed class ChangesJobTests(ScopedProjects projects) : IClassFixture<Sco
         var changes = ci.Job("changes");
 
         var outputs = (YamlMappingNode)CiWorkflow.Value(changes, "outputs")!;
-        outputs.Children.Select(output => $"{output.Key}: {output.Value}").ShouldBe(Outputs.Select(key => $"{key}: ${{{{ steps.affected.outputs.{key} }}}}"));
+        outputs.Children.Select(output => $"{output.Key}: {output.Value}").ShouldBe(
+            [
+                .. Outputs.Select(key => $"{key}: ${{{{ steps.affected.outputs.{key} }}}}"),
+                "test-selection: ${{ steps.integration.outputs.test-selection }}",
+                "integration-shards: ${{ steps.integration.outputs.integration-shards }}",
+            ]);
         var permissions = (YamlMappingNode)CiWorkflow.Value(changes, "permissions")!;
         permissions.Children.Select(entry => $"{entry.Key}: {entry.Value}").ShouldBe(["contents: read", "pull-requests: read"]);
         CiWorkflow.Value(changes, "if").ShouldBeNull();
@@ -125,6 +138,9 @@ public sealed class ChangesJobTests(ScopedProjects projects) : IClassFixture<Sco
                 ["needs.changes.outputs.backend"] = backend,
                 ["needs.changes.outputs.web"] = web,
                 ["needs.changes.outputs.e2e"] = e2e,
+                ["needs.changes.outputs.integration-shards"] = changes == "success" ? "[]" : "",
+                ["needs.unit.result"] = "skipped",
+                ["needs.integration.result"] = "skipped",
             };
 
             Does(ci, "backend", context, runCancelled).ShouldBe(backendDoes);
@@ -283,8 +299,10 @@ public sealed class ChangesJobTests(ScopedProjects projects) : IClassFixture<Sco
             return "fails";
         }
 
+        // With one job for all tests, every step but the ones for the shards' reports.
+        var expected = steps.Skip(1).Count(step => !CiWorkflow.Scalar(step, "if")!.EndsWith(Sharded, StringComparison.Ordinal));
         var running = steps.Skip(1).Count(step => CiExpression.Runs(CiWorkflow.Scalar(step, "if"), context, succeeded: true, cancelled: false));
-        return running == 0 ? "passes" : running == steps.Count - 1 ? "tests" : $"runs {running} of {steps.Count - 1} steps";
+        return running == 0 ? "passes" : running == expected ? "tests" : $"runs {running} of {expected} steps";
     }
 
     private static YamlMappingNode Step(CiWorkflow ci, string id) =>
