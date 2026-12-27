@@ -140,6 +140,19 @@ changed the checkout or the "Check formatting" step, the upgrade leaves a git
 conflict: keep your own lines, with `fetch-depth: 2` if you take `--since`, or
 the step without it to check every file as before.
 
+**Upgrading to 0.14.0 with shadcn/ui or shadcn-vue and focus rings of your own:**
+`src/theme/contrast.test.ts` now also reads the classes in `src/` that colour a
+ring for the focus or for a refused field, and fails below 3:1 (#1085). The
+generated components had `focus-visible:ring-ring/50` and
+`aria-invalid:ring-destructive/20`; the upgrade writes them at full opacity. A
+field of your own that copied those classes, or a component the shadcn CLI
+added, fails `pnpm test` at once, named with its file and class: take the
+opacity off (`focus-visible:ring-ring`, `aria-invalid:ring-destructive`) and
+delete the `dark:aria-invalid:ring-destructive/40` beside it. With the
+`screenshot-tests` extra, a baseline that shows a focused control is stale. With
+radix-headless or Reka UI the generated rings change the same way, but no test
+reads yours.
+
 **Architecture rules of your own declare a scope by 0.15.0.** From 0.14.0
 `IArchitectureRule` has a member `Scope`, what the rule searches, and
 `EveryRuleLooksAtSomething` names each rule whose scope is empty (#926). A rule

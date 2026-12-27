@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import tailwind from 'tailwindcss/colors';
 import { expect, test } from 'vitest';
 
 // Read from disk, relative to web/app where Vitest runs: Vitest hands a test a stylesheet empty, even with ?raw.
@@ -95,12 +96,14 @@ function srgb(colour: string): { channels: [number, number, number]; alpha: numb
   }
 
 {{~ end ~}}
-  const match = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+)%)?\)$/.exec(colour);
+  const match = /^oklch\(([\d.]+%?) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+)%)?\)$/.exec(colour);
   if (!match) {
     throw new Error(`The contrast test reads {{ if project["frontend.design-system"] != "none" }}#rrggbb and {{ end }}oklch() colours only, not ${colour}.`);
   }
 
-  const [lightness, chroma, hue] = match.slice(1, 4).map(Number) as [number, number, number];
+  const [lightness, chroma, hue] = match
+    .slice(1, 4)
+    .map((part) => (part.endsWith('%') ? parseFloat(part) / 100 : Number(part))) as [number, number, number];
   const a = chroma * Math.cos((hue * Math.PI) / 180);
   const b = chroma * Math.sin((hue * Math.PI) / 180);
   const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
@@ -155,10 +158,15 @@ function worstContrast(text: string, surface: string): number {
   return Math.min(contrast(ink, darkest), contrast(ink, lightest));
 }
 
-/** A variable of the theme's palette, or the design system's token that wins over it. */
-function colour(theme: 'light' | 'dark', name: string): string {
+/** A variable of the theme's palette, or the design system's token that wins over it, or none. */
+function themeColour(theme: 'light' | 'dark', name: string): string | undefined {
   const palette = variables(styles, 'src/index.css', theme === 'light' ? ':root' : '.dark');
-  const value = {{ if project["frontend.design-system"] != "none" }}token(theme, name) ?? {{ end }}palette.get(name);
+  return {{ if project["frontend.design-system"] != "none" }}token(theme, name) ?? {{ end }}palette.get(name);
+}
+
+/** A colour the theme must have. */
+function colour(theme: 'light' | 'dark', name: string): string {
+  const value = themeColour(theme, name);
   if (value === undefined) {
     throw new Error(`The ${theme} palette in src/index.css has no --${name}.`);
   }
@@ -182,5 +190,136 @@ test.each(glassCases)(
   'in the $theme theme $text on $background has a contrast of at least 4.5:1 over any backdrop',
   ({ theme, text, background }) => {
     expect(worstContrast(colour(theme, text), colour(theme, background))).toBeGreaterThanOrEqual(4.5);
+  },
+);
+
+// What shows the focus is the ring, or the outline of an element without one, so it needs 3:1 against what is around it
+// (WCAG 2.2, 1.4.11), in a refused field too. axe does not check that. This reads the classes in src/ that colour one.
+const surfaces = ['background', 'card', 'popover', 'glass', 'sidebar', 'sidebar-glass'] as const;
+
+const sources = readdirSync('src', { recursive: true, encoding: 'utf8' })
+  .map((path) => `src/${path.replaceAll('\\', '/')}`)
+  .filter((path) => /\.(css|[jt]sx?|vue)$/.test(path) && !/\.test\.|\/generated\b/.test(path))
+  .sort();
+
+interface Ring {
+  /** The file and the class, as a failure names them. */
+  where: string;
+  /** The themes the class paints in. */
+  themes: readonly string[];
+  /** The colour's name in the class: ring, slate-500, [var(--ring)]. */
+  name: string;
+  /** What is left of the colour after the class's own opacity (ring/50) and its element's (opacity-70). */
+  opacity: number;
+}
+
+/** A ring's or an outline's class: what comes before it (focus-visible:), its colour or size, and its opacity. */
+const ringClass = /(?:^|:)!?((?:ring|outline)-)(\[[^\]]+\]|\([^)]+\)|[\w.-]+)(?:\/(\[[^\]]+\]|\([^)]+\)|[\d.]+))?!?;?$/;
+const notAColour = /^(?:\d+|\[(?:length:|[\d.]).*|offset-.*|inset|none|hidden|solid|dashed|dotted|double)$/;
+
+/** 50 and [50%] as 0.5, and [0.5]; an opacity that cannot be read here counts as none. */
+function fraction(opacity: string): number {
+  const value = parseFloat(opacity.replace('[', ''));
+  return Number.isNaN(value) ? 0 : opacity.startsWith('[') && !opacity.includes('%') ? value : value / 100;
+}
+
+/** The rings and outlines a line of a source colours for an element with the focus, or for a refused one. */
+function ringsOf(file: string, line: string): Ring[] {
+  const classes = (line.match(/[^\s"'`]+/g) ?? []).flatMap((name) => {
+    const match = ringClass.exec(name);
+    const [, kind = '', value = '', opacity = '100'] = match ?? [];
+    if (!match || notAColour.test(value)) {
+      return [];
+    }
+
+    const variants = name.slice(0, match.index + (match[0].startsWith(':') ? 1 : 0));
+    const state = variants.replace('dark:', '');
+    return [{ name, kind, value, opacity, dark: variants !== state, state }];
+  });
+  const faded = /focus[^\s"'`]*:opacity-100/.test(line) ? undefined : /(?:^|[\s"'`])opacity-(\d+)/.exec(line)?.[1];
+  // A colour without a state shows with the focus when only the ring's size names it (ring-sidebar-ring
+  // focus-visible:ring-2), and an outline's always, in the stylesheet: a browser outlines what has the focus in it.
+  const shown =
+    /focus[^\s"'`]*:ring(?:-[\d[]|[\s"'`])/.test(line) &&
+    !classes.some(({ kind, state }) => kind === 'ring-' && state.includes('focus'));
+  return classes
+    .filter(
+      ({ kind, state }) =>
+        /focus|invalid|error/.test(state) ||
+        (state === '' && (kind === 'ring-' ? shown : file.endsWith('.css') && line.includes('@apply'))),
+    )
+    .map(({ name, kind, value, opacity, dark, state }) => ({
+      where: `${file}: ${name.replace(';', '')}`,
+      themes: dark
+        ? ['dark']
+        : classes.some((other) => other.dark && other.kind === kind && other.state === state)
+          ? ['light']
+          : themes,
+      name: value,
+      opacity: fraction(opacity) * (Number(faded ?? 100) / 100),
+    }));
+}
+
+/** The colour a class names: the theme's (ring, [var(--ring)], (--ring)) or Tailwind's (slate-500), or none. */
+function ringColour(theme: 'light' | 'dark', name: string): string | undefined {
+  const variable = /^[[(](?:color:)?(?:var\()?--(?:color-)?([\w-]+)\)*\]?$/.exec(name)?.[1] ?? name;
+  const basic = { white: 'oklch(1 0 0)', black: 'oklch(0 0 0)', transparent: 'oklch(0 0 0 / 0%)' }[variable];
+  const [, hue = '', shade = ''] = /^([a-z]+)-(\d+)$/.exec(variable) ?? [];
+  const shades = (tailwind as unknown as Record<string, Record<string, string> | undefined>)[hue];
+  return themeColour(theme, variable) ?? basic ?? shades?.[shade];
+}
+
+/** A colour of some opacity laid over an opaque one, each channel blended as a browser does. */
+function over(top: readonly number[], opacity: number, bottom: readonly number[]): number[] {
+  return top.map((channel, index) => opacity * channel + (1 - opacity) * (bottom[index] ?? 0));
+}
+
+/**
+ * The lowest contrast of a ring on a surface: on the glass over any backdrop, as for its text; on the sidebar's glass
+ * over the page's background, which lies behind it on a wide screen.
+ */
+function ringContrast(
+  theme: 'light' | 'dark',
+  ring: string,
+  opacity: number,
+  surface: (typeof surfaces)[number],
+): number {
+  const paint = srgb(ring);
+  const { channels, alpha } = srgb(colour(theme, surface));
+  const page = opaque(colour(theme, 'background'));
+  const under = surface === 'sidebar-glass' ? [page] : backdrops.map((backdrop) => [backdrop, backdrop, backdrop]);
+  return Math.min(
+    ...under.map((backdrop) => {
+      const behind = over(channels, alpha, backdrop);
+      return contrast(luminance(over(paint.channels, paint.alpha * opacity, behind)), luminance(behind));
+    }),
+  );
+}
+
+const rings = sources.flatMap((file) =>
+  readFileSync(file, 'utf8')
+    .split('\n')
+    .flatMap((line) => ringsOf(file, line)),
+);
+
+test.each(themes)(
+  "in the %s theme every focus ring in src/ has a contrast of at least 3:1, a refused field's too",
+  (theme) => {
+    const faint = rings
+      .filter((ring) => ring.themes.includes(theme))
+      .flatMap(({ where, name, opacity }) => {
+        const paint = ringColour(theme, name);
+        if (paint === undefined) {
+          return [`${where} names no colour of the theme or of Tailwind`];
+        }
+
+        const lowest = surfaces
+          .map((surface) => ({ surface, ratio: ringContrast(theme, paint, opacity, surface) }))
+          .reduce((least, next) => (next.ratio < least.ratio ? next : least));
+        return lowest.ratio < 3 ? [`${where} has ${lowest.ratio.toFixed(2)}:1 on ${lowest.surface}`] : [];
+      });
+
+    expect(rings).not.toHaveLength(0);
+    expect([...new Set(faint)]).toEqual([]);
   },
 );
