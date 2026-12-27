@@ -141,7 +141,7 @@ filter_integration_tests() {
 {{~ end ~}}
 }
 
-gate=(-p:CoverageDirectory="$work")
+gate_modules=""
 with_gate=true
 if [ -n "$modules" ] || [ "${#sources[@]}" -gt 0 ]; then
   [ "${#projects[@]}" -eq 0 ] || usage "name test projects, or select them with --modules and --source, not both."
@@ -169,7 +169,7 @@ if [ -n "$modules" ] || [ "${#sources[@]}" -gt 0 ]; then
     done
     # A ; would end the property on msbuild's command line; %3B is one inside it.
     if [ -n "$modules" ]; then
-      gate+=(-p:Modules="${modules//,/%3B}")
+      gate_modules="${modules//,/%3B}"
     else
       with_gate=false
     fi
@@ -261,7 +261,9 @@ if [ "${#failed[@]}" -gt 0 ]; then
 fi
 
 if [ "$with_gate" = true ]; then
-  dotnet msbuild .github/scripts/coverage-gate.proj -nologo "${gate[@]}"
+  # Modules is given even when empty: MSBuild would otherwise take an environment variable MODULES for it, and check no
+  # assembly.
+  dotnet msbuild .github/scripts/coverage-gate.proj -nologo -p:CoverageDirectory="$work" -p:Modules="$gate_modules"
 else
   echo "test.sh: no module was given, so the coverage gate has nothing to check."
 fi

@@ -7,7 +7,9 @@
     Kernel are checked against tests/coverage.props; an assembly with no executable lines has nothing to check. Code
     source generators write (under obj/) is not counted.
     With -p:Modules=Billing%3BShipping (a ; ends a property on the command line) it checks those modules alone, and not
-    the Kernel: the other modules' tests did not run, and the architecture tests report their assemblies all the same.
+    the Kernel: the other modules' tests did not run, and the architecture tests report their assemblies all the same. A
+    module of which no report has an assembly fails: a name that matches nothing would check nothing. Pass -p:Modules= to
+    check everything: MSBuild reads an environment variable MODULES as this property.
   -->
   <Import Project="$(MSBuildThisFileDirectory)../../tests/coverage.props" />
 
@@ -50,6 +52,8 @@
             return assembly.StartsWith("{{ namespace }}.Modules.", StringComparison.Ordinal) && thresholds.ContainsKey(layer) ? layer : null;
         }
 
+        var missing = new HashSet<string>(only, StringComparer.Ordinal);
+
         // Assembly -> "file:line" -> covered by any report.
         var assemblies = new SortedDictionary<string, Dictionary<string, bool>>(StringComparer.Ordinal);
         foreach (var report in Reports)
@@ -57,6 +61,11 @@
             foreach (var package in XDocument.Load(report.ItemSpec).Descendants("package"))
             {
                 var assembly = (string)package.Attribute("name");
+                if (!assembly.EndsWith(".Tests", StringComparison.Ordinal))
+                {
+                    missing.RemoveWhere(module => assembly.StartsWith("{{ namespace }}.Modules." + module + ".", StringComparison.Ordinal));
+                }
+
                 if (LayerOf(assembly) == null)
                 {
                     continue;
@@ -85,6 +94,11 @@
                     }
                 }
             }
+        }
+
+        foreach (var module in missing)
+        {
+            Log.LogError($"No coverage report has an assembly of the module '{module}', so its coverage is not known.");
         }
 
         foreach (var entry in assemblies)
