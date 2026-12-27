@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using {{ namespace }}.BuildingBlocks.Identity;
 
 namespace {{ namespace }}.Identity.Tests;
 
@@ -18,6 +19,10 @@ namespace {{ namespace }}.Identity.Tests;
 /// </summary>
 public class PersonRequirementTests
 {
+    /// <summary>An application's own token, marked as the provider's contract says (docs/adr).</summary>
+    private static readonly string AnApplicationsClaims =
+        $"sub={Guid.CreateVersion7()};idtyp=app";
+
     {{ test_attribute }}
     public async Task A_token_naming_a_person_reaches_the_endpoint_with_its_caller()
     {
@@ -169,6 +174,88 @@ public class PersonRequirementTests
         {{ `problem.RootElement.GetProperty("code").GetString()` | should_be `"orders.identity-incomplete"` }};
     }
 
+    {{ test_attribute }}
+    public async Task An_applications_own_token_is_refused_with_the_modules_code_where_a_person_is_required()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var app = await StartAsync(cancellationToken);
+        using var client = Client(app, AnApplicationsClaims);
+
+        using var response = await client.GetAsync(new Uri("/orders/mine", UriKind.Relative), cancellationToken);
+
+        {{ `response.StatusCode` | should_be `HttpStatusCode.Forbidden` }};
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        {{ `problem.RootElement.GetProperty("code").GetString()` | should_be `"orders.identity-incomplete"` }};
+        {{ `problem.RootElement.GetProperty("title").GetString()!` | should_contain `"application"` }};
+    }
+
+    {{ test_attribute }}
+    public async Task An_endpoint_that_allows_applications_admits_an_application_and_a_person()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var app = await StartAsync(cancellationToken);
+        using var application = Client(app, AnApplicationsClaims);
+        using var person = Client(app, $"sub={Guid.CreateVersion7()}");
+        var sync = new Uri("/orders/sync", UriKind.Relative);
+
+        using var forTheApplication = await application.GetAsync(sync, cancellationToken);
+        using var forThePerson = await person.GetAsync(sync, cancellationToken);
+
+        {{ `forTheApplication.StatusCode` | should_be `HttpStatusCode.OK` }};
+        {{ `forThePerson.StatusCode` | should_be `HttpStatusCode.OK` }};
+    }
+
+    {{ test_attribute }}
+    public async Task An_endpoint_that_allows_applications_refuses_a_token_that_is_neither_ones_nor_a_persons()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var app = await StartAsync(cancellationToken);
+        using var nobody = Client(app, "name=developer");
+        using var anonymous = Client(app, null);
+        var sync = new Uri("/orders/sync", UriKind.Relative);
+
+        using var refused = await nobody.GetAsync(sync, cancellationToken);
+        using var challenged = await anonymous.GetAsync(sync, cancellationToken);
+
+        {{ `refused.StatusCode` | should_be `HttpStatusCode.Forbidden` }};
+        {{ `challenged.StatusCode` | should_be `HttpStatusCode.Unauthorized` }};
+    }
+
+    {{ test_attribute }}
+    public async Task An_application_an_endpoint_allows_still_has_to_meet_the_default_policy_and_the_named_one()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var app = await StartAsync(cancellationToken, RequireTheApiAudienceByDefault);
+        using var defaultOnly = Client(app, $"{AnApplicationsClaims};aud=api");
+        using var namedOnly = Client(app, $"{AnApplicationsClaims};department=finance");
+        using var both = Client(app, $"{AnApplicationsClaims};aud=api;department=finance");
+        var approved = new Uri("/orders/sync/approved", UriKind.Relative);
+
+        using var withoutNamed = await defaultOnly.GetAsync(approved, cancellationToken);
+        using var withoutDefault = await namedOnly.GetAsync(approved, cancellationToken);
+        using var withBoth = await both.GetAsync(approved, cancellationToken);
+
+        {{ `withoutNamed.StatusCode` | should_be `HttpStatusCode.Forbidden` }};
+        {{ `withoutDefault.StatusCode` | should_be `HttpStatusCode.Forbidden` }};
+        {{ `withBoth.StatusCode` | should_be `HttpStatusCode.OK` }};
+    }
+
+    {{ test_attribute }}
+    public async Task An_application_is_refused_where_a_policy_would_admit_it_but_the_endpoint_does_not_say_so()
+    {
+        var cancellationToken = {{ test_cancellation_token }};
+        await using var app = await StartAsync(cancellationToken);
+        using var application = Client(app, AnApplicationsClaims);
+        using var person = Client(app, $"sub={Guid.CreateVersion7()}");
+        var unsaid = new Uri("/orders/unsaid", UriKind.Relative);
+
+        using var forTheApplication = await application.GetAsync(unsaid, cancellationToken);
+        using var forThePerson = await person.GetAsync(unsaid, cancellationToken);
+
+        {{ `forTheApplication.StatusCode` | should_be `HttpStatusCode.Forbidden` }};
+        {{ `forThePerson.StatusCode` | should_be `HttpStatusCode.OK` }};
+    }
+
     private static void RequireTheApiAudienceByDefault(IServiceCollection services) =>
         services.AddAuthorizationBuilder().SetDefaultPolicy(ApiAudience());
 
@@ -197,6 +284,12 @@ public class PersonRequirementTests
             .RequireAuthorization(policy => policy.RequireAssertion(_ => false));
         orders.MapGet("/approved", () => TypedResults.Ok()).RequireAuthorization("orders.approve");
         orders.MapGet("/open", () => TypedResults.Ok()).AllowAnonymous();
+        orders.MapGet("/sync", () => TypedResults.Ok()).AllowApplications();
+        orders.MapGet("/unsaid", () => TypedResults.Ok())
+            .RequireAuthorization(policy => policy.AddRequirements(TokenNamesAPerson.OrAnApplication));
+        orders.MapGet("/sync/approved", () => TypedResults.Ok())
+            .AllowApplications()
+            .RequireAuthorization("orders.approve");
         await app.StartAsync(cancellationToken);
         return app;
     }

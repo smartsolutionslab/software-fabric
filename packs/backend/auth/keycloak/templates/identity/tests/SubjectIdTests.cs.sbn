@@ -35,6 +35,27 @@ public class SubjectIdTests
         {{ `User(("name", "developer")).SubjectId()` | should_be_null }};
     }
 
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `"preferred_username", "service-account-billing-sync"` }}
+    {{ test_case_attribute `"client_id", "billing-sync"` }}
+    public void An_applications_own_token_names_no_person(
+        string type,
+        string value)
+    {
+        var application = User(("sub", "0198c8a8-6a4e-7d0c-9c55-0c4f3a1e2b7d"), (type, value));
+
+        {{ `application.IsApplication()` | should_be_true }};
+        {{ `application.SubjectId()` | should_be_null }};
+    }
+
+    {{ test_attribute }}
+    public void A_person_is_no_application()
+    {
+        var person = User(("sub", $"{Person}"), ("preferred_username", "developer"), ("azp", "shop-web"));
+
+        {{ `person.IsApplication()` | should_be_false }};
+    }
+
     private static ClaimsPrincipal User(params (string Type, string Value)[] claims) =>
         new(new ClaimsIdentity(claims.Select(claim => new Claim(claim.Type, claim.Value)), "test"));
 }

@@ -21,13 +21,13 @@ public static class ServerEventsEndpoints
     {
         /// <summary>
 {{~ if services && signed_in ~}}
-        /// The browsers' event stream on the edge, GET /server-events, for signed-in users. What reaches it comes from the
+        /// The browsers' event stream on the edge, GET /server-events, for signed-in callers. What reaches it comes from the
         /// services, over the broker; each service maps its own Development test endpoint, under its module.
 {{~ else if services ~}}
         /// The browsers' event stream on the edge, GET /server-events, open to anyone (backend.auth: none). What reaches it
         /// comes from the services, over the broker; each service maps its own Development test endpoint, under its module.
 {{~ else if signed_in ~}}
-        /// The browsers' event stream, GET /server-events, for signed-in users, and in Development POST /server-events/test,
+        /// The browsers' event stream, GET /server-events, for signed-in callers, and in Development POST /server-events/test,
         /// which sends a <see cref="TestEvent"/> to the caller's browsers{{ if tenanted }} and the rest of their tenant's{{ end }}.
 {{~ else ~}}
         /// The browsers' event stream, GET /server-events, open to anyone (backend.auth: none), and in Development

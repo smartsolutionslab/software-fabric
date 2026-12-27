@@ -167,6 +167,7 @@ public sealed partial class EntraIdTests
         ((string?)claims["preferred_username"]).ShouldBe("developer-b");
         claims["roles"]!.AsArray().Select(role => (string?)role).ShouldBe(["manager"]);
         ((string?)claims["department"]).ShouldBe("finance");
+        string.IsNullOrWhiteSpace((string?)claims["scp"]).ShouldBeFalse("a user's access token carries its scope, or the API takes it for an application's");
 
         using var shortLived = await http.PostAsync(tokenEndpoint, Form(("grant_type", "password"), ("client_id", "shop-web"), ("username", "developer"), ("password", "developer"), ("lifetime", "10")), cancellationToken);
         var (_, shortClaims) = Decode((string)JsonNode.Parse(await shortLived.Content.ReadAsStringAsync(cancellationToken))!["access_token"]!);
@@ -202,6 +203,7 @@ public sealed partial class EntraIdTests
         var (_, idClaims) = Decode((string)JsonNode.Parse(exchangedBody)!["id_token"]!);
         ((string?)idClaims["aud"]).ShouldBe("shop-web");
         ((string?)idClaims["nonce"]).ShouldBe("the-nonce");
+        idClaims.ContainsKey("scp").ShouldBeFalse();
         ((string?)idClaims["tid"]).ShouldBe(TenantA);
         idClaims["roles"]!.AsArray().Select(role => (string?)role).ShouldBe(["manager"]);
 

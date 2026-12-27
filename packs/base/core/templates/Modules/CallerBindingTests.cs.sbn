@@ -13,8 +13,8 @@ public class {{ module.namespace }}CallerBindingTests
     {
         var person = Guid.CreateVersion7();
 
-        // The identity provider's SubjectClaims reads one of the two.
-        var request = Request(("sub", $"{person}"), ("oid", $"{person}"));
+        // The identity provider's SubjectClaims reads what its tokens hold: a subject, or an object id and a scope.
+        var request = Request(("sub", $"{person}"), ("oid", $"{person}"), ("scp", "access"));
         var caller = await {{ module.namespace }}Caller.BindAsync(request);
 
         {{ `caller` | should_be ("new " + module.namespace + "Caller(person)") }};

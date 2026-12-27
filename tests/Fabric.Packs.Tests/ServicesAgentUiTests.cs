@@ -126,6 +126,8 @@ public sealed partial class ServicesAgentUiTests
             realm.ShouldContain("\"clientId\": \"shop-edge\"");
             realm.ShouldContain("\"serviceAccountsEnabled\": true");
             realm.ShouldContain("\"secret\": \"${EDGE_CLIENT_SECRET}\"", customMessage: "the realm reads the secret the AppHost generates; none is committed.");
+            realm.Contains("\"claim.name\": \"idtyp\"", StringComparison.Ordinal)
+                .ShouldBe(provider == "generic-oidc", "only a generic provider has to be told to mark an application's own token.");
         }
 
         foreach (var (path, content) in files.Where(file => file.Key.StartsWith("src/Edge/", StringComparison.Ordinal)))

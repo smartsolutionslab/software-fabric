@@ -18,7 +18,7 @@ public static class McpServerEndpoint
     extension(IEndpointRouteBuilder endpoints)
     {
         /// <summary>
-        /// The MCP endpoint (streamable HTTP){{ if project["backend.auth"] != "none" }}, for signed-in callers only, as the module routes are{{ end }}.
+        /// The MCP endpoint (streamable HTTP){{ if project["backend.auth"] != "none" }}, for signed-in callers only, a person or an application{{ end }}.
         /// It speaks JSON-RPC, not REST, so the OpenAPI document leaves it out.
         /// </summary>
         public IEndpointConventionBuilder MapMcpServer()

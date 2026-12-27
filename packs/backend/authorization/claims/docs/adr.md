@@ -30,7 +30,7 @@ Being signed in is not enough for every endpoint: access can depend on informati
 
 ## What the gates cannot see
 
-- A claim read with `FindFirst`, `FindAll` or `Claims` and then compared: reading a claim to show it is allowed, and the parse cannot tell showing from deciding. Review's to catch.
+- A claim read with `FindFirst`, `FindAll` or `Claims` and then compared: reading a claim to show it is allowed, and the parse cannot tell showing from deciding. Review's to catch. One place compares on purpose: `SubjectClaims` in `src/BuildingBlocks/Identity` tells from the token's claims who calls, a person or an application. That is no permission; authorization asks it once, as the requirement every module route has, and module code never branches on `IsApplication()`.
 - A check written as `RequireAssertion(...)` without `HasClaim`, a claim check through reflection, or in code compiled only under an `#if` the parse leaves disabled.
 - A claims transformation that adds claims from request input: it is exempt from the gate because it shapes the claims every policy reads.
 - Whether a user may edit the attribute behind a claim: that is {{ claim_attribute_owner }}, not code.

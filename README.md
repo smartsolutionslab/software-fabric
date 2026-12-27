@@ -114,6 +114,17 @@ add a bare `.RequireAuthorization()` to `/tenants` in `src/Host/Program.cs`. A
 project whose default policy is ASP.NET Core's own, a signed-in user, is not
 affected.
 
+**Upgrading to 0.14.0 with applications that call the API as themselves** (the
+client-credentials grant: a nightly job, another service): every module route
+refuses their tokens from 0.14.0, with 403 and `<module>.identity-incomplete`, as
+an application is no person (#1061). Before, its id passed for a person's. Map
+each endpoint such an application calls with `.AllowApplications()`, before you
+deploy the upgrade; its policies still apply. With `generic-oidc`, the provider
+has to mark these tokens with `idtyp` `app` (docs/adr/fabric/, authentication);
+unmarked ones still pass for people. With `entra-id`, a user's token needs its
+scope (`scp`), which Entra ID always issues: an identity stand-in or a test token
+of your own has to carry it too.
+
 **Upgrading from before 0.14.0, where a branch protection requires CI's checks:**
 require `backend`. The generated CI now runs only what a pull request affects
 (#980), so `frontend` and `e2e` are skipped when a change does not reach them,

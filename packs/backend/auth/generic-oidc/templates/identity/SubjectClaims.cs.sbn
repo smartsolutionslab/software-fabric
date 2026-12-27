@@ -12,6 +12,12 @@ namespace {{ namespace }}.BuildingBlocks.Identity;
 /// </summary>
 public static class SubjectClaims
 {
+    private const string TokenTypeClaim = "idtyp";
+
+    private const string ApplicationToken = "app";
+
+    private const string ClientClaim = "client_id";
+
     private static readonly string[] Types = ["sub", ClaimTypes.NameIdentifier];
 
     // RFC 9562's namespace for URLs: the name is the issuer's URL with the subject as its fragment, which an issuer's
@@ -20,14 +26,32 @@ public static class SubjectClaims
 
     extension(ClaimsPrincipal user)
     {
-        /// <summary>The person the token names, or null when it names none.</summary>
+        /// <summary>
+        /// Whether the token is an application's own, which names no person: the provider marks it with <c>idtyp</c>
+        /// <c>app</c>, as its contract with the API says (docs/adr/fabric/, authentication), or its subject is the
+        /// client itself (<c>client_id</c>), as RFC 9068 has it. A provider that does neither gets its applications
+        /// taken for people.
+        /// </summary>
+        public bool IsApplication()
+        {
+            {{ not_null "user" }}
+
+            var marked = user.FindAll(TokenTypeClaim)
+                .Any(type => string.Equals(type.Value, ApplicationToken, StringComparison.OrdinalIgnoreCase));
+            if (marked) return true;
+
+            var client = user.FindFirst(ClientClaim)?.Value;
+            return !string.IsNullOrWhiteSpace(client) && string.Equals(client, Subject(user), StringComparison.Ordinal);
+        }
+
+        /// <summary>The person the token names, or null when it names none, as an application's own.</summary>
         public Guid? SubjectId()
         {
             {{ not_null "user" }}
 
-            var subject = Types
-                .Select(type => user.FindFirst(type)?.Value)
-                .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
+            if (user.IsApplication()) return null;
+
+            var subject = Subject(user);
             if (subject is null) return null;
             if (Guid.TryParse(subject, out var person)) return person == Guid.Empty ? null : person;
 
@@ -37,6 +61,9 @@ public static class SubjectClaims
             return NameBased($"{issuer}#{subject}");
         }
     }
+
+    private static string? Subject(ClaimsPrincipal user) =>
+        Types.Select(type => user.FindFirst(type)?.Value).FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
 
     private static Guid NameBased(string name)
     {

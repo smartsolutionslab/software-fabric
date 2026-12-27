@@ -7,7 +7,7 @@ public static class AgentRouteEndpoints
     extension(WebApplication app)
     {
         /// <summary>
-        /// <c>POST /agents/{name}</c> for a name no service lists{{ if project["backend.auth"] != "none" }}, for signed-in users{{ end }}: 404, with the problem details and code
+        /// <c>POST /agents/{name}</c> for a name no service lists{{ if project["backend.auth"] != "none" }}, for signed-in callers{{ end }}: 404, with the problem details and code
         /// the owning service answers an unknown agent with. Every name a service lists has a route of its own (AgentRoutes),
         /// which is more specific and wins.
         /// </summary>
