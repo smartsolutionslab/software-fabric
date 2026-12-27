@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
-using {{ namespace }}.Compliance;
+using {{ namespace }}.DataClassification;
 
 namespace Microsoft.Extensions.Hosting;
 

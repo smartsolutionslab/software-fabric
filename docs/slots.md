@@ -31,7 +31,7 @@ src/
   BuildingBlocks/               base; packs add their own files under it
   Contracts/                    base
   Kernel/                       base (project; Page, PageSize, PagedResult, Sorting); guards, result and absence packs add Ensure, Result, ApiError, Option
-  Compliance/                   base (project, wherever Kernel is referenced; DataTaxonomy.PersonalData and [PersonalData], erased from every log by ServiceDefaults, #923)
+  DataClassification/           base (project, wherever Kernel is referenced; DataTaxonomy.PersonalData and [PersonalData], erased from every log by ServiceDefaults, #923)
   Host/                         backend.topology.modular-monolith; with services, no project: the code every service host compiles
   Services/<Module>/Host/       backend.topology.services (per module; ADR-0017)
   Edge/                         backend.topology.services (the YARP edge in front of the services; ADR-0017)
