@@ -216,6 +216,56 @@ public sealed class AffectedScopeTests(ScopedProjects projects) : IClassFixture<
         Selected(run).ShouldBe("none", run.ToString());
     }
 
+    /// <summary>
+    /// #1103: a piece of three stars or more is no pattern, an apostrophe or the quote of another string ends no name, and
+    /// <c>Path.GetFileName</c> lists no files.
+    /// </summary>
+    [Theory]
+    [InlineData("tests/Architecture.Tests/Rules/Own.cs", "!pattern.Contains(\"***\", StringComparison.Ordinal)")]
+    [InlineData("tests/Architecture.Tests/Rules/Own.cs", "!pattern.Contains(\"****\", StringComparison.Ordinal)")]
+    [InlineData("web/app/src/i18n/own.ts", "// German follows docs/billing-guide.md's glossary, where it's written.")]
+    [InlineData("web/app/src/i18n/own.ts", "const hint = \"The docs/billing-guide.md' is meant.\";")]
+    [InlineData("tests/Architecture.Tests/Rules/Own.cs", "Path.GetFileName(path) == name || path == \"*\"")]
+    [InlineData("tests/Architecture.Tests/Rules/Own.cs", "Path.GetFileNameWithoutExtension(path) == name || path == \"*\"")]
+    [InlineData("tests/Architecture.Tests/Rules/Own.cs", "var names = paths.Select(Path.GetFileName);\nvar comment = new Regex(@\"\\\\\\*\\\\\\*/|\\\\\\*\\\\\\*|\\\\\\*\");")]
+    public void A_source_that_does_not_read_the_file_is_no_reader(string file, string source)
+    {
+        using var project = projects.Of(Monolith).PullRequest(
+            project => project.Change(Guide),
+            onMain: project => project.Write(file, source + "\n"));
+
+        var run = project.Affected("HEAD^1");
+
+        Selected(run).ShouldBe("none", run.ToString());
+    }
+
+    /// <summary>Strings that hold another kind of quote, that an earlier line opened, or that a listing's other calls stand before.</summary>
+    [Theory]
+    [InlineData("tests/Architecture.Tests/Rules/Own.cs", "var guide = \"\"\"\n    docs/billing-guide.md\"\"\";")]
+    [InlineData("tests/Architecture.Tests/Rules/Own.cs", "var names = \"\"\"\n    it's in 'docs/billing-guide.md\"\"\";")]
+    [InlineData("tests/Architecture.Tests/Rules/Own.cs", "var command = @\"cat \"\"docs/billing-guide.md\"\" now\";")]
+    [InlineData("tests/Architecture.Tests/Rules/Own.cs", "var command = \"cat 'docs/billing-guide.md' now\";")]
+    [InlineData("tests/Architecture.Tests/Rules/Own.cs", "var command = @\"echo \"\"it's\"\"; cat 'docs/billing-guide.md'\";")]
+    [InlineData("tests/Architecture.Tests/Rules/Own.cs", "var quote = '\"'; var guide = \"docs/billing-guide.md\";")]
+    [InlineData("web/app/src/guide.test.ts", "const command = `\n  it's docs/billing-guide.md`; run(command, 'now');")]
+    [InlineData("web/app/src/guide.test.ts", "const command = `cat ${file('docs/billing-guide.md')}`;")]
+    [InlineData("web/app/src/guide.test.ts", "const it = 'the \"guide\" of \\'it\\'';read('docs/billing-guide.md');")]
+    [InlineData("tests/own.sh", "cat 'first.md\n  docs/billing-guide.md'")]
+    [InlineData("tests/Architecture.Tests/Rules/Own.cs", "Directory.GetFiles(root, \"*\")")]
+    [InlineData("tests/Architecture.Tests/Rules/Own.cs", "Directory.GetFileSystemEntries(root, \"*\")")]
+    [InlineData("tests/Architecture.Tests/Rules/Own.cs", "Directory.EnumerateFiles(\n    Path.GetDirectoryName(Path.GetFileName(path)),\n    \"*\")")]
+    [InlineData("tests/Architecture.Tests/Rules/Own.cs", "GetFileNames(root, \"*\")")]
+    public void A_name_in_nested_or_unfinished_quotes_and_a_listing_around_other_calls_still_make_a_reader(string file, string source)
+    {
+        using var project = projects.Of(Monolith).PullRequest(
+            project => project.Change(Guide),
+            onMain: project => project.Write(file, source + "\n"));
+
+        var run = project.Affected("HEAD^1");
+
+        List(run, "doc-tests").ShouldBe([file], run.ToString());
+    }
+
     /// <summary>A document in what is built can break any job, so it is no longer only a document.</summary>
     [Theory]
     [InlineData("src/Modules/Billing/Billing.Api/Billing.Api.csproj", "<EmbeddedResource Include=\"../../../../docs/billing-guide.md\" />")]
