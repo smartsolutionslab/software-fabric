@@ -79,7 +79,7 @@ internal sealed class ScopedProject : IDisposable
     public void Dispose()
     {
         // Git's object files are read-only. Links are not followed: a test's link may lead round in a circle or out of here.
-        var own = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
+        var own = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = false, AttributesToSkip = FileAttributes.ReparsePoint };
         foreach (var file in Directory.EnumerateFiles(work, "*", own))
         {
             File.SetAttributes(file, FileAttributes.Normal);
