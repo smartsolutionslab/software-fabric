@@ -278,7 +278,8 @@ public class AgentRunTests
     /// <summary>The title of the problem details in the answer, whose headers and chunk sizes hold no brace.</summary>
     private static string TitleOf(string answer)
     {
-        using var problem = JsonDocument.Parse(answer[answer.IndexOf('{', StringComparison.Ordinal)..(answer.LastIndexOf('}') + 1)]);
+        var start = answer.IndexOf('{', StringComparison.Ordinal);
+        using var problem = JsonDocument.Parse(answer[start..(answer.LastIndexOf('}') + 1)]);
         return problem.RootElement.GetProperty("title").GetString() ?? "";
     }
 
