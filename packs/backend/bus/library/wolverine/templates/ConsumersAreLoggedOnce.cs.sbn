@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -19,7 +20,9 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// Wolverine, which retries it. The probe starts Wolverine in process with consumers of its own, found as the host finds
 /// them and logged by the host's own <c>LogConsumers()</c>, and reads what a logger provider and an Activity listener
 /// receive. Since the probe calls <c>LogConsumers()</c> itself, the rule also parses <c>src/</c>: every configuration that
-/// starts Wolverine (<c>UseWolverine</c>, <c>AddWolverine</c>) must call it too, itself or in a method of its file.
+/// starts Wolverine (<c>UseWolverine</c>, <c>AddWolverine</c>) must call it too, itself or in a method of its file,
+/// unless no consumer can run in it: it calls <c>DisableConventionalDiscovery()</c> and includes no type, no assembly
+/// and no handler of its own, as one built only to migrate the message storage does.
 /// </summary>
 public sealed class ConsumersAreLoggedOnce : IArchitectureRule
 {
@@ -27,9 +30,18 @@ public sealed class ConsumersAreLoggedOnce : IArchitectureRule
 
     private const string Wiring = "LogConsumers";
 
+    private const string DiscoveryOff = "DisableConventionalDiscovery";
+
     private static readonly string[] Starts = ["UseWolverine", "AddWolverine"];
 
-    public string Description => "Every consumer run writes one entry and one Activity, at Information, or at Error with the exception when it throws, and the exception still reaches Wolverine's retry.{{ if mediator }} A command sent through IDispatcher is logged once, not also as a consumer.{{ end }}";
+    /// <summary>The calls that can give Wolverine a consumer with conventional discovery off.</summary>
+    private static readonly string[] Inclusions =
+        ["IncludeType", "IncludeAssembly", "CustomizeHandlerDiscovery", "AddMessageHandler", "Include"];
+
+    /// <summary>The types a method takes when it is part of a configuration.</summary>
+    private static readonly string[] Options = ["WolverineOptions", "HandlerDiscovery"];
+
+    public string Description => "Every consumer run writes one entry and one Activity, at Information, or at Error with the exception when it throws, and the exception still reaches Wolverine's retry; a configuration that turns conventional discovery off and includes nothing runs no consumer and needs no LogConsumers().{{ if mediator }} A command sent through IDispatcher is logged once, not also as a consumer.{{ end }}";
 
     public RuleScope Scope(ArchitectureModel model) =>
         RuleScope.Of("the calls of UseWolverine or AddWolverine under src", WolverineStarts());
@@ -49,7 +61,7 @@ public sealed class ConsumersAreLoggedOnce : IArchitectureRule
 
     private static IEnumerable<string> Unwired() =>
         WolverineStarts()
-            .Where(call => !LogsConsumers(call.ArgumentList, []))
+            .Where(call => !LogsConsumers(call.ArgumentList, []) && !RunsNoConsumer(call.ArgumentList))
             .Select(call => $"{call.SyntaxTree.FilePath}:{LineOf(call)}: {NameOf(call)} starts Wolverine without {Wiring}(), so its consumer runs are not logged; call options.{Wiring}() in this configuration, after the handler discovery.");
 
     /// <summary>Whether the code calls <c>LogConsumers()</c>, itself or in a method of its file that it names.</summary>
@@ -73,6 +85,63 @@ public sealed class ConsumersAreLoggedOnce : IArchitectureRule
             })
             .Any(method => read.Add(method) && LogsConsumers(method, read));
     }
+
+    /// <summary>
+    /// Whether the configuration turns conventional discovery off and includes nothing, itself or in a method under
+    /// <c>src/</c> it hands its options to.
+    /// </summary>
+    private static bool RunsNoConsumer(SyntaxNode configuration)
+    {
+        var parts = Sources.All
+            .Where(tree => tree.FilePath.StartsWith("src/", StringComparison.Ordinal))
+            .SelectMany(tree => tree.GetRoot().DescendantNodes())
+            .Where(TakesOptions)
+            .ToLookup(NameOfMethod, StringComparer.Ordinal);
+        HashSet<SyntaxNode> read = [configuration];
+        Queue<SyntaxNode> unread = new(read);
+        while (unread.TryDequeue(out var code))
+        {
+            var named = code.DescendantNodes()
+                .OfType<SimpleNameSyntax>()
+                .SelectMany(name => parts[name.Identifier.ValueText]);
+            foreach (var part in named.Where(read.Add))
+            {
+                unread.Enqueue(part);
+            }
+        }
+
+        var calls = read.SelectMany(Calls).ToList();
+        return calls.Any(TurnsDiscoveryOff) && !calls.Any(call => Inclusions.Contains(NameOf(call)));
+    }
+
+    /// <summary>Whether the node is a method that takes Wolverine's options, by a parameter or its extension block's receiver.</summary>
+    private static bool TakesOptions(SyntaxNode node)
+    {
+        IEnumerable<ParameterListSyntax?> lists = node switch
+        {
+            MethodDeclarationSyntax method =>
+                [method.ParameterList, (method.Parent as ExtensionBlockDeclarationSyntax)?.ParameterList],
+            LocalFunctionStatementSyntax function => [function.ParameterList],
+            _ => [],
+        };
+
+        return lists
+            .OfType<ParameterListSyntax>()
+            .SelectMany(list => list.DescendantNodes().OfType<SimpleNameSyntax>())
+            .Any(type => Options.Contains(type.Identifier.ValueText));
+    }
+
+    private static string NameOfMethod(SyntaxNode node) => node switch
+    {
+        MethodDeclarationSyntax method => method.Identifier.ValueText,
+        LocalFunctionStatementSyntax function => function.Identifier.ValueText,
+        _ => string.Empty,
+    };
+
+    /// <summary>Whether the call turns conventional discovery off; <c>DisableConventionalDiscovery(false)</c> leaves it on.</summary>
+    private static bool TurnsDiscoveryOff(InvocationExpressionSyntax call) =>
+        NameOf(call) == DiscoveryOff
+        && call.ArgumentList.Arguments.All(argument => argument.Expression.IsKind(SyntaxKind.TrueLiteralExpression));
 
     private static IEnumerable<InvocationExpressionSyntax> Calls(SyntaxNode code) =>
         code.DescendantNodes().OfType<InvocationExpressionSyntax>();

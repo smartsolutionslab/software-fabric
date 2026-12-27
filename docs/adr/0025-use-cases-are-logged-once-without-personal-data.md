@@ -137,7 +137,9 @@ Wolverine's entry for a consumer's failed message, which names the event's type 
   own and the host's `LogConsumers()`, and checks one entry and one Activity per run, with the same metadata, the
   exception attached and Wolverine's retry intact; with `backend.mediator.wolverine`, that a request is logged once.
   Because the probe calls `LogConsumers()` itself, the rule also parses `src/` and fails on every configuration (each
-  `UseWolverine` or `AddWolverine` call) that does not call it, itself or in a method of its file.
+  `UseWolverine` or `AddWolverine` call) that does not call it, itself or in a method of its file. A configuration that
+  can run no consumer is left out (#1097): one that turns conventional discovery off and includes no type, no assembly
+  and no handler, itself or in a method under `src/` it hands its options to.
 - The base: `PersonalDataIsErasedFromLogs`, which logs a `[PersonalData]` parameter and a `[LogProperties]` member
   through a host built with `AddServiceDefaults()`, in Development and in Production, and fails when either value
   remains.
