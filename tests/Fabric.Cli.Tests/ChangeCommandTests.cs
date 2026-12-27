@@ -1,3 +1,5 @@
+using Fabric.Core.Generation;
+
 namespace Fabric.Cli.Tests;
 
 /// <summary>
@@ -19,6 +21,8 @@ public sealed class ChangeCommandTests : IDisposable
     private string project;
 
     private string catalog = Paths.RepositoryCatalog;
+
+    private string packs = Paths.RepositoryPacks;
 
     public ChangeCommandTests()
     {
@@ -96,6 +100,7 @@ public sealed class ChangeCommandTests : IDisposable
     public void A_transition_a_catalog_lists_for_a_project_dimension_makes_the_project_what_a_fresh_one_is_and_names_only_the_report_only_rules_it_brings()
     {
         ListTransitions();
+        var enforcedFrom = KeepTheNullableRulesReportOnly();
         project = Path.Combine(root, "listed", "shop");
         New(project).ExitCode.ShouldBe(0);
         Git.Run(project, "init", "-q");
@@ -115,8 +120,8 @@ public sealed class ChangeCommandTests : IDisposable
         nullable.ExitCode.ShouldBe(0, nullable.Error);
         nullable.Output.ShouldContain(
             "rules report-only until a later release, which fails on their findings; dotnet test --project tests/Architecture.Tests lists them, each as a skipped test (ADR-0021) (2):");
-        nullable.Output.ShouldContain("  NoNullForgivingOperatorInSrc: fails from fabric 0.14.0");
-        nullable.Output.ShouldContain("  NoSentinelStandsForAbsence: fails from fabric 0.14.0");
+        nullable.Output.ShouldContain($"  NoNullForgivingOperatorInSrc: fails from fabric {enforcedFrom}");
+        nullable.Output.ShouldContain($"  NoSentinelStandsForAbsence: fails from fabric {enforcedFrom}");
         Read("fabric.yaml").ShouldContain("\n  backend.result-style: union\n", Case.Sensitive);
         Read("fabric.yaml").ShouldContain("\n  backend.absence: nullable\n", Case.Sensitive);
 
@@ -244,11 +249,28 @@ public sealed class ChangeCommandTests : IDisposable
             .Replace(nullable, nullable + " changeable-from: [option],", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// Both rules fail from 0.14.0, so the release itself brings no report-only one: the test's own copy of the packs puts
+    /// them off to the next minor, whatever this build's version is.
+    /// </summary>
+    private string KeepTheNullableRulesReportOnly()
+    {
+        const string enforced = "enforced-from: 0.14.0 }";
+        var enforcedFrom = Releases.NextMinor(CliRun.Of("--version").Output.Trim());
+        packs = Path.Combine(root, "packs");
+        NewCommandTests.CopyDirectory(Paths.RepositoryPacks, packs);
+        var manifest = Path.Combine(packs, "backend", "absence", "nullable", "pack.yaml");
+        var text = File.ReadAllText(manifest);
+        text.Split(enforced).Length.ShouldBe(3, "the two rules of the nullable pack");
+        File.WriteAllText(manifest, text.Replace(enforced, $"enforced-from: {enforcedFrom} }}", StringComparison.Ordinal));
+        return enforcedFrom;
+    }
+
     private CliRun New(string directory, params string[] extra) =>
-        CliRun.Of(["new", directory, "--profile", Profile, .. extra, "--catalog", catalog, "--packs", Paths.RepositoryPacks]);
+        CliRun.Of(["new", directory, "--profile", Profile, .. extra, "--catalog", catalog, "--packs", packs]);
 
     private CliRun Change(params string[] arguments) =>
-        CliRun.Of(["change", "--project", project, .. arguments, "--catalog", catalog, "--packs", Paths.RepositoryPacks]);
+        CliRun.Of(["change", "--project", project, .. arguments, "--catalog", catalog, "--packs", packs]);
 
     /// <summary>What this build writes from scratch for the changed choices: the tree an unedited project must change to.</summary>
     private Dictionary<string, string> Fresh(params string[] extra)
