@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 
 namespace {{ namespace }}.Integration.Tests;
 
+{{ test_trait "Module" "All" }}
 {{~ integration_fixture_attributes ~}}
 public class OpenApiDocumentTests({{ integration_fixture }})
 {

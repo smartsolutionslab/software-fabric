@@ -7,6 +7,8 @@ namespace Shop.Integration.Tests;
 /// InvoicePaidV1 through its outbox, and RabbitMQ carries it to the shipping service's own queue, whose consumer dispatches
 /// a command that records it in the shipping service's database, as a sample named after the invoice.
 /// </summary>
+[Trait("Module", "Billing")]
+[Trait("Module", "Shipping")]
 public class ServicesExchangeAnEventTests(AspireFixture aspire)
 {
     private static readonly TimeSpan Patience = TimeSpan.FromMinutes(2);

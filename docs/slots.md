@@ -197,6 +197,7 @@ library directly.
 | `test_lifetime` | `IAsyncLifetime`, the interface of a class whose `test_setup` and `test_teardown` run around its tests, or once around the run for a fixture (*M3-12*) |
 | `test_setup`, `test_teardown` | `public async ValueTask InitializeAsync()`, `public async ValueTask DisposeAsync()`; another framework may return several lines (an attribute above the method), which a template indents as Scriban does (*M3-12*) |
 | `test_takes_run_fixture type` | nothing: the attributes, each ending its own line, of a test class whose constructor takes the run fixture `type`; xUnit injects it by itself, a framework that does not (NUnit, TUnit) names it on the class. A template writes it on its own line right above the class, as `{{~ … ~}}`, so that an empty result leaves no blank line (*#256*) |
+| `test_trait name value` | `[Trait("name", "value")]`: what an integration test class declares about itself, on its own line above the class: `Module` and a module, or `All`, or `Scope` and `Platform`. Plain names, not C# strings. A template that writes a class into `tests/Integration.Tests` calls it, and `test.sh` filters by it (*#984*) |
 | `actual \| should_be expected [message]` | `actual.ShouldBe(expected)`; also `should_be_ignoring_order` (sequences), `should_contain`, `should_not_contain`, `should_start_with`, `should_be_greater_than`, `should_all_be` (a predicate), `should_be_subset_of`, `should_be_same_as` |
 | `actual \| should_be_true [message]` | `actual.ShouldBeTrue()`; also `should_be_false`, `should_be_null`, `should_not_be_null`, `should_be_empty`, `should_not_be_empty`, `should_be_in_order` |
 | `actual \| should_be_in_range from to` | `actual.ShouldBeInRange(from, to)` |
@@ -215,7 +216,8 @@ test attributes (a table's method may carry `[Test]` beside its cases),
 line; `test_lifetime` is `ITestLifetime` (an `IAsyncDisposable`),
 `test_setup` `[SetUp]` above `public async ValueTask InitializeAsync()`,
 `test_teardown` `public async ValueTask DisposeAsync()`, which NUnit calls
-when it disposes each test's instance.
+when it disposes each test's instance; `test_trait` is
+`[Property("name", "value")]`, as TUnit's is.
 
 TUnit (`backend.test.framework.tunit`, *#257*) returns `[Test]` for both
 test attributes, `[Arguments(arguments)]`,

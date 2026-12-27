@@ -28,3 +28,6 @@ end
 func test_takes_run_fixture(type)
   ret ""
 end
+func test_trait(name, value)
+  ret `[Trait("` + name + `", "` + value + `")]`
+end

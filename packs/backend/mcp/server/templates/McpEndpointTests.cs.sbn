@@ -15,6 +15,7 @@ namespace {{ namespace }}.Integration.Tests;
 /// Aspire: the edge forwards it as every module route{{ if auth }}, with the caller's bearer token{{ end }}. A session begins with
 /// the protocol's initialize request. The services are the AppHost's own, so a new module's is called too.
 /// </summary>
+{{ test_trait "Module" "All" }}
 {{~ integration_fixture_attributes ~}}
 public class McpEndpointTests({{ integration_fixture }})
 {
@@ -111,6 +112,7 @@ using System.Text;
 namespace {{ namespace }}.Integration.Tests;
 
 /// <summary>The host's MCP endpoint, started through Aspire: a session begins with the protocol's initialize request.</summary>
+{{ test_trait "Module" "All" }}
 {{~ integration_fixture_attributes ~}}
 public class McpEndpointTests({{ integration_fixture }})
 {

@@ -8,6 +8,7 @@ namespace {{ namespace }}.Integration.Tests;
 /// one that sorts takes <c>sortBy</c> and <c>sortDirection</c>, named enums (docs/adr). Read from the OpenAPI document
 /// the running host serves: a GET whose success is a JSON array, or a <c>PagedResult</c>, is a list endpoint.
 /// </summary>
+{{ test_trait "Module" "All" }}
 {{~ integration_fixture_attributes ~}}
 public class ListEndpointsArePagedTests({{ integration_fixture }})
 {

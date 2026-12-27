@@ -133,6 +133,15 @@ cannot run beside others (a fixed port, a shared file) runs after them when it
 references `src/AppHost`; otherwise pass `--parallel 1`. Every project now runs
 when one fails, and the script names the failed ones at the end.
 
+**Upgrading to 0.14.0 with integration tests of your own:** every class in
+`tests/Integration.Tests` now names the modules whose change can alter it,
+`[Trait("Module", "Billing")]`, or carries `[Trait("Module", "All")]` or
+`[Trait("Scope", "Platform")]` (`Property` instead of `Trait` with NUnit and
+TUnit), and a pull request's CI runs the classes its change reaches (#984). The
+generated classes are tagged. Tag yours: until the last one is, every
+integration test runs, as before. The architecture rule
+`IntegrationTestsDeclareTheirModules` lists them, report-only until 0.15.0.
+
 **Upgrade to 0.14.0 before you add a module with it.** From 0.14.0 `fabric
 add-module` refuses a project another fabric version wrote, whatever the
 module: it names both versions, says to run `fabric upgrade` first, and writes
