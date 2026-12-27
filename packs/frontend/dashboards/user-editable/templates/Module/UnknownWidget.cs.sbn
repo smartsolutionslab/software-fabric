@@ -1,8 +1,12 @@
+{{~ strict = object.has_key(module.values, "module.ddd-depth") && module.values["module.ddd-depth"] == "strict" ~}}
 using System.Net;
+{{~ if strict ~}}
+using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
+{{~ end ~}}
 
 namespace {{ namespace }}.Modules.Dashboards.Application;
 
-public sealed record UnknownWidget(string? Source) : ApiError(
+public sealed record UnknownWidget({{ if strict }}WidgetSource? {{ else }}string? {{ end }}Source) : ApiError(
     "dashboards.unknown-widget",
     $"{Source} is not a widget the modules declare for you.",
     HttpStatusCode.BadRequest);

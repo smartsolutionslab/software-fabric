@@ -19,25 +19,7 @@ public sealed record DashboardWidget(
     GridCells X,
     GridCells Y,
     GridCells Width,
-    GridCells Height)
-{
-    public static DashboardWidget From(
-        string key,
-        string source,
-        string visual,
-        int x,
-        int y,
-        int width,
-        int height) =>
-        new(
-            WidgetKey.From(key),
-            WidgetSource.From(source),
-            WidgetVisual.From(visual),
-            GridCells.From(x),
-            GridCells.From(y),
-            GridCells.From(width),
-            GridCells.From(height));
-}
+    GridCells Height);
 {{~ else ~}}
 /// <param name="Key">Tells the widgets of one dashboard apart, as the grid does.</param>
 /// <param name="Source">The id of the declared widget whose query it runs, e.g. <c>billing.monthly-revenue</c>.</param>

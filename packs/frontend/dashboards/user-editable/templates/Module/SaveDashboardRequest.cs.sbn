@@ -8,8 +8,10 @@ public sealed record SaveDashboardRequest(
     string Name,
     IReadOnlyList<WidgetPlacement> Widgets);
 {{ else ~}}
+{{~ if module.values["module.ddd-depth"] != "strict" ~}}
 using {{ namespace }}.Modules.Dashboards.Application.Commands.SaveDashboard;
 
+{{~ end ~}}
 namespace {{ namespace }}.Modules.Dashboards.Api.Endpoints;
 
 /// <summary>The body of <c>PUT /dashboards/{id}</c>: the whole dashboard, which replaces what was saved.</summary>

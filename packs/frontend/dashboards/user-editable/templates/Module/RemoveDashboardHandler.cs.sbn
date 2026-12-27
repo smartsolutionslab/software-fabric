@@ -98,12 +98,12 @@ public sealed class RemoveDashboardHandler(
 
 {{~ if option ~}}
         var found = await dashboards.FindAsync(command.Id, DashboardOwner.From(subject), cancellationToken);
-        if (!found.HasValue) return {{ fail "Unit" "DashboardsFailures.NotFound(command.Id.Value)" }};
+        if (!found.HasValue) return {{ fail "Unit" ("DashboardsFailures.NotFound(command.Id" + (module.values["module.ddd-depth"] == "strict" ? "" : ".Value") + ")") }};
 
         dashboards.Remove(found.Value);
 {{~ else ~}}
         var dashboard = await dashboards.FindAsync(command.Id, DashboardOwner.From(subject), cancellationToken);
-        if (dashboard is null) return {{ fail "Unit" "DashboardsFailures.NotFound(command.Id.Value)" }};
+        if (dashboard is null) return {{ fail "Unit" ("DashboardsFailures.NotFound(command.Id" + (module.values["module.ddd-depth"] == "strict" ? "" : ".Value") + ")") }};
 
         dashboards.Remove(dashboard);
 {{~ end ~}}
@@ -160,7 +160,7 @@ public sealed class RemoveDashboardHandler(
         var found = await aggregates.LoadAsync<Dashboard>(command.Id, cancellationToken);
         if (!found.HasValue || found.Value.IsRemoved() || found.Value.Owner != DashboardOwner.From(subject))
         {
-            return {{ fail "Unit" "DashboardsFailures.NotFound(command.Id.Value)" }};
+            return {{ fail "Unit" ("DashboardsFailures.NotFound(command.Id" + (module.values["module.ddd-depth"] == "strict" ? "" : ".Value") + ")") }};
         }
 
         var dashboard = found.Value;
@@ -168,7 +168,7 @@ public sealed class RemoveDashboardHandler(
         var dashboard = await aggregates.LoadAsync<Dashboard>(command.Id, cancellationToken);
         if (dashboard is null || dashboard.IsRemoved() || dashboard.Owner != DashboardOwner.From(subject))
         {
-            return {{ fail "Unit" "DashboardsFailures.NotFound(command.Id.Value)" }};
+            return {{ fail "Unit" ("DashboardsFailures.NotFound(command.Id" + (module.values["module.ddd-depth"] == "strict" ? "" : ".Value") + ")") }};
         }
 {{~ end ~}}
         dashboard.Remove();

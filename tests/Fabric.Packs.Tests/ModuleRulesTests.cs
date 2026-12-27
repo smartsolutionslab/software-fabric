@@ -27,6 +27,7 @@ public sealed partial class ModuleRulesTests
         "HandlersBuildNoDtos",
         "HasOneModel",
         "HoldsNoPrimitives",
+        "ModelsHoldNoPrimitives",
         "OnlyMappingsBuildDtos",
         "QueriesHoldNoPrimitives",
         "TypeParametersExcludeNull",

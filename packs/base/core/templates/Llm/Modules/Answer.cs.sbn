@@ -1,0 +1,17 @@
+namespace {{ namespace }}.Modules.{{ module.namespace }}.Application.Queries.AskTheModel;
+
+/// <summary>What the model answered: untrusted text. It goes with the sample query.</summary>
+public sealed record Answer : IValueObject<string>
+{
+    private Answer(string value) => Value = value;
+
+    public string Value { get; }
+
+    public static Answer From(string value)
+    {
+        {{ not_null "value" }}
+        return new Answer(value);
+    }
+
+    public override string ToString() => Value;
+}

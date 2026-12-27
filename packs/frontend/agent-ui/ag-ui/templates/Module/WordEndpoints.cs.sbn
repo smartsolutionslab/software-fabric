@@ -21,7 +21,13 @@ public sealed class WordEndpoints : IEndpoint
         endpoints.MapGet(
             "/words/count",
             async ({{ if strict }}CountedText{{ else }}string{{ end }} text, IDispatcher dispatcher, CancellationToken cancellationToken) =>
+{{~ if strict ~}}
+                (await dispatcher.QueryAsync(
+                    new CountWords(text),
+                    cancellationToken)).ToHttpResult(count => count.Value))
+{{~ else ~}}
                 (await dispatcher.QueryAsync(new CountWords(text), cancellationToken)).ToHttpResult())
+{{~ end ~}}
             .Sends<CountWords>()
             .ExcludeFromDescription();
     }

@@ -1,6 +1,10 @@
+{{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
 {{~ union = project["backend.result-style"] == "union" ~}}
-{{~ created = union ? (`created.Value` | should_be_of_type `Guid`) : `created.Value` ~}}
+{{~ created = union ? (`created.Value` | should_be_of_type (strict ? "SampleIdentifier" : "Guid")) : `created.Value` ~}}
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.Commands.CreateSample;
+{{~ if strict && union ~}}
+using {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples;
+{{~ end ~}}
 
 namespace {{ namespace }}.Modules.{{ module.namespace }}.Tests.Samples;
 
@@ -16,8 +20,8 @@ public class CreateSampleTests
             {{ test_cancellation_token }});
 
         var sample = {{ `store.Stored` | should_have_single_item }};
-        {{ created | should_be `sample.Id.Value` }};
+        {{ created | should_be (strict ? "sample.Id" : "sample.Id.Value") }};
         {{ `sample.Name.Value` | should_be `"Ada"` }};
-        {{ (created + ".Version") | should_be `7` }};
+        {{ (created + (strict ? ".Value" : "") + ".Version") | should_be `7` }};
     }
 }

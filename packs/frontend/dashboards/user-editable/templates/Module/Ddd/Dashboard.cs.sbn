@@ -27,7 +27,7 @@ end ~}}
 end ~}}
 {{~ # A missing name breaks the rule a blank one does; the request's mapping makes no name of a value it was not given. ~}}
 {{~ func missing_name(type)
-  ret "if (name is null) return " + fail(type, "DashboardErrors.InvalidName(MaximumNameLength)") + ";"
+  ret "if (name is null) return " + fail(type, (strict ? "DashboardErrors.InvalidName()" : "DashboardErrors.InvalidName(MaximumNameLength)")) + ";"
 end ~}}
 using System.Diagnostics.CodeAnalysis;
 using {{ namespace }}.BuildingBlocks.EventSourcing;
@@ -164,31 +164,43 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardIdentifier>
         {{ not_null "widgets" }}
 
         var trimmed = name.Value.Trim();
-        if (trimmed.Length is 0 or > MaximumNameLength) return DashboardErrors.InvalidName(MaximumNameLength);
+        if (trimmed.Length is 0 or > MaximumNameLength) return DashboardErrors.InvalidName({{ if !strict }}MaximumNameLength{{ end }});
 
-        if (widgets.Count > MaximumWidgets) return DashboardErrors.TooManyWidgets(MaximumWidgets);
+        if (widgets.Count > MaximumWidgets) return DashboardErrors.TooManyWidgets({{ if !strict }}MaximumWidgets{{ end }});
 
         HashSet<string> keys = [with(StringComparer.Ordinal)];
         foreach (var widget in widgets)
         {
             if (widget is null || string.IsNullOrWhiteSpace(widget.Key{{ value }}) || widget.Key{{ value }}.Length > MaximumKeyLength || !keys.Add(widget.Key{{ value }}))
             {
+{{~ if strict ~}}
+                return DashboardErrors.MisplacedWidget(widget?.Key, WidgetMisplacement.Key);
+            }
+
+            if (!Visuals.Contains(widget.Visual.Value, StringComparer.Ordinal))
+            {
+                return DashboardErrors.MisplacedWidget(widget.Key, WidgetMisplacement.Visual);
+            }
+
+            if (!FitsTheGrid(widget)) return DashboardErrors.MisplacedWidget(widget.Key, WidgetMisplacement.Grid);
+{{~ else ~}}
                 return DashboardErrors.MisplacedWidget(
-                    widget?.Key{{ value }},
+                    widget?.Key,
                     $"needs a key of 1 to {MaximumKeyLength} characters that no other widget on the dashboard has.");
             }
 
-            if (!Visuals.Contains(widget.Visual{{ value }}, StringComparer.Ordinal))
+            if (!Visuals.Contains(widget.Visual, StringComparer.Ordinal))
             {
-                return DashboardErrors.MisplacedWidget(widget.Key{{ value }}, "shows bar, line, pie or table.");
+                return DashboardErrors.MisplacedWidget(widget.Key, "shows bar, line, pie or table.");
             }
 
             if (!FitsTheGrid(widget))
             {
                 return DashboardErrors.MisplacedWidget(
-                    widget.Key{{ value }},
+                    widget.Key,
                     $"must lie within the grid's {Columns} columns, at most {MaximumHeight} rows high.");
             }
+{{~ end ~}}
         }
 
         return null;
@@ -229,6 +241,7 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardIdentifier>
     private void Apply(DashboardRemoved removal) => removed = true;
 }
 {{ else ~}}
+{{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
 {{~ union = project["backend.result-style"] == "union" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
 {{~ func ok(type, value)
@@ -251,7 +264,24 @@ end ~}}
 end ~}}
 {{~ # A missing name breaks the rule a blank one does; the request's mapping makes no name of a value it was not given. ~}}
 {{~ func missing_name(type)
-  ret "if (name is null) return " + fail(type, "DashboardErrors.InvalidName(MaximumNameLength)") + ";"
+  ret "if (name is null) return " + fail(type, strict ? "DashboardErrors.InvalidName()" : "DashboardErrors.InvalidName(MaximumNameLength)") + ";"
+end ~}}
+{{~ # Under strict an error holds the widget's key as a value object, and the rule it breaks rather than its words. ~}}
+{{~ # Two arguments on one line where it fits in 120 characters, one per line where it does not. ~}}
+{{~ func misplaced(reason)
+  line = "return " + fail("Unit", "DashboardErrors.MisplacedWidget(KeyOf(widget), WidgetMisplacement." + reason + ")") + ";"
+  if string.size(line) <= 104
+    ret line
+  end
+  ret "return " + fail("Unit", "DashboardErrors.MisplacedWidget(\n                    KeyOf(widget),\n                    WidgetMisplacement." + reason + ")") + ";"
+end ~}}
+{{~ # A guard on one line where it fits in 120 characters, in a block where it does not. ~}}
+{{~ func guard(condition, statement)
+  line = "            if (" + condition + ") " + statement
+  if string.size(line) <= 120
+    ret line
+  end
+  ret "            if (" + condition + ")\n            {\n                " + statement + "\n            }"
 end ~}}
 using {{ namespace }}.BuildingBlocks.Domain;
 
@@ -333,7 +363,18 @@ public sealed class Dashboard : AggregateRoot<DashboardIdentifier>
         {{ not_null "widgets" }}
 
         var trimmed = name.Value.Trim();
-{{~ if typed || union ~}}
+{{~ if strict && (typed || union) ~}}
+        if (trimmed.Length is 0 or > MaximumNameLength) return {{ fail "Unit" "DashboardErrors.InvalidName()" }};
+
+        if (widgets.Count > MaximumWidgets) return {{ fail "Unit" "DashboardErrors.TooManyWidgets()" }};
+{{~ else if strict ~}}
+        if (trimmed.Length is 0 or > MaximumNameLength)
+        {
+            return {{ fail "Unit" "DashboardErrors.InvalidName()" }};
+        }
+
+        if (widgets.Count > MaximumWidgets) return {{ fail "Unit" "DashboardErrors.TooManyWidgets()" }};
+{{~ else if typed || union ~}}
         if (trimmed.Length is 0 or > MaximumNameLength) return {{ fail "Unit" "DashboardErrors.InvalidName(MaximumNameLength)" }};
 
         if (widgets.Count > MaximumWidgets) return {{ fail "Unit" "DashboardErrors.TooManyWidgets(MaximumWidgets)" }};
@@ -354,6 +395,14 @@ public sealed class Dashboard : AggregateRoot<DashboardIdentifier>
         {
             if (widget is null || string.IsNullOrWhiteSpace(widget.Key) || widget.Key.Length > MaximumKeyLength || !keys.Add(widget.Key))
             {
+{{~ if strict ~}}
+{{ "                " + (misplaced "Key") }}
+            }
+
+{{ guard "!Visuals.Contains(widget.Visual, StringComparer.Ordinal)" (misplaced "Visual") }}
+
+{{ guard "!FitsTheGrid(widget)" (misplaced "Grid") }}
+{{~ else ~}}
                 return {{ fail "Unit" "DashboardErrors.MisplacedWidget(\n                    widget?.Key,\n                    $\"needs a key of 1 to {MaximumKeyLength} characters that no other widget on the dashboard has.\")" }};
             }
 
@@ -366,6 +415,7 @@ public sealed class Dashboard : AggregateRoot<DashboardIdentifier>
             {
                 return {{ fail "Unit" "DashboardErrors.MisplacedWidget(\n                    widget.Key,\n                    $\"must lie within the grid's {Columns} columns, at most {MaximumHeight} rows high.\")" }};
             }
+{{~ end ~}}
         }
 
         // Copied before the clear: the caller may pass this dashboard's own Widgets, which is the list being cleared.
@@ -376,6 +426,10 @@ public sealed class Dashboard : AggregateRoot<DashboardIdentifier>
         return {{ ok "Unit" "Unit.Value" }};
     }
 
+{{~ if strict ~}}
+    private static WidgetKey? KeyOf(DashboardWidget? widget) => widget?.Key is { } key ? WidgetKey.From(key) : null;
+
+{{~ end ~}}
     // Each bound on its own, never a sum: X + Width would wrap around for values near int.MaxValue.
     private static bool FitsTheGrid(DashboardWidget widget) =>
         widget.X >= 0 && widget.Width is >= 1 and <= Columns && widget.X <= Columns - widget.Width

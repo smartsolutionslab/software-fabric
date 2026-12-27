@@ -7,7 +7,7 @@
 
 Expected failures — not found, validation, conflict, forbidden — are values: handlers return {{ if union }}`Result<T>`, whose failure is an `ApiError(Code, Message, Status)`{{ else }}`Result<TValue, TError>` where `TError` derives from `ApiError(Code, Message, Status)`{{ end }}, both in `src/Kernel` (their exact shape is the result style's ADR). Exceptions are for the unexpected only.
 
-At the HTTP edge, `ToHttpResult()` turns a success into `200` with the value and a failure into RFC 9457 problem details with the error's status and code.{{ if union }} `ToCreatedHttpResult(location)` answers a create with `201`, `ToNoContentHttpResult()` a command that returns `Result<Unit>` with `204`, and `ToProblem()` is an `ApiError`'s own problem answer, for an error an endpoint finds before it dispatches.{{ end }}
+At the HTTP edge, `ToHttpResult()` turns a success into `200` with the value and a failure into RFC 9457 problem details with the error's status and code.{{ if union }} `ToCreatedHttpResult(location)` answers a create with `201`, `ToNoContentHttpResult()` a command that returns `Result<Unit>` with `204`, and `ToProblem()` is an `ApiError`'s own problem answer, for an error an endpoint finds before it dispatches.{{ end }} `ToHttpResult(answer)` and `ToCreatedHttpResult(answer, location)` answer what a function makes of the value: a use case that answers a value object answers its raw value over HTTP, which the OpenAPI document describes.
 
 A failed precondition is the one exception a caller can cause, and only a guard can say that it was one.
 {{~ if project["backend.guards"] == "ensure-that" ~}}

@@ -1,4 +1,5 @@
-namespace {{ namespace }}.Modules.Dashboards.Application.Commands.SaveDashboard;
+{{~ strict = object.has_key(module.values, "module.ddd-depth") && module.values["module.ddd-depth"] == "strict" ~}}
+namespace {{ namespace }}.Modules.Dashboards.{{ if strict }}Api.Endpoints{{ else }}Application.Commands.SaveDashboard{{ end }};
 
 /// <summary>One widget on the grid: the declared widget it shows (<c>Source</c>), as what, and where.</summary>
 public sealed record WidgetPlacement(

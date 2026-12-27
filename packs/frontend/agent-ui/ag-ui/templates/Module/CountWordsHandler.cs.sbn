@@ -1,4 +1,7 @@
 {{~ strict = object.has_key(module.values, "module.ddd-depth") && module.values["module.ddd-depth"] == "strict" ~}}
+{{~ # Under strict the use case answers a value object, whose JSON is the same number. ~}}
+{{~ count = strict ? "WordCount" : "int" ~}}
+{{~ counted = strict ? "WordCount.From(words)" : "words" ~}}
 {{~ union = project["backend.result-style"] == "union" ~}}
 {{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
@@ -6,9 +9,9 @@ using {{ namespace }}.BuildingBlocks.Messaging;
 
 namespace {{ namespace }}.Modules.Assistant.Application.Queries.CountWords;
 
-public sealed class CountWordsHandler : IQueryHandler<CountWords, Result<int{{ api_error }}>>
+public sealed class CountWordsHandler : IQueryHandler<CountWords, Result<{{ count }}{{ api_error }}>>
 {
-    public Task<Result<int{{ api_error }}>> HandleAsync(
+    public Task<Result<{{ count }}{{ api_error }}>> HandleAsync(
         CountWords query,
         CancellationToken cancellationToken)
     {
@@ -16,19 +19,26 @@ public sealed class CountWordsHandler : IQueryHandler<CountWords, Result<int{{ a
 
         var words = query.Text{{ if strict }}.Value{{ end }}.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
 {{~ if union ~}}
-        if (words == 0) return Task.FromResult<Result<int>>(AssistantFailures.NothingToCount());
+        if (words == 0) return Task.FromResult<Result<{{ count }}>>(AssistantFailures.NothingToCount());
 {{~ else if typed ~}}
-        if (words == 0) return Task.FromResult<Result<int, ApiError>>(Failure(AssistantFailures.NothingToCount()));
+{{~ if strict ~}}
+        if (words == 0)
+        {
+            return Task.FromResult<Result<{{ count }}, ApiError>>(Failure(AssistantFailures.NothingToCount()));
+        }
 {{~ else ~}}
-        if (words == 0) return Task.FromResult(Result<int, ApiError>.Failure(AssistantFailures.NothingToCount()));
+        if (words == 0) return Task.FromResult<Result<{{ count }}, ApiError>>(Failure(AssistantFailures.NothingToCount()));
+{{~ end ~}}
+{{~ else ~}}
+        if (words == 0) return Task.FromResult(Result<{{ count }}, ApiError>.Failure(AssistantFailures.NothingToCount()));
 {{~ end ~}}
 
 {{~ if union ~}}
-        return Task.FromResult<Result<int>>(words);
+        return Task.FromResult<Result<{{ count }}>>({{ counted }});
 {{~ else if typed ~}}
-        return Task.FromResult<Result<int, ApiError>>(Success(words));
+        return Task.FromResult<Result<{{ count }}, ApiError>>(Success({{ counted }}));
 {{~ else ~}}
-        return Task.FromResult(Result<int, ApiError>.Success(words));
+        return Task.FromResult(Result<{{ count }}, ApiError>.Success({{ counted }}));
 {{~ end ~}}
     }
 }

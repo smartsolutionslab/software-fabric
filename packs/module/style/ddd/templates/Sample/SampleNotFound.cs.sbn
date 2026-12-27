@@ -1,8 +1,12 @@
+{{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
 using System.Net;
+{{~ if strict ~}}
+using {{ namespace }}.Modules.{{ module.namespace }}.Domain.Samples;
+{{~ end ~}}
 
 namespace {{ namespace }}.Modules.{{ module.namespace }}.Application;
 
-public sealed record SampleNotFound(Guid Id)
+public sealed record SampleNotFound({{ if strict }}SampleIdentifier{{ else }}Guid{{ end }} Id)
     : ApiError(
         "{{ module.name }}.sample-not-found",
         $"There is no sample {Id}.",

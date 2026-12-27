@@ -743,11 +743,17 @@ public sealed class AgUiTests
         project.ChangeModule("assistant", "module.style=ddd").ShouldNotContain("CountedText");
         project.Commit("assistant to ddd");
 
-        project.ChangeModule("assistant", "module.ddd-depth=strict").ShouldContain($"  A {Assistant}/Queries/CountWords/CountedText.cs");
+        var changed = project.ChangeModule("assistant", "module.ddd-depth=strict");
+        changed.ShouldContain($"  A {Assistant}/Queries/CountWords/CountedText.cs");
+        changed.ShouldContain($"  A {Assistant}/Queries/CountWords/WordCount.cs");
 
         string Read(string path) => File.ReadAllText(Path.Combine(project.ProjectDirectory, path));
         Read($"{Assistant}/Queries/CountWords/CountWords.cs").ShouldContain("record CountWords(CountedText Text)");
+        Read($"{Assistant}/Queries/CountWords/CountWords.cs").ShouldContain("IQuery<Result<WordCount, ApiError>>");
         Read("src/Modules/Assistant/Assistant.Api/Endpoints/WordEndpoints.cs").ShouldContain("async (CountedText text, ");
+
+        // The endpoint answers the number itself, as it does without strict depth.
+        Read("src/Modules/Assistant/Assistant.Api/Endpoints/WordEndpoints.cs").ShouldContain(".ToHttpResult(count => count.Value))");
     }
 
     [Fact]

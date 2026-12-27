@@ -1,3 +1,5 @@
+{{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
+{{~ physical = module.values["module.cqrs"] == "physical" ~}}
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.ReadModels;
 
 namespace {{ namespace }}.Modules.{{ module.namespace }}.Application.DTOs;
@@ -11,8 +13,8 @@ public static class SampleMappings
             {{ not_null "sample" }}
 
             return new {{ module.namespace }}SampleDto(
-                sample.Id,
-                sample.Name);
+                sample.Id{{ if strict && !physical }}.Value{{ end }},
+                sample.Name{{ if strict }}.Value{{ end }});
         }
     }
 }

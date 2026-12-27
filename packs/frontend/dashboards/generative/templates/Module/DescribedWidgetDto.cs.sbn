@@ -1,0 +1,8 @@
+namespace {{ namespace }}.Modules.Dashboards.Application.DTOs;
+
+/// <summary>A widget of the open draft as the model reads it, in JSON: its key, the declared widget it shows, how, and its declared title.</summary>
+public sealed record DescribedWidgetDto(
+    string Key,
+    string Source,
+    string Visual,
+    string Title);

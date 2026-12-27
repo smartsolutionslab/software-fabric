@@ -176,6 +176,20 @@ From 0.14.0 the architecture rule `LogPlaceholdersNameNoPersonalData` lists each
 `[LoggerMessage]` placeholder under `src/` named after personal data or a
 credential, such as `{Email}` or `{Token}`; 0.15.0 fails on them.
 
+**A strict module keeps primitives out of all its types by 0.15.0.** From 0.14.0
+the rule `<Module>ModelsHoldNoPrimitives` lists each primitive a read model, an
+error, an application model or a public method of a strict module's Domain,
+Application and Infrastructure holds, takes or answers (#933); from 0.15.0 the
+finding fails the tests. The types fabric wrote change with the upgrade: use
+cases answer an identifier, not a `Guid`, and errors and read models hold value
+objects, so your own code that reads one gets a `.Value` or takes the value
+object. In a strict `dashboards` module `WidgetPlacement` moves from the
+Application project to the Api project, beside the request that holds it, and an
+event-sourced one has no `DashboardWidget.From` any more: a widget is a record of
+value objects, made with `new`. The HTTP contract, the columns and the stored
+documents stay the same. Another service's answer in Infrastructure is marked
+`[HoldsPrimitives("why")]`.
+
 **Upgrading to 0.14.0 with a changed wait in `web/app/e2e/agent-panel.spec.ts` or
 `web/app/e2e/remotes/<module>.spec.ts`:** the generated tests waited, after the
 click on a page's link, for a heading by part of its name, which a start page

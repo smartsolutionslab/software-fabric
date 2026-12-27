@@ -166,6 +166,7 @@ files:
   - { template: templates/Llm/Modules/AskTheModel.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Application/Queries/AskTheModel/AskTheModel.cs", per-module: true, sample: ask-the-model, when: 'project["backend.llm"] != "none"' }
   # A strict module's query holds no primitive (ADR-0030).
   - { template: templates/Llm/Modules/Question.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Application/Queries/AskTheModel/Question.cs", per-module: true, sample: ask-the-model, when: 'project["backend.llm"] != "none" && object.has_key(module.values, "module.ddd-depth") && module.values["module.ddd-depth"] == "strict"' }
+  - { template: templates/Llm/Modules/Answer.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Application/Queries/AskTheModel/Answer.cs", per-module: true, sample: ask-the-model, when: 'project["backend.llm"] != "none" && object.has_key(module.values, "module.ddd-depth") && module.values["module.ddd-depth"] == "strict"' }
   - { template: templates/Llm/Modules/AskTheModelHandler.cs.sbn, target: "src/Modules/{{ module.namespace }}/{{ module.namespace }}.Application/Queries/AskTheModel/AskTheModelHandler.cs", per-module: true, sample: ask-the-model, when: 'project["backend.llm"] != "none"' }
   - { template: templates/Llm/Modules/AskTheModelTests.cs.sbn, target: "tests/Modules/{{ module.namespace }}.Tests/Queries/AskTheModelTests.cs", per-module: true, sample: ask-the-model, when: 'project["backend.llm"] != "none"' }
 declares-slots:
