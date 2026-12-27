@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Fabric.Packs.Tests;
 
 /// <summary>
@@ -1349,18 +1351,18 @@ public sealed class UseCaseLoggingTests
     }
 
     /// <summary>
-    /// <c>backend.result-style.union</c>: a handler that returns the union is logged by the case it holds, and one that
-    /// still returns the old <c>Result&lt;T, ApiError&gt;</c> of the transition (ADR-0016 C5) as before.
+    /// <c>backend.result-style.union</c>: every command and query writes the entry the case its result holds has, and a
+    /// result nobody set the one of the 500 the host answers.
     /// </summary>
     [Fact]
-    public void With_union_results_a_handler_that_returns_the_union_or_still_the_old_result_writes_the_entry_its_outcome_has()
+    public void With_union_results_every_command_and_query_writes_the_entry_the_case_it_answers_with_has()
     {
         using var project = new GeneratedProject("saas-standard-react", "backend.result-style=union");
         project.AddModule("billing");
-        WriteRequests(project);
+        WriteRequests(project, InUnion);
         project.WriteTypes("src/Modules/Billing/Billing.Application/Commands/SettleInvoice", SettleInvoice);
         project.Write($"{RecordersDirectory}/ProbeServices.cs", HandRolledServices);
-        project.Write($"{RecordersDirectory}/UseCaseEntryTests.cs", UseCaseEntryTests);
+        project.Write($"{RecordersDirectory}/UseCaseEntryTests.cs", InUnion(UseCaseEntryTests));
         project.Write($"{RecordersDirectory}/UnionEntryTests.cs", UnionEntryTests);
         project.Build();
 
@@ -1577,17 +1579,33 @@ public sealed class UseCaseLoggingTests
         return source;
     }
 
-    private static void WriteRequests(GeneratedProject project)
+    private static void WriteRequests(GeneratedProject project, Func<string, string>? style = null)
     {
-        project.Write("src/Modules/Billing/Billing.Application/InvoiceRefused.cs", InvoiceRefused);
-        project.WriteTypes("src/Modules/Billing/Billing.Application/Commands/RenameInvoice", RenameInvoice);
-        project.WriteTypes("src/Modules/Billing/Billing.Application/Commands/RefuseInvoice", RefuseInvoice);
-        project.WriteTypes("src/Modules/Billing/Billing.Application/Commands/BreakInvoice", BreakInvoice);
-        project.WriteTypes("src/Modules/Billing/Billing.Application/Commands/HoldInvoice", HoldInvoice);
-        project.WriteTypes("src/Modules/Billing/Billing.Application/Commands/ForgetInvoice", ForgetInvoice);
-        project.WriteTypes("src/Modules/Billing/Billing.Application/Queries/FindInvoice", FindInvoice);
+        const string Application = "src/Modules/Billing/Billing.Application";
+        project.Write($"{Application}/InvoiceRefused.cs", InvoiceRefused);
+        foreach (var (folder, types) in new[]
+        {
+            ("Commands/RenameInvoice", RenameInvoice),
+            ("Commands/RefuseInvoice", RefuseInvoice),
+            ("Commands/BreakInvoice", BreakInvoice),
+            ("Commands/HoldInvoice", HoldInvoice),
+            ("Commands/ForgetInvoice", ForgetInvoice),
+            ("Queries/FindInvoice", FindInvoice),
+        })
+        {
+            project.WriteTypes($"{Application}/{folder}", style?.Invoke(types) ?? types);
+        }
+
         WriteRecorders(project);
     }
+
+    /// <summary>The requests and their tests as a union project writes them: a result is its value or its error, without a factory.</summary>
+    private static string InUnion(string source) =>
+        Regex.Replace(source, @"Result<string, ApiError>\.(?:Success|Failure)\(((?:[^()]|\([^()]*\))*)\)", "$1")
+            .Replace("Task.FromResult(", "Task.FromResult<Result<string>>(", StringComparison.Ordinal)
+            .Replace("Result<string, ApiError>", "Result<string>", StringComparison.Ordinal)
+            .Replace(".IsSuccess.ShouldBeTrue()", ".Value.ShouldBeOfType<string>()", StringComparison.Ordinal)
+            .Replace(".IsSuccess.ShouldBeFalse()", ".Value.ShouldBeAssignableTo<ApiError>()", StringComparison.Ordinal);
 
     /// <summary>A logger provider and an Activity listener in the module's tests, so they read what the use cases write.</summary>
     private static void WriteRecorders(GeneratedProject project)

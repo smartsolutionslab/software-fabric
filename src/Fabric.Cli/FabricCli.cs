@@ -414,7 +414,8 @@ public static class FabricCli
         var command = new Command(
             "codemod",
             "Rewrite a project's own code from the API of typed-outcomes and option to union and nullable, after fabric change " +
-            "moved it there (ADR-0016 C5). What the sources do not decide is left and named; nothing is committed.")
+            "moved it there (ADR-0016 C5). Fabric 0.14.0 removed that API, so this one only refuses: run the codemod of fabric 0.13.0 before upgrading. " +
+            "What the sources do not decide is left and named; nothing is committed.")
         {
             project,
             catalog,

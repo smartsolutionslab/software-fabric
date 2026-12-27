@@ -100,9 +100,6 @@ public sealed class CodemodCommandTests : IDisposable
         Generate("union", "nullable");
         Write(Transition, OldApi);
         Write("src/Kernel/Log.cs", "namespace Shop.Kernel;\n\npublic static class Log\n{\n    public static object Success(object value) => value;\n}\n");
-        const string imported = "<Using Include=\"Shop.Kernel.ResultTransition\" Static=\"true\" />";
-        Read("Directory.Build.props").ShouldContain(imported);
-        Write("Directory.Build.props", Read("Directory.Build.props").Replace(imported, string.Empty, StringComparison.Ordinal));
         Using("src/Modules/Billing/Billing.Application/Billing.Application.csproj", "Shop.Kernel.ResultTransition");
         Using("src/Modules/Billing/Billing.Api/Billing.Api.csproj", "Shop.Kernel.Log");
         Write(FindInvoice, Old.Replace("using static Shop.Kernel.ResultTransition;\n\n", string.Empty, StringComparison.Ordinal));
@@ -197,10 +194,15 @@ public sealed class CodemodCommandTests : IDisposable
         File.ReadAllBytes(Path.Combine(project, declares)).ShouldBe(bytes);
     }
 
-    [Fact]
-    public void A_project_nobody_edited_has_nothing_to_rewrite_and_nothing_left()
+    [Theory]
+    [InlineData(Transition, OldApi)]
+    [InlineData("src/Kernel/Option.cs", "namespace Shop.Kernel;\n\npublic readonly struct Option<T>\n    where T : notnull;\n")]
+    public void A_project_that_has_the_old_api_of_results_or_of_absence_and_uses_none_of_it_has_nothing_to_rewrite(
+        string path,
+        string content)
     {
         Generate("union", "nullable");
+        Write(path, content);
         Git.Commit(project, "generate");
 
         var run = Codemod();
@@ -210,7 +212,33 @@ public sealed class CodemodCommandTests : IDisposable
     }
 
     [Fact]
-    public void A_project_that_did_not_move_is_refused_with_the_change_to_make_first()
+    public void A_project_without_the_old_api_is_refused_since_nothing_tells_what_its_code_means()
+    {
+        Generate("union", "nullable");
+        Write(FindInvoice, """
+            namespace Shop.Modules.Billing.Application;
+
+            public static class FindInvoice
+            {
+                public static Result<string, ApiError> Find(string text) => Success(text);
+
+                public static Option<string> Maybe() => Option<string>.None;
+            }
+            """);
+        Git.Commit(project, "code on the old API, after the upgrade that removed it");
+
+        var run = Codemod();
+
+        run.ExitCode.ShouldBe(1, run.Output);
+        run.Output.ShouldBeEmpty();
+        run.Error.ShouldContain("shop has neither src/Kernel/ResultTransition.cs nor src/Kernel/Option.cs");
+        run.Error.ShouldContain("fabric 0.14.0 removed");
+        run.Error.ShouldContain("go back to the commit before the upgrade, run the codemod of fabric 0.13.0 there, then upgrade");
+        Git.Run(project, "status", "--porcelain", "--untracked-files=all").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_project_that_did_not_move_is_refused_with_the_fabric_that_moves_it()
     {
         Generate("typed-outcomes", "option");
         Git.Commit(project, "generate");
@@ -219,6 +247,7 @@ public sealed class CodemodCommandTests : IDisposable
 
         run.ExitCode.ShouldBe(1);
         run.Error.ShouldContain("fabric.yaml records neither backend.result-style=union nor backend.absence=nullable");
+        run.Error.ShouldContain("fabric 0.13.0 alone changes a project to them");
     }
 
     [Fact]
@@ -239,6 +268,7 @@ public sealed class CodemodCommandTests : IDisposable
         run.ExitCode.ShouldBe(1);
         run.Error.ShouldContain("fabric.yaml was written by fabric 0.0.1");
         run.Error.ShouldContain("run fabric upgrade first");
+        run.Error.ShouldContain("with the codemod of fabric 0.13.0");
     }
 
     [Fact]

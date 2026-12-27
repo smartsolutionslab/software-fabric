@@ -188,6 +188,10 @@ that, upgrading a project with union results from before 0.14.0, neither its own
 code nor its tests match a result nobody set (a default one, an array element or
 a field never assigned, an unstubbed substitute's), which throws from then on
 (ADR-0022's amendment, #1054);
+that, where an upgrade from before 0.14.0 deletes the old API of
+`typed-outcomes` and `option` (C5), the project's own code no longer uses it: what
+still does goes back to before the upgrade and through 0.13.0's `fabric codemod`
+(#1096);
 that a `<Module>Caller` is added, when the module declares a type of that name
 already (the upgrade leaves fabric's out with its test and names it), and that
 the project's endpoints use the ones it adds (ADR-0030);
@@ -784,6 +788,38 @@ and the version bump to 0.13.0-dev (#998).
   `fabric change`, and again after `fabric codemod`.
 - Every `union` project has them, a new one too: C3 promises that a changed
   project equals a fresh one.
+
+### As built: removed in 0.14.0 (#1096)
+
+What "As built" above says is what 0.13.0 ships. In 0.14.0 it is gone:
+
+- **The files,** the import and the two counting rules, as listed under
+  "Removing it in 0.14.0". `Result<T, TError>` is a union declaration again,
+  with the body `Result<T>` has (ADR-0022, amended for #1054). The converters
+  for `Option<T>` in a model's tools are written with `option` alone.
+- **`UseCaseLog` of both mediators** goes with them, which the list above
+  leaves out: with `union` it read a `Result<T, ApiError>` through
+  `IsSuccess` and `Error`, and now reads `Result<T>` alone.
+- **O3's two findings are errors again,** in the rules they came from:
+  `HandlersReturnResults` refuses a handler's `Result<T, ApiError>`, and
+  `AbsenceIsANullableReference` an `Option<T>` that is declared or named.
+- **The mark (O6)** is gone: `fabric change` refuses both dimensions. A
+  project still on `typed-outcomes` or `option` moves with fabric 0.13.0.
+  `changeable-from` stays allowed on a project dimension; none has it.
+- **`fabric upgrade`** from 0.13.0 deletes the files from the project, and its
+  summary says that code still on the old API no longer compiles and moves
+  with 0.13.0's `fabric codemod`, before the upgrade. It cannot do so after:
+  the codemod asks the old types what a member means.
+- **`fabric codemod` stays in the tool, but only refuses** (#1096): a project
+  0.14.0 wrote has neither of the two Kernel files that tell what a use means,
+  and "nothing to rewrite" would be wrong for code that does not compile. The
+  refusal names the way: back to the commit before the upgrade, 0.13.0's
+  codemod there, then the upgrade. Removing the command is a separate decision.
+  Its tests write the old API's files themselves. The upgrade test
+  (`TransitionUpgradeTests`) does too, from
+  `tests/fixtures/transition-upgrade/old`; `ChangedToUnionAndNullableTests` went
+  with the change it tested. `UnionWithNullableTests` builds a project with
+  both options, REST, gRPC, agents and an MCP server.
 
 ## Consequences
 

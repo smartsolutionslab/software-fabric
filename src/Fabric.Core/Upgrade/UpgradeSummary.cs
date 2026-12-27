@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Fabric.Core.Codemod;
 using Fabric.Core.Generation;
 using Fabric.Core.Packs;
 
@@ -134,6 +135,7 @@ public static class UpgradeSummary
                 .. hasMartenUnitOfWork && Releases.IsBefore(oldVersion, MixedCommitsRefused) ? (string[])[MixedCommitNote] : [],
                 .. hasVueFocusAfter && Releases.IsBefore(oldVersion, FocusAfterNeedsItsComponent) ? (string[])[FocusAfterNote] : [],
                 .. hasUnionResults && Releases.IsBefore(oldVersion, UnsetResultsRefused) ? (string[])[UnsetResultNote] : [],
+                .. OldApiNotes(oldVersion, outcome),
                 .. CallerNotes(outcome, skippedCallers ?? [])]);
         return WithReportOnlyRules(summary, reportOnlyRules);
     }
@@ -209,6 +211,25 @@ public static class UpgradeSummary
         {
             yield return $"    {file.Path}: {string.Join(", ", file.Usages)}";
         }
+    }
+
+    /// <summary>
+    /// The note on code that still uses the old API of <c>typed-outcomes</c> and <c>option</c>, where the upgrade deletes it
+    /// (ADR-0016 C5): only the fabric that wrote the API can tell what a use of it means, so the code moves before the upgrade.
+    /// </summary>
+    private static IEnumerable<string> OldApiNotes(string oldVersion, UpgradeOutcome outcome)
+    {
+        var deleted = outcome.Taken.Where(file => file.Status == 'D').Select(file => file.Path)
+            .Concat(outcome.Conflicts.Where(conflict => conflict.Kind == ConflictKind.DeletedByGenerator).Select(conflict => conflict.Path));
+        if (!Releases.IsBefore(oldVersion, OldApi.RemovedIn) || !deleted.Any(path => path is OldApi.Results or OldApi.Absence))
+        {
+            yield break;
+        }
+
+        yield return "- that the project's own code, tests included, no longer uses the old API of typed-outcomes and option, which fabric 0.13.0 kept " +
+            "for code moved to union and nullable and fabric 0.14.0 removes: Success, Failure, IsSuccess, IsFailure, Error, Match and MapError on " +
+            "a result, Option<T>, and HasValue, Value, Match, Map and GetOrDefault on a T?. What still does no longer compiles. Go back to the " +
+            "commit before this upgrade, run the codemod of fabric 0.13.0, rewrite what it names, and upgrade again (ADR-0016 C5).";
     }
 
     /// <summary>

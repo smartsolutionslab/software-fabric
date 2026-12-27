@@ -1,8 +1,9 @@
 using System.Diagnostics;
 {{~ if object.has_key(project, "backend.result-style") ~}}
-using System.Reflection;
 {{~ if project["backend.result-style"] == "union" ~}}
 using System.Runtime.CompilerServices;
+{{~ else ~}}
+using System.Reflection;
 {{~ end ~}}
 {{~ end ~}}
 using Microsoft.Extensions.Logging;
@@ -259,28 +260,28 @@ public static partial class UseCaseLog
     private static class Failure<TResult>
     {
         private static readonly (string? Code, int? Status) NeverSet = ("unset-result", 500);
-        private static readonly Type? Definition = typeof(TResult).IsGenericType ? typeof(TResult).GetGenericTypeDefinition() : null;
 {{~ if project["backend.result-style"] == "union" ~}}
+        private static readonly bool IsResult =
+            typeof(TResult).IsGenericType && typeof(TResult).GetGenericTypeDefinition() == typeof(Result<>);
 
-        // A handler may still return the old Result<T, ApiError>, until fabric removes the transition (#942).
-{{~ end ~}}
+        public static (string? Code, int? Status)? Of(TResult result)
+        {
+            if (!IsResult || result is not IUnion union) return null;
+
+            return union.Value switch
+            {
+                null => NeverSet,
+                ApiError failure => (failure.Code, (int)failure.Status),
+                _ => null,
+            };
+        }
+{{~ else ~}}
+        private static readonly Type? Definition = typeof(TResult).IsGenericType ? typeof(TResult).GetGenericTypeDefinition() : null;
         private static readonly PropertyInfo? IsSuccess = Property(nameof(Result<object, object>.IsSuccess));
         private static readonly PropertyInfo? Error = Property(nameof(Result<object, object>.Error));
 
         public static (string? Code, int? Status)? Of(TResult result)
         {
-{{~ if project["backend.result-style"] == "union" ~}}
-            if (Definition == typeof(Result<>) && result is IUnion union)
-            {
-                return union.Value switch
-                {
-                    null => NeverSet,
-                    ApiError failure => (failure.Code, (int)failure.Status),
-                    _ => null,
-                };
-            }
-
-{{~ end ~}}
             if (IsSuccess is null || Error is null) return null;
 
             if (result is null) return NeverSet;
@@ -294,6 +295,7 @@ public static partial class UseCaseLog
 
         private static PropertyInfo? Property(string name) =>
             Definition == typeof(Result<,>) ? typeof(TResult).GetProperty(name) : null;
+{{~ end ~}}
     }
 {{~ end ~}}
 }

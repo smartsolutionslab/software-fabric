@@ -48,7 +48,7 @@ public static class ResultGrpcExtensions
 {{~ end ~}}
 
     /// <summary>A failed result's error as gRPC answers it.</summary>
-    internal static RpcException Refused(ApiError error) =>
+    private static RpcException Refused(ApiError error) =>
         new(new Status(StatusOf(error.Status), error.Message), new Metadata { { ErrorCodeTrailer, error.Code } });
 
     /// <summary>gRPC's status for an HTTP one, as google.rpc.Code pairs them; a 409 is Aborted, a conflict with the current state.</summary>

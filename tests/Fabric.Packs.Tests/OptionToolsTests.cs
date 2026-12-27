@@ -1,12 +1,11 @@
 namespace Fabric.Packs.Tests;
 
 /// <summary>
-/// The requests a model calls (ADR-0016 C5): until fabric 0.14.0 an agent's tool and an MCP tool take an
-/// <c>Option&lt;T&gt;</c> argument as its value or <c>null</c>, and answer with one the same way, on nullable absence as on
-/// <c>option</c>.
+/// The requests a model calls, on <c>backend.absence.option</c>: an agent's tool and an MCP tool take an
+/// <c>Option&lt;T&gt;</c> argument as its value or <c>null</c>, and answer with one the same way.
 /// </summary>
 [Collection(FixedPorts.Name)]
-public sealed class OldOptionToolsTests
+public sealed class OptionToolsTests
 {
     private const string Seek = """
         using System.Net;
@@ -44,12 +43,12 @@ public sealed class OldOptionToolsTests
 
         namespace Shop.Agents.Tests;
 
-        public class OldOptionTests
+        public class OptionTests
         {
             [Theory]
             [InlineData("\"four\"", "{\"word\":\"four\",\"length\":4}")]
             [InlineData("null", "{\"word\":null,\"length\":null}")]
-            public async Task An_old_option_is_its_value_or_null_to_the_model(
+            public async Task An_option_is_its_value_or_null_to_the_model(
                 string word,
                 string expected)
             {
@@ -69,7 +68,7 @@ public sealed class OldOptionToolsTests
             }
 
             [Fact]
-            public void A_request_with_an_old_option_inside_a_collection_is_refused() =>
+            public void A_request_with_an_option_inside_a_collection_is_refused() =>
                 DispatcherTool.Problems(typeof(SeekAll)).ShouldHaveSingleItem().ShouldContain("has an Option inside a collection or dictionary at Words");
 
             private sealed record SeekAll(IReadOnlyList<Option<string>> Words) : IQuery<Result<Sought, ApiError>>;
@@ -81,12 +80,12 @@ public sealed class OldOptionToolsTests
 
         namespace Shop.Mcp.Server.Tests;
 
-        public class OldOptionTests
+        public class OptionTests
         {
             [Theory]
             [InlineData("four", "{\"word\":\"four\",\"length\":4}")]
             [InlineData(null, "{\"word\":null,\"length\":null}")]
-            public async Task An_old_option_is_its_value_or_null_to_the_client(
+            public async Task An_option_is_its_value_or_null_to_the_client(
                 string? word,
                 string expected)
             {
@@ -105,24 +104,20 @@ public sealed class OldOptionToolsTests
         }
         """;
 
-    [Theory]
-    [InlineData("typed-outcomes", "option")]
-    [InlineData("union", "nullable")]
-    public void An_agents_tool_and_an_mcp_tool_take_and_give_an_old_option(
-        string resultStyle,
-        string absence)
+    [Fact]
+    public void An_agents_tool_and_an_mcp_tool_take_and_give_an_option()
     {
         using var project = new GeneratedProject(
             "lean-crud",
             "backend.llm=anthropic",
             "backend.llm.agents=agent-framework",
             "backend.mcp=server",
-            $"backend.result-style={resultStyle}",
-            $"backend.absence={absence}");
+            "backend.result-style=typed-outcomes",
+            "backend.absence=option");
         project.AddModule("billing");
         project.WriteTypes("src/Modules/Billing/Billing.Application/Queries/Seek", Seek);
-        project.Write("tests/Agents.Tests/OldOptionTests.cs", AgentTool + "\n");
-        project.Write("tests/Mcp.Server.Tests/OldOptionTests.cs", McpTool + "\n");
+        project.Write("tests/Agents.Tests/OptionTests.cs", AgentTool + "\n");
+        project.Write("tests/Mcp.Server.Tests/OptionTests.cs", McpTool + "\n");
         var agents = Path.Combine(project.ProjectDirectory, "tests", "Agents.Tests", "Agents.Tests.csproj");
         var reference = "<ProjectReference Include=\"../../src/Modules/Billing/Billing.Application/Billing.Application.csproj\" />";
         File.WriteAllText(

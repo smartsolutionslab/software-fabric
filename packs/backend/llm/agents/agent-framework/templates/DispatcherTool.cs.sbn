@@ -1,5 +1,4 @@
-{{~ # Nullable absence too until fabric 0.14.0, for the Option<T> of code moved from option; then on option alone (ADR-0016 C5, #942).
-    option = project["backend.absence"] == "option" || project["backend.absence"] == "nullable" ~}}
+{{~ option = project["backend.absence"] == "option" ~}}
 using {{ namespace }}.BuildingBlocks.Messaging;
 using Microsoft.Extensions.AI;
 

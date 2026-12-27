@@ -25,8 +25,6 @@ public sealed class NullableAbsenceTests
 
     private const string CounterpartRule = "AbsenceIsANullableReference";
 
-    private const string CountingRule = "OldAbsenceApiIsReplaced";
-
     private const string NullForgivingRule = "NoNullForgivingOperatorInSrc";
 
     private const string SentinelRule = "NoSentinelStandsForAbsence";
@@ -55,7 +53,6 @@ public sealed class NullableAbsenceTests
         agents.ShouldContain("| \"Not given\" differs from \"given as null\" (agent tool arguments, PATCH) | a small type of its own, only there |");
         agents.ShouldContain("is not { } invoice) return");
         agents.ShouldContain(CounterpartRule);
-        agents.ShouldContain(CountingRule);
         agents.ShouldContain(NullForgivingRule);
         agents.ShouldContain(SentinelRule);
     }
@@ -92,7 +89,7 @@ public sealed class NullableAbsenceTests
 
     /// <summary>The probe's type is internal: CA1716 already refuses a public type named Option, which the rule need not repeat.</summary>
     [Fact]
-    public void An_Option_declared_under_src_fails_the_counterpart_of_NoNullableReturns_and_its_uses_are_counted()
+    public void An_Option_declared_or_named_under_src_fails_the_counterpart_of_NoNullableReturns()
     {
         using var project = new GeneratedProject(Profile, Nullable);
         project.AddModule("billing");
@@ -115,9 +112,8 @@ public sealed class NullableAbsenceTests
 
         exitCode.ShouldNotBe(0, output);
         output.ShouldContain($"failed Shop.Architecture.Tests.ArchitectureRulesTests.Rule_holds(rule: \"{CounterpartRule}\")", customMessage: output);
-        output.ShouldContain($"{Probes}/Option.cs:3:", customMessage: output);
-        output.ShouldContain($"skipped Shop.Architecture.Tests.ArchitectureRulesTests.Rule_holds(rule: \"{CountingRule}\")", customMessage: output);
-        output.ShouldContain($"{Probes}/Finder.cs:5:", customMessage: output);
+        output.ShouldContain($"{Probes}/Option.cs:3: an Option<T> stands for absence here.", customMessage: output);
+        output.ShouldContain($"{Probes}/Finder.cs:5: an Option<T> stands for absence here.", customMessage: output);
     }
 
     [Fact]

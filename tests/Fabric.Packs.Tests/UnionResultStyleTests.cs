@@ -208,9 +208,12 @@ public sealed partial class UnionResultStyleTests
     [InlineData("saas-standard-react")]
     [InlineData("lean-crud")]
     [InlineData("industrial-event-driven-mfe")]
-    public void A_union_project_of_each_module_style_builds_and_passes_its_kernel_module_and_architecture_tests(string profile)
+    [InlineData("saas-standard-react", "backend.mediator=wolverine")]
+    public void A_union_project_of_each_module_style_and_mediator_builds_and_passes_its_kernel_module_and_architecture_tests(
+        string profile,
+        params string[] overrides)
     {
-        using var project = new GeneratedProject(profile, Union);
+        using var project = new GeneratedProject(profile, [Union, .. overrides]);
         project.AddModule("billing");
         project.Build();
 
@@ -271,7 +274,7 @@ public sealed partial class UnionResultStyleTests
     }
 
     [Fact]
-    public void A_handler_that_returns_the_domain_s_result_breaks_the_handler_rule()
+    public void A_handler_that_returns_a_result_naming_its_error_breaks_the_handler_rule()
     {
         using var project = new GeneratedProject("saas-standard-react", Union);
         project.AddModule("billing");
@@ -286,12 +289,24 @@ public sealed partial class UnionResultStyleTests
                     Task.FromResult<Result<string, DomainError>>(prefix + invoiceId);
             }
             """);
+        project.Write("src/Modules/Billing/Billing.Application/Queries/FindText/FindTextHandler.cs", """
+            namespace Shop.Modules.Billing.Application.Queries.FindText;
+
+            public sealed class FindTextHandler
+            {
+                private readonly string prefix = "INV-";
+
+                public Task<Result<string, ApiError>> HandleAsync(Guid invoiceId, CancellationToken cancellationToken) =>
+                    Task.FromResult<Result<string, ApiError>>(prefix + invoiceId);
+            }
+            """);
         project.Build();
 
         var (exitCode, output) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
 
         exitCode.ShouldNotBe(0, output);
         output.ShouldContain("FindNumberHandler.HandleAsync returns Result`2, not a Result<T>.");
+        output.ShouldContain("FindTextHandler.HandleAsync returns Result`2, not a Result<T>.");
     }
 
     [Fact]

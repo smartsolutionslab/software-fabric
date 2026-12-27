@@ -49,7 +49,8 @@ module's union of them (ADR-0007), never an `ApiError`.
 
 (Deviation for one release, owner, 2026-12-22, ADR-0016 C5 O1: in 0.13.0, `Result<T, TError>` is a `[Union]` struct
 written by hand instead of this declaration, so that code moved from `typed-outcomes` keeps its typed `.Value`. From
-0.14.0 on it is the declaration above again. `Result<T>` is this declaration in every release.)
+0.14.0 on it is the declaration above again (#1096), with the body the amendment below gives both. `Result<T>` is this
+declaration in every release.)
 
 **D3. A case converts into the result implicitly, and is matched as itself.** There is no `Success(...)`, no
 `Failure(...)` and no outcome type:
@@ -141,14 +142,12 @@ anything. It matters most for `Result<Unit>`, whose value is often never read. O
   `bool TryGetValue(out T)` and `bool TryGetValue(out ApiError)`. The compiler matches every pattern on the result with
   them, and `TryGetValue` throws `InvalidOperationException`, "The result was never set: it holds neither a value nor
   an error.", for a result nobody set: a pattern on the value's type, on `ApiError` or on a derived error, negated or
-  not, a `switch`, and the transition members built on them. Patterns that ask for no case do not throw: `is null` and
+  not, and a `switch`. Patterns that ask for no case do not throw: `is null` and
   `is { }` are true for such a result, `is not null` is false. A result made from a value or an error that is null holds
   neither case either, and is refused the same way.
-- **D2, `Result<T, TError>`.** Its declaration gets the same body. While it is the struct written by hand (0.13.0's
-  deviation, removed by #942), its `IUnionMembers.Value` throws instead, which a pattern on a case reads, and `is null` too. The
-  struct's own `IsSuccess` and `IsFailure` stay false and true for such a result, as in `typed-outcomes`: code moved
-  from there takes the failure path, and reading `Error` there throws with the same message, as `Value`, `Match` and
-  `MapError` do.
+- **D2, `Result<T, TError>`.** Its declaration gets the same body. (It was still the struct written by hand, 0.13.0's
+  deviation, when this was decided, and refused such a result through `IUnionMembers.Value`; #1096 removed the struct
+  in 0.14.0, with its `IsSuccess` and `IsFailure`.)
 - **O2.** It said that non-boxing members, `IUnionMembers` with `TryGetValue`, are what the proposal removes.
   `TryGetValue` is back, for this refusal and not against boxing: the value is still stored as an `object`, and O2's
   cost stands. `IUnionMembers` and its static abstract `Create`, where #817 came from, stay removed.
@@ -161,8 +160,8 @@ passed as a success, and answers 500 from 0.14.0 on. A test that passed only bec
 upgrade's summary says both.
 
 **What was not chosen.** Substitutes that answer an error for an unset result cover NSubstitute alone and depend on
-its internals. Transition members that throw go with them in 0.14.0 (#942). A rule on code that asks only for the
-error would report nearly every correct use of `Result<Unit>`.
+its internals. Transition members that throw would have gone with them in 0.14.0 (#1096). A rule on code that asks
+only for the error would report nearly every correct use of `Result<Unit>`.
 
 ## Consequences
 

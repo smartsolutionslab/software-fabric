@@ -84,9 +84,8 @@ consumer run gets one too (N1). The service defaults' tracer listens to the sour
   container has neither. `ConsumerEntry` is marked `[ResolvesAtRunTime]`: Wolverine's generated code creates it from
   the message's runtime, outside the container, so its clock comes from the runtime's services. A `TResult` that is a
   closed `Result<,>` is read through its `IsSuccess` and `Error`; with `backend.result-style.union`, a `Result<T>` is
-  read by the case it holds, and the old `Result<T, ApiError>` a moved handler may still return (ADR-0016 C5) as
-  before. Without `backend.result-style` every result is a success (ADR-0006: the branch renders valid code for an
-  errors option that has no pack yet).
+  read by the case it holds. Without `backend.result-style` every result is a success (ADR-0006: the branch renders
+  valid code for an errors option that has no pack yet).
 - **Wolverine's consumers**: `options.LogConsumers()` (`src/BuildingBlocks/Messaging/Wiring/ConsumerLogging.cs`), called
   by the host's and the edge's messaging, adds a handler policy that wraps the code Wolverine generates for every chain
   with a `*Consumer` handler, the discovery rule of the host's messaging, in a `ConsumerEntry`. A request's chain has no

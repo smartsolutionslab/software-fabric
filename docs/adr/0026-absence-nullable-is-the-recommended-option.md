@@ -107,8 +107,8 @@ absence at all.
 
 - A project generated with `nullable` cannot silence the compiler's check, once the release that enforces the rules is
   recorded in its `fabric.yaml`; until then every finding is listed with each run of its architecture tests.
-- `option` is unchanged: its rule, its Kernel types and its tests stay. A project moves from one to the other through
-  the transition of #921, not by editing `fabric.yaml`.
+- `option` is unchanged: its rule, its Kernel types and its tests stay. A project moves from one to the other with
+  fabric 0.13.0 (ADR-0016 C5, #921), not by editing `fabric.yaml`; 0.14.0 removed the way over (#1096).
 - A `?? throw` where a `!` stood throws an `InvalidOperationException` that names what was missing, where the `!` let a
   `NullReferenceException` happen a line later.
 - The three rules read source text: code a source generator adds at build time is not seen, and neither is a sentinel
