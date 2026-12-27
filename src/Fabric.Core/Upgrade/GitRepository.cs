@@ -117,11 +117,21 @@ internal sealed class GitRepository
     /// <summary>
     /// Merges <paramref name="theirs"/> into HEAD with <paramref name="mergeBase"/> as the merge base. Paths one side
     /// changed are resolved by <c>read-tree --aggressive</c>; paths both changed, or both added, are merged with
-    /// <c>git merge-file</c>, labelled as <paramref name="labels"/> says, and left unmerged where the edits overlap.
+    /// <c>git merge-file</c>, labelled as <paramref name="labels"/> says, and left unmerged where the edits overlap. A file
+    /// the project deleted and theirs renamed is merged as one theirs has under its old name (<see cref="DeletedFiles"/>).
     /// </summary>
     public UpgradeOutcome Merge(string mergeBase, string theirs, (string Project, string Base, string Theirs) labels, string scratch)
     {
-        Required(Git(top, "read-tree", "-m", "-u", "--aggressive", mergeBase, "HEAD", theirs));
+        var (baseEntries, project, theirPaths) = (Entries(mergeBase), Paths("HEAD"), Paths(theirs));
+        var basePaths = baseEntries.Keys.ToHashSet(StringComparer.Ordinal);
+        var renamed = DeletedFiles.Renamed(
+            basePaths,
+            project,
+            theirPaths,
+            (path, inBase) => Required(Git(top, "cat-file", "blob", $"{(inBase ? mergeBase : theirs)}:{path}")));
+        var renamedFrom = renamed.ToDictionary(rename => rename.To, rename => rename.From, StringComparer.Ordinal);
+        var renamedBase = renamed.Count == 0 ? mergeBase : WithRenames(mergeBase, baseEntries, renamed, scratch);
+        Required(Git(top, "read-tree", "-m", "-u", "--aggressive", renamedBase, "HEAD", theirs));
 
         List<ChangedFile> merged = [];
         List<UpgradeConflict> conflicts = [];
@@ -145,7 +155,7 @@ internal sealed class GitRepository
             }
             else
             {
-                conflicts.Add(new UpgradeConflict(path, kind));
+                conflicts.Add(new UpgradeConflict(path, kind) { RenamedFrom = renamedFrom.GetValueOrDefault(path) });
             }
         }
 
@@ -165,7 +175,57 @@ internal sealed class GitRepository
             [.. taken.OrderBy(file => file.Path, StringComparer.Ordinal)],
             [.. merged.OrderBy(file => file.Path, StringComparer.Ordinal)],
             [.. conflicts.OrderBy(conflict => conflict.Path, StringComparer.Ordinal)],
-            edited);
+            edited)
+        {
+            LeftOut = [.. renamed.Where(rename => !conflicts.Exists(conflict => conflict.Path == rename.To))],
+            BesideDeleted = DeletedFiles.Beside(
+                taken.Where(file => file.Status == 'A').Select(file => file.Path).Order(StringComparer.Ordinal),
+                basePaths,
+                project,
+                theirPaths,
+                renamed),
+        };
+    }
+
+    /// <summary>
+    /// The base tree with each renamed file under its new name. Merged against it, a deleted file theirs renamed and
+    /// changed is git's modify/delete conflict, and one it only renamed stays deleted, as under an unchanged name.
+    /// </summary>
+    private string WithRenames(string mergeBase, Dictionary<string, string> entries, IReadOnlyList<DeletedRename> renamed, string scratch)
+    {
+        Directory.CreateDirectory(scratch);
+        var index = Path.Combine(scratch, "renamed.index");
+        var environment = new Dictionary<string, string> { ["GIT_INDEX_FILE"] = index };
+        Required(Git(top, environment, "read-tree", mergeBase));
+        foreach (var (from, _) in renamed)
+        {
+            Required(Git(top, environment, "update-index", "--force-remove", "--", from));
+        }
+
+        foreach (var (from, to) in renamed)
+        {
+            Required(Git(top, environment, "update-index", "--add", "--replace", "--cacheinfo", $"{entries[from]},{to}"));
+        }
+
+        var tree = Required(Git(top, environment, "write-tree")).Trim();
+        File.Delete(index);
+        return tree;
+    }
+
+    private HashSet<string> Paths(string treeish) => [.. Entries(treeish).Keys];
+
+    /// <summary>Every file of a tree, by path, as <c>git update-index --cacheinfo</c> takes it: its mode and object.</summary>
+    private Dictionary<string, string> Entries(string treeish)
+    {
+        Dictionary<string, string> entries = new(StringComparer.Ordinal);
+        foreach (var entry in Required(Git(top, "ls-tree", "-r", "-z", treeish)).Split('\0', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var tab = entry.IndexOf('\t', StringComparison.Ordinal);
+            var fields = entry[..tab].Split(' ');
+            entries.Add(entry[(tab + 1)..], $"{fields[0]},{fields[2]}");
+        }
+
+        return entries;
     }
 
     /// <summary>
