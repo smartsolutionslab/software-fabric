@@ -44,7 +44,7 @@ public sealed partial class LogPlaceholdersNameNoPersonalData : IArchitectureRul
         from attribute in tree.GetRoot().DescendantNodes().OfType<AttributeSyntax>()
         where IsLoggerMessage(attribute.Name)
         from argument in attribute.ArgumentList?.Arguments ?? []
-        from Match placeholder in Placeholder().Matches(TextOf(argument.Expression))
+        from placeholder in Placeholder().Matches(TextOf(argument.Expression))
         let name = placeholder.Groups["name"].Value
         where Refused.Contains(name, StringComparer.OrdinalIgnoreCase)
         let line = attribute.GetLocation().GetLineSpan().StartLinePosition.Line + 1
