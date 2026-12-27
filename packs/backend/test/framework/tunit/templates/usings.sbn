@@ -1,1 +1,2 @@
     <Using Include="TUnit.Core" Condition="'$(IsTestProject)' != 'false'" />
+    <Using Include="TUnit.Core" Condition="'$(MSBuildProjectName)' == 'Fakes'" />

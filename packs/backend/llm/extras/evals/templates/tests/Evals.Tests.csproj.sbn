@@ -11,7 +11,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../Evals/Evals.csproj" />
-    <Compile Include="../Fakes/*.cs" Link="Fakes/%(Filename)%(Extension)" />
+    <ProjectReference Include="../Fakes/Fakes.csproj" />
   </ItemGroup>
 
 </Project>

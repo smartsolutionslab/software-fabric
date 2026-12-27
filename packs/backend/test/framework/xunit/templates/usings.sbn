@@ -1,1 +1,2 @@
-    <Using Include="Xunit" />
+    <Using Include="Xunit" Condition="'$(IsTestProject)' != 'false'" />
+    <Using Include="Xunit" Condition="'$(MSBuildProjectName)' == 'Fakes'" />
