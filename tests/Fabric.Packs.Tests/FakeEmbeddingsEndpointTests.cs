@@ -125,7 +125,8 @@ public sealed class FakeEmbeddingsEndpointTests
         fixture.ShouldContain("embeddings.Endpoint");
         fixture.ShouldNotContain("not-a-real-resource", Case.Sensitive, "the embeddings endpoint is the stand-in");
         fixture.ShouldNotContain("http://localhost:9", Case.Sensitive, "the embeddings endpoint is the stand-in");
-        files["tests/Integration.Tests/Integration.Tests.csproj"].ShouldContain("<Compile Include=\"../Fakes/FakeEmbeddingGenerator.cs\" Link=\"Fakes/FakeEmbeddingGenerator.cs\" />");
+        files["tests/Integration.Tests/Integration.Tests.csproj"].ShouldContain("<ProjectReference Include=\"../Fakes/Fakes.csproj\" />");
+        files["tests/Integration.Tests/Integration.Tests.csproj"].ShouldNotContain("<Compile Include=\"../Fakes/");
     }
 
     [Theory]
@@ -135,7 +136,8 @@ public sealed class FakeEmbeddingsEndpointTests
         var files = Files(Profile, $"backend.llm={provider}", Rag, $"backend.llm.embeddings={provider}", integration);
 
         files[Server].ShouldContain("public IDisposable Answer(\n        string word,\n        FakeChatClient model)");
-        files["tests/Integration.Tests/Integration.Tests.csproj"].ShouldContain("<Compile Include=\"../Fakes/FakeChatClient.cs\" Link=\"Fakes/FakeChatClient.cs\" />");
+        files["tests/Integration.Tests/Integration.Tests.csproj"].ShouldContain("<ProjectReference Include=\"../Fakes/Fakes.csproj\" />");
+        files["tests/Integration.Tests/Integration.Tests.csproj"].ShouldNotContain("<Compile Include=\"../Fakes/");
     }
 
     [Theory]
