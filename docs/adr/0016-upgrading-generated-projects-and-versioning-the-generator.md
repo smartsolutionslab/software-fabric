@@ -406,6 +406,28 @@ agent, and a clean tree means nothing unrelated is mixed into the upgrade.
 The exact plumbing is M4-12's to settle by test; the decision is an explicit
 base and no synthetic history in the project.
 
+**As built (#1095): a file the project deleted and the release renamed.** To a
+three-way merge of paths the old name is gone on both sides and the new one is
+new, so the file came back without a word, which D1 rules out. It is treated as
+the same file under its old name would be:
+
+- **Renamed and changed:** a modify/delete conflict at the new name, with
+  stages 1 and 3 and no file in the working tree; the summary names both names.
+- **Only renamed:** it stays deleted, as an unchanged file does, and the summary
+  lists it as left out.
+
+A rename is recognised by content: a file only the new tree has is matched to
+the most similar file only the base has, the nearest path first among equals,
+from half of the text on, git's default. The old file's own name counts as the
+new one's in its text, since a renamed type changes most lines of a small file:
+git itself finds `SampleId.cs` and `SampleIdentifier.cs` less than half alike.
+Within one folder 30 % is enough.
+
+A file no rename explains is added, since it may be new. The summary names it
+when it arrives in a folder whose every file the project deleted, or beside a
+deleted file the release no longer writes. Known limit: a file renamed into
+another folder with more than half of it rewritten is only listed as added.
+
 ## Amendment (owner, 2026-11-18): applying a changed choice (#720)
 
 E4 regenerates base and theirs from the same `fabric.yaml`, so a choice

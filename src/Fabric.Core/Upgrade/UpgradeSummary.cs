@@ -379,7 +379,7 @@ public static class UpgradeSummary
         IReadOnlyList<string> extraNotes)
     {
         var text = new StringBuilder().AppendLine(headline);
-        if (outcome.Taken.Count + outcome.Merged.Count + outcome.Conflicts.Count == 0)
+        if (outcome.Taken.Count + outcome.Merged.Count + outcome.Conflicts.Count + outcome.LeftOut.Count == 0)
         {
             text.AppendLine(CultureInfo.InvariantCulture, $"nothing changed: the project already has what {theirs} writes.");
         }
@@ -389,7 +389,15 @@ public static class UpgradeSummary
         Section(
             text,
             "conflicts to resolve, then git add and commit",
-            outcome.Conflicts.Select(conflict => $"{Describe(conflict.Kind, theirs)}: {conflict.Path}").ToList());
+            outcome.Conflicts.Select(conflict => $"{Describe(conflict, theirs)}: {conflict.Path}").ToList());
+        Section(
+            text,
+            "left out, since the project had deleted them under their old names",
+            outcome.LeftOut.Select(rename => $"{rename.To}, once {rename.From}").ToList());
+        Section(
+            text,
+            "added beside files the project had deleted; git rm those that belong to what it deleted",
+            outcome.BesideDeleted.Select(file => $"{file.Path}: the project deleted {DeletedBeside(file, theirs)}").ToList());
         var moves = MovedPackAdrs(outcome);
         Section(text, $"pack ADRs moved under {Composer.PackAdrDirectory}", moves.Select(move => $"{move.From} -> {move.To}").ToList());
         var notes = NotGuaranteed(outcome, hasOpenApiDocument, hasBaseApi);
@@ -418,13 +426,18 @@ public static class UpgradeSummary
         }
     }
 
-    private static string Describe(ConflictKind kind, string theirs) => kind switch
+    private static string DeletedBeside(BesideDeleted file, string theirs) => file.EmptiedFolder is { } folder
+        ? $"every file of {folder}"
+        : $"{string.Join(", ", file.Deleted)}, which {theirs} no longer writes";
+
+    private static string Describe(UpgradeConflict conflict, string theirs) => conflict.Kind switch
     {
+        ConflictKind.DeletedByProject when conflict.RenamedFrom is { } old => $"deleted by the project as {old}, renamed and changed by {theirs}",
         ConflictKind.BothChanged => "both changed",
         ConflictKind.BothAdded => "both added",
         ConflictKind.DeletedByProject => $"deleted by the project, changed by {theirs}",
         ConflictKind.DeletedByGenerator => $"changed by the project, deleted by {theirs}",
-        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+        _ => throw new ArgumentOutOfRangeException(nameof(conflict), conflict.Kind, null),
     };
 
     /// <summary>
