@@ -88,7 +88,8 @@ public sealed class ConsumersAreLoggedOnce : IArchitectureRule
 
     /// <summary>
     /// Whether the configuration turns conventional discovery off and includes nothing, itself or in a method under
-    /// <c>src/</c> it hands its options to.
+    /// <c>src/</c> it hands its options to. One that hands them to code that is not there, a delegate say, may include
+    /// anything.
     /// </summary>
     private static bool RunsNoConsumer(SyntaxNode configuration)
     {
@@ -111,7 +112,28 @@ public sealed class ConsumersAreLoggedOnce : IArchitectureRule
         }
 
         var calls = read.SelectMany(Calls).ToList();
-        return calls.Any(TurnsDiscoveryOff) && !calls.Any(call => Inclusions.Contains(NameOf(call)));
+        return calls.Any(TurnsDiscoveryOff)
+            && !calls.Any(call => Inclusions.Contains(NameOf(call)))
+            && !calls.Any(call => TakesALambdasParameter(call) && !parts.Contains(NameOf(call) ?? string.Empty));
+    }
+
+    /// <summary>Whether the call is handed the parameter of a lambda around it, as <c>configure(options)</c> is.</summary>
+    private static bool TakesALambdasParameter(InvocationExpressionSyntax call)
+    {
+        var parameters = call.Ancestors()
+            .OfType<LambdaExpressionSyntax>()
+            .SelectMany(lambda => lambda switch
+            {
+                SimpleLambdaExpressionSyntax simple => [simple.Parameter],
+                ParenthesizedLambdaExpressionSyntax several => several.ParameterList.Parameters,
+                _ => Enumerable.Empty<ParameterSyntax>(),
+            })
+            .Select(parameter => parameter.Identifier.ValueText)
+            .ToHashSet(StringComparer.Ordinal);
+        return call.ArgumentList.Arguments
+            .Select(argument => argument.Expression)
+            .OfType<IdentifierNameSyntax>()
+            .Any(name => parameters.Contains(name.Identifier.ValueText));
     }
 
     /// <summary>Whether the node is a method that takes Wolverine's options, by a parameter or its extension block's receiver.</summary>

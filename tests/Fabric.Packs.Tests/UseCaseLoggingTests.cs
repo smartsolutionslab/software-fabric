@@ -1238,6 +1238,13 @@ public sealed class UseCaseLoggingTests
 
                 public IServiceCollection AddEveryConsumer() =>
                     services.AddWolverine(options => options.Discovery.DisableConventionalDiscovery(false));
+
+                public IServiceCollection AddMessagingWith(Action<WolverineOptions> configure) =>
+                    services.AddWolverine(options =>
+                    {
+                        options.Discovery.DisableConventionalDiscovery();
+                        configure(options);
+                    });
             }
 
             private static void KeepQuiet(WolverineOptions options) => options.Discovery.DisableConventionalDiscovery();
@@ -1412,6 +1419,7 @@ public sealed class UseCaseLoggingTests
         output.ShouldContain($"{file}:20: {unlogged}");
         output.ShouldContain($"{file}:24: {unlogged}");
         output.ShouldContain($"{file}:31: {unlogged}");
+        output.ShouldContain($"{file}:34: {unlogged}");
         output.ShouldNotContain($"{file}:11: ");
         output.ShouldNotContain($"{file}:17: ");
     }
