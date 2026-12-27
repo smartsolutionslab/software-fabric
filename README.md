@@ -163,6 +163,16 @@ headed `my-assistant` or "AI assistant" has too (#1062). They now ask for
 yourself, the upgrade leaves a git conflict: keep your own text for the name,
 and `level: 1, exact: true` beside it.
 
+**`tests/Fakes` is a class library from 0.14.0** (#926), which the generated
+test projects reference instead of compiling its sources. A fake of your own
+stays where it is, internal or not, and a line of yours that compiles one source
+of the folder beside the reference is ignored. A fake that uses a module's types
+no longer compiles there: move it to that module's test project. One that uses
+another project or package needs its reference in `tests/Fakes/Fakes.csproj`.
+With awesome-assertions, a fake cannot use the extensions in `tests/Assertions`
+(`.Value()`, `.Be(sequence)`): only test projects compile them. A test project
+of your own that compiles the folder keeps working.
+
 **Upgrading to 0.14.0 with end-to-end tests of your own:** every test under
 `web/app/e2e` now carries a Playwright tag, the module it exercises
 (`{ tag: '@order-management' }`) or `@app`, and `src/e2e.test.ts` fails a test

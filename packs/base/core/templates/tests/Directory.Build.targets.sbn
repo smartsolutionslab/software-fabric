@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <TargetsAboveTests>$([MSBuild]::GetPathOfFileAbove('Directory.Build.targets', '$(MSBuildThisFileDirectory)../'))</TargetsAboveTests>
+  </PropertyGroup>
+
+  <Import Project="$(TargetsAboveTests)" Condition="'$(TargetsAboveTests)' != ''" />
+
+  <!-- A project referencing the fakes' library has its fakes from it: a fake it still compiles would be a second copy (CS0436). -->
+  <ItemGroup>
+    <FakesReference Include="@(ProjectReference->WithMetadataValue('Filename', 'Fakes'))" />
+    <Compile Remove="$(MSBuildThisFileDirectory)Fakes/**/*.cs" Condition="'@(FakesReference)' != ''" />
+  </ItemGroup>
+</Project>
