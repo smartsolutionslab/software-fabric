@@ -98,7 +98,7 @@ public sealed partial class ScreenshotTests
         scripts.GetProperty("screenshots:update").GetString().ShouldBe("bash ../../.github/scripts/screenshots.sh --update");
 
         files[".github/scripts/e2e.sh"].ShouldEndWith(
-            "(cd web/app && pnpm e2e) || fail \"The end-to-end tests failed.\"\n" +
+            "(cd web/app && pnpm e2e \"$@\") || fail \"The end-to-end tests failed.\"\n" +
             "(cd web/app && pnpm screenshots) || fail \"The screenshot tests failed.\"\n");
     }
 
@@ -194,7 +194,7 @@ public sealed partial class ScreenshotTests
         var workflow = Files(profile, Screenshots)[".github/workflows/ci.yml"];
 
         workflow.ShouldContain(
-            "      - run: bash .github/scripts/e2e.sh\n" +
+            "          bash .github/scripts/e2e.sh \"${selection[@]}\"\n" +
             "\n" +
             "      # A screenshot that differs from its baseline: the baseline, what rendered and the difference between them.\n" +
             "      - if: failure()\n" +

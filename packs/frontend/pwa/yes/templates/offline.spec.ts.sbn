@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('the app shell loads offline, and /api is never answered from the service worker', async ({ context, page }) => {
+test('the app shell loads offline, and the worker never answers /api', { tag: '@app' }, async ({ context, page }) => {
   await page.goto('/');
 {{~ if project["backend.auth"] != "none" ~}}
   {{ browser_sign_in "page" "'developer'" }}

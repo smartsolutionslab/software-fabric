@@ -8,4 +8,21 @@
         working-directory: web
       - run: pnpm exec playwright install --with-deps chromium
         working-directory: web/app
-      - run: bash .github/scripts/e2e.sh
+{%{      # The tests a pull request reaches: those tagged with a module it changes, and those of the specs it lists.
+      # Everything on a full run, when every spec is listed (a change to the shell), or when nothing says which.
+      - name: End-to-end tests
+        env:
+          SCOPE: ${{ needs.changes.outputs.scope }}
+          MODULES: ${{ needs.changes.outputs.modules }}
+          SPECS: ${{ needs.changes.outputs.e2e-specs }}
+        run: |
+          selection=()
+          every="$(find web/app/e2e -name '*.spec.ts' | wc -l)"
+          if [ "$SCOPE" = partial ] && [ "$MODULES$SPECS" != "[][]" ] && [ "$(jq length <<< "$SPECS")" -lt "$every" ]; then
+            # Playwright matches "<project> <spec> <title> <tags>", ignoring case: OrderManagement is @order-management.
+            selection=(--pass-with-no-tests --grep "$(jq -nr --argjson modules "$MODULES" --argjson specs "$SPECS" '
+              ($modules | map("@" + gsub("(?<start>[A-Z0-9])"; "-?\(.start)") + "(?![\\w-])"))
+              + ($specs | map(ltrimstr("web/app/e2e/") | " " + gsub("(?<sign>[^A-Za-z0-9/_-])"; "\\\(.sign)") + " "))
+              | join("|")')")
+          fi
+          bash .github/scripts/e2e.sh "${selection[@]}"}%}
