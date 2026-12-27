@@ -11,7 +11,7 @@ async function contrastViolations(page: Page, selector: string) {
 }
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`in the ${theme} theme the frosted header, sidebar and command palette have AA contrast`, async ({ page }) => {
+  test(`the frosted header, sidebar and palette have AA contrast, ${theme}`, { tag: '@app' }, async ({ page }) => {
     // Without motion the dialog opens at once, so axe never reads it halfway through its animation.
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.addInitScript((choice) => {

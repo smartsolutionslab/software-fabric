@@ -16,6 +16,7 @@ files:
   - { template: templates/playwright.config.ts.sbn, target: web/app/playwright.config.ts }
   - { template: templates/gitignore.sbn, target: web/app/.gitignore }
   - { template: templates/e2e.sh.sbn, target: ".github/scripts/e2e.sh" }
+  - { template: templates/e2e.test.ts.sbn, target: web/app/src/e2e.test.ts }
 # Every role slot of frontend.framework (catalog, ADR-0008), with the catalog's separators.
 declares-slots:
   - { slot: e2e.apphost-arguments, description: "Arguments .github/scripts/e2e.sh starts the AppHost with, after '--': values only the end-to-end tests give its parameters (--Parameters:<name>=<value>), never a real secret.", separator: " " }
@@ -54,4 +55,5 @@ gates:
   - { kind: lint-rule, describes: "TypeScript strict (vue-tsc -b in the build, .vue files included) and eslint-plugin-vue's essential rules with typescript-eslint's strict ones fail the frontend job.", file: templates/eslint.config.js.sbn }
   - { kind: lint-rule, describes: "In *.test.ts, a loop of awaited promises or a settle right before expect fails lint: tests wait for a condition (findBy*, waitFor), not a count.", file: templates/eslint.config.js.sbn }
   - { kind: ci-step, describes: "After vue-tsc -b the app's build checks the app again with skipLibCheck off; an error in a declaration file of the app's own, included or imported, fails the frontend job, while those under node_modules stay skipped.", file: templates/check-declarations.mjs.sbn }
+  - { kind: unit-test, describes: "Every end-to-end test is tagged with a module of the project or @app (src/e2e.test.ts asks Playwright for its list), so CI finds it when that module changes.", file: templates/e2e.test.ts.sbn }
   - { kind: ci-step, describes: "pnpm format:check (Prettier) runs in the frontend job; a file Prettier would change fails CI.", file: templates/ci-frontend-steps.sbn }

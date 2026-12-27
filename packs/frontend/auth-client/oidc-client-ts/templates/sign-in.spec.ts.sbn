@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('{{ local_user }} signs in and sees the application', async ({ page }) => {
+test('{{ local_user }} signs in and sees the application', { tag: '@app' }, async ({ page }) => {
   await page.goto('/');
 
   {{ browser_sign_in "page" "'developer'" }}

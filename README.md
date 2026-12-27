@@ -203,6 +203,14 @@ With awesome-assertions, a fake cannot use the extensions in `tests/Assertions`
 (`.Value()`, `.Be(sequence)`): only test projects compile them. A test project
 of your own that compiles the folder keeps working.
 
+**Upgrading to 0.14.0 with end-to-end tests of your own:** every test under
+`web/app/e2e` now carries a Playwright tag, the module it exercises
+(`{ tag: '@order-management' }`) or `@app`, and `src/e2e.test.ts` fails a test
+without one, or with one that is no module (#983). Tag yours after the upgrade;
+the failure names each. On a pull request CI then runs the changed modules'
+tests alone. The generated tests are tagged, some under a shorter title: where
+you changed one of those, the upgrade leaves a git conflict.
+
 **Upgrading to 0.14.0 with `backend.test.integration: testcontainers`:** the upgrade
 adds `tests/coverage.settings.xml` and `.github/scripts/test.sh` passes it to the
 coverage tool, whose run-time instrumentation it switches off. With the host in the
