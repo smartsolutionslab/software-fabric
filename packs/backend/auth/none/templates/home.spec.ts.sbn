@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('an anonymous visitor sees the application', async ({ page }) => {
+test('an anonymous visitor sees the application', { tag: '@app' }, async ({ page }) => {
   await page.goto('/');
 
   await expect(page.getByRole('heading', { name: '{{ name }}' })).toBeVisible();

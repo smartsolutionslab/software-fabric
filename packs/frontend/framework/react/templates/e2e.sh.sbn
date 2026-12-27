@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end tests against the running application (CI's e2e job; also runs locally, Docker needed):
 # starts the AppHost as a developer does, waits for the web app, runs Playwright, stops the AppHost.
+# Its arguments go to Playwright: bash .github/scripts/e2e.sh --grep @app --workers 2
 # Run it after `pnpm install` in web/. The AppHost builds what it starts.
 set -euo pipefail
 # Job control gives the AppHost its own process group, whose members can be found and signalled.
@@ -75,6 +76,6 @@ for _ in $(seq 150); do
 done
 curl -fs -o /dev/null --max-time 10 "$app" || fail "$app did not answer within five minutes."
 
-(cd web/app && pnpm e2e) || fail "The end-to-end tests failed."
+(cd web/app && pnpm e2e "$@") || fail "The end-to-end tests failed."
 {{ if slots["e2e.after-tests"] != "" }}{{ slots["e2e.after-tests"] }}
 {{ end }}
