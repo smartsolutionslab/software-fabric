@@ -1,0 +1,25 @@
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// A rule whose own filter no longer matches anything, after a renamed type or a changed spelling, finds nothing and
+/// passes; what it searches is still there, so <see cref="EveryRuleLooksAtSomething"/> does not name it. This one runs
+/// each rule on its <see cref="IArchitectureRule.Probe"/>, an example that breaks it, and names each that does not report
+/// the example, and each of the project's own rules without one.
+/// </summary>
+public sealed class EveryRuleFailsOnItsProbe : IArchitectureRule
+{
+    public string Description => "Every architecture rule reports its probe, an example that breaks it.";
+
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.Of("the rules", ArchitectureModel.Rules);
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        return ArchitectureModel.Rules
+            .Where(rule => rule.Probe != RuleProbe.Undeclared || !RulesWithoutAProbe.Holds(rule))
+            .Select(rule => (Rule: rule.GetType().Name, Problem: rule.Probe.Problem(rule)))
+            .Where(probe => probe.Problem is not null)
+            .Select(probe => $"{probe.Rule} {probe.Problem}");
+    }
+}

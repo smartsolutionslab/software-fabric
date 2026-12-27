@@ -47,7 +47,7 @@ public sealed partial class RuleProbesTests
         Break(project, "EveryPolicyIsRegisteredByOneModule", "\".Api\"", "\".Web\"");
         Break(project, "OnlyModulePoliciesCheckClaims", "\"HasClaim\" when", "\"HasClaims\" when");
         Break(project, "WorkflowsDeclareTheirPermissions", "\".yml\"", "\".yml.txt\"");
-        Break(project, "EveryEndpointDeclaresItsAuthorization", "GetMetadata<IAllowAnonymous>() is null", "GetMetadata<IAllowAnonymous>() is not null");
+        Break(project, "EveryEndpointDeclaresItsAuthorization", "GetOrderedMetadata<IAuthorizeData>().Count == 0", "GetOrderedMetadata<IAuthorizeData>().Count < 0");
         Break(project, "ModuleHasOneModel", "\"ReadModel\"", "\"ReadSide\"");
         project.Build("tests/Architecture.Tests");
 
@@ -98,7 +98,9 @@ public sealed partial class RuleProbesTests
                 public RuleProbe Probe => RuleProbe.Planting("src/PlantedMars.cs", "public class PlantedMars;");
 
                 public IEnumerable<string> Violations(ArchitectureModel model) =>
-                    model.Sources.Where(tree => tree.FilePath.EndsWith("Mars.cs", StringComparison.Ordinal)).Select(tree => $"{tree.FilePath} is a planet.");
+                    model.Sources
+                        .Where(tree => tree.FilePath.EndsWith("Mars.cs", StringComparison.Ordinal))
+                        .Select(tree => $"{tree.FilePath} is a planet.");
             }
 
             public sealed class OwnRuleThatNamesSomethingElse : IArchitectureRule
@@ -110,7 +112,9 @@ public sealed partial class RuleProbesTests
                 public RuleProbe Probe => RuleProbe.Planting("src/PlantedMars.cs", "public class PlantedMars;");
 
                 public IEnumerable<string> Violations(ArchitectureModel model) =>
-                    model.Sources.Any(tree => tree.FilePath.EndsWith("Mars.cs", StringComparison.Ordinal)) ? ["Something is wrong."] : [];
+                    model.Sources
+                        .Where(tree => tree.FilePath.EndsWith("Mars.cs", StringComparison.Ordinal))
+                        .Select(_ => "Something is wrong.");
             }
 
             public sealed class OwnRuleWhoseExampleDoesNotCompile : IArchitectureRule
@@ -124,7 +128,10 @@ public sealed partial class RuleProbesTests
                     "public class PlantedMars : Planet;");
 
                 public IEnumerable<string> Violations(ArchitectureModel model) =>
-                    model.ModuleAssemblies.SelectMany(assembly => assembly.GetTypes()).Where(type => type.Name.EndsWith("Mars", StringComparison.Ordinal)).Select(type => type.Name);
+                    model.ModuleAssemblies
+                        .SelectMany(assembly => assembly.GetTypes())
+                        .Where(type => type.Name.EndsWith("Mars", StringComparison.Ordinal))
+                        .Select(type => type.Name);
             }
             """);
         project.Build("tests/Architecture.Tests");

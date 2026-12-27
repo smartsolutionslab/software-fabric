@@ -2,6 +2,7 @@
 #error The endpoint rule starts the modular-monolith host or the service hosts only so far (docs/adr/0006 of the generator).
 {{~ end ~}}
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,40 +22,35 @@ public sealed class EveryEndpointDeclaresItsAuthorization : IArchitectureRule
 
 {{~ if project["backend.topology"] == "services" ~}}
     public RuleScope Scope(ArchitectureModel model) =>
-        ServiceHostEntryPoints.Scope.And(MappedHosts.EndpointsOf(model, ServiceHostEntryPoints.All));
+        ServiceHostEntryPoints.Scope.And(MappedHosts.EndpointsOf(model, EntryPoints));
+
+    private static IReadOnlyList<Type> EntryPoints => ServiceHostEntryPoints.All;
 {{~ else ~}}
-    public RuleScope Scope(ArchitectureModel model) => MappedHosts.EndpointsOf(model, typeof(Program));
+    public RuleScope Scope(ArchitectureModel model) => MappedHosts.EndpointsOf(model, EntryPoints);
+
+    private static IReadOnlyList<Type> EntryPoints => [typeof(Program)];
 {{~ end ~}}
+
+    public RuleProbe Probe => RuleProbe.Mapping(endpoints => endpoints.MapGet("/planted", () => "planted"));
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
-        return [.. Undeclared(Environments.Development)
-            .Concat(Undeclared(Environments.Production))
+        return [.. Undeclared(model, Environments.Development)
+            .Concat(Undeclared(model, Environments.Production))
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)];
     }
 
-{{~ if project["backend.topology"] == "services" ~}}
-    private static List<string> Undeclared(string environment) =>
-        [.. ServiceHostEntryPoints.All.SelectMany(entryPoint => Undeclared(entryPoint, environment))];
-
-    private static List<string> Undeclared(
-        Type entryPoint,
-        string environment)
-    {
-        var services = MappedHosts.Of(entryPoint, environment);
-{{~ else ~}}
-    private static List<string> Undeclared(string environment)
-    {
-        var services = MappedHosts.Of(typeof(Program), environment);
-{{~ end ~}}
-        return [.. services.GetRequiredService<EndpointDataSource>().Endpoints
+    private static IEnumerable<string> Undeclared(
+        ArchitectureModel model,
+        string environment) =>
+        model.HostsOf(EntryPoints, environment)
+            .SelectMany(services => services.GetRequiredService<EndpointDataSource>().Endpoints)
             .OfType<RouteEndpoint>()
             .Where(endpoint => endpoint.Metadata.GetMetadata<IAllowAnonymous>() is null && endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Count == 0)
-            .Select(endpoint => $"{Name(endpoint)} is mapped with neither RequireAuthorization() nor AllowAnonymous().")];
-    }
+            .Select(endpoint => $"{Name(endpoint)} is mapped with neither RequireAuthorization() nor AllowAnonymous().");
 
     private static string Name(RouteEndpoint endpoint)
     {

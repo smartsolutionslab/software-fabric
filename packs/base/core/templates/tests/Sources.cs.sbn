@@ -14,7 +14,7 @@ public static class Sources
 {
     private static readonly string[] Folders = ["src", "tests"];
 
-    private static readonly Lazy<IReadOnlyList<SyntaxTree>> Parsed = new(Parse);
+    private static readonly Lazy<IReadOnlyList<SyntaxTree>> Parsed = new(() => Under(Repository.Root));
 
     /// <summary>The options every source is parsed with.</summary>
     public static CSharpParseOptions ParseOptions { get; } = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
@@ -22,10 +22,9 @@ public static class Sources
     /// <summary>The parsed sources, in ordinal order of their path relative to the project root.</summary>
     public static IReadOnlyList<SyntaxTree> All => Parsed.Value;
 
-    private static List<SyntaxTree> Parse()
-    {
-        var root = Repository.Root;
-        return [.. Folders
+    /// <summary>The sources under <paramref name="root"/>, parsed as <see cref="All"/> are: the project's, or a probe's.</summary>
+    internal static IReadOnlyList<SyntaxTree> Under(string root) =>
+        [.. Folders
             .SelectMany(folder => Directory.EnumerateFiles(
                 Path.Combine(root, folder),
                 "*.cs",
@@ -38,5 +37,4 @@ public static class Sources
                 File.ReadAllText(Path.Combine(root, path)),
                 ParseOptions,
                 path))];
-    }
 }

@@ -1,0 +1,72 @@
+using Microsoft.AspNetCore.Routing;
+
+namespace {{ namespace }}.Architecture.Tests;
+
+/// <summary>
+/// An example that breaks a rule, planted in a project of its own, which the rule has to report. A rule whose filter no
+/// longer matches anything passes on the project like one that finds nothing wrong; <see cref="Rules.EveryRuleFailsOnItsProbe"/>
+/// tells them apart. The example is named planted (a file, a type, a route, a value), and a violation counts only when it
+/// says that name, so a rule that reports anything else has not found it. The example is text: nothing of it is built.
+/// </summary>
+public sealed class RuleProbe
+{
+    private const string Example = "planted";
+
+    private readonly IReadOnlyList<(string Path, string Content)> files;
+
+    private readonly Action<IEndpointRouteBuilder>? endpoints;
+
+    private RuleProbe(
+        IReadOnlyList<(string Path, string Content)> files,
+        Action<IEndpointRouteBuilder>? endpoints)
+    {
+        this.files = files;
+        this.endpoints = endpoints;
+    }
+
+    /// <summary>The probe of a rule that has none.</summary>
+    public static RuleProbe Undeclared { get; } = new([], null);
+
+    /// <summary>
+    /// A file that breaks the rule, at its path relative to the project root. A C# file is one of the model's sources, and
+    /// under src/Modules/&lt;Module&gt;/&lt;Module&gt;.&lt;Layer&gt; it is compiled into that project's assembly too; it needs its
+    /// own <c>using</c> lines.
+    /// </summary>
+    public static RuleProbe Planting(
+        string path,
+        string content) => new([(path, content)], null);
+
+    /// <summary>An endpoint that breaks the rule, on the one host the model answers with.</summary>
+    public static RuleProbe Mapping(Action<IEndpointRouteBuilder> endpoints) => new([], endpoints);
+
+    /// <summary>Another file, which the example needs to break the rule; its project is compiled before the example's.</summary>
+    public RuleProbe With(
+        string path,
+        string content) => new([.. files.SkipLast(1), (path, content), .. files.TakeLast(1)], endpoints);
+
+    /// <summary>Why the probe does not prove that <paramref name="rule"/> finds what it looks for, or null when it does.</summary>
+    internal string? Problem(IArchitectureRule rule)
+    {
+        if (files.Count == 0 && endpoints is null)
+        {
+            return $"declares no probe: implement Probe with RuleProbe.Planting, a file that breaks the rule and whose path or content is named {Example}, so that its violation names it.";
+        }
+
+        using var project = new PlantedProject(files, endpoints);
+        try
+        {
+            var violations = rule.Violations(project.Model).ToList();
+            if (violations.Any(NamesTheExample)) return null;
+
+            var reported = violations.Count == 0 ? "nothing." : string.Join(" ", violations.Take(3));
+            return $"does not report its probe: no violation names the {Example} example. It reported: {project.Relative(reported)}";
+        }
+        catch (Exception exception)
+        {
+            return $"has a probe that could not run: {project.Relative(exception.GetBaseException().Message)}";
+        }
+    }
+
+    private static bool NamesTheExample(string violation) =>
+        violation.Contains(Example, StringComparison.OrdinalIgnoreCase);
+}

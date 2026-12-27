@@ -6,6 +6,10 @@ public abstract class ModuleHasOneModel(string module) : IArchitectureRule
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModule(model, module);
 
+    public RuleProbe Probe => RuleProbe.Planting(
+        $"src/Modules/{module}/{module}.Application/PlantedReadModel.cs",
+        $"namespace {{ namespace }}.Modules.{module}.Application; public sealed record PlantedReadModel;");
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

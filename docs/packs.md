@@ -559,6 +559,47 @@ with services, every module has to have its host
 - What fabric writes has no empty scope, with modules and without
   (`RuleScopesTests.Every_rule_of_a_generated_project_looks_at_something`).
 
+## The probe that breaks an architecture rule
+
+Every architecture rule has a probe, an example that breaks it (#1075): the
+generated rule `EveryRuleFailsOnItsProbe` runs each rule on its own and names
+one that does not report it, whose filter no longer matches anything
+(`RuleProbesTests.A_rule_whose_filter_matches_nothing_is_named_by_its_probe`).
+
+```csharp
+public RuleProbe Probe => RuleProbe.Planting(
+    "src/Modules/Planted/Planted.Api/PlantedController.cs",
+    """
+    namespace {{ namespace }}.Modules.Planted.Api;
+
+    public sealed class PlantedController : Microsoft.AspNetCore.Mvc.ControllerBase;
+    """);
+```
+
+- The example is planted in a project that holds nothing else, and the rule
+  runs on it through its `ArchitectureModel`. A rule reads `model.Root` (files),
+  `model.Sources` (C#), `model.ModuleAssemblies` (compiled types) and
+  `model.HostsOf(entryPoints, environment)` (a host's services), never
+  `Repository.Root`, `Sources.All` or `MappedHosts.Of` in `Violations`: it would
+  see the project, not the example. `Scope` is only asked about the project.
+- `Planting` is a file: a workflow, a settings file, a C# source. One under
+  `src/Modules/<Module>/<Module>.<Layer>` is also compiled into that project's
+  assembly, when the rule reads the assemblies. It needs its `using` lines; it
+  may use whatever the tests reference. `With` adds a file the example needs,
+  compiled before it. `Mapping` is an endpoint.
+- What is wrong in the example is named planted, whatever it is: the file, the
+  type, the route, a policy, a setting. Only a violation that says so counts, so
+  a rule that reports something else fails its probe, and so does an example
+  that does not compile
+  (`RuleProbesTests.A_projects_own_rule_without_a_probe_is_reported_and_fails_from_the_release_after`).
+- A new rule brings its probe. The rules written before are listed in the base's
+  `RulesWithoutAProbe.cs.sbn` until they have one, and a project is not told
+  about them. A rule that gets its probe leaves the list
+  (`RuleProbesTests.The_packs_rules_without_a_probe_are_exactly_the_listed_ones`);
+  when the list is empty, it goes.
+- The probe of a module's rule is written once, in the generic `Module<Rule>`,
+  and plants in the module it names.
+
 ## A rule for the modules that chose an option
 
 An architecture rule of a module option checks only the modules that chose

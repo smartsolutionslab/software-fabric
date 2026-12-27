@@ -6,6 +6,14 @@ public sealed class NoControllers : IArchitectureRule
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
 
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Modules/Planted/Planted.Api/PlantedController.cs",
+        """
+        namespace {{ namespace }}.Modules.Planted.Api;
+
+        public sealed class PlantedController : Microsoft.AspNetCore.Mvc.ControllerBase;
+        """);
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
