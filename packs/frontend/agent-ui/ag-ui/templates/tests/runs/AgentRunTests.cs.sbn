@@ -3,17 +3,18 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using {{ namespace }}.BuildingBlocks.Agents;
+using {{ namespace }}.Host.Agents;
 
 namespace {{ namespace }}.AgentRuns.Tests;
 
 /// <summary>
 /// The agent endpoint reads a run's body only up to a limit, and refuses a conversation that is too long or holds
-/// anything but text, tool calls and their results before any agent sees it.
+/// anything but text, tool calls and their results before any agent sees it. The numbers are
+/// <see cref="AgentRunLimits"/>' and the texts the errors' own, so a project may change both.
 /// </summary>
 public class AgentRunTests
 {
-    private const int BodyLimit = 131_072;
-    private const string TooLarge = "\"title\":\"The conversation is too long for the agent; start a new one.\"";
     private const string TooLargeCode = "\"code\":\"agents.run-too-large\"";
     private const string UnsupportedCode = "\"code\":\"agents.unsupported-content\"";
 
@@ -29,12 +30,12 @@ public class AgentRunTests
 
         var answer = await host.AnswerToAsync(
             "sample",
-            Headers("Content-Length: " + (BodyLimit + 1).ToString(CultureInfo.InvariantCulture)),
+            Headers("Content-Length: " + (AgentRunLimits.MaxBodyBytes + 1).ToString(CultureInfo.InvariantCulture)),
             "",
             cancellationToken);
 
         {{ `answer` | should_start_with `"HTTP/1.1 413 "` }};
-        {{ `answer` | should_contain `TooLarge` }};
+        {{ `TitleOf(answer)` | should_be `new AgentRunTooLarge().Message` }};
         {{ `answer` | should_contain `TooLargeCode` }};
         {{ `host.Runs` | should_be_empty }};
     }
@@ -44,7 +45,7 @@ public class AgentRunTests
     {
         var cancellationToken = {{ test_cancellation_token }};
         await using var host = await AgentHost.StartAsync(cancellationToken);
-        var sent = Padded(BodyLimit + 1);
+        var sent = Padded(AgentRunLimits.MaxBodyBytes + 1);
 
         var answer = await host.AnswerToAsync(
             "sample",
@@ -63,16 +64,16 @@ public class AgentRunTests
         var cancellationToken = {{ test_cancellation_token }};
         await using var host = await AgentHost.StartAsync(cancellationToken);
 
-        var answer = await PostAsync(host, Padded(BodyLimit), cancellationToken);
+        var answer = await PostAsync(host, Padded(AgentRunLimits.MaxBodyBytes), cancellationToken);
 
         {{ `answer` | should_start_with `"HTTP/1.1 200 "` }};
         {{ `host.Runs.Count` | should_be `1` }};
     }
 
     {{ test_cases_attribute }}
-    {{ test_case_attribute `100, 200` }}
-    {{ test_case_attribute `101, 413` }}
-    public async Task A_conversation_has_at_most_100_messages(
+    {{ test_case_attribute `AgentRunLimits.MaxMessages, 200` }}
+    {{ test_case_attribute `AgentRunLimits.MaxMessages + 1, 413` }}
+    public async Task A_conversation_has_at_most_the_limits_messages(
         int messages,
         int status)
     {
@@ -90,9 +91,9 @@ public class AgentRunTests
     }
 
     {{ test_cases_attribute }}
-    {{ test_case_attribute `32_000, 200` }}
-    {{ test_case_attribute `32_001, 413` }}
-    public async Task A_conversation_has_at_most_32000_characters(
+    {{ test_case_attribute `AgentRunLimits.MaxCharacters, 200` }}
+    {{ test_case_attribute `AgentRunLimits.MaxCharacters + 1, 413` }}
+    public async Task A_conversation_has_at_most_the_limits_characters(
         int characters,
         int status)
     {
@@ -128,11 +129,11 @@ public class AgentRunTests
     }
 
     {{ test_cases_attribute }}
-    {{ test_case_attribute `"500 calls, each in a message of its own"` }}
-    {{ test_case_attribute `"500 system messages"` }}
-    {{ test_case_attribute `"101 messages of reasoning"` }}
-    {{ test_case_attribute `"1,500 calls without a name in one message"` }}
-    {{ test_case_attribute `"4,501 empty parts in one message"` }}
+    {{ test_case_attribute `"too many calls, each in a message of its own"` }}
+    {{ test_case_attribute `"too many system messages"` }}
+    {{ test_case_attribute `"too many messages of reasoning"` }}
+    {{ test_case_attribute `"too many calls without a name in one message"` }}
+    {{ test_case_attribute `"too many empty parts in one message"` }}
     public async Task Messages_the_host_merges_or_drops_and_contents_without_text_count_too(string conversation)
     {
         var cancellationToken = {{ test_cancellation_token }};
@@ -220,7 +221,7 @@ public class AgentRunTests
 
         {{ `answer` | should_start_with `"HTTP/1.1 400 "` }};
         {{ `answer` | should_contain `UnsupportedCode` }};
-        {{ `answer` | should_contain `"text, tool calls, their results and approvals that name their call"` }};
+        {{ `TitleOf(answer)` | should_be `new AgentRunContentUnsupported().Message` }};
         {{ `host.Runs` | should_be_empty }};
     }
 
@@ -274,6 +275,14 @@ public class AgentRunTests
     private static string TextsOf(object run) =>
         string.Join('|', ((SampleConversation)run).Messages.Select(message => message.Text));
 
+    /// <summary>The title of the problem details in the answer, whose headers and chunk sizes hold no brace.</summary>
+    private static string TitleOf(string answer)
+    {
+        var start = answer.IndexOf('{', StringComparison.Ordinal);
+        using var problem = JsonDocument.Parse(answer[start..(answer.LastIndexOf('}') + 1)]);
+        return problem.RootElement.GetProperty("title").GetString() ?? "";
+    }
+
     private static string Headers(string framing) => "{{ caller }}" + framing;
 
     private static string User(string text) => Message("user", text);
@@ -299,14 +308,20 @@ public class AgentRunTests
             """,
     };
 
-    private static IReadOnlyList<string> Crowded(string conversation) => conversation switch
+    private static string[] Crowded(string conversation) => conversation switch
     {
-        "500 calls, each in a message of its own" => [.. Enumerable.Repeat(Calls(Call("{}")), 500)],
-        "500 system messages" => [.. Enumerable.Repeat(Message("system", "x"), 500)],
-        "101 messages of reasoning" => [.. Enumerable.Repeat(Message("reasoning", "x"), 101)],
-        "1,500 calls without a name in one message" => [Calls([.. Enumerable.Repeat(NamelessCall, 1_500)])],
-        _ => [Parts([.. Enumerable.Repeat(EmptyPart, 4_501)])],
+        "too many calls, each in a message of its own" => TooManyMessages(Calls(Call("{}"))),
+        "too many system messages" => TooManyMessages(Message("system", "x")),
+        "too many messages of reasoning" => TooManyMessages(Message("reasoning", "x")),
+        "too many calls without a name in one message" => [Calls(TooManyContents(NamelessCall))],
+        _ => [Parts(TooManyContents(EmptyPart))],
     };
+
+    private static string[] TooManyMessages(string message) =>
+        [.. Enumerable.Repeat(message, AgentRunLimits.MaxMessages + 1)];
+
+    private static string[] TooManyContents(string content) =>
+        [.. Enumerable.Repeat(content, AgentRunLimits.MaxContents + 1)];
 
     /// <summary>The run's messages, as JSON.</summary>
     private static string Malformed(string conversation) => conversation switch

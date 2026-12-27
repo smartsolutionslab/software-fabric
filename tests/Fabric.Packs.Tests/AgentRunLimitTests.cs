@@ -9,7 +9,24 @@ public sealed class AgentRunLimitTests
 {
     private const string Tests = "tests/AgentRuns.Tests/AgentRuns.Tests.csproj";
     private const string Runs = "src/Host/Agents/AgentRuns.cs";
+    private const string Limits = "src/Host/Agents/AgentRunLimits.cs";
+    private const string TooLarge = "src/BuildingBlocks/Agents/AgentRunTooLarge.cs";
+    private const string Unsupported = "src/BuildingBlocks/Agents/AgentRunContentUnsupported.cs";
     private const string Endpoints = "src/Host/Wiring/AgentUiEndpoints.cs";
+
+    private const string OwnBounds = """
+        using Microsoft.Extensions.AI;
+
+        namespace Shop.Host.Agents;
+
+        /// <summary>The project's own bounds, which its AgentRuns.cs asks.</summary>
+        public static class OwnBounds
+        {
+            public static ApiError? Refusal(
+                int arrived,
+                IReadOnlyList<ChatMessage> messages) => AgentRunLimits.Refusal(arrived, messages);
+        }
+        """;
 
     private static readonly string[] Agents = ["backend.llm=anthropic", "backend.llm.agents=agent-framework", "frontend.agent-ui=ag-ui"];
 
@@ -46,6 +63,24 @@ public sealed class AgentRunLimitTests
         output.ShouldContain("succeeded: 53", customMessage: output);
     }
 
+    /// <summary>The README lets a project keep its numbers and its texts, and an AgentRuns.cs of its own (#1094).</summary>
+    [Fact]
+    public void The_generated_tests_of_the_bounds_pass_with_numbers_texts_and_agent_files_of_the_projects_own()
+    {
+        using var project = new GeneratedProject("lean-crud", Agents);
+        Replace(project, Limits, "MaxMessages = 100;", "MaxMessages = 250;");
+        Replace(project, Limits, "MaxCharacters = 32_000;", "MaxCharacters = 120_000;");
+        Replace(project, TooLarge, "The conversation is too long for the agent; start a new one.", "Das Gespräch ist zu lang; beginne \\\"von vorn\\\".");
+        Replace(project, Unsupported, "An agent takes text, tool calls, their results and approvals that name their call; this holds something else.", "Der Assistent liest nur Text.");
+        Replace(project, Runs, "AgentRunLimits.Refusal(", "OwnBounds.Refusal(");
+        project.Write("src/Host/Agents/OwnBounds.cs", OwnBounds);
+
+        var (exitCode, output) = BuildAndTest(project);
+
+        exitCode.ShouldBe(0, output);
+        output.ShouldContain("succeeded: 50", customMessage: output);
+    }
+
     [Fact]
     public void An_endpoint_without_the_body_limit_and_a_host_that_asks_no_bounds_and_passes_reasoning_on_fail_the_generated_tests()
     {
@@ -61,16 +96,16 @@ public sealed class AgentRunLimitTests
         [
             "A_body_that_declares_a_length_over_the_limit_is_refused_before_any_of_it_arrives",
             "A_chunked_body_over_the_limit_is_refused_although_it_never_ends",
-            "A_conversation_has_at_most_100_messages(messages: 101, status: 413)",
-            "A_conversation_has_at_most_32000_characters(characters: 32001, status: 413)",
+            "A_conversation_has_at_most_the_limits_messages(messages: 101, status: 413)",
+            "A_conversation_has_at_most_the_limits_characters(characters: 32001, status: 413)",
             "An_image_a_link_or_a_hosted_file_is_refused_however_small(kind: \"image\")",
             "An_image_a_link_or_a_hosted_file_is_refused_however_small(kind: \"link\")",
             "An_image_a_link_or_a_hosted_file_is_refused_however_small(kind: \"file\")",
-            "Messages_the_host_merges_or_drops_and_contents_without_text_count_too(conversation: \"500 calls, each in a message of its own\")",
-            "Messages_the_host_merges_or_drops_and_contents_without_text_count_too(conversation: \"500 system messages\")",
-            "Messages_the_host_merges_or_drops_and_contents_without_text_count_too(conversation: \"101 messages of reasoning\")",
-            "Messages_the_host_merges_or_drops_and_contents_without_text_count_too(conversation: \"1,500 calls without a name in one message\")",
-            "Messages_the_host_merges_or_drops_and_contents_without_text_count_too(conversation: \"4,501 empty parts in one message\")",
+            "Messages_the_host_merges_or_drops_and_contents_without_text_count_too(conversation: \"too many calls, each in a message of its own\")",
+            "Messages_the_host_merges_or_drops_and_contents_without_text_count_too(conversation: \"too many system messages\")",
+            "Messages_the_host_merges_or_drops_and_contents_without_text_count_too(conversation: \"too many messages of reasoning\")",
+            "Messages_the_host_merges_or_drops_and_contents_without_text_count_too(conversation: \"too many calls without a name in one message\")",
+            "Messages_the_host_merges_or_drops_and_contents_without_text_count_too(conversation: \"too many empty parts in one message\")",
             "The_question_after_an_answer_that_streamed_reasoning_is_answered_without_the_reasoning",
             "A_message_about_an_activity_is_left_out_of_the_run",
             "A_cancelled_approval_is_told_what_an_agent_takes",
@@ -112,11 +147,17 @@ public sealed class AgentRunLimitTests
     private static void Remove(
         GeneratedProject project,
         string path,
-        string code)
+        string code) => Replace(project, path, code, string.Empty);
+
+    private static void Replace(
+        GeneratedProject project,
+        string path,
+        string code,
+        string with)
     {
         var written = File.ReadAllText(Path.Combine(project.ProjectDirectory, path));
-        var without = written.Replace(code, string.Empty, StringComparison.Ordinal);
-        without.ShouldNotBe(written);
-        project.Write(path, without);
+        var changed = written.Replace(code, with, StringComparison.Ordinal);
+        changed.ShouldNotBe(written);
+        project.Write(path, changed);
     }
 }

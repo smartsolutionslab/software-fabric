@@ -1,5 +1,6 @@
 {{~ caller = project["backend.auth"] != "none" ? "Authorization: anyone\\r\\n" : "" ~}}
 using System.Globalization;
+using {{ namespace }}.Host.Agents;
 
 namespace {{ namespace }}.AgentRuns.Tests;
 
@@ -15,16 +16,18 @@ public sealed record RefusedBody(
 {
     public const string Code = "\"code\":\"agents.run-too-large\"";
 
-    private const int Limit = 131_072;
-    private const int RestLength = 24_000_000;
+    private const int Length = 24_000_000;
 
     /// <summary>A body that declares its length: its head alone says that it is too large.</summary>
     public static RefusedBody Declared(string path) =>
-        new(Request(path, "Content-Length: " + Number(RestLength)), "", Text(RestLength));
+        new(Request(path, "Content-Length: " + Number(Length)), "", Text(Length));
 
     /// <summary>A body in chunks: twice the limit comes first, since an edge may hold back the last of it.</summary>
-    public static RefusedBody Chunked(string path) =>
-        new(Request(path, "Transfer-Encoding: chunked"), Chunk(2 * Limit), Chunk(RestLength) + "0\r\n\r\n");
+    public static RefusedBody Chunked(string path)
+    {
+        var start = 2 * AgentRunLimits.MaxBodyBytes;
+        return new(Request(path, "Transfer-Encoding: chunked"), Chunk(start), Chunk(Length - start) + "0\r\n\r\n");
+    }
 
     /// <summary>The head of a run, for a caller the host knows.</summary>
     public static string Request(
