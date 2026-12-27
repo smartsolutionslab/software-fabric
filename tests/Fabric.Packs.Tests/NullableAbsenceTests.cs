@@ -169,6 +169,7 @@ public sealed class NullableAbsenceTests
             """);
         project.Build();
 
+        RecordGenerator(project, "generator: 0.13.0");
         var (exitCode, output) = project.Test(ArchitectureTests);
 
         exitCode.ShouldBe(0, output);
@@ -191,11 +192,6 @@ public sealed class NullableAbsenceTests
         }
 
         output.ShouldNotContain("TestsMayForgive.cs", Case.Sensitive, output);
-
-        RecordGenerator(project, "generator: 0.13.0");
-        var (reportedExitCode, reported) = project.Test(ArchitectureTests);
-
-        reportedExitCode.ShouldBe(0, reported);
 
         RecordGenerator(project, "generator: 0.14.0");
         var (enforcedExitCode, enforced) = project.Test(ArchitectureTests);
