@@ -1,4 +1,9 @@
-using {{ namespace }}.Modules.Dashboards.Application.Commands.SaveDashboard;
+{{~ strict = object.has_key(module.values, "module.ddd-depth") && module.values["module.ddd-depth"] == "strict" ~}}
+{{~ strict_events = strict && module.values["module.style"] == "event-sourced" ~}}
+using {{ namespace }}.Modules.Dashboards.{{ if strict }}Api.Endpoints{{ else }}Application.Commands.SaveDashboard{{ end }};
+{{~ if strict_events ~}}
+using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
+{{~ end ~}}
 
 namespace {{ namespace }}.Modules.Dashboards.Tests;
 
@@ -21,4 +26,24 @@ internal static class DashboardMother
             index,
             1,
             1))];
+{{~ if strict_events ~}}
+
+    /// <summary>A widget on a dashboard, its parts made from their values.</summary>
+    public static DashboardWidget Placed(
+        string key,
+        string source,
+        string visual,
+        int x,
+        int y,
+        int width,
+        int height) =>
+        new(
+            WidgetKey.From(key),
+            WidgetSource.From(source),
+            WidgetVisual.From(visual),
+            GridCells.From(x),
+            GridCells.From(y),
+            GridCells.From(width),
+            GridCells.From(height));
+{{~ end ~}}
 }

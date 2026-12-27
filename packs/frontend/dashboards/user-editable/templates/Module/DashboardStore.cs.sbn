@@ -169,7 +169,9 @@ public sealed class DashboardStore(DashboardsDbContext context) : IDashboardStor
 {{~ end ~}}
 }
 {{ else ~}}
-{{~ value = module.values["module.ddd-depth"] == "strict" ? ".Value" : "" ~}}
+{{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
+{{~ # Under strict a row holds the value objects themselves; elsewhere, their values. ~}}
+{{~ value = strict ? "" : ".Value" ~}}
 using {{ namespace }}.Modules.Dashboards.Application;
 using {{ namespace }}.Modules.Dashboards.Application.ReadModels;
 using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
@@ -191,7 +193,7 @@ public sealed class DashboardStore(DashboardsDbContext context) : IDashboardStor
         {{ not_null "page" }}
         {{ not_null "pageSize" }}
 
-        var owned = context.Set<DashboardRow>().AsNoTracking().Where(row => row.Owner == owner.Value);
+        var owned = context.Set<DashboardRow>().AsNoTracking().Where(row => row.Owner == owner{{ value }});
         var total = await owned.CountAsync(cancellationToken);
         var items = await owned
             .OrderBy(row => row.Name)
@@ -209,7 +211,7 @@ public sealed class DashboardStore(DashboardsDbContext context) : IDashboardStor
         {{ not_null "owner" }}
 
         return await context.Set<DashboardRow>().AsNoTracking()
-            .Where(row => row.Owner == owner.Value)
+            .Where(row => row.Owner == owner{{ value }})
             .OrderBy(row => row.Name)
             .ThenBy(row => row.Id)
             .ToListAsync(cancellationToken);
@@ -222,7 +224,7 @@ public sealed class DashboardStore(DashboardsDbContext context) : IDashboardStor
         {{ not_null "dashboard" }}
 
         var row = await context.Set<DashboardRow>().SingleOrDefaultAsync(
-            row => row.Id == dashboard.Id.Value,
+            row => row.Id == dashboard.Id{{ value }},
             cancellationToken);
         if (dashboard.IsRemoved())
         {
@@ -236,21 +238,25 @@ public sealed class DashboardStore(DashboardsDbContext context) : IDashboardStor
 
         if (row is null)
         {
+{{~ if strict ~}}
+            row = new DashboardRow { Id = dashboard.Id, Owner = dashboard.Owner, Name = dashboard.Name };
+{{~ else ~}}
             row = new DashboardRow { Id = dashboard.Id.Value };
+{{~ end ~}}
             context.Add(row);
         }
 
-        row.Owner = dashboard.Owner.Value;
-        row.Name = dashboard.Name.Value;
+        row.Owner = dashboard.Owner{{ value }};
+        row.Name = dashboard.Name{{ value }};
         row.Widgets = [.. dashboard.Widgets.Select(widget => new DashboardRowWidget
         {
-            Key = widget.Key{{ value }},
-            Source = widget.Source{{ value }},
-            Visual = widget.Visual{{ value }},
-            X = widget.X{{ value }},
-            Y = widget.Y{{ value }},
-            Width = widget.Width{{ value }},
-            Height = widget.Height{{ value }},
+            Key = widget.Key,
+            Source = widget.Source,
+            Visual = widget.Visual,
+            X = widget.X,
+            Y = widget.Y,
+            Width = widget.Width,
+            Height = widget.Height,
         })];
     }
 }

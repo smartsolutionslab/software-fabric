@@ -18,6 +18,16 @@ public static class ResultTransitionHttpExtensions
                 value => TypedResults.Ok(value),
                 error => error.ToProblem());
 
+        /// <summary>200 with what <paramref name="answer"/> makes of the value, or the error's problem answer: a value object answers its raw value, which the OpenAPI document describes.</summary>
+        public Results<Ok<TAnswer>, ProblemHttpResult> ToHttpResult<TAnswer>(Func<TValue, TAnswer> answer)
+        {
+            {{ not_null "answer" }}
+
+            return result.Match<Results<Ok<TAnswer>, ProblemHttpResult>>(
+                value => TypedResults.Ok(answer(value)),
+                error => error.ToProblem());
+        }
+
         /// <summary>201 with the value and its location, or the error's problem answer: for a create.</summary>
         public Results<Created<TValue>, ProblemHttpResult> ToCreatedHttpResult(Func<TValue, string> location)
         {
@@ -27,5 +37,22 @@ public static class ResultTransitionHttpExtensions
                 value => TypedResults.Created(location(value), value),
                 error => error.ToProblem());
         }
+
+        /// <summary>201 with what <paramref name="answer"/> makes of the value and its location, or the error's problem answer: for a create that answers a value object.</summary>
+        public Results<Created<TAnswer>, ProblemHttpResult> ToCreatedHttpResult<TAnswer>(
+            Func<TValue, TAnswer> answer,
+            Func<TAnswer, string> location)
+        {
+            {{ not_null "answer" }}
+            {{ not_null "location" }}
+
+            return result.Match<Results<Created<TAnswer>, ProblemHttpResult>>(
+                value => CreatedAt(location, answer(value)),
+                error => error.ToProblem());
+        }
     }
+
+    private static Created<TAnswer> CreatedAt<TAnswer>(
+        Func<TAnswer, string> location,
+        TAnswer answer) => TypedResults.Created(location(answer), answer);
 }

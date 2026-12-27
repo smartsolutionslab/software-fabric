@@ -9,4 +9,11 @@ public sealed record UpgradeOutcome(
     IReadOnlyList<ChangedFile> Taken,
     IReadOnlyList<ChangedFile> Merged,
     IReadOnlyList<UpgradeConflict> Conflicts,
-    bool ProjectEdited);
+    bool ProjectEdited)
+{
+    /// <summary>The files the project deleted and the new generator only renamed: they stay deleted, ordered by new name.</summary>
+    public IReadOnlyList<DeletedRename> LeftOut { get; init; } = [];
+
+    /// <summary>The taken files that are new beside files the project deleted, ordered by path.</summary>
+    public IReadOnlyList<BesideDeleted> BesideDeleted { get; init; } = [];
+}

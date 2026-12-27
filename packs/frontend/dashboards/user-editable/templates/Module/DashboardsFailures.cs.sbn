@@ -23,7 +23,11 @@ public static class DashboardsFailures
     public static ApiError WidgetNotFound(string id) => new WidgetNotFound(id);
 }
 {{ else ~}}
+{{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
 using System.Net;
+{{~ if strict ~}}
+using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
+{{~ end ~}}
 
 namespace {{ namespace }}.Modules.Dashboards.Application;
 
@@ -33,19 +37,19 @@ public static class DashboardsFailures
     public static ApiError NotSignedIn() => new NotSignedIn();
 
     public static ApiError InvalidWidget(
-        string? key,
-        string reason) => new InvalidWidget(key, reason);
+        {{ if strict }}WidgetKey{{ else }}string{{ end }}? key,
+        {{ if strict }}WidgetRefusal{{ else }}string{{ end }} reason) => new InvalidWidget(key, reason);
 
-    public static ApiError UnknownWidget(string? source) => new UnknownWidget(source);
+    public static ApiError UnknownWidget({{ if strict }}WidgetSource{{ else }}string{{ end }}? source) => new UnknownWidget(source);
 
-    public static ApiError NotFound(Guid id) => new DashboardNotFound(id);
+    public static ApiError NotFound({{ if strict }}DashboardIdentifier{{ else }}Guid{{ end }} id) => new DashboardNotFound(id);
 {{~ if module.values["module.style"] == "event-sourced" ~}}
 
     /// <summary>The id is another user's dashboard, removed or not: its stream keeps its owner.</summary>
-    public static ApiError AlreadyExists(Guid id) => new DashboardAlreadyExists(id);
+    public static ApiError AlreadyExists({{ if strict }}DashboardIdentifier{{ else }}Guid{{ end }} id) => new DashboardAlreadyExists(id);
 {{~ end ~}}
 
-    public static ApiError WidgetNotFound(string id) => new WidgetNotFound(id);
+    public static ApiError WidgetNotFound({{ if strict }}WidgetSource{{ else }}string{{ end }} id) => new WidgetNotFound(id);
 
     /// <summary>A rule of the dashboard's that the request breaks: the request is what is wrong.</summary>
     public static ApiError From(DomainError error) => ApiError.From(error, HttpStatusCode.BadRequest);

@@ -12,6 +12,6 @@ public sealed class SampleSummaryProjection : SingleStreamProjection<SampleSumma
     {
         {{ not_null "created" }}
 
-        return new SampleSummary { Id = created.Id{{ if strict }}.Value{{ end }}, Name = created.Name{{ if strict }}.Value{{ end }} };
+        return new SampleSummary { Id = created.Id{{ if strict }}.Value{{ end }}, Name = created.Name };
     }
 }

@@ -1,3 +1,4 @@
+{{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
 {{~ option = project["backend.absence"] == "option" ~}}
 using {{ namespace }}.Modules.{{ module.namespace }}.Application;
 using {{ namespace }}.Modules.{{ module.namespace }}.Application.ReadModels;
@@ -17,20 +18,20 @@ public sealed class SampleSummaries({{ module.namespace }}DbContext context) : I
         {{ not_null "sample" }}
 
         var row = await context.Set<SampleSummary>().SingleOrDefaultAsync(
-            row => row.Id == sample.Id.Value,
+            row => row.Id == sample.Id{{ if !strict }}.Value{{ end }},
             cancellationToken);
         if (row is null)
         {
-            row = new SampleSummary { Id = sample.Id.Value };
+            row = new SampleSummary { Id = sample.Id{{ if strict }}, Name = sample.Name{{ else }}.Value{{ end }} };
             context.Add(row);
         }
 
-        row.Name = sample.Name.Value;
+        row.Name = sample.Name{{ if !strict }}.Value{{ end }};
     }
 
 {{~ if option ~}}
     public async Task<Option<SampleSummary>> FindAsync(
-        Guid id,
+        {{ if strict }}SampleIdentifier{{ else }}Guid{{ end }} id,
         CancellationToken cancellationToken) =>
         await context.Set<SampleSummary>().AsNoTracking().SingleOrDefaultAsync(
             row => row.Id == id,
@@ -39,7 +40,7 @@ public sealed class SampleSummaries({{ module.namespace }}DbContext context) : I
             : Option<SampleSummary>.None;
 {{~ else ~}}
     public Task<SampleSummary?> FindAsync(
-        Guid id,
+        {{ if strict }}SampleIdentifier{{ else }}Guid{{ end }} id,
         CancellationToken cancellationToken) =>
         context.Set<SampleSummary>().AsNoTracking().SingleOrDefaultAsync(row => row.Id == id, cancellationToken);
 {{~ end ~}}

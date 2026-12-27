@@ -1,5 +1,14 @@
+{{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
+{{~ if strict ~}}
+namespace {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
+
+public sealed record InvalidDashboardName() : DomainError(
+    "dashboards.invalid-name",
+    $"A dashboard's name is 1 to {Dashboard.MaximumNameLength} characters.");
+{{~ else ~}}
 namespace {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
 
 public sealed record InvalidDashboardName(int Maximum) : DomainError(
     "dashboards.invalid-name",
     $"A dashboard's name is 1 to {Maximum} characters.");
+{{~ end ~}}

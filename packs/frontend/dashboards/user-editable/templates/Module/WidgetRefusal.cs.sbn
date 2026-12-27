@@ -1,0 +1,16 @@
+namespace {{ namespace }}.Modules.Dashboards.Application;
+
+/// <summary>Why a use case refuses a widget the modules declare.</summary>
+public enum WidgetRefusal
+{
+{{~ if array.contains project["frontend.dashboards"] "generative" ~}}
+    /// <summary>It takes the place of a widget by a key none can have.</summary>
+    Key,
+
+{{~ end ~}}
+    /// <summary>It is a chart, shown as something else.</summary>
+    Chart,
+
+    /// <summary>It is a table, shown as something else.</summary>
+    Table,
+}

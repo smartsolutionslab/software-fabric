@@ -19,28 +19,33 @@ public sealed class ModuleSampleTests
     private const string Snapshot = Infrastructure + "Migrations/BillingModelSnapshot.cs";
     private const string Endpoints = Module + "Billing.Api/Endpoints/SampleEndpoints.cs";
 
-    /// <summary>The use cases, endpoints and tests every style gives a module: only what is behind them differs.</summary>
+    /// <summary>
+    /// The use cases, endpoints and tests every style gives a module: only what is behind them differs. The create
+    /// command answers the new sample's id, under strict depth as the module's identifier, elsewhere as a <c>Guid</c>.
+    /// </summary>
     [Theory]
-    [InlineData("saas-standard-react")]
-    [InlineData("saas-strict-react")]
-    [InlineData("lean-crud")]
-    [InlineData("industrial-event-driven-mfe")]
-    [InlineData("industrial-event-driven-mfe", "module.cqrs=logical")]
-    [InlineData("industrial-event-driven-mfe", "module.event-store=kurrentdb", "module.cqrs=logical")]
-    public void Every_module_style_gives_a_new_module_a_sample_its_create_command_its_paged_list_and_its_endpoints(string profile, params string[] overrides)
+    [InlineData("saas-standard-react", "Guid")]
+    [InlineData("saas-strict-react", "SampleIdentifier")]
+    [InlineData("lean-crud", "Guid")]
+    [InlineData("industrial-event-driven-mfe", "Guid")]
+    [InlineData("industrial-event-driven-mfe", "Guid", "module.cqrs=logical")]
+    [InlineData("industrial-event-driven-mfe", "Guid", "module.event-store=kurrentdb", "module.cqrs=logical")]
+    public void Every_module_style_gives_a_new_module_a_sample_its_create_command_its_paged_list_and_its_endpoints(string profile, string answered, params string[] overrides)
     {
         var files = WithBilling(profile, overrides);
 
         files.Keys.ShouldContain(Domain + "Sample.cs");
         files[Application + "Commands/CreateSample/CreateSample.cs"].ShouldContain("public sealed record CreateSample(");
-        files[Application + "Commands/CreateSample/CreateSampleHandler.cs"].ShouldContain("ICommandHandler<CreateSample, Result<Guid, ApiError>>");
+        files[Application + "Commands/CreateSample/CreateSampleHandler.cs"].ShouldContain($"ICommandHandler<CreateSample, Result<{answered}, ApiError>>");
         files[Application + "Queries/ListSamples/ListSamples.cs"].ShouldContain("public sealed record ListSamples(\n    Page Page,\n    PageSize PageSize) : IQuery<Result<PagedResult<BillingSampleDto>, ApiError>>;");
         files[Application + "Queries/GetSample/GetSampleHandler.cs"].ShouldContain("SampleFailures.NotFound(");
         files[Application + "DTOs/SampleMappings.cs"].ShouldContain("public BillingSampleDto ToDto()");
         files[Endpoints].ShouldContain("endpoints.MapPost(\n            \"/samples\",\n");
         files[Endpoints].ShouldContain("endpoints.MapGet(\n            \"/samples\",\n            async (Page? page, PageSize? pageSize, ");
         files[Endpoints].ShouldContain($"endpoints.MapGet(\n            \"/samples/{(profile == "lean-crud" ? "{id:guid}" : "{id}")}\",\n");
-        files[Endpoints].ShouldContain(".ToCreatedHttpResult(Location)");
+        files[Endpoints].ShouldContain(answered == "Guid"
+            ? ".ToCreatedHttpResult(Location)"
+            : ".ToCreatedHttpResult(\n                    id => id.Value,\n                    Location)");
         files.Keys.ShouldContain("tests/Modules/Billing.Tests/Samples/CreateSampleTests.cs");
         files.Keys.ShouldContain("tests/Modules/Billing.Tests/Samples/ListSamplesTests.cs");
         files.Keys.ShouldContain("tests/Integration.Tests/BillingSamplesTests.cs");

@@ -1,7 +1,8 @@
+{{~ strict = object.has_key(module.values, "module.ddd-depth") && module.values["module.ddd-depth"] == "strict" ~}}
 namespace {{ namespace }}.Modules.Dashboards.Application;
 
 /// <summary>What the dashboards agent's own use cases refuse, beyond <see cref="DashboardsFailures"/>.</summary>
 public static class DashboardAgentFailures
 {
-    public static ApiError InvalidDraft(string reason) => new InvalidDraft(reason);
+    public static ApiError InvalidDraft({{ if strict }}DraftRefusal{{ else }}string{{ end }} reason) => new InvalidDraft(reason);
 }

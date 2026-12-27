@@ -1,3 +1,6 @@
+{{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
+{{~ id = strict ? "SampleIdentifier" : "Guid" ~}}
+{{~ answer = strict ? "sample.Id" : "sample.Id.Value" ~}}
 {{~ union = project["backend.result-style"] == "union" ~}}
 {{~ api_error = union ? "" : ", ApiError" ~}}
 {{~ typed = project["backend.result-style"] == "typed-outcomes" ~}}
@@ -9,9 +12,9 @@ namespace {{ namespace }}.Modules.{{ module.namespace }}.Application.Commands.Cr
 public sealed class CreateSampleHandler(
     ISampleStore samples,
     I{{ module.namespace }}UnitOfWork unitOfWork)
-    : ICommandHandler<CreateSample, Result<Guid{{ api_error }}>>
+    : ICommandHandler<CreateSample, Result<{{ id }}{{ api_error }}>>
 {
-    public async Task<Result<Guid{{ api_error }}>> HandleAsync(
+    public async Task<Result<{{ id }}{{ api_error }}>> HandleAsync(
         CreateSample command,
         CancellationToken cancellationToken)
     {
@@ -20,6 +23,6 @@ public sealed class CreateSampleHandler(
         var sample = Sample.Create(SampleIdentifier.New(), command.Name);
         samples.Add(sample);
         await unitOfWork.CommitAsync(cancellationToken);
-        return {{ if union }}sample.Id.Value{{ else if typed }}Success(sample.Id.Value){{ else }}Result<Guid, ApiError>.Success(sample.Id.Value){{ end }};
+        return {{ if union }}{{ answer }}{{ else if typed }}Success({{ answer }}){{ else }}Result<{{ id }}, ApiError>.Success({{ answer }}){{ end }};
     }
 }

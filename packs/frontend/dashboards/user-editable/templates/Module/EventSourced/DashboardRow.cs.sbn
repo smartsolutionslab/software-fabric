@@ -1,3 +1,8 @@
+{{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
+{{~ if strict ~}}
+using {{ namespace }}.Modules.Dashboards.Domain.Dashboards;
+
+{{~ end ~}}
 namespace {{ namespace }}.Modules.Dashboards.Application.ReadModels;
 
 /// <summary>
@@ -8,12 +13,21 @@ namespace {{ namespace }}.Modules.Dashboards.Application.ReadModels;
 /// </summary>
 public sealed class DashboardRow
 {
+{{~ if strict ~}}
+    public required DashboardIdentifier Id { get; set; }
+
+    /// <summary>The user it belongs to: the identity provider's subject.</summary>
+    public required DashboardOwner Owner { get; set; }
+
+    public required DashboardName Name { get; set; }
+{{~ else ~}}
     public Guid Id { get; set; }
 
     /// <summary>The user it belongs to: the identity provider's subject.</summary>
     public string Owner { get; set; } = string.Empty;
 
     public string Name { get; set; } = string.Empty;
+{{~ end ~}}
 
     public List<DashboardRowWidget> Widgets { get; set; } = [];
 }

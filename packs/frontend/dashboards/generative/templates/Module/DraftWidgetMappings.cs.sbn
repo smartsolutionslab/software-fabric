@@ -1,0 +1,19 @@
+using {{ namespace }}.BuildingBlocks.Dashboards;
+using {{ namespace }}.Modules.Dashboards.Application.Queries.TalkToTheDashboards;
+
+namespace {{ namespace }}.Modules.Dashboards.Application.DTOs;
+
+public static class DraftWidgetMappings
+{
+    extension(DraftWidget widget)
+    {
+        /// <summary>The draft's widget under the title the modules declare for it.</summary>
+        public DescribedWidgetDto ToDescribedWidgetDto(WidgetDefinition declared)
+        {
+            {{ not_null "widget" }}
+            {{ not_null "declared" }}
+
+            return new DescribedWidgetDto(widget.Key.Value, widget.Source.Value, widget.Visual.Value, declared.Title);
+        }
+    }
+}
