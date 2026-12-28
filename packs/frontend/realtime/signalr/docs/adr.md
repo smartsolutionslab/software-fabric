@@ -7,7 +7,7 @@
 
 ## Decision
 
-The host pushes events to the browsers over ASP.NET Core SignalR. There is one hub, `/hubs/events` (`src/Host/Realtime/EventsHub.cs`); browsers only listen on it. {{ if signed_in }}It requires a signed-in caller, whoever that is: it is the host's route, not a module's, so an application's own token (client credentials) reaches it too.{{ else }}It is open to anyone, like every other route (`backend.auth: none`).{{ end }}{{ if tenanted }} A connection joins its user's tenant group, so a browser receives its own tenant's events and no other's.{{ end }}
+The host pushes events to the browsers over ASP.NET Core SignalR. There is one hub, `/hubs/events` (`src/Host/Realtime/EventsHub.cs`); browsers only listen on it. {{ if signed_in }}It requires a person (`RequireAPerson()`), as every module's route does, on the negotiation and on the connection itself: it exists for browsers, and a listener receives everything sent to it. An application's own token (client credentials) is refused with 403 and the code `hubs.identity-incomplete`. To let applications listen, map the hub with `.AllowApplications()` after `.RequireAPerson()` (`ServerEventsEndpoints.cs`; `HubApplications.cs` gives the hub that method); each then receives {{ if tenanted }}every event of its tenant{{ else }}every event{{ end }}.{{ else }}It is open to anyone, like every other route (`backend.auth: none`).{{ end }}{{ if tenanted }} A connection joins its user's tenant group, so a browser receives its own tenant's events and no other's.{{ end }}
 
 Server code sends through `IBrowserEvents` (`src/BuildingBlocks/Realtime`), never through the hub itself: `SendAsync(event, cancellationToken)` sends {{ if tenanted }}to the current tenant's browsers, and throws without a tenant{{ else }}to every connected browser{{ end }}. The event's type name is what the browser listens for. A module shows an integration event in the browser by forwarding it from a consumer.
 
@@ -16,13 +16,16 @@ The browser connects with `@microsoft/signalr` through `/api`, like every other 
 {{~ if project["backend.topology"] == "services" ~}}
 With `backend.topology: services` (ADR-0017, amended), the hub is the edge's (`src/Edge/Realtime/EventsHub.cs`, mapped through `edge.endpoints`), since every browser is connected to the edge, and no service host maps one. A service's `IBrowserEvents` publishes a `BrowserEventV1` (`src/BuildingBlocks/Realtime`: the event's type name and the event as JSON) on the project's broker, without storing it first, and the edge's `BrowserEventConsumer` sends it to every connected browser. It is not an integration event: a browser event lost on the way is not sent again.
 
-In Development, each service maps `POST /<module>/server-events/test`, under its own module, which sends a `TestEvent` through its `IBrowserEvents`, so the whole way, service, broker, edge, browser, can be seen working; it is not mapped elsewhere and is not in the OpenAPI document.
+In Development, each service maps `POST /<module>/server-events/test`, under its own module, which sends a `TestEvent` through its `IBrowserEvents`, so the whole way, service, broker, edge, browser, can be seen working; it is not mapped elsewhere and is not in the OpenAPI document.{{ if signed_in }} It requires a person too, like the hub it feeds.{{ end }}
 {{~ else ~}}
-In Development, `POST /hubs/events/test` with `{ "text": "..." }` sends a `TestEvent` the same way, so the push channel can be seen working; it is not mapped elsewhere and is not in the OpenAPI document.
+In Development, `POST /hubs/events/test` with `{ "text": "..." }` sends a `TestEvent` the same way, so the push channel can be seen working; it is not mapped elsewhere and is not in the OpenAPI document.{{ if signed_in }} It requires a person too, like the hub it feeds.{{ end }}
 {{~ end ~}}
 
 ## Gates
 
+{{~ if signed_in ~}}
+- `tests/Realtime.Tests`, the hub on a Kestrel of its own: a person listens, an application is refused on the negotiation and on a WebSocket opened without one, and listens where the hub is mapped with `AllowApplications()`; the project's default policy is required too, and the test endpoint asks the same.
+{{~ end ~}}
 - `tests/Integration.Tests/ServerEventsTests.cs`, against the running application: {{ if tenanted }}a browser of the sender's tenant receives a test event and one of another tenant does not{{ else }}a connected browser receives a test event{{ end }}{{ if signed_in }}; a connection without a token is refused, and one whose token expires is closed{{ end }}.
 - `src/realtime/useServerEvent.test.{{ test }}` and `ServerEvents.test.{{ test }}`: a component receives the events it listens for and stops when it unmounts; a connection that fails to start or closes for good is started again while mounted.
 {{~ if project["backend.topology"] == "services" ~}}

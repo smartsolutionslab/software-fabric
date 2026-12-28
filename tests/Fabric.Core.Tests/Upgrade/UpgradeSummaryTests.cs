@@ -124,6 +124,25 @@ public class UpgradeSummaryTests
         }
     }
 
+    /// <summary>#1086: until 0.15.0 an application's own token could listen to the browsers' stream.</summary>
+    [Theory]
+    [InlineData("0.13.0", "tests/Realtime.Tests/StreamAccessTests.cs", true)]
+    [InlineData("0.14.0", "tests/Realtime.Tests/StreamAccessTests.cs", true)]
+    [InlineData("0.14.1", "tests/Realtime.Tests/StreamAccessTests.cs", true)]
+    [InlineData("0.15.0", "tests/Realtime.Tests/StreamAccessTests.cs", false)]
+    [InlineData("0.14.0", "src/Host/Wiring/ServerEventsEndpoints.cs", false)]
+    public void Only_a_project_with_sign_in_and_a_browsers_stream_hears_that_applications_no_longer_listen(string recorded, string added, bool told)
+    {
+        var taken = new UpgradeOutcome([new ChangedFile('A', added)], [], [], ProjectEdited: false);
+        var conflict = new UpgradeOutcome([], [], [new UpgradeConflict(added, ConflictKind.BothChanged)], ProjectEdited: true);
+
+        foreach (var outcome in new[] { taken, conflict })
+        {
+            UpgradeSummary.Write("shop", recorded, "0.15.1", outcome, false, false, [], [], [])
+                .Contains("the browsers' stream", StringComparison.Ordinal).ShouldBe(told);
+        }
+    }
+
     /// <summary>#980: from 0.14.0 CI skips the jobs a change does not reach, which a branch protection counts as passed.</summary>
     [Theory]
     [InlineData("0.13.0", ".github/scripts/affected.sh", true)]
