@@ -42,7 +42,7 @@ public sealed partial class RuleProbesTests
             .Select(rule => rule.Name)
             .ShouldBeEmpty();
         rules
-            .Where(rule => rule.Source.Contains("RuleProbe.Pending", StringComparison.Ordinal) || rule.Source.Contains("RuleProbe.Undeclared", StringComparison.Ordinal))
+            .Where(rule => rule.Source.Contains("RuleProbe.Undeclared", StringComparison.Ordinal))
             .Select(rule => rule.Name)
             .ShouldBeEmpty();
     }

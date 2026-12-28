@@ -640,10 +640,10 @@ public RuleProbe Probe => RuleProbe.Planting(
   (`RuleProbesTests.The_rule_that_runs_the_probes_is_named_by_its_own_when_it_names_no_other`).
 - Every rule brings its probe, with no list to be left out on:
   `RuleProbesTests.Every_rule_of_the_packs_has_a_probe` fails for a template
-  without one, or with `RuleProbe.Pending` or `RuleProbe.Undeclared`, and a
-  project names such a rule like any other without a probe. A rule of fabric's
-  gets this at once, whatever `enforced-from` says: that only delays the
-  finding in a project, for the rules a project wrote itself.
+  without one, or with `RuleProbe.Undeclared`, and a project names such a rule
+  like any other without a probe. A rule of fabric's gets this at once,
+  whatever `enforced-from` says: that only delays the finding in a project,
+  for the rules a project wrote itself.
 - The probe of a module's rule is written once, in the generic `Module<Rule>`,
   and plants in the module it names.
 
