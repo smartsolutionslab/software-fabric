@@ -3,6 +3,7 @@
 {{~ end ~}}
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,37 +26,35 @@ public sealed class NoAuthentication : IArchitectureRule
 
 {{~ if project["backend.topology"] == "services" ~}}
     public RuleScope Scope(ArchitectureModel model) =>
-        ServiceHostEntryPoints.Scope.And(MappedHosts.EndpointsOf(model, ServiceHostEntryPoints.All));
+        ServiceHostEntryPoints.Scope.And(MappedHosts.EndpointsOf(model, EntryPoints));
+
+    private static IReadOnlyList<Type> EntryPoints => ServiceHostEntryPoints.All;
 {{~ else ~}}
-    public RuleScope Scope(ArchitectureModel model) => MappedHosts.EndpointsOf(model, typeof(Program));
+    public RuleScope Scope(ArchitectureModel model) => MappedHosts.EndpointsOf(model, EntryPoints);
+
+    private static IReadOnlyList<Type> EntryPoints => [typeof(Program)];
 {{~ end ~}}
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Mapping(endpoints =>
+        endpoints.MapGet("/planted", () => "planted").RequireAuthorization());
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
-        return [.. Found(Environments.Development)
-            .Concat(Found(Environments.Production))
+        return [.. Found(model, Environments.Development)
+            .Concat(Found(model, Environments.Production))
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)];
     }
 
-{{~ if project["backend.topology"] == "services" ~}}
-    private static List<string> Found(string environment) =>
-        [.. ServiceHostEntryPoints.All.SelectMany(entryPoint => Found(entryPoint, environment))];
-
     private static List<string> Found(
-        Type entryPoint,
-        string environment)
+        ArchitectureModel model,
+        string environment) =>
+        [.. model.HostsOf(EntryPoints, environment).SelectMany(Found)];
+
+    private static List<string> Found(IServiceProvider services)
     {
-        var services = MappedHosts.Of(entryPoint, environment);
-{{~ else ~}}
-    private static List<string> Found(string environment)
-    {
-        var services = MappedHosts.Of(typeof(Program), environment);
-{{~ end ~}}
         var endpoints = services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
             .Where(endpoint => endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Count > 0)

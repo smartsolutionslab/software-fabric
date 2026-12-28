@@ -4,6 +4,7 @@
 using {{ namespace }}.BuildingBlocks.Tenancy;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Infrastructure;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,21 +26,26 @@ public sealed class WritesSharedRecordsRequiresTheCrossTenantRole : IArchitectur
 
     public RuleScope Scope(ArchitectureModel model) => MappedHosts.EndpointsOf(model, typeof(Program));
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Mapping(endpoints =>
+        endpoints.MapPost("/planted", () => "planted").WritesSharedRecords());
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
-        return [.. Wrong(Environments.Development)
-            .Concat(Wrong(Environments.Production))
+        return [.. Wrong(model, Environments.Development)
+            .Concat(Wrong(model, Environments.Production))
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)];
     }
 
-    private static List<string> Wrong(string environment)
+    private static List<string> Wrong(
+        ArchitectureModel model,
+        string environment) =>
+        [.. model.HostsOf([typeof(Program)], environment).SelectMany(Wrong)];
+
+    private static List<string> Wrong(IServiceProvider services)
     {
-        var services = MappedHosts.Of(typeof(Program), environment);
         var policies = services.GetRequiredService<IAuthorizationPolicyProvider>();
         var writers = services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()

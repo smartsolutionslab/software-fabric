@@ -14,16 +14,25 @@ public sealed class ProviderNeutralHost : IArchitectureRule
     public RuleScope Scope(ArchitectureModel model) =>
         RuleScope.Of(
             "the sources under src",
-            Sources.All.Where(tree => IsChecked(tree.FilePath)));
+            model.Sources.Where(tree => IsChecked(tree.FilePath)));
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Host/PlantedRoles.cs",
+        """
+        namespace {{ namespace }}.Host;
+
+        public static class PlantedRoles
+        {
+            public const string Claim = "realm_access";
+        }
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
         List<string> violations = [];
-        foreach (var tree in Sources.All.Where(tree => IsChecked(tree.FilePath)))
+        foreach (var tree in model.Sources.Where(tree => IsChecked(tree.FilePath)))
         {
             var path = tree.FilePath;
             var source = tree.GetRoot();

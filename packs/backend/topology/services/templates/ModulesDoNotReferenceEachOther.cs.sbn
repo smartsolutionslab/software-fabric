@@ -8,7 +8,19 @@ public sealed class ModulesDoNotReferenceEachOther : IArchitectureRule
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe
+        .Planting(
+            "src/Modules/Planted/Planted.Domain/PlantedRecord.cs",
+            """
+            using {{ namespace }}.Modules.Other.Domain;
+
+            namespace {{ namespace }}.Modules.Planted.Domain;
+
+            public sealed record PlantedRecord(OtherRecord Other);
+            """)
+        .With(
+            "src/Modules/Other/Other.Domain/OtherRecord.cs",
+            "namespace {{ namespace }}.Modules.Other.Domain; public sealed record OtherRecord;");
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {

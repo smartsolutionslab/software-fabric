@@ -12,11 +12,15 @@ namespace {{ namespace }}.Architecture.Tests;
 
 /// <summary>
 /// The project a <see cref="RuleProbe"/> plants, with nothing in it but the example: its files in a directory of their own,
-/// the assemblies compiled from those under src/Modules, and a host with its endpoints, each made only when a rule reads it.
+/// the assemblies compiled from its C# projects, and a host with its endpoints, each made only when a rule reads it.
 /// </summary>
 internal sealed class PlantedProject : IDisposable
 {
     private const string Modules = "src/Modules/";
+{{~ if project["backend.topology"] == "services" ~}}
+
+    private const string Services = "src/Services/";
+{{~ end ~}}
 
     /// <summary>What the tests run on: the framework, the packages and the project's own assemblies, its modules excepted.</summary>
     private static readonly Lazy<IReadOnlyList<MetadataReference>> References = new(() =>
@@ -52,9 +56,15 @@ internal sealed class PlantedProject : IDisposable
 
         Model = new ArchitectureModel(
             root,
-            Compile,
+            () => Compile(Modules, project => $"Modules.{Path.GetFileName(project)}"),
             () => Sources.Under(root),
+{{~ if project["backend.topology"] == "services" ~}}
+            (_, _) => [host.Value],
+            () => [.. Compile(Services, project => $"Services.{project.Split('/')[^2]}.Host")
+                .Select(assembly => assembly.GetType("Program", throwOnError: true)!)]);
+{{~ else ~}}
             (_, _) => [host.Value]);
+{{~ end ~}}
     }
 
     public ArchitectureModel Model { get; }
@@ -99,13 +109,17 @@ internal sealed class PlantedProject : IDisposable
         return services;
     }
 
-    /// <summary>Each project under src/Modules, compiled in the order of the files; one may use those before it.</summary>
-    private List<Assembly> Compile()
+    /// <summary>
+    /// Each project under <paramref name="folder"/>, compiled in the order of the files; one may use those before it.
+    /// </summary>
+    private List<Assembly> Compile(
+        string folder,
+        Func<string, string> nameOf)
     {
         List<Assembly> compiled = [];
         List<MetadataReference> references = [.. References.Value];
         foreach (var project in files
-            .Where(file => file.Path.StartsWith(Modules, StringComparison.Ordinal))
+            .Where(file => file.Path.StartsWith(folder, StringComparison.Ordinal))
             .Where(file => file.Path.EndsWith(".cs", StringComparison.Ordinal))
             .GroupBy(file => string.Join('/', file.Path.Split('/').Take(4)), StringComparer.Ordinal))
         {
@@ -113,7 +127,7 @@ internal sealed class PlantedProject : IDisposable
                 OutputKind.DynamicallyLinkedLibrary,
                 nullableContextOptions: NullableContextOptions.Enable);
             var compilation = CSharpCompilation.Create(
-                $"{{ namespace }}.Modules.{Path.GetFileName(project.Key)}",
+                $"{{ namespace }}.{nameOf(project.Key)}",
                 project.Select(file => Model.Sources.Single(tree => tree.FilePath == file.Path)),
                 references,
                 options);

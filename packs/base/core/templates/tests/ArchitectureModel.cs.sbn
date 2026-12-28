@@ -15,13 +15,24 @@ public sealed class ArchitectureModel
     private readonly Lazy<IReadOnlyList<SyntaxTree>> sources;
 
     private readonly Func<IReadOnlyList<Type>, string, IEnumerable<IServiceProvider>> hosts;
+{{~ if project["backend.topology"] == "services" ~}}
+
+    private readonly Lazy<IReadOnlyList<Type>> serviceHosts;
+{{~ end ~}}
 
     internal ArchitectureModel(
         string root,
         Func<IReadOnlyList<Assembly>> moduleAssemblies,
         Func<IReadOnlyList<SyntaxTree>> sources,
+{{~ if project["backend.topology"] == "services" ~}}
+        Func<IReadOnlyList<Type>, string, IEnumerable<IServiceProvider>> hosts,
+        Func<IReadOnlyList<Type>> serviceHosts)
+    {
+        this.serviceHosts = new Lazy<IReadOnlyList<Type>>(serviceHosts);
+{{~ else ~}}
         Func<IReadOnlyList<Type>, string, IEnumerable<IServiceProvider>> hosts)
     {
+{{~ end ~}}
         Root = root;
         this.moduleAssemblies = new Lazy<IReadOnlyList<Assembly>>(moduleAssemblies);
         this.sources = new Lazy<IReadOnlyList<SyntaxTree>>(sources);
@@ -35,6 +46,11 @@ public sealed class ArchitectureModel
 
     /// <summary>The C# sources, as <see cref="Tests.Sources.All"/> has them.</summary>
     public IReadOnlyList<SyntaxTree> Sources => sources.Value;
+{{~ if project["backend.topology"] == "services" ~}}
+
+    /// <summary>The entry point of every service host, as <see cref="ServiceHostEntryPoints.All"/> has them.</summary>
+    public IReadOnlyList<Type> ServiceHosts => serviceHosts.Value;
+{{~ end ~}}
 
     public static IReadOnlyList<IArchitectureRule> Rules { get; } =
         [.. typeof(ArchitectureModel).Assembly.GetTypes()
@@ -47,7 +63,12 @@ public sealed class ArchitectureModel
             Repository.Root,
             LoadModuleAssemblies,
             () => Tests.Sources.All,
+{{~ if project["backend.topology"] == "services" ~}}
+            (entryPoints, environment) => entryPoints.Select(entryPoint => MappedHosts.Of(entryPoint, environment)),
+            () => ServiceHostEntryPoints.All);
+{{~ else ~}}
             (entryPoints, environment) => entryPoints.Select(entryPoint => MappedHosts.Of(entryPoint, environment)));
+{{~ end ~}}
 
     /// <summary>
     /// The services of each host by its entry point, in <paramref name="environment"/>, as <see cref="MappedHosts.Of"/>

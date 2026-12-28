@@ -4,6 +4,7 @@
 using {{ namespace }}.BuildingBlocks.Tenancy;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Infrastructure;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,21 +25,26 @@ public sealed class AcrossTenantsRequiresTheCrossTenantRole : IArchitectureRule
 
     public RuleScope Scope(ArchitectureModel model) => MappedHosts.EndpointsOf(model, typeof(Program));
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Mapping(endpoints =>
+        endpoints.MapGet("/planted", () => "planted").AcrossTenants());
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
-        return [.. Unguarded(Environments.Development)
-            .Concat(Unguarded(Environments.Production))
+        return [.. Unguarded(model, Environments.Development)
+            .Concat(Unguarded(model, Environments.Production))
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)];
     }
 
-    private static List<string> Unguarded(string environment)
+    private static List<string> Unguarded(
+        ArchitectureModel model,
+        string environment) =>
+        [.. model.HostsOf([typeof(Program)], environment).SelectMany(Unguarded)];
+
+    private static List<string> Unguarded(IServiceProvider services)
     {
-        var services = MappedHosts.Of(typeof(Program), environment);
         var policies = services.GetRequiredService<IAuthorizationPolicyProvider>();
         return [.. services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
