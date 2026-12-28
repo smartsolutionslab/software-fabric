@@ -86,8 +86,8 @@ generator version, with a `-dev` version, or with a catalog hash the
 recorded version does not write is refused, because the tree that generated
 it cannot be reproduced. A project a newer fabric wrote is refused too, since
 the merge would take it back: install that version or a later one, as the
-refusal says. `add-module`, `change`, `remove-sample` and `codemod` give the
-same advice for it (ADR-0016 D4).
+refusal says. `add-module`, `change` and `remove-sample` give the same advice
+for it (ADR-0016 D4).
 
 **Upgrading to 0.14.0 with an agent panel (`frontend.agent-ui: ag-ui`):** the
 host now refuses an agent run that holds anything but text, tool calls and
@@ -353,79 +353,12 @@ they do not count an old member used only inside an expression tree,
 `Expression<Func<Result<string, ApiError>, bool>>` with `r => r.IsSuccess`. It
 does not compile with 0.14.0.
 
-`fabric codemod` rewrites a project's own code from the API of
-`typed-outcomes` and `option` to `union` and `nullable`, once the project
-records those choices (ADR-0016 C5). Run it with fabric 0.13.0: it asks the old
-API's own types what a use means, which 0.14.0 no longer writes, so the codemod
-of 0.14.0 refuses the project (exit code 1) and changes nothing. It rewrites
-these shapes and no others:
-
-- `Success(x)`, `Failure(e)` and a returned `Result<T, E>.Success(x)` become
-  `x`, `e` and `x`;
-- `if (r.IsFailure) return Failure(r.Error);` becomes
-  `if (r is ApiError error) return error;`;
-- `Option<T>`, `.None` and `.Some(x)` become `T?`, `null` and `x`, and
-  `if (!o.HasValue) return ...;` with its reads of `o.Value` becomes
-  `if (o is not { } oValue) return ...;`;
-- in tests, `r.IsSuccess.ShouldBeTrue()`, its `IsFailure` and `ShouldBeFalse`
-  forms and those of AwesomeAssertions assert on the case the result holds.
-
-`Result<T, ApiError>` stays, and so does an `Option<T>` inside another type
-where a conversion, to an `object` or an `IList`, no longer names it. The
-command reads the sources under `src/` and
-`tests/` without building them, changes no file fabric or another tool wrote,
-and names each use it leaves and why: one that needs `Option<Invoice>` itself
-keeps every `Option<Invoice>` of the project, and a rewrite that would not
-compile is taken back. It needs a clean working tree and commits nothing, so
-its diff can be reviewed alone; a second run changes nothing.
-
-A guard on a `Result<T, TError>` is rewritten only where no object can be both a
-value and an error: two unrelated classes, or a struct or sealed class that does
-not implement the other's interface. A `Result<IReadOnlyList<Line>, DomainError>`
-keeps its `IsFailure`, since a subclass of `DomainError` might implement the
-interface. One case answers differently after the rewrite: a `default` result,
-which nothing made with a value or an error, holds neither. Its `IsFailure` was
-true and reading its `Error` threw; `r is DomainError` throws for it, so a guard
-that returned without reading the error throws after the rewrite, for a
-`Result<T, ApiError>` too. The codemod cannot see such a result: look for
-`default`, for arrays and fields of results never assigned, and for substitutes
-no test told what to answer.
-
-`Success(x)` or `Failure(e)` as a choice of a `?:` or `switch` stays where no
-type is stated for the whole: in `var n = b ? Success(1) : (byte)2` the call
-makes `n` an `int`, and without it `n` would be a `byte`. A source in UTF-16 or
-UTF-32 is read by its byte order mark, and stays as it is.
-
-Known limits, all rare. Look for them before you run it:
-
-- An old member in a property pattern, `r is { IsFailure: true }`, is neither
-  rewritten nor named. It does not compile with 0.14.0, which has no such member.
-- `r.IsFailure` is taken for fabric's. A project that declares an extension
-  property `IsFailure` of its own, which comes first, gets its guards rewritten
-  as if it did not, and they may then answer differently.
-- `Option<int>.Some(x)`, where `x` is a struct that converts to `int` and to
-  `int?` in two ways of its own, becomes `x` and takes the other conversion.
-- An `await` on an option itself, through a `GetAwaiter` extension the project
-  declares, may take another extension once the option is a `T?`.
-- A `Success(x)` or `Failure(e)` is taken for fabric's also where the class
-  declares a method of that name inside an `#if` that is off here. The code
-  under the `#if` is named, the call is rewritten all the same.
-- A comment between a field's name and its `= Option<T>.None` goes with the
-  initializer.
-- A `foreach` over an option itself, through a `GetEnumerator` extension the
-  project declares, may take another extension in the same way.
-- A generic method that returns an `Option<T>`, with `T : class`, is rewritten
-  even where a call's `Option<string>` goes on as an `object`. That object was
-  an option, and is a `string` or `null` afterwards.
-- `Success(1)` or `Success($"...")` as an argument of a package's method
-  becomes `1` or `$"..."`, for which the compiler may choose another overload.
-- A tuple whose elements are converted together is checked as a whole. Where one
-  element's list of options goes on as an `object` while another element
-  converts into such a list, the list is rewritten and nothing is named.
-- Local variables whose initializers name each other, `var a = b; var b = a;`,
-  which do not compile, keep the command from ending. Build before you run it.
-- How a result or an option looks at run time, to serialization or reflection,
-  is not checked, nor is a global using that a package brings.
+`fabric codemod`, which rewrites a project's own code from that API to `union`
+and `nullable`, is a command of fabric 0.13.0. 0.14.0's only refuses, since it no
+longer writes the types that tell what a use means, and 0.15.0 removed it (#1108).
+Before you run 0.13.0's, read which shapes it rewrites, what it leaves and its
+known limits in the
+[README of 0.14.0](https://github.com/smartsolutionslab/software-fabric/blob/v0.14.0/README.md).
 
 `fabric matrix` writes the pairwise matrix (ADR-0003): full choice sets
 without a profile, each one's `choices` ready for `fabric new --choices`,

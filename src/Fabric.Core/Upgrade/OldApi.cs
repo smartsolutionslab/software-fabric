@@ -1,4 +1,4 @@
-namespace Fabric.Core.Codemod;
+namespace Fabric.Core.Upgrade;
 
 /// <summary>
 /// The Kernel's files of the API of <c>typed-outcomes</c> and <c>option</c> that fabric 0.13.0 alone wrote with

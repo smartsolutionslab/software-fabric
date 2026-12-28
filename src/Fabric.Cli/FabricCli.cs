@@ -1,7 +1,6 @@
 using System.CommandLine;
 using Fabric.Core.Catalog;
 using Fabric.Core.Choices;
-using Fabric.Core.Codemod;
 using Fabric.Core.Generation;
 using Fabric.Core.Matrix;
 using Fabric.Core.Packs;
@@ -29,7 +28,7 @@ public static class FabricCli
             UpgradeCommand(output, error),
             ChangeCommand(output, error),
             RemoveSampleCommand(output, error),
-            CodemodCommand(output, error),
+            RemovedCodemodCommand(error),
             ProfilesCommand(output, error),
             MatrixCommand(output, error),
             ReferenceCommand(output, error),
@@ -403,43 +402,17 @@ public static class FabricCli
         return command;
     }
 
-    private static Command CodemodCommand(TextWriter output, TextWriter error)
+    /// <summary>The command 0.15.0 removed (ADR-0016 C5, #1108): it only says which fabric has it, whatever its arguments.</summary>
+    private static Command RemovedCodemodCommand(TextWriter error)
     {
-        var (catalog, packs) = (CatalogOption(), PacksOption());
-        var project = new Option<string>("--project")
-        {
-            Description = "The generated project to rewrite: the top of a git repository with a clean working tree. Defaults to the current directory.",
-            DefaultValueFactory = _ => ".",
-        };
-        var command = new Command(
-            "codemod",
-            "Rewrite a project's own code from the API of typed-outcomes and option to union and nullable, after fabric change " +
-            "moved it there (ADR-0016 C5). Fabric 0.14.0 removed that API, so this one only refuses: run the codemod of fabric 0.13.0 before upgrading. " +
-            "What the sources do not decide is left and named; nothing is committed.")
-        {
-            project,
-            catalog,
-            packs,
-        };
+        const string removed = "fabric codemod was removed in 0.15.0; fabric 0.13.0 has it. Run that one before the upgrade to 0.14.0, or, " +
+            "after the upgrade, on the commit before it, then upgrade again (ADR-0016 C5).";
 
-        command.SetAction(result => Guarded(error, () =>
-        {
-            var catalogModel = CatalogReader.ReadFile(result.GetValue(catalog)!);
-            var loaded = PackLoader.Load(result.GetValue(packs)!, catalogModel);
-            if (loaded.Errors.Count > 0)
-            {
-                return Fail(error, loaded.Errors);
-            }
-
-            var codemod = ProjectCodemod.Run(result.GetValue(project)!, catalogModel, loaded.Packs);
-            if (codemod.Summary is not { } summary)
-            {
-                return Fail(error, codemod.Errors);
-            }
-
-            output.Write(summary);
-            return 0;
-        }));
+        // The library prints nothing as the help of a hidden command, so the answer takes its place.
+        var command = new Command("codemod", removed) { new Option<bool>("--help", "-h", "-?") };
+        command.Hidden = true;
+        command.TreatUnmatchedTokensAsErrors = false;
+        command.SetAction(_ => Fail(error, [removed]));
 
         return command;
     }

@@ -11,7 +11,8 @@ C4 below. Amended (owner, 2026-12-09, #921): result style and absence become
 changeable through a transition release and a codemod, C5 below; the points
 the proposal left open are decided there (owner, 2026-12-22). Amended
 (owner, 2026-12-25, #1056): `fabric change --module` changes a module a pack
-brings too, the amendment at the end of C4.
+brings too, the amendment at the end of C4. Amended (owner, 2026-12-28,
+#1108): `fabric codemod` is removed in 0.15.0, the note at the end of C5.
 **Date:** 2026-11-11
 
 ## Context
@@ -820,6 +821,14 @@ What "As built" above says is what 0.13.0 ships. In 0.14.0 it is gone:
   `tests/fixtures/transition-upgrade/old`; `ChangedToUnionAndNullableTests` went
   with the change it tested. `UnionWithNullableTests` builds a project with
   both options, REST, gRPC, agents and an MCP server.
+
+### As built: `fabric codemod` removed in 0.15.0 (#1108)
+
+The separate decision above (owner, 2026-12-28): the command, its rewriter and
+their tests are gone. Fabric 0.13.0 stays the version that has it. Someone who
+still types `fabric codemod` gets exit code 1 and that answer, not an unknown
+command; `fabric --help` does not list it. What a deleted transition file means
+to an upgrade from 0.13.0 stays in `fabric upgrade`'s summary.
 
 ## Consequences
 
