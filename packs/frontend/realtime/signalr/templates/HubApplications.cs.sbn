@@ -1,0 +1,16 @@
+using {{ namespace }}.BuildingBlocks.Identity;
+
+namespace Microsoft.AspNetCore.Builder;
+
+public static class HubApplications
+{
+    extension(HubEndpointConventionBuilder hub)
+    {
+        /// <summary>
+        /// Admits an application's own token (<see cref="SubjectClaims.IsApplication"/>) to a hub that requires a person,
+        /// on every request a connection makes. It then receives whatever the hub sends its listeners.
+        /// </summary>
+        public HubEndpointConventionBuilder AllowApplications() =>
+            hub.WithMetadata(ApplicationsAllowed.Instance);
+    }
+}

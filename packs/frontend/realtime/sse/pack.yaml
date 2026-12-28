@@ -37,7 +37,14 @@ files:
   - { template: templates/server-events.spec.ts.sbn, target: web/app/e2e/server-events.spec.ts, when: 'project["backend.topology"] != "services"' }
   # With services, one per service: each sends its own test event to the browser through the edge.
   - { template: templates/server-events.spec.ts.sbn, target: "web/app/e2e/{{ module.name }}-server-events.spec.ts", per-module: true, when: 'project["backend.topology"] == "services"' }
+  # Whose token may listen, on a Kestrel of its own (#1086).
+  - { template: templates/tests/Realtime.Tests.csproj.sbn, target: tests/Realtime.Tests/Realtime.Tests.csproj, when: 'project["backend.auth"] != "none"' }
+  - { template: templates/tests/StreamAccessTests.cs.sbn, target: tests/Realtime.Tests/StreamAccessTests.cs, when: 'project["backend.auth"] != "none"' }
+  - { template: templates/tests/SignedInByHeader.cs.sbn, target: tests/Realtime.Tests/SignedInByHeader.cs, when: 'project["backend.auth"] != "none"' }
+  - { template: templates/tests/SilentBrowserEvents.cs.sbn, target: tests/Realtime.Tests/SilentBrowserEvents.cs, when: 'project["backend.auth"] != "none"' }
+  - { template: templates/tests/SampleTenant.cs.sbn, target: tests/Realtime.Tests/SampleTenant.cs, when: 'project["backend.auth"] != "none" && project["backend.tenancy"] != "none"' }
 slots:
+  - { slot: solution.projects, template: templates/solution-project.sbn }
   - { slot: host.services, template: templates/host-services.sbn, order: 30 }
   - { slot: host.endpoints, template: templates/host-endpoints.sbn, order: 30 }
   # edge.* is declared only by the services topology: there the stream is the edge's.
@@ -51,6 +58,7 @@ agents:
   agents-md: docs/agents.md
 adr: docs/adr.md
 gates:
+  - { kind: unit-test, describes: "Unless backend.auth is none, on a Kestrel of its own that maps the stream as the host or the edge does: a person listens, an application's own token is refused with 403 and identity-incomplete and admitted where the stream is mapped with AllowApplications(), a caller without a token is challenged, the project's default policy is required too, and the Development test endpoint asks the same (tests/Realtime.Tests).", file: templates/tests/StreamAccessTests.cs.sbn }
   - { kind: unit-test, describes: "Against the running application, a browser of the sender's tenant receives a server event and one of another tenant does not (with services, a browser with the edge's stream open receives a test event from every service, over the broker), a stream without a token is refused unless backend.auth is none, and one whose token expires is ended (tests/Integration.Tests/ServerEventsTests.cs).", file: templates/ServerEventsTests.cs.sbn }
   - { kind: unit-test, describes: "The app's EventSource hands a listener the events of its name until it stops listening, and opens a failed stream anew, with the current access token, until stopped (src/realtime/connection.test.ts).", file: templates/connection.test.ts.sbn }
   - { kind: unit-test, describes: "useServerEvent hands a component the events it subscribes to and unsubscribes when it unmounts (src/realtime/useServerEvent.test.tsx).", file: templates/useServerEvent.test.tsx.sbn }

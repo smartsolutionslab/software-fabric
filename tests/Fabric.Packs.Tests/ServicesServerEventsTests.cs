@@ -97,7 +97,7 @@ public sealed partial class ServicesServerEventsTests
         var endpoint = files["src/Host/Wiring/BrowserEventsTestEndpoint.cs"];
         endpoint.ShouldContain("if (app.Environment.IsDevelopment())");
         endpoint.ShouldContain("app.MapPost(\n                    \"/\" + ServiceModule.Name + \"/server-events/test\",");
-        endpoint.ShouldContain(".RequireAuthorization()");
+        endpoint.ShouldContain(".RequireAPerson()");
         endpoint.ShouldContain(".ExcludeFromDescription();");
         endpoint.ShouldNotContain("billing", Case.Insensitive);
 

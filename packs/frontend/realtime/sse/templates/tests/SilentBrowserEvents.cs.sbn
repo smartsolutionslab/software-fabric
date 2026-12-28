@@ -1,0 +1,12 @@
+using {{ namespace }}.BuildingBlocks.Realtime;
+
+namespace {{ namespace }}.Realtime.Tests;
+
+/// <summary>Sends nothing: these tests ask who may listen and who may send, not what arrives.</summary>
+public sealed class SilentBrowserEvents : IBrowserEvents
+{
+    public Task SendAsync<TEvent>(
+        TEvent browserEvent,
+        CancellationToken cancellationToken)
+        where TEvent : class => Task.CompletedTask;
+}

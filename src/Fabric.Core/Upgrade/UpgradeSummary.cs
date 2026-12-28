@@ -91,6 +91,19 @@ public static class UpgradeSummary
         "generic OpenID Connect provider has to mark it (idtyp app), and with Entra ID a user's token has to carry its scope (scp), a test's " +
         "too (fabric #1061).";
 
+    /// <summary>
+    /// The test the realtime packs add for a project with sign-in, together with a browsers' hub or event stream that an
+    /// application's own token no longer opens (#1086).
+    /// </summary>
+    private const string StreamAccessTests = "tests/Realtime.Tests/StreamAccessTests.cs";
+
+    private const string BrowserStreamForPeople = "0.15.0";
+
+    private const string BrowserStreamNote =
+        "- that no application listens to the browsers' stream (/hubs/events or /server-events) with a token of its own: it is refused there " +
+        "now with 403, as on a module route. If one has to listen, map the stream in ServerEventsEndpoints.cs with .AllowApplications(); it " +
+        "then receives every event a browser of its tenant would, or every event without tenancy (fabric #1086).";
+
     private const string PersonRequired = "0.12.0";
 
     private const string DefaultPolicyKept = "0.14.0";
@@ -145,6 +158,7 @@ public static class UpgradeSummary
                 "the generated page; generate it with fabric and add it by hand if the page keeps a Manage section."),
                 .. DefaultPolicyNotes(oldVersion, outcome),
                 .. BringsApplicationsAllowed(oldVersion, outcome) ? (string[])[ApplicationsNote] : [],
+                .. Releases.IsBefore(oldVersion, BrowserStreamForPeople) && Writes(outcome, StreamAccessTests) ? (string[])[BrowserStreamNote] : [],
                 .. ScopedCiNotes(oldVersion, outcome),
                 .. LegacyAspireNotes(legacyAspireCode),
                 .. hasIdentities && Releases.IsBefore(oldVersion, IdentifierNames) ? IdentityNotes(outcome) : [],
