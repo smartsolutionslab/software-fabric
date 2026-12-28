@@ -204,6 +204,14 @@ delete the `dark:aria-invalid:ring-destructive/40` beside it. With the
 radix-headless or Reka UI the generated rings change the same way, but no test
 reads yours.
 
+The test measures a ring on a phone's sidebar too, a sheet over the dimmed page
+(#1092). There the light theme's ring had 2.1:1 to 2.8:1 with the green and the
+orange colour scheme, so the upgrade darkens `--ring` and `--sidebar-ring` one
+shade in their light palettes, to the primary's; the names stay, blue and the
+dark themes keep their values. A ring colour of your own fails `pnpm test` when
+it has less than 3:1 there: darken it in `:root`. Where you changed the opacity
+of the sheet's overlay, give `dimming` in the test the same value.
+
 **Architecture rules of your own declare a scope by 0.15.0.** From 0.14.0
 `IArchitectureRule` has a member `Scope`, what the rule searches, and
 `EveryRuleLooksAtSomething` names each rule whose scope is empty (#926). A rule
