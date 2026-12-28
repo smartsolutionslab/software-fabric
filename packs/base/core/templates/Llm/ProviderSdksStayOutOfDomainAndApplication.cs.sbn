@@ -15,7 +15,16 @@ public sealed class ProviderSdksStayOutOfDomainAndApplication : IArchitectureRul
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model, "Domain", "Application");
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Modules/Planted/Planted.Application/PlantedClient.cs",
+        """
+        namespace {{ namespace }}.Modules.Planted.Application;
+
+        public static class PlantedClient
+        {
+            public static Microsoft.Extensions.AI.ChatClientBuilder? Builder => null;
+        }
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {

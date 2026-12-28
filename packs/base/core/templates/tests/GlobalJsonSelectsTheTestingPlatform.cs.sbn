@@ -17,15 +17,19 @@ public sealed class GlobalJsonSelectsTheTestingPlatform : IArchitectureRule
     public string Description => "global.json's test.runner is Microsoft.Testing.Platform, which dotnet test --project needs.";
 
     public RuleScope Scope(ArchitectureModel model) =>
-        RuleScope.Of("global.json", Directory.EnumerateFiles(Repository.Root, "global.json"));
+        RuleScope.Of("global.json", Directory.EnumerateFiles(model.Root, "global.json"));
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "global.json",
+        """
+        { "test": { "runner": "Planted" } }
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
-        var path = Path.Combine(Repository.Root, "global.json");
+        var path = Path.Combine(model.Root, "global.json");
         if (!File.Exists(path)) return [$"global.json is missing; it pins the SDK and sets test.runner to {Runner}."];
 
         JsonElement root;

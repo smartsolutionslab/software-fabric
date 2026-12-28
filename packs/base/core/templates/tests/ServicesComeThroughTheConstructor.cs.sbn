@@ -37,15 +37,17 @@ public sealed class ServicesComeThroughTheConstructor : IArchitectureRule
     public RuleScope Scope(ArchitectureModel model) =>
         RuleScope.Of(
             "the sources under src",
-            Sources.All.Where(tree => IsChecked(tree.FilePath)));
+            model.Sources.Where(tree => IsChecked(tree.FilePath)));
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Planted/Planted.cs",
+        "public sealed class Planted(IServiceProvider services);");
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
-        return Sources.All
+        return model.Sources
             .Where(tree => IsChecked(tree.FilePath))
             .SelectMany(Violations)
             .ToList();

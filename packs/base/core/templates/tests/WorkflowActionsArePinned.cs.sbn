@@ -15,13 +15,22 @@ public sealed partial class WorkflowActionsArePinned : IArchitectureRule
     public RuleScope Scope(ArchitectureModel model) =>
         RuleScope.MayBeEmpty("a project without a workflow under .github/workflows runs none, and GitHub reads no other folder");
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        ".github/workflows/planted.yml",
+        """
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - { uses: planted/action@v1 }
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
-        var root = Repository.Root;
+        var root = model.Root;
         var workflows = Path.Combine(root, ".github", "workflows");
         if (!Directory.Exists(workflows)) return [];
 

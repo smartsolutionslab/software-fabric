@@ -35,7 +35,7 @@ public sealed class RuleProbe
     /// <summary>
     /// A file that breaks the rule, at its path relative to the project root. A C# file is one of the model's sources, and
     /// under src/Modules/&lt;Module&gt;/&lt;Module&gt;.&lt;Layer&gt; it is compiled into that project's assembly too; it needs its
-    /// own <c>using</c> lines.
+    /// own <c>using</c> lines. An <c>IModule</c> among the types maps its endpoints on the host the model answers with.
     /// </summary>
     public static RuleProbe Planting(
         string path,

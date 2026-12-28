@@ -579,14 +579,19 @@ public RuleProbe Probe => RuleProbe.Planting(
 - The example is planted in a project that holds nothing else, and the rule
   runs on it through its `ArchitectureModel`. A rule reads `model.Root` (files),
   `model.Sources` (C#), `model.ModuleAssemblies` (compiled types) and
-  `model.HostsOf(entryPoints, environment)` (a host's services), never
+  `model.HostsOf(entryPoints, environment)` (a host's services), and hands the
+  model on to the helpers that take it (`Workflows.Load(model, name)`), never
   `Repository.Root`, `Sources.All` or `MappedHosts.Of` in `Violations`: it would
   see the project, not the example. `Scope` is only asked about the project.
+  Those read the project, as `Workflows.Load(name)` does, and stay for the rules
+  a project wrote before rules had a probe: never take such a signature away.
 - `Planting` is a file: a workflow, a settings file, a C# source. One under
   `src/Modules/<Module>/<Module>.<Layer>` is also compiled into that project's
   assembly, when the rule reads the assemblies. It needs its `using` lines; it
   may use whatever the tests reference. `With` adds a file the example needs,
-  compiled before it. `Mapping` is an endpoint.
+  compiled before it. `Mapping` is an endpoint of the host's own; a module's
+  endpoint is a planted `IModule`, which the example's host maps, as
+  `EveryEndpointPolicyIsRegisteredByItsModule` has it.
 - What is wrong in the example is named planted, whatever it is: the file, the
   type, the route, a policy, a setting. Only a violation that says so counts, so
   a rule that reports something else fails its probe, and so does an example
