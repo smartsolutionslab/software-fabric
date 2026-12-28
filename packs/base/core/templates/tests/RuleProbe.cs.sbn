@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace {{ namespace }}.Architecture.Tests;
 
@@ -7,6 +8,7 @@ namespace {{ namespace }}.Architecture.Tests;
 /// longer matches anything passes on the project like one that finds nothing wrong; <see cref="Rules.EveryRuleFailsOnItsProbe"/>
 /// tells them apart. The example is named planted (a file, a type, a route, a value), and a violation counts only when it
 /// says that name, so a rule that reports anything else has not found it. The example is text: nothing of it is built.
+/// A rule that runs the project's services, rather than reading the project, has an example <see cref="Configuring"/> adds.
 /// </summary>
 public sealed class RuleProbe
 {
@@ -16,47 +18,64 @@ public sealed class RuleProbe
 
     private readonly Action<IEndpointRouteBuilder>? endpoints;
 
+    private readonly Action<IServiceCollection>? services;
+
     private RuleProbe(
         IReadOnlyList<(string Path, string Content)> files,
-        Action<IEndpointRouteBuilder>? endpoints)
+        Action<IEndpointRouteBuilder>? endpoints,
+        Action<IServiceCollection>? services)
     {
         this.files = files;
         this.endpoints = endpoints;
+        this.services = services;
     }
 
     /// <summary>The probe of a rule that has none.</summary>
-    public static RuleProbe Undeclared { get; } = new([], null);
+    public static RuleProbe Undeclared { get; } = new([], null, null);
 
     /// <summary>
-    /// The probe of a rule fabric's packs write that has none yet: an upgrade brings it. Never a rule of the project's own.
+    /// The same as <see cref="Undeclared"/>: a rule that says it has no probe yet is named like any other without one.
     /// </summary>
-    public static RuleProbe Pending { get; } = new([], null);
+    public static RuleProbe Pending { get; } = Undeclared;
 
     /// <summary>
     /// A file that breaks the rule, at its path relative to the project root. A C# file is one of the model's sources, and
     /// under src/Modules/&lt;Module&gt;/&lt;Module&gt;.&lt;Layer&gt; it is compiled into that project's assembly too; it needs its
     /// own <c>using</c> lines. One under src/&lt;Name&gt; elsewhere is compiled into an assembly of that name, which the
     /// modules' may use: Contracts, or a package the tests do not reference. An <c>IModule</c> among the types maps its
-    /// endpoints on the host the model answers with.
+    /// endpoints on the host the model answers with. A rule under tests/Architecture.Tests is one of the model's rules.
 {{~ if project["backend.topology"] == "services" ~}}
     /// A <c>Program</c> under src/Services/&lt;Service&gt;/Host is the entry point of a service host the model has.
 {{~ end ~}}
     /// </summary>
     public static RuleProbe Planting(
         string path,
-        string content) => new([(path, content)], null);
+        string content) => new([(path, content)], null, null);
 
     /// <summary>An endpoint that breaks the rule, on the one host the model answers with.</summary>
-    public static RuleProbe Mapping(Action<IEndpointRouteBuilder> endpoints) => new([], endpoints);
+    public static RuleProbe Mapping(Action<IEndpointRouteBuilder> endpoints) => new([], endpoints, null);
 
-    /// <summary>Another file, which the example needs to break the rule; its project is compiled before the example's.</summary>
+    /// <summary>
+    /// Services that break a rule which runs the project's own: it builds them, hands them to
+    /// <see cref="ArchitectureModel.Configure"/> last, and reports what they do. The rule runs on the project twice: it has
+    /// to report nothing without the example and something with it, whatever its violation says. Only services can be
+    /// changed, not the order of the middleware in a host's Program.cs.
+    /// </summary>
+    public static RuleProbe Configuring(Action<IServiceCollection> services) => new([], null, services);
+
+    /// <summary>
+    /// Another file, which the example needs to break the rule; its project is compiled before the example's. Not for
+    /// <see cref="Configuring"/>, which plants nothing.
+    /// </summary>
     public RuleProbe With(
         string path,
-        string content) => new([.. files.SkipLast(1), (path, content), .. files.TakeLast(1)], endpoints);
+        string content) => new([.. files.SkipLast(1), (path, content), .. files.TakeLast(1)], endpoints, services);
 
     /// <summary>Why the probe does not prove that <paramref name="rule"/> finds what it looks for, or null when it does.</summary>
     internal string? Problem(IArchitectureRule rule)
     {
+        if (services is not null) return ProblemOfServices(rule, services);
+
         if (files.Count == 0 && endpoints is null)
         {
             return $"declares no probe: implement Probe with RuleProbe.Planting, a file that breaks the rule and whose path or content is named {Example}, so that its violation names it.";
@@ -76,6 +95,48 @@ public sealed class RuleProbe
             return $"has a probe that could not run: {project.Relative(exception.GetBaseException().Message)}";
         }
     }
+
+    private string? ProblemOfServices(
+        IArchitectureRule rule,
+        Action<IServiceCollection> configured)
+    {
+        if (files.Count > 0)
+        {
+            return $"has a probe that configures services and plants files: {nameof(Configuring)} runs the rule on the project itself, where no file is planted.";
+        }
+
+        try
+        {
+            var broken = rule.Violations(ArchitectureModel.Load()).ToList();
+            if (broken.Count > 0)
+            {
+                return $"cannot be proven: the project itself breaks the rule, with nothing configured by its probe. Fix that first. It reported: {OneLine(string.Join(" ", broken.Take(3)))}";
+            }
+
+{{~ if project["backend.topology"] == "services" ~}}
+            var reached = false;
+            var model = ArchitectureModel.Load(services =>
+            {
+                reached = true;
+                configured(services);
+            });
+            var reported = rule.Violations(model).Any();
+
+            // Before the first service, a rule that runs the service hosts has none to run the example in.
+            return reported || (!reached && model.AwaitsTheFirstService)
+{{~ else ~}}
+            return rule.Violations(ArchitectureModel.Load(configured)).Any()
+{{~ end ~}}
+                ? null
+                : "does not report its probe: it finds nothing with the services the probe configures. A rule calls model.Configure(services) last, on the services it builds.";
+        }
+        catch (Exception exception)
+        {
+            return $"has a probe that could not run: {OneLine(exception.GetBaseException().Message)}";
+        }
+    }
+
+    private static string OneLine(string text) => text.ReplaceLineEndings(" ");
 
     private static bool NamesTheExample(string violation) =>
         violation.Contains(Example, StringComparison.OrdinalIgnoreCase);

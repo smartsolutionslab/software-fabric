@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using Microsoft.Extensions.Compliance.Classification;
+using Microsoft.Extensions.Compliance.Redaction;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -22,16 +24,21 @@ public sealed partial class PersonalDataIsErasedFromLogs : IArchitectureRule
     public RuleScope Scope(ArchitectureModel model) =>
         RuleScope.MayBeEmpty("it searches no part of the project: it logs entries of its own through the service defaults");
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    /// <summary>A redactor that erases nothing, in place of the one the service defaults register.</summary>
+    public RuleProbe Probe => RuleProbe.Configuring(services => services.AddRedaction(redaction =>
+        redaction.SetRedactor<NullRedactor>(new DataClassificationSet(DataTaxonomy.PersonalData))));
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
-        return new[] { Environments.Development, Environments.Production }.SelectMany(Unerased);
+        return new[] { Environments.Development, Environments.Production }
+            .SelectMany(environment => Unerased(model, environment));
     }
 
-    private static List<string> Unerased(string environment)
+    private static List<string> Unerased(
+        ArchitectureModel model,
+        string environment)
     {
         var recorder = new Recorder();
 
@@ -39,6 +46,7 @@ public sealed partial class PersonalDataIsErasedFromLogs : IArchitectureRule
         var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = environment });
         builder.AddServiceDefaults();
         builder.Logging.AddProvider(recorder).SetMinimumLevel(LogLevel.Information);
+        model.Configure(builder.Services);
         using (var host = builder.Build())
         {
             var logger = host.Services.GetRequiredService<ILogger<PersonalDataIsErasedFromLogs>>();

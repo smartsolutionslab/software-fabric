@@ -34,7 +34,28 @@ public sealed class EveryAgentToolRequestHasAnEndpoint : IArchitectureRule
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Modules/Planted/Planted.Application/PlantedAgent.cs",
+        """
+        using {{ namespace }}.BuildingBlocks.Agents;
+        using {{ namespace }}.BuildingBlocks.Messaging;
+        using Microsoft.Extensions.AI;
+
+        namespace {{ namespace }}.Modules.Planted.Application;
+
+        public static class PlantedAgent
+        {
+            public static AITool Tool(IDispatcher dispatcher) => DispatcherTool.For<PlantedQuery>(dispatcher, "planted");
+        }
+        """).With(
+        "src/Modules/Planted/Planted.Application/PlantedQuery.cs",
+        """
+        using {{ namespace }}.BuildingBlocks.Messaging;
+
+        namespace {{ namespace }}.Modules.Planted.Application;
+
+        public sealed record PlantedQuery : IQuery<string>;
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
@@ -48,10 +69,11 @@ public sealed class EveryAgentToolRequestHasAnEndpoint : IArchitectureRule
         if (requests.Count == 0) return [];
 
 {{~ if project["backend.topology"] == "services" ~}}
-        var sent = ServiceHostEntryPoints.All
+        var sent = model.ServiceHosts
             .SelectMany(entryPoint => Sent(
+                model,
                 entryPoint,
-                Environments.Development).Concat(Sent(entryPoint, Environments.Production)))
+                Environments.Development).Concat(Sent(model, entryPoint, Environments.Production)))
             .ToHashSet();
         return [.. requests
             .Where(request => !sent.Contains((ServiceHost(request), request)))
@@ -60,10 +82,11 @@ public sealed class EveryAgentToolRequestHasAnEndpoint : IArchitectureRule
     }
 
     private static List<(string ServiceHost, Type Request)> Sent(
+        ArchitectureModel model,
         Type entryPoint,
         string environment)
     {
-        var services = MappedHosts.Of(entryPoint, environment);
+        var services = model.HostsOf([entryPoint], environment).Single();
         var service = "src/Services/" + entryPoint.Assembly.GetName().Name!.Split('.')[^2] + "/Host";
         return [.. services.GetRequiredService<EndpointDataSource>().Endpoints
             .SelectMany(endpoint => endpoint.Metadata.GetOrderedMetadata<SendsRequest>())
@@ -80,16 +103,18 @@ public sealed class EveryAgentToolRequestHasAnEndpoint : IArchitectureRule
         return $"src/Services/{module}/Host";
     }
 {{~ else ~}}
-        var sent = Sent(Environments.Development).Concat(Sent(Environments.Production)).ToHashSet();
+        var sent = Sent(model, Environments.Development).Concat(Sent(model, Environments.Production)).ToHashSet();
         return [.. requests
             .Where(request => !sent.Contains(request))
             .Select(request => $"{request.FullName} is an agent's tool, but no endpoint sends it: mark the endpoint that sends it with .Sends<{request.Name}>(), whose authorization the tool then requires of its caller.")
             .Order(StringComparer.Ordinal)];
     }
 
-    private static List<Type> Sent(string environment)
+    private static List<Type> Sent(
+        ArchitectureModel model,
+        string environment)
     {
-        var services = MappedHosts.Of(typeof(Program), environment);
+        var services = model.HostsOf([typeof(Program)], environment).Single();
         return [.. services.GetRequiredService<EndpointDataSource>().Endpoints
             .SelectMany(endpoint => endpoint.Metadata.GetOrderedMetadata<SendsRequest>())
             .Select(sends => sends.Request)];

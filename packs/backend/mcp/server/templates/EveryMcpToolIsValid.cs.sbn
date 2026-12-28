@@ -22,7 +22,27 @@ public sealed class EveryMcpToolIsValid : IArchitectureRule
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model, "Application");
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Modules/Planted/Planted.Application/PlantedQuery.cs",
+        """
+        using {{ namespace }}.BuildingBlocks.Mcp;
+        using {{ namespace }}.BuildingBlocks.Messaging;
+
+        namespace {{ namespace }}.Modules.Planted.Application;
+
+        [McpTool("planted")]
+        public sealed record PlantedQuery : IQuery<string>;
+{{~ if policies ~}}
+        """).With(
+        "src/Modules/Planted/Planted.Api/PlantedApi.cs",
+        """
+        namespace {{ namespace }}.Modules.Planted.Api;
+
+        public static class PlantedApi;
+        """);
+{{~ else ~}}
+        """);
+{{~ end ~}}
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {

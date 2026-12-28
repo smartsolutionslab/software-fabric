@@ -25,36 +25,47 @@ public sealed class EveryIntegrationTestClassRunsInOneShard : IArchitectureRule
 
     public string Description => $"{Script} plans every integration test class for exactly one shard and leaves none empty.";
 
-    private static IEnumerable<SyntaxTree> Searched =>
-        Sources.All.Where(tree => tree.FilePath.StartsWith(Folder, StringComparison.Ordinal));
+    private static IEnumerable<SyntaxTree> Searched(ArchitectureModel model) =>
+        model.Sources.Where(tree => tree.FilePath.StartsWith(Folder, StringComparison.Ordinal));
 
     public RuleScope Scope(ArchitectureModel model) =>
-        Directory.Exists(Path.Combine(Repository.Root, Folder))
-            ? RuleScope.Of($"the sources under {Folder}", Searched)
+        Directory.Exists(Path.Combine(model.Root, Folder))
+            ? RuleScope.Of($"the sources under {Folder}", Searched(model))
             : RuleScope.MayBeEmpty("a project without tests/Integration.Tests has no integration test to plan");
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "tests/Integration.Tests/PlantedTests.cs",
+        """
+        public class PlantedTests
+        {
+            {{ test_attribute }}
+            public void Planted_runs_in_a_shard()
+            {
+            }
+        }
+        """).With(Script, "cat > /dev/null; echo no plan");
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
-        var classes = Searched
+        var classes = Searched(model)
             .SelectMany(tree => tree.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>())
             .Where(declaration => !declaration.Modifiers.Any(SyntaxKind.AbstractKeyword) && HasATest(declaration))
             .Select(declaration => declaration.Identifier.ValueText)
             .Distinct(StringComparer.Ordinal)
             .ToList();
         return Enumerable.Range(1, Math.Min(MostShards, classes.Count))
-            .Select(count => Violations(classes, count))
+            .Select(count => Violations(model, classes, count))
             .FirstOrDefault(violations => violations.Count > 0) ?? [];
     }
 
     private static List<string> Violations(
+        ArchitectureModel model,
         List<string> classes,
         int count)
     {
-        var (exitCode, output) = Plan(classes, count);
+        var (exitCode, output) = Plan(model.Root, classes, count);
         if (exitCode != 0) return [$"{Script} plan {count} failed: {output.Trim()}"];
 
         var shards = Enumerable.Range(1, count).Select(shard => $"{shard}").ToList();
@@ -82,12 +93,13 @@ public sealed class EveryIntegrationTestClassRunsInOneShard : IArchitectureRule
             .Any(name => TestAttributes.Any(test => name.StartsWith(test, StringComparison.Ordinal)));
 
     private static (int ExitCode, string Output) Plan(
+        string root,
         List<string> classes,
         int count)
     {
         var start = new ProcessStartInfo("bash", [Script, "plan", $"{count}"])
         {
-            WorkingDirectory = Repository.Root,
+            WorkingDirectory = root,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,

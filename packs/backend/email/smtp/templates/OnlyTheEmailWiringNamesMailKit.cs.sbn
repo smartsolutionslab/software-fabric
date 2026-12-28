@@ -20,9 +20,17 @@ public sealed class OnlyTheEmailWiringNamesMailKit : IArchitectureRule
     public RuleScope Scope(ArchitectureModel model) =>
         RuleScope.Of(
             "the sources under src",
-            Sources.All.Where(tree => IsChecked(tree.FilePath)));
+            model.Sources.Where(tree => IsChecked(tree.FilePath)));
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Host/PlantedMail.cs",
+        """
+        using MailKit.Net.Smtp;
+
+        namespace {{ namespace }}.Host;
+
+        public sealed class PlantedMail : SmtpClient;
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
@@ -40,7 +48,7 @@ public sealed class OnlyTheEmailWiringNamesMailKit : IArchitectureRule
             }
         }
 
-        foreach (var tree in Sources.All.Where(tree => IsChecked(tree.FilePath)))
+        foreach (var tree in model.Sources.Where(tree => IsChecked(tree.FilePath)))
         {
             foreach (var (line, library) in Mentions(tree.GetRoot()))
             {

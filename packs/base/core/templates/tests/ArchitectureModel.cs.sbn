@@ -1,5 +1,6 @@
 using System.Reflection;
 using Microsoft.CodeAnalysis;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace {{ namespace }}.Architecture.Tests;
 
@@ -45,6 +46,12 @@ public sealed class ArchitectureModel
     /// <summary>The image of an assembly a probe compiles, or null.</summary>
     internal Func<Assembly, Stream?> Image { get; init; } = _ => null;
 
+    /// <summary>What <see cref="RuleProbe.Configuring"/> adds to the services a rule runs; on the project, nothing.</summary>
+    internal Action<IServiceCollection> Configured { get; init; } = _ => { };
+
+    /// <summary>The rules a probe plants, in place of the project's.</summary>
+    internal Func<IReadOnlyList<IArchitectureRule>> Planted { get; init; } = () => Rules;
+
     /// <summary>The directory whose files the rules read: <see cref="Repository.Root"/>, or the probe's own.</summary>
     public string Root { get; }
 
@@ -56,6 +63,9 @@ public sealed class ArchitectureModel
 
     /// <summary>The entry point of every service host, as <see cref="ServiceHostEntryPoints.All"/> has them.</summary>
     public IReadOnlyList<Type> ServiceHosts => serviceHosts.Value;
+
+    /// <summary>A rule asked for the service hosts and there is none yet: only a project without a module has none.</summary>
+    internal bool AwaitsTheFirstService => serviceHosts.IsValueCreated && ServiceHosts.Count == 0;
 {{~ end ~}}
 
     public static IReadOnlyList<IArchitectureRule> Rules { get; } =
@@ -64,17 +74,26 @@ public sealed class ArchitectureModel
             .OrderBy(type => type.FullName, StringComparer.Ordinal)
             .Select(type => (IArchitectureRule)Activator.CreateInstance(type)!)];
 
-    public static ArchitectureModel Load() =>
+    /// <summary>The rules a rule about the rules reads: <see cref="Rules"/>, or those a probe plants under tests/Architecture.Tests.</summary>
+    public IReadOnlyList<IArchitectureRule> DeclaredRules => Planted();
+
+    public static ArchitectureModel Load() => Load(_ => { });
+
+    /// <summary>The project, whose rules run their services with what <paramref name="configured"/> adds to them.</summary>
+    internal static ArchitectureModel Load(Action<IServiceCollection> configured) =>
         new(
             Repository.Root,
             LoadModuleAssemblies,
             () => Tests.Sources.All,
 {{~ if project["backend.topology"] == "services" ~}}
             (entryPoints, environment) => entryPoints.Select(entryPoint => MappedHosts.Of(entryPoint, environment)),
-            () => ServiceHostEntryPoints.All);
+            () => ServiceHostEntryPoints.All)
 {{~ else ~}}
-            (entryPoints, environment) => entryPoints.Select(entryPoint => MappedHosts.Of(entryPoint, environment)));
+            (entryPoints, environment) => entryPoints.Select(entryPoint => MappedHosts.Of(entryPoint, environment)))
 {{~ end ~}}
+        {
+            Configured = configured,
+        };
 
     /// <summary>
     /// The services of each host by its entry point, in <paramref name="environment"/>, as <see cref="MappedHosts.Of"/>
@@ -83,6 +102,13 @@ public sealed class ArchitectureModel
     public IEnumerable<IServiceProvider> HostsOf(
         IReadOnlyList<Type> entryPoints,
         string environment) => hosts(entryPoints, environment);
+
+    /// <summary>
+    /// Adds the example of a <see cref="RuleProbe.Configuring"/> probe to the services a rule builds to run them; on the
+    /// project it adds nothing. Call it last, after everything the project registers. It reaches the services only: what
+    /// a host's Program.cs puts in its pipeline, and in which order, it does not change.
+    /// </summary>
+    public void Configure(IServiceCollection services) => Configured(services);
 
     /// <summary>
     /// A project under src that is no module's, by its assembly's name (<c>Contracts</c>), or the one a probe plants under
