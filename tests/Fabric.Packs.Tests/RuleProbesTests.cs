@@ -63,7 +63,7 @@ public sealed partial class RuleProbesTests
     [Fact]
     public void A_rule_whose_filter_matches_nothing_is_named_by_its_probe()
     {
-        using var project = new GeneratedProject("lean-crud", "backend.authorization=claims");
+        using var project = new GeneratedProject("lean-crud", "backend.authorization=claims", "backend.test.assertions=awesome-assertions");
         project.AddModule("billing");
         Record(project, "0.15.0");
         Break(project, "NoControllers", "\"Microsoft.AspNetCore.Mvc.ControllerBase\"", "\"Microsoft.AspNetCore.Mvc.ControllerRoot\"");
@@ -72,6 +72,7 @@ public sealed partial class RuleProbesTests
         Break(project, "WorkflowsDeclareTheirPermissions", "\".yml\"", "\".yml.txt\"");
         Break(project, "EveryEndpointDeclaresItsAuthorization", "GetOrderedMetadata<IAuthorizeData>().Count == 0", "GetOrderedMetadata<IAuthorizeData>().Count < 0");
         Break(project, "ModuleHasOneModel", "\"ReadModel\"", "\"ReadSide\"");
+        Break(project, "NoAssertionIsReachedThroughANullConditional", "conditional.WhenNotNull == node", "conditional.Expression == node");
         project.Build("tests/Architecture.Tests");
 
         var (exitCode, output) = project.Test(Tests);
@@ -82,6 +83,7 @@ public sealed partial class RuleProbesTests
                 "BillingHasOneModel",
                 "EveryEndpointDeclaresItsAuthorization",
                 "EveryPolicyIsRegisteredByOneModule",
+                "NoAssertionIsReachedThroughANullConditional",
                 "NoControllers",
                 "OnlyModulePoliciesCheckClaims",
                 "WorkflowsDeclareTheirPermissions",
@@ -92,8 +94,60 @@ public sealed partial class RuleProbesTests
     }
 
     /// <summary>
-    /// A project's own rule written before rules had a probe compiles, is reported, and fails from the release after; a
-    /// probe that proves nothing is a finding too. No rule of fabric's is named, whether or not it has its probe yet.
+    /// The base's rules, its style rules, the guard ban and the assertion rule, each broken so that it still passes on the
+    /// project: each one's probe finds it, and the rules together are named, no other.
+    /// </summary>
+    [Fact]
+    public void Each_base_and_style_rule_whose_filter_is_broken_is_named_by_its_probe()
+    {
+        (string Rule, string Filter, string Broken)[] breaks =
+        [
+            ("ArgumentsHoldNoLongOrNestedCreation", "OfType<BaseArgumentListSyntax>()", "OfType<BracketedArgumentListSyntax>()"),
+            ("ArgumentsOfALongCallAreOnePerLine", "list.Arguments.Count < 2 ||", "list.Arguments.Count < 9 ||"),
+            ("BackendFailsWithoutAScope", "return Violations(workflow);", "return Violations(workflow).Take(0);"),
+            ("ConstructorsThatOnlyAssignArePrimary", "SyntaxKind.PublicKeyword)) return false", "SyntaxKind.FileKeyword)) return false"),
+            ("DeclaredParametersAreOnePerLine", "or DelegateDeclarationSyntax\n", "\n"),
+            ("EndpointsAndConsumersMakeNoValueObjects", "\"Consumer\"", "\"Listener\""),
+            ("EveryEndpointPolicyIsRegisteredByItsModule", "ApiSuffix = \".Api\"", "ApiSuffix = \".Web\""),
+            ("EveryModuleHasOneIModule", "\".Api\"", "\".Web\""),
+            ("ExtensionMembersAreDeclaredInExtensionBlocks", "SyntaxKind.ThisKeyword", "SyntaxKind.FileKeyword"),
+            ("GlobalJsonSelectsTheTestingPlatform", "runner.GetString() != Runner", "runner.GetString() == \"VSTest\""),
+            ("GuardBanReachesEveryProject", "if (reads)", "if (reads || output.Length > 0)"),
+            ("GuardClausesStandOnOneLine", "folded.Length <= MaximumLineLength", "folded.Length < 0"),
+            ("IntegrationTestsDeclareTheirModules", "[\"Fact\"", "[\"Facts\""),
+            ("LogPlaceholdersNameNoPersonalData", "is \"LoggerMessage\"", "is \"LogMessage\""),
+            ("NoAssertionIsReachedThroughANullConditional", "conditional.WhenNotNull == node", "conditional.Expression == node"),
+            ("NoSecretInSettings", "[\"secret\", ", "[\"secrets\", "),
+            ("OnlyGuardsGoWithoutBraces", "statement when !IsGuard(statement)", "statement when statement.Else is not null"),
+            ("OnlyTheTokenNamesTheCaller", "\"BindAsync\"", "\"TryBindAsync\""),
+            ("OptionsAndSettingsAreFilledByInitializers", "[\"Options\", ", "[\"Choices\", "),
+            ("ProviderSdksStayOutOfDomainAndApplication", "\".Application\"", "\".UseCases\""),
+            ("ServicesComeThroughTheConstructor", "[\"IServiceProvider\", ", "[\"IProvider\", "),
+            ("StandardResilienceHandlerOnlyInServiceDefaults", "Registration = \"AddStandardResilienceHandler\"", "Registration = \"AddStandardResilience\""),
+            ("TheAppHostRunsWhatItBuilt", "[\"AddProject\", ", "[\"AddProjects\", "),
+            ("WorkflowActionsArePinned", "{ Value: \"uses\" }", "{ Value: \"use\" }"),
+        ];
+        using var project = new GeneratedProject("saas-ai-react", "backend.authorization=roles");
+        project.AddModule("billing");
+        Record(project, "0.15.0");
+        foreach (var (rule, filter, broken) in breaks)
+        {
+            Break(project, rule, filter, broken);
+        }
+
+        project.Build("tests/Architecture.Tests");
+
+        var (exitCode, output) = project.Test(Tests);
+
+        exitCode.ShouldBe(0, output);
+        Findings(output).Select(finding => finding.Split(' ')[0]).ShouldBe(breaks.Select(rule => rule.Rule), ignoreOrder: true, customMessage: output);
+        Findings(output).ShouldAllBe(finding => finding.Contains("does not report its probe: no violation names the planted example", StringComparison.Ordinal), output);
+    }
+
+    /// <summary>
+    /// A project's own rule written before rules had a probe compiles, with the helpers it calls, is reported, and fails
+    /// from the release after; a probe that proves nothing is a finding too. No rule of fabric's is named, whether or not
+    /// it has its probe yet.
     /// </summary>
     [Fact]
     public void A_projects_own_rule_without_a_probe_is_reported_and_fails_from_the_release_after()
@@ -105,11 +159,17 @@ public sealed partial class RuleProbesTests
 
             public sealed class OwnRuleFromBefore : IArchitectureRule
             {
-                public string Description => "Was written before rules had a probe.";
+                public string Description => "Was written before rules had a probe, and reads the workflows as rules did then.";
 
-                public RuleScope Scope(ArchitectureModel model) => RuleScope.Of("the sources under src and tests", Sources.All);
+                public RuleScope Scope(ArchitectureModel model) =>
+                    RuleScope.Of("the workflows", Workflows.Names())
+                        .And(RuleScope.Of("the sources under src and tests", Sources.All));
 
-                public IEnumerable<string> Violations(ArchitectureModel model) => [];
+                public IEnumerable<string> Violations(ArchitectureModel model)
+                {
+                    var (_, problem) = Workflows.Load("ci.yml");
+                    return problem is null ? [] : [problem];
+                }
             }
 
             public sealed class OwnRuleWithAProbe : IArchitectureRule
