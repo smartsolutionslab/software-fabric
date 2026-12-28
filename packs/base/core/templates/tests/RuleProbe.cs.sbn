@@ -35,7 +35,9 @@ public sealed class RuleProbe
     /// <summary>
     /// A file that breaks the rule, at its path relative to the project root. A C# file is one of the model's sources, and
     /// under src/Modules/&lt;Module&gt;/&lt;Module&gt;.&lt;Layer&gt; it is compiled into that project's assembly too; it needs its
-    /// own <c>using</c> lines. An <c>IModule</c> among the types maps its endpoints on the host the model answers with.
+    /// own <c>using</c> lines. One under src/&lt;Name&gt; elsewhere is compiled into an assembly of that name, which the
+    /// modules' may use: Contracts, or a package the tests do not reference. An <c>IModule</c> among the types maps its
+    /// endpoints on the host the model answers with.
 {{~ if project["backend.topology"] == "services" ~}}
     /// A <c>Program</c> under src/Services/&lt;Service&gt;/Host is the entry point of a service host the model has.
 {{~ end ~}}

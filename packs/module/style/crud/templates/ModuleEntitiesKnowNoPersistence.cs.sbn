@@ -8,7 +8,12 @@ public abstract class ModuleEntitiesKnowNoPersistence(string module) : IArchitec
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModule(model, module, "Domain");
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        $"src/Modules/{module}/{module}.Domain/PlantedEntity.cs",
+        $"namespace {{ namespace }}.Modules.{module}.Domain;"
+            + " public static class PlantedEntity { public static int Size() => global::Microsoft.EntityFrameworkCore.Planted.Library.Size(); }").With(
+        "src/Microsoft.EntityFrameworkCore.Planted/Library.cs",
+        "namespace Microsoft.EntityFrameworkCore.Planted; public static class Library { public static int Size() => 1; }");
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {

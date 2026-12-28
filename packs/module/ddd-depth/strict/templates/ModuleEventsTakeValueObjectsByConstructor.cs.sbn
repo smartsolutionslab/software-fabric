@@ -29,7 +29,13 @@ public abstract class ModuleEventsTakeValueObjectsByConstructor(string module) :
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModule(model, module, "Domain");
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        $"src/Modules/{module}/{module}.Domain/PlantedRenamed.cs",
+        $"namespace {{ namespace }}.Modules.{module}.Domain;"
+            + " public sealed record PlantedRenamed : {{ namespace }}.BuildingBlocks.EventSourcing.IDomainEvent { public PlantedName? Name { get; init; } }").With(
+        $"src/Modules/{module}/{module}.Domain/PlantedName.cs",
+        $"namespace {{ namespace }}.Modules.{module}.Domain;"
+            + " public sealed record PlantedName(string Value) : {{ namespace }}.Kernel.IValueObject<string>;");
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {

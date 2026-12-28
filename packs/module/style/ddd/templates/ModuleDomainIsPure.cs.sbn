@@ -7,7 +7,12 @@ public abstract class ModuleDomainIsPure(string module) : IArchitectureRule
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModule(model, module, "Domain");
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        $"src/Modules/{module}/{module}.Domain/PlantedRules.cs",
+        $"namespace {{ namespace }}.Modules.{module}.Domain;"
+            + " public static class PlantedRules { public static int Size() => global::Planted.Library.Size(); }").With(
+        "src/Planted/Library.cs",
+        "namespace Planted; public static class Library { public static int Size() => 1; }");
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {

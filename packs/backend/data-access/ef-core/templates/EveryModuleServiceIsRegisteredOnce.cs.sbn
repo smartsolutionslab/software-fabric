@@ -22,7 +22,34 @@ public sealed class EveryModuleServiceIsRegisteredOnce : IArchitectureRule
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model, "Application", "Api");
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Modules/Planted/Planted.Api/PlantedModule.cs",
+        """
+        using {{ namespace }}.BuildingBlocks.Modules;
+        using {{ namespace }}.Modules.Planted.Application;
+        using Microsoft.AspNetCore.Routing;
+        using Microsoft.Extensions.Configuration;
+        using Microsoft.Extensions.DependencyInjection;
+
+        namespace {{ namespace }}.Modules.Planted.Api;
+
+        public sealed class PlantedModule : IModule
+        {
+            public void AddServices(
+                IServiceCollection services,
+                IConfiguration configuration) => services.AddScoped<PlantedStore>().AddScoped<PlantedStore>();
+
+            public void MapEndpoints(IEndpointRouteBuilder endpoints)
+            {
+            }
+        }
+        """).With(
+        "src/Modules/Planted/Planted.Application/PlantedStore.cs",
+        """
+        namespace {{ namespace }}.Modules.Planted.Application;
+
+        public sealed class PlantedStore;
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {

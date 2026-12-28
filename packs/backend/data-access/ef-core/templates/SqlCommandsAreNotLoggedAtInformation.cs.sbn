@@ -26,15 +26,21 @@ public sealed class SqlCommandsAreNotLoggedAtInformation : IArchitectureRule
     public string Description => $"No shipped appsettings*.json logs '{DbLoggerCategory.Database.Command.Name}' at Information, and no executable project under src ships without one: EF Core writes every SQL statement there.";
 
     public RuleScope Scope(ArchitectureModel model) =>
-        RuleScope.Of("the executable projects under src", ExecutableProjects(Repository.Root));
+        RuleScope.Of("the executable projects under src", ExecutableProjects(model.Root));
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Planted/appsettings.json",
+        """
+        {
+          "Logging": { "LogLevel": { "Default": "Information" } }
+        }
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
-        var root = Repository.Root;
+        var root = model.Root;
         var files = Directory.EnumerateFiles(
             Path.Combine(root, "src"),
             "appsettings*.json",

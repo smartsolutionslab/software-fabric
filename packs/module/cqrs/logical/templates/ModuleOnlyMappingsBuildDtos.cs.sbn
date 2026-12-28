@@ -18,7 +18,12 @@ public abstract class ModuleOnlyMappingsBuildDtos(string module) : IArchitecture
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModule(model, module);
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        $"src/Modules/{module}/{module}.Application/PlantedAdapter.cs",
+        $"namespace {{ namespace }}.Modules.{module}.Application;"
+            + " public sealed class PlantedAdapter { public PlantedDto Answer() => new(); }").With(
+        $"src/Modules/{module}/{module}.Application/PlantedDto.cs",
+        $"namespace {{ namespace }}.Modules.{module}.Application; public sealed record PlantedDto;");
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {

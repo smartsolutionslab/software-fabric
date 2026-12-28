@@ -26,7 +26,26 @@ public sealed class QueriesReadOnlyReadModels : IArchitectureRule
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Modules/Planted/Planted.Application/Queries/PlantedLookup.cs",
+        """
+        using {{ namespace }}.BuildingBlocks.EventSourcing;
+
+        namespace {{ namespace }}.Modules.Planted.Application.Queries;
+
+        public sealed class PlantedLookup(IAggregateStore store)
+        {
+            public IAggregateStore Store => store;
+        }
+        """).With(
+        "src/Modules/Planted/Planted.Application/IPlantedReadModels.cs",
+        """
+        using {{ namespace }}.BuildingBlocks.ReadModels;
+
+        namespace {{ namespace }}.Modules.Planted.Application;
+
+        public interface IPlantedReadModels : IReadModels;
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {

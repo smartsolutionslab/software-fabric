@@ -10,7 +10,31 @@ public sealed class DapperReadsOnlyInQueryHandlers : IArchitectureRule
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Modules/Planted/Planted.Application/PlantedHandler.cs",
+        """
+        using System.Threading;
+        using System.Threading.Tasks;
+        using {{ namespace }}.BuildingBlocks.Messaging;
+        using {{ namespace }}.BuildingBlocks.Persistence;
+
+        namespace {{ namespace }}.Modules.Planted.Application;
+
+        public sealed class PlantedHandler(IReadConnection connection) : ICommandHandler<CreatePlanted, bool>
+        {
+            public Task<bool> HandleAsync(
+                CreatePlanted command,
+                CancellationToken cancellationToken) => Task.FromResult(connection is null);
+        }
+        """).With(
+        "src/Modules/Planted/Planted.Application/CreatePlanted.cs",
+        """
+        using {{ namespace }}.BuildingBlocks.Messaging;
+
+        namespace {{ namespace }}.Modules.Planted.Application;
+
+        public sealed record CreatePlanted : ICommand<bool>;
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {

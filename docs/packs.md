@@ -578,7 +578,10 @@ public RuleProbe Probe => RuleProbe.Planting(
 
 - The example is planted in a project that holds nothing else, and the rule
   runs on it through its `ArchitectureModel`. A rule reads `model.Root` (files),
-  `model.Sources` (C#), `model.ModuleAssemblies` (compiled types) and
+  `model.Sources` (C#), `model.ModuleAssemblies` (compiled types),
+  `model.AssemblyNamed("Contracts")` (a project outside the modules),
+  `model.ImageOf(assembly)` (its file, for a rule that reads metadata: a
+  planted assembly has no `Location`) and
   `model.HostsOf(entryPoints, environment)` (a host's services) and, with
   services, `model.ServiceHosts` (their entry points), and hands the model or
   its root on to the helpers that take it (`Workflows.Load(model, name)`,
@@ -591,8 +594,11 @@ public RuleProbe Probe => RuleProbe.Planting(
   `src/Modules/<Module>/<Module>.<Layer>` is also compiled into that project's
   assembly, when the rule reads the assemblies. It needs its `using` lines; it
   may use whatever the tests reference. `With` adds a file the example needs,
-  compiled before it. With services, a `Program` under
-  `src/Services/<Service>/Host` is a service host's entry point.
+  compiled before it. A C# file in any other folder under `src` is compiled into
+  an assembly named after the folder, in place of the real one, when a module's
+  assembly or that one is read: `src/Contracts`, or `src/Dapper` for a rule
+  about a package the project does not have (`NoDapper`). With services, a
+  `Program` under `src/Services/<Service>/Host` is a service host's entry point.
   `Mapping` is an endpoint of the host's own; a module's
   endpoint is a planted `IModule`, which the example's host maps, as
   `EveryEndpointPolicyIsRegisteredByItsModule` has it.
