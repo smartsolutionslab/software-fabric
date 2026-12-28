@@ -82,9 +82,10 @@ public sealed partial class ColorSchemeTests
     /// The values are shadcn/ui's (apps/v4/registry/themes.ts at 968d8cb9): each theme's light primary, its foreground and
     /// its charts. Its sidebar-primary (the 600 tone light, the 500 tone dark) has less than 4.5:1 under the light
     /// foreground, so the sidebar's active item takes the theme's primary, and that tone colours the focus rings, which the
-    /// theme leaves to the base colour. Its dark primary (the 800 tone) has less than 4.5:1 as text on the dark background
-    /// (#721), the button's link variant, and no tone has 4.5:1 both on that background and under a light foreground, so
-    /// the dark primary is the 400 tone under the 950 tone.
+    /// theme leaves to the base colour. Green's and orange's 600 tone has less than 3:1 on a phone's sidebar, over the dimmed
+    /// page (#1092), so their light rings are the 700 tone, the primary's. Its dark primary (the 800 tone) has less than
+    /// 4.5:1 as text on the dark background (#721), the button's link variant, and no tone has 4.5:1 both on that
+    /// background and under a light foreground, so the dark primary is the 400 tone under the 950 tone.
     /// </summary>
     [Theory]
     [MemberData(nameof(SchemesAndProfiles))]
@@ -97,9 +98,9 @@ public sealed partial class ColorSchemeTests
         {
             "blue" => ("oklch(0.488 0.243 264.376)", "oklch(0.97 0.014 254.604)", "oklch(0.707 0.165 254.624)", "oklch(0.282 0.091 267.935)", "oklch(0.546 0.245 262.881)", "oklch(0.623 0.214 259.815)",
                 new[] { "oklch(0.809 0.105 251.813)", "oklch(0.623 0.214 259.815)", "oklch(0.546 0.245 262.881)", "oklch(0.488 0.243 264.376)", "oklch(0.424 0.199 265.638)" }),
-            "green" => ("oklch(0.527 0.154 150.069)", "oklch(0.982 0.018 155.826)", "oklch(0.792 0.209 151.711)", "oklch(0.266 0.065 152.934)", "oklch(0.627 0.194 149.214)", "oklch(0.723 0.219 149.579)",
+            "green" => ("oklch(0.527 0.154 150.069)", "oklch(0.982 0.018 155.826)", "oklch(0.792 0.209 151.711)", "oklch(0.266 0.065 152.934)", "oklch(0.527 0.154 150.069)", "oklch(0.723 0.219 149.579)",
                 new[] { "oklch(0.871 0.15 154.449)", "oklch(0.723 0.219 149.579)", "oklch(0.627 0.194 149.214)", "oklch(0.527 0.154 150.069)", "oklch(0.448 0.119 151.328)" }),
-            _ => ("oklch(0.553 0.195 38.402)", "oklch(0.98 0.016 73.684)", "oklch(0.75 0.183 55.934)", "oklch(0.266 0.079 36.259)", "oklch(0.646 0.222 41.116)", "oklch(0.705 0.213 47.604)",
+            _ => ("oklch(0.553 0.195 38.402)", "oklch(0.98 0.016 73.684)", "oklch(0.75 0.183 55.934)", "oklch(0.266 0.079 36.259)", "oklch(0.553 0.195 38.402)", "oklch(0.705 0.213 47.604)",
                 new[] { "oklch(0.837 0.128 66.29)", "oklch(0.705 0.213 47.604)", "oklch(0.646 0.222 41.116)", "oklch(0.553 0.195 38.402)", "oklch(0.47 0.157 37.304)" }),
         };
 

@@ -91,12 +91,13 @@ public sealed partial class FocusRingTests
 
     /// <summary>
     /// The generated test passes in every colour scheme, and fails on a see-through ring of the project's own, on a ring
-    /// an element's opacity fades and on a base layer's faint outline, naming the file and the class.
+    /// an element's opacity fades and on a base layer's faint outline, naming the file and the class. In the light theme a
+    /// ring is faintest on a phone's sidebar (#1092), the more so the darker the sheet's overlay.
     /// </summary>
     [Theory]
-    [InlineData(React, "web/app/src/modules/OwnField.tsx")]
-    [InlineData(Vue, "web/app/src/modules/OwnField.vue")]
-    public void The_contrast_test_passes_every_scheme_and_fails_a_faint_ring(string profile, string ownField)
+    [InlineData(React, "web/app/src/modules/OwnField.tsx", "2.00:1", "1.40:1")]
+    [InlineData(Vue, "web/app/src/modules/OwnField.vue", "1.89:1", "1.38:1")]
+    public void The_contrast_test_passes_every_scheme_and_fails_a_faint_ring(string profile, string ownField, string halfRing, string fifthRefused)
     {
         using var project = new GeneratedProject(profile, AgentAndDashboards);
         project.AddModule("billing");
@@ -133,11 +134,11 @@ public sealed partial class FocusRingTests
         var file = ownField["web/app/".Length..];
         foreach (var (ring, found) in new[]
         {
-            ("focus-visible:ring-ring/50", "has 2.16:1 on sidebar"),
-            ("aria-invalid:ring-destructive/20", "has 1.43:1 on glass"),
+            ("focus-visible:ring-ring/50", $"has {halfRing} on sidebar-glass over the dimmed page"),
+            ("aria-invalid:ring-destructive/20", $"has {fifthRefused} on sidebar-glass over the dimmed page"),
             ("dark:aria-invalid:ring-destructive/40", "has 1.81:1 on glass"),
             ("focus-visible:ring-slate-400/50", "has 1."),
-            ("focus-visible:ring-[var(--ring)]/[0.5]", "has 2.16:1 on sidebar"),
+            ("focus-visible:ring-[var(--ring)]/[0.5]", $"has {halfRing} on sidebar-glass over the dimmed page"),
             ("focus:ring-sidebar-ring", "has 2.47:1 on glass"),
             ("focus-visible:ring-brand", "names no colour of the theme or of Tailwind"),
         })
@@ -145,10 +146,25 @@ public sealed partial class FocusRingTests
             failingOutput.ShouldContain($"{file}: {ring} {found}", customMessage: failingOutput);
         }
 
-        failingOutput.ShouldContain("src/index.css: outline-ring/50 has 2.16:1 on sidebar", customMessage: failingOutput);
+        failingOutput.ShouldContain($"src/index.css: outline-ring/50 has {halfRing} on sidebar-glass over the dimmed page", customMessage: failingOutput);
         failingOutput.ShouldContain($"{file}: ring-muted has 1.", customMessage: failingOutput);
         failingOutput.ShouldNotContain("ring-blue-", customMessage: failingOutput);
         failingOutput.ShouldNotContain("ring-foreground", customMessage: failingOutput);
+    }
+
+    /// <summary>
+    /// #1092: on a phone the sidebar's glass lies over a page the sheet's overlay dims, which the generated test measures
+    /// as dark as the overlay draws it: shadcn-vue's is darker than shadcn/ui's.
+    /// </summary>
+    [Theory]
+    [InlineData(React, "components/ui/sheet.tsx", "bg-black/50", "0.5")]
+    [InlineData(Vue, "components/ui/sheet/SheetOverlay.vue", "bg-black/80", "0.8")]
+    public void The_contrast_test_dims_the_page_behind_a_phones_sidebar_as_the_sheet_does(string profile, string sheet, string overlay, string dimming)
+    {
+        var files = Files(profile);
+
+        files[$"web/app/src/{sheet}"].ShouldContain($"fixed inset-0 z-50 {overlay}", customMessage: sheet);
+        files[$"web/app/{Contrast}"].ShouldContain($"const dimming = {dimming};");
     }
 
     private static (int ExitCode, string Output) RunContrastTest(string app)
