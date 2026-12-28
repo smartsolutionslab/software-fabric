@@ -410,7 +410,11 @@ dotnet tool install --global fabric --version <version>
 installs it from there into an empty directory, checks `fabric --version`
 against the package, and generates and builds the profile with it. With
 `--release <tag>` it packs the version without its suffix, as a release
-does; the release workflow runs it before it publishes.
+does. `build/release-check.sh <folder>` runs all a release does before it
+publishes: the build and the generator's tests under the release's version,
+then that check. The release workflow runs it on the tag;
+`.github/workflows/release-rehearsal.yml`, started by hand, runs it before
+the tag ([Releases](docs/roadmap.md#releases)).
 
 ## Stack of the generator itself
 

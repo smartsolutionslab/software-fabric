@@ -1,0 +1,34 @@
+name: release-rehearsal
+
+# The step before a release's tag (docs/roadmap.md, Releases; #1111): what release.yml does up to, and without, the
+# push, on the commit it is started on. ci.yml builds <prefix>-dev, so a test that depends on the version fails for the
+# first time in a build of the release's version: here, not after the tag is pushed. Its steps are release.yml's; a test
+# (ReleaseRehearsalTests) fails when they differ. Started by hand only: it takes a runner about ten minutes, and what
+# it answers is asked once a release, of the commit about to be tagged.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# It publishes nothing: the token reads the repository, and no more.
+permissions:
+  contents: read
+
+jobs:
+  rehearsal:
+    runs-on: ubuntu-latest
+    # Docker is the runner's container runtime. Named, Aspire's orchestrator asks only Docker; otherwise it also runs
+    # `podman container ls`, which has hung on the runners and failed AppHosts' dependency check (#827).
+    env:
+      ASPIRE_CONTAINER_RUNTIME: docker
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The generator's SDK, and the one generated projects pin: the check builds a generated project.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - run: dnx --yes aspire.cli@17.0.1 -- setup --install-path "$HOME/.aspire"
+      # Without a tag, it checks the commit as if tagged v<VersionPrefix>.
+      - run: build/release-check.sh "$RUNNER_TEMP/feed"

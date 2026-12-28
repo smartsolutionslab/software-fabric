@@ -1,3 +1,5 @@
+using Fabric.Core.Generation;
+
 namespace Fabric.Cli.Tests;
 
 /// <summary>
@@ -85,7 +87,9 @@ public sealed class IdentityNamesUpgradeTests : IDisposable
         File.ReadAllText(own).ShouldBe(Source);
         run.Output.ShouldContain("names fabric's identity types as they are called now: IAggregateId is IAggregateIdentifier, SampleId is SampleIdentifier;");
         run.Output.ShouldContain(UpToTheProject);
-        run.Output.ShouldContain($"  {Rule}: fails from fabric 0.15.0");
+        // From that release on the rule fails, and the summary has nothing to announce.
+        run.Output.Contains($"  {Rule}: fails from fabric 0.15.0", StringComparison.Ordinal)
+            .ShouldBe(Releases.IsBefore(CliRun.Of("--version").Output.Trim(), "0.15.0"), run.Output);
         // The profile keeps its events in Marten, whose unit of work refuses a commit from 0.14.0 (#1045).
         run.Output.ShouldContain("- that the project's own use cases avoid the commit a module on Marten refuses");
     }

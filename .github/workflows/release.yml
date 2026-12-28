@@ -31,13 +31,9 @@ jobs:
         with:
           global-json-file: global.json
       - run: dnx --yes aspire.cli@17.0.1 -- setup --install-path "$HOME/.aspire"
-      - run: dotnet build Fabric.slnx -c Release -p:VersionSuffix=
-      # The generator's own tests; the pack and profile tests ran in ci.yml on the commit before it was tagged.
-      - run: |
-          dotnet test --project tests/Fabric.Core.Tests/Fabric.Core.Tests.csproj -c Release --no-build
-          dotnet test --project tests/Fabric.Cli.Tests/Fabric.Cli.Tests.csproj -c Release --no-build
-      # Packs the tool, installs it from the folder feed, generates a profile with it and builds the result.
-      - run: build/tool-check.sh lean-crud "$RUNNER_TEMP/feed" --release "$GITHUB_REF_NAME"
+      # Builds and tests the generator under the release's version, packs the tool, installs it from the folder feed,
+      # generates a profile with it and builds the result. release-rehearsal.yml runs the same script before the tag.
+      - run: build/release-check.sh "$RUNNER_TEMP/feed" "$GITHUB_REF_NAME"
       - env:
           NUGET_AUTH_TOKEN: ${{ github.token }}
         run: dotnet nuget push "$RUNNER_TEMP/feed/*.nupkg" --source https://nuget.pkg.github.com/smartsolutionslab/index.json --api-key "$NUGET_AUTH_TOKEN"

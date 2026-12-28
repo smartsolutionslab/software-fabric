@@ -9,8 +9,9 @@ namespace Fabric.Packs.Tests;
 /// <summary>
 /// The CLI ships as a .NET tool with the catalog and the packs inside it, versioned with the SemVer <c>fabric --version</c>
 /// reports (owner decision E5, #381). build/tool-check.sh packs it, installs it from a folder feed into an empty
-/// directory, generates a profile with it and builds the result; the release workflow runs the same script on a
-/// <c>v*</c> tag before it publishes to the organisation's GitHub Packages feed. A pull request never publishes.
+/// directory, generates a profile with it and builds the result; the release workflow runs the same script, through
+/// build/release-check.sh, on a <c>v*</c> tag before it publishes to the organisation's GitHub Packages feed. A pull
+/// request never publishes.
 /// </summary>
 public sealed class ToolPackageTests
 {
@@ -100,14 +101,11 @@ public sealed class ToolPackageTests
             .Select(run => run.Trim())
             .ToList();
 
-        var build = runs.FindIndex(run => run.StartsWith("dotnet build Fabric.slnx -c Release -p:VersionSuffix=", StringComparison.Ordinal));
-        var tests = runs.FindIndex(run => run.Contains("dotnet test", StringComparison.Ordinal));
-        var check = runs.FindIndex(run => run.StartsWith("build/tool-check.sh ", StringComparison.Ordinal) && run.EndsWith("--release \"$GITHUB_REF_NAME\"", StringComparison.Ordinal));
+        // What the check builds, tests and packs, in that order, is ReleaseRehearsalTests'.
+        var check = runs.FindIndex(run => run == "build/release-check.sh \"$RUNNER_TEMP/feed\" \"$GITHUB_REF_NAME\"");
         var publish = runs.FindIndex(run => run.StartsWith("dotnet nuget push ", StringComparison.Ordinal));
-        build.ShouldBeGreaterThanOrEqualTo(0, "the release builds with the version suffix cleared (owner decision on #381).");
-        tests.ShouldBeGreaterThan(build, "the release tests what it built.");
-        check.ShouldBeGreaterThan(tests, "the package is installed and generates a project that builds before it is published.");
-        publish.ShouldBeGreaterThan(check);
+        check.ShouldBeGreaterThanOrEqualTo(0, "the release builds and tests its version, and checks that the tag names it and that the package installs.");
+        publish.ShouldBeGreaterThan(check, "the package is installed and generates a project that builds before it is published.");
         runs[publish].ShouldContain($"--source {Feed}");
         runs.Count(run => run.Contains("nuget push", StringComparison.Ordinal)).ShouldBe(1);
     }

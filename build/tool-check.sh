@@ -9,8 +9,8 @@
 # --release <tag> packs the version without its suffix (owner decision on #381: a release clears VersionSuffix), and
 # first fails unless <tag> is v<that version>. The Release build must have been made with -p:VersionSuffix= as well,
 # or the installed tool reports another version than its package and the check fails.
-# The release workflow (.github/workflows/release.yml) pushes the package this leaves in <feed>; this script publishes
-# nothing.
+# The release workflow (.github/workflows/release.yml) runs this through build/release-check.sh and pushes the package it
+# leaves in <feed>; this script publishes nothing.
 # Usage: build/tool-check.sh <profile> <feed> [--release <tag>]
 set -euo pipefail
 

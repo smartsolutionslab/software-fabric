@@ -12,10 +12,11 @@ namespace Fabric.Packs.Tests;
 /// </summary>
 public sealed class GeneratorSdkTests
 {
-    private static readonly string[] Workflows = ["ci.yml", "matrix.yml", "release.yml"];
+    private static readonly string[] Workflows = ["ci.yml", "matrix.yml", "release.yml", "release-rehearsal.yml"];
 
     /// <summary>The scripts that build a generated project; build/matrix-generate.sh only generates.</summary>
-    private static readonly string[] BuildingScripts = ["build/test-shard.sh", "build/profile-ci.sh", "build/matrix-combination.sh", "build/tool-check.sh"];
+    private static readonly string[] BuildingScripts =
+        ["build/test-shard.sh", "build/profile-ci.sh", "build/matrix-combination.sh", "build/tool-check.sh", "build/release-check.sh"];
 
     [Fact]
     public void The_generator_builds_with_SDK_11_and_runs_on_dotnet_11()
@@ -66,7 +67,9 @@ public sealed class GeneratorSdkTests
             }
         }
 
-        building.ShouldBe(["ci.yml fast", "ci.yml tests", "ci.yml profile", "matrix.yml combination", "release.yml release"], ignoreOrder: true);
+        building.ShouldBe(
+            ["ci.yml fast", "ci.yml tests", "ci.yml profile", "matrix.yml combination", "release.yml release", "release-rehearsal.yml rehearsal"],
+            ignoreOrder: true);
     }
 
     /// <summary>

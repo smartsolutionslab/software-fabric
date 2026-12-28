@@ -11,6 +11,22 @@ the work; they do not cut scope.
 | **M3 Breadth** | Every remaining pack | 10–20 agents | Pairwise matrix green |
 | **M4 Profiles and pilot** | Final profiles, docs, first real product generated | Mixed | Pilot product running on the fabric |
 
+## Releases
+
+Each release has an issue (`Release vX.Y.Z: …`). Before its tag:
+
+1. Every issue it carries is merged, and `VersionPrefix` in
+   `Directory.Build.props` is the release's version.
+2. The rehearsal is green on the commit to be tagged: start
+   `.github/workflows/release-rehearsal.yml` by hand on `main`. It does what
+   `release.yml` does before it publishes, under the release's version, which
+   `ci.yml` never builds (it builds `<version>-dev`), and publishes nothing.
+   `build/release-check.sh <folder>` is the same check on your own machine.
+3. A maintainer, not an agent, pushes the tag `vX.Y.Z` on that commit;
+   `release.yml` publishes the tool.
+
+`VersionPrefix` then moves to the next minor.
+
 ## M0 tasks
 
 Each is one issue, one PR. Tests first.
