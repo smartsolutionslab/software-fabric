@@ -8,7 +8,25 @@ public sealed class NoModelClients : IArchitectureRule
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Modules/Planted/Planted.Application/PlantedClient.cs",
+        """
+        namespace {{ namespace }}.Modules.Planted.Application;
+
+        public static class PlantedClient
+        {
+            public static int Send() => OpenAI.Planted.PlantedPackage.Send();
+        }
+        """).With(
+        "src/OpenAI.Planted/PlantedPackage.cs",
+        """
+        namespace OpenAI.Planted;
+
+        public static class PlantedPackage
+        {
+            public static int Send() => 1;
+        }
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {

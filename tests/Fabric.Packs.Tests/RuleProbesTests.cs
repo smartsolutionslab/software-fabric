@@ -5,7 +5,7 @@ namespace Fabric.Packs.Tests;
 /// <summary>
 /// An architecture rule whose own filter no longer matches anything passes like one that finds nothing wrong. So a rule
 /// carries a probe, an example that breaks it, and the generated tests name each rule that does not report its own
-/// (#1075). Until every rule of the packs has one, those without are listed, and the list says exactly which they are.
+/// (#1075).
 /// </summary>
 public sealed partial class RuleProbesTests
 {
@@ -13,45 +13,52 @@ public sealed partial class RuleProbesTests
 
     private const string Rules = "tests/Architecture.Tests/Rules";
 
+    /// <summary>What the rules of a model's client look for in it, and something every client has.</summary>
+    private const string LogsChat = "GetService<LoggingChatClient>() is null";
+
+    private const string NamesChat = "GetService<ChatClientMetadata>() is null";
+
+    private const string LogsEmbeddings = "GetService<LoggingEmbeddingGenerator<string, Embedding<float>>>() is null";
+
+    private const string NamesEmbeddings = "GetService<EmbeddingGeneratorMetadata>() is null";
+
+    /// <summary>What is said of a rule that finds nothing in its example, planted or configured.</summary>
+    private static readonly string[] Unreported =
+    [
+        "does not report its probe: no violation names the planted example",
+        "does not report its probe: it finds nothing with the services the probe configures",
+    ];
+
     private static readonly string Packs = Path.Combine(Repository.Root, "packs");
 
-    /// <summary>
-    /// Which rules the generated project says nothing about: a rule that gets its probe leaves the list, and a new one
-    /// brings a probe. Each rule says <c>Pending</c> itself, so a project holds no name of a rule it does not have.
-    /// </summary>
+    /// <summary>Every rule of the packs has a probe; there is no list to add one without to, and no way for it to say so.</summary>
     [Fact]
-    public void The_packs_rules_without_a_probe_are_exactly_the_listed_ones()
+    public void Every_rule_of_the_packs_has_a_probe()
     {
-        var rules = Directory
-            .EnumerateFiles(Packs, "*.cs.sbn", SearchOption.AllDirectories)
-            .Select(path => (Name: Path.GetFileName(path)[..^".cs.sbn".Length], Source: File.ReadAllText(path)))
-            .Where(rule => RuleClass().IsMatch(rule.Source))
-            .ToList();
+        var rules = PacksRules();
 
         rules
             .Where(rule => !rule.Source.Contains("public RuleProbe Probe =>", StringComparison.Ordinal))
             .Select(rule => rule.Name)
             .ShouldBeEmpty();
-
         rules
-            .Where(rule => rule.Source.Contains("RuleProbe.Pending", StringComparison.Ordinal))
+            .Where(rule => rule.Source.Contains("RuleProbe.Pending", StringComparison.Ordinal) || rule.Source.Contains("RuleProbe.Undeclared", StringComparison.Ordinal))
             .Select(rule => rule.Name)
-            .Distinct()
-            .Order(StringComparer.Ordinal)
-            .ShouldBe(RulesWithoutAProbe.Names);
+            .ShouldBeEmpty();
     }
 
-    /// <summary>The project's own files say nothing of a rule it does not have, whether or not that rule has a probe (ADR-0001).</summary>
+    /// <summary>The project's own files say nothing of a rule it does not have (ADR-0001).</summary>
     [Fact]
-    public void A_project_names_no_rule_without_a_probe_that_it_does_not_have()
+    public void A_project_names_no_rule_that_it_does_not_have()
     {
         using var project = new GeneratedProject("lean-crud");
         var sources = Directory
             .EnumerateFiles(Path.Combine(project.ProjectDirectory, "tests", "Architecture.Tests"), "*.cs", SearchOption.AllDirectories)
             .ToDictionary(path => Path.GetFileNameWithoutExtension(path), File.ReadAllText);
+        var absent = PacksRules().Select(rule => rule.Name).Distinct().Where(rule => !sources.ContainsKey(rule)).ToList();
 
-        RulesWithoutAProbe.Names
-            .Where(rule => !sources.ContainsKey(rule))
+        absent.ShouldNotBeEmpty();
+        absent
             .Where(rule => sources.Values.Any(source => source.Contains($"\"{rule}\"", StringComparison.Ordinal)))
             .ShouldBeEmpty();
     }
@@ -296,6 +303,257 @@ public sealed partial class RuleProbesTests
         NamesEachBrokenRule(project, breaks);
     }
 
+    /// <summary>
+    /// The base's rules that run something of the project instead of reading it, the rule about the rules' scopes, and
+    /// those of a project without a broker, a model, files or e-mail.
+    /// </summary>
+    [Fact]
+    public void Each_rule_of_behaviour_whose_filter_is_broken_is_named_by_its_probe()
+    {
+        (string Rule, string Filter, string Broken)[] breaks =
+        [
+            ("ConsumersHandleIntegrationEvents", "\"Consumer\"", "\"Listener\""),
+            ("EveryIntegrationTestClassRunsInOneShard", "found.Times != 1", "found.Times > 1"),
+            ("EveryRequestHasOneHandler", ".IQuery`1\"", ".IQuery`2\""),
+            ("EveryRuleLooksAtSomething", "scope.Problem is not null", "scope.Problem is \"\""),
+            ("HttpClientsRetryOnlyIdempotentMethods", "attempts != expected", "attempts == 0"),
+            ("LostConcurrentWritesAnswer409", "if (answer is not null)", "if (answer is \"\")"),
+            ("NoBlobStorage", "AzureStorage = \"Azure.Storage\"", "AzureStorage = \"Azure.Storages\""),
+            ("NoEmail", "[\"MailKit\", ", "[\"MailKits\", "),
+            ("NoModelClients", " \"OpenAI\",", " \"OpenAIs\","),
+            ("PersonalDataIsErasedFromLogs", "Text.Contains(Address,", "Text.Contains(Address + Address,"),
+            ("RetryEveryMethodOptsAClientBackIn", "attempts != expected", "attempts == 0"),
+            ("UseCasesAreLoggedOnce", "return violations;", "return [.. violations.Take(0)];"),
+        ];
+        using var project = new GeneratedProject("lean-crud");
+
+        NamesEachBrokenRule(project, breaks);
+    }
+
+    /// <summary>The rules of a project with a broker, OpenAI, agents, dashboards, MCP, gRPC, files and e-mail.</summary>
+    [Fact]
+    public void Each_rule_of_agents_and_services_outside_whose_filter_is_broken_is_named_by_its_probe()
+    {
+        (string Rule, string Filter, string Broken)[] breaks =
+        [
+            ("AgentToolsGoThroughTheDispatcher", "typeof(AITool).IsAssignableFrom(called.ReturnType)", "typeof(AITool).IsSubclassOf(called.ReturnType)"),
+            ("AgentUiGoesThroughAQuery", "Sdk = \"AGUI\"", "Sdk = \"AGUIs\""),
+            ("AgentsLiveInApplication", "AgentFramework = \"Microsoft.Agents.AI\"", "AgentFramework = \"Microsoft.Agents.AIs\""),
+            ("BlobStorageSdkStaysInBuildingBlocks", "AzureStorage = \"Azure.Storage\"", "AzureStorage = \"Azure.Storages\""),
+            ("ConsumersAreLoggedOnce", "!LogsConsumers(call.ArgumentList, []) &&", "call.ArgumentList.Arguments.Count > 9 &&"),
+            ("ConsumersHandleIntegrationEvents", "\"Consumer\"", "\"Listener\""),
+            ("EveryAgentToolRequestHasAnEndpoint", "request => !sent.Contains(", "request => request.IsEnum && !sent.Contains("),
+            ("EveryAgentToolRequestIsValid", ".SelectMany(DispatcherTool.Problems)", ".Where(request => request.IsEnum).SelectMany(DispatcherTool.Problems)"),
+            ("EveryMcpToolIsValid", "problems.AddRange(scan.Problems)", "problems.AddRange(scan.Problems.Take(0))"),
+            ("EveryWidgetIsADeclaredModuleQuery", "problems.AddRange(WidgetCatalog.Misplaced(assembly))", "problems.AddRange(WidgetCatalog.Misplaced(assembly).Take(0))"),
+            ("GrpcServicesOnlyDispatch", "\"Grpc.Core.BindServiceMethodAttribute\"", "\"Grpc.Core.BindServiceMethodsAttribute\""),
+            ("McpClientsAreCreatedOnlyByTheBuildingBlocks", "Sdk = \"ModelContextProtocol\"", "Sdk = \"ModelContextProtocols\""),
+            ("ModulesSearchOnlyTheirOwnVectors", "if (context.IsGenericParameter)", "if (context.IsEnum)"),
+            ("ModulesUseOnlyTheirOwnContainer", "if (owner.IsGenericParameter)", "if (owner.IsEnum)"),
+            ("NoSmtpPasswordInSettings", "name.Equals(\"SmtpPassword\"", "name.Equals(\"SmtpPasswords\""),
+            ("OnlyTheEmailWiringNamesMailKit", "[\"MailKit\", ", "[\"MailKits\", "),
+            ("OpenAIGeneratesTheProjectsEmbeddings", LogsEmbeddings, NamesEmbeddings),
+            ("OpenAIIsTheProjectsModel", LogsChat, NamesChat),
+            ("TheDashboardAgentSavesNothing", "== typeof(ICommand<>)", "== typeof(ICommandHandler<,>)"),
+        ];
+        using var project = new GeneratedProject(
+            "saas-ai-react",
+            "backend.api-protocols=rest,grpc",
+            "backend.mcp=server,client",
+            "backend.blob-storage=azure-blob",
+            "backend.email=smtp");
+
+        NamesEachBrokenRule(project, breaks);
+    }
+
+    /// <summary>The same rules where they differ with services, and those of Azure OpenAI.</summary>
+    [Fact]
+    public void Each_rule_of_agents_in_services_whose_filter_is_broken_is_named_by_its_probe()
+    {
+        (string Rule, string Filter, string Broken)[] breaks =
+        [
+            ("AgentUiGoesThroughAQuery", "Sdk = \"AGUI\"", "Sdk = \"AGUIs\""),
+            ("AzureOpenAIGeneratesTheProjectsEmbeddings", LogsEmbeddings, NamesEmbeddings),
+            ("AzureOpenAIIsTheProjectsModel", LogsChat, NamesChat),
+            ("EveryAgentToolRequestHasAnEndpoint", "request => !sent.Contains(", "request => request.IsEnum && !sent.Contains("),
+            ("EveryMcpToolIsValid", "problems.AddRange(scan.Problems)", "problems.AddRange(scan.Problems.Take(0))"),
+            ("LostConcurrentWritesAnswer409", "if (answer is not null)", "if (answer is \"\")"),
+            ("ModulesSearchOnlyTheirOwnVectors", "if (context.IsGenericParameter)", "if (context.IsEnum)"),
+        ];
+        using var project = new GeneratedProject(
+            "saas-services-vue",
+            "backend.authorization=roles",
+            "backend.llm=azure-openai",
+            "backend.llm.agents=agent-framework",
+            "backend.llm.extras=rag",
+            "backend.mcp=server",
+            "frontend.agent-ui=ag-ui");
+
+        NamesEachBrokenRule(project, breaks);
+    }
+
+    /// <summary>The rules of Ollama without agents, and of Wolverine as the mediator.</summary>
+    [Fact]
+    public void Each_rule_of_ollama_and_the_wolverine_mediator_whose_filter_is_broken_is_named_by_its_probe()
+    {
+        (string Rule, string Filter, string Broken)[] breaks =
+        [
+            ("EveryRequestHasOneHandler", ".IQuery`1\"", ".IQuery`2\""),
+            ("NoAgentFramework", "AgentFramework = \"Microsoft.Agents.AI\"", "AgentFramework = \"Microsoft.Agents.AIs\""),
+            ("OllamaGeneratesTheProjectsEmbeddings", LogsEmbeddings, NamesEmbeddings),
+            ("OllamaIsTheProjectsModel", LogsChat, NamesChat),
+            ("UseCasesAreLoggedOnce", "return violations;", "return [.. violations.Take(0)];"),
+        ];
+        using var project = new GeneratedProject(
+            "saas-standard-react",
+            "backend.mediator=wolverine",
+            "backend.llm=ollama",
+            "backend.llm.extras=rag");
+
+        NamesEachBrokenRule(project, breaks);
+    }
+
+    /// <summary>The rules of Anthropic's model and of agents without a panel.</summary>
+    [Fact]
+    public void Each_rule_of_anthropic_without_an_agent_panel_whose_filter_is_broken_is_named_by_its_probe()
+    {
+        (string Rule, string Filter, string Broken)[] breaks =
+        [
+            ("AnthropicIsTheProjectsModel", LogsChat, NamesChat),
+            ("NoAgentUi", "Sdk = \"AGUI\"", "Sdk = \"AGUIs\""),
+        ];
+        using var project = new GeneratedProject(
+            "lean-crud",
+            "backend.llm=anthropic",
+            "backend.llm.agents=agent-framework");
+
+        NamesEachBrokenRule(project, breaks);
+    }
+
+    /// <summary>The rule that runs the probes reports itself when it no longer reports any other rule.</summary>
+    [Fact]
+    public void The_rule_that_runs_the_probes_is_named_by_its_own_when_it_names_no_other()
+    {
+        using var project = new GeneratedProject("lean-crud");
+
+        NamesEachBrokenRule(project, [("EveryRuleFailsOnItsProbe", "probe.Problem is not null", "probe.Problem is \"\"")]);
+    }
+
+    /// <summary>
+    /// A rule that runs the project's services hands them to its model last, which adds the probe's: nothing on the
+    /// project. One that never does is named, and so is one the project breaks with nothing planted.
+    /// </summary>
+    [Fact]
+    public void A_rule_of_the_projects_services_is_proven_on_services_its_probe_configures()
+    {
+        using var project = new GeneratedProject("lean-crud");
+        project.WriteTypes(Rules, """
+            using Microsoft.Extensions.DependencyInjection;
+
+            namespace Shop.Architecture.Tests.Rules;
+
+            public sealed class OwnRuleOfServices : IArchitectureRule
+            {
+                public string Description => "No service is a text.";
+
+                public RuleScope Scope(ArchitectureModel model) => RuleScope.MayBeEmpty("it searches services of its own");
+
+                public RuleProbe Probe => RuleProbe.Configuring(services => services.AddSingleton("a text"));
+
+                public IEnumerable<string> Violations(ArchitectureModel model)
+                {
+                    var services = new ServiceCollection();
+                    model.Configure(services);
+                    return services.Select(service => $"{service.ServiceType.Name} is a service.");
+                }
+            }
+
+            public sealed class OwnRuleThatNeverConfigures : IArchitectureRule
+            {
+                public string Description => "No service is a text.";
+
+                public RuleScope Scope(ArchitectureModel model) => RuleScope.MayBeEmpty("it searches services of its own");
+
+                public RuleProbe Probe => RuleProbe.Configuring(services => services.AddSingleton("a text"));
+
+                public IEnumerable<string> Violations(ArchitectureModel model) =>
+                    new ServiceCollection().Select(service => $"{service.ServiceType.Name} is a service.");
+            }
+
+            public sealed class OwnRuleTheProjectBreaks : IArchitectureRule
+            {
+                public string Description => "The project has no root.";
+
+                public RuleScope Scope(ArchitectureModel model) => RuleScope.MayBeEmpty("it searches services of its own");
+
+                public RuleProbe Probe => RuleProbe.Configuring(services => services.AddSingleton("a text"));
+
+                public IEnumerable<string> Violations(ArchitectureModel model) => ["The project has a root."];
+            }
+
+            public sealed class OwnRuleThatPlantsBesideServices : IArchitectureRule
+            {
+                public string Description => "No service is a text.";
+
+                public RuleScope Scope(ArchitectureModel model) => RuleScope.MayBeEmpty("it searches services of its own");
+
+                public RuleProbe Probe => RuleProbe
+                    .Configuring(services => services.AddSingleton("a text"))
+                    .With("src/Planted.cs", "public class Planted;");
+
+                public IEnumerable<string> Violations(ArchitectureModel model) => [];
+            }
+            """);
+        project.Build("tests/Architecture.Tests");
+        Record(project, "0.15.0");
+
+        var (exitCode, output) = project.Test(Tests);
+
+        exitCode.ShouldNotBe(0, output);
+        output.ShouldContain("The project has a root.", customMessage: output);
+        Findings(output).ShouldBe(
+            [
+                "OwnRuleThatNeverConfigures does not report its probe: it finds nothing with the services the probe configures. A rule calls model.Configure(services) last, on the services it builds.",
+                "OwnRuleThatPlantsBesideServices has a probe that configures services and plants files: Configuring runs the rule on the project itself, where no file is planted.",
+                "OwnRuleTheProjectBreaks cannot be proven: the project itself breaks the rule, with nothing configured by its probe. Fix that first. It reported: The project has a root.",
+            ],
+            customMessage: output);
+    }
+
+    /// <summary>
+    /// Before the first module a project of services has no host to run an example in: a rule that asks the model for the
+    /// hosts is not named, and one that runs services of its own and never configures them still is.
+    /// </summary>
+    [Fact]
+    public void A_rule_of_service_hosts_waits_for_the_first_service_and_no_other_does()
+    {
+        using var project = new GeneratedProject("saas-services-vue");
+        project.WriteTypes(Rules, """
+            using Microsoft.Extensions.DependencyInjection;
+
+            namespace Shop.Architecture.Tests.Rules;
+
+            public sealed class OwnRuleThatNeverConfigures : IArchitectureRule
+            {
+                public string Description => "No service is a text.";
+
+                public RuleScope Scope(ArchitectureModel model) => RuleScope.MayBeEmpty("it searches services of its own");
+
+                public RuleProbe Probe => RuleProbe.Configuring(services => services.AddSingleton("a text"));
+
+                public IEnumerable<string> Violations(ArchitectureModel model) =>
+                    new ServiceCollection().Select(service => $"{service.ServiceType.Name} is a service.");
+            }
+            """);
+        project.Build("tests/Architecture.Tests");
+        Record(project, "0.15.0");
+
+        var (exitCode, output) = project.Test(Tests);
+
+        exitCode.ShouldBe(0, output);
+        Findings(output).Select(finding => finding.Split(' ')[0]).ShouldBe(["OwnRuleThatNeverConfigures"], customMessage: output);
+    }
+
     /// <summary>The rules still pass on the project with their filters broken; their probes, and no other rule's, are named.</summary>
     private static void NamesEachBrokenRule(
         GeneratedProject project,
@@ -314,7 +572,7 @@ public sealed partial class RuleProbesTests
 
         exitCode.ShouldBe(0, output);
         Findings(output).Select(finding => finding.Split(' ')[0]).ShouldBe(breaks.Select(rule => rule.Rule), ignoreOrder: true, customMessage: output);
-        Findings(output).ShouldAllBe(finding => finding.Contains("does not report its probe: no violation names the planted example", StringComparison.Ordinal), output);
+        Findings(output).ShouldAllBe(finding => Unreported.Any(reason => finding.Contains(reason, StringComparison.Ordinal)), output);
     }
 
     /// <summary>
@@ -410,6 +668,15 @@ public sealed partial class RuleProbesTests
         enforced.ShouldNotBe(0, failure);
         failure.ShouldContain("OwnRuleFromBefore declares no probe", customMessage: failure);
     }
+
+    /// <summary>Every architecture rule's template: its name and its text.</summary>
+    private static List<(string Name, string Source)> PacksRules() =>
+    [
+        .. Directory
+            .EnumerateFiles(Packs, "*.cs.sbn", SearchOption.AllDirectories)
+            .Select(path => (Name: Path.GetFileName(path)[..^".cs.sbn".Length], Source: File.ReadAllText(path)))
+            .Where(rule => RuleClass().IsMatch(rule.Source)),
+    ];
 
     /// <summary>The project as the given fabric wrote it, so what is report-only does not depend on this build's version.</summary>
     private static void Record(GeneratedProject project, string generator)

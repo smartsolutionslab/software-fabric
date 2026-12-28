@@ -4,8 +4,7 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// A rule whose own filter no longer matches anything, after a renamed type or a changed spelling, finds nothing and
 /// passes; what it searches is still there, so <see cref="EveryRuleLooksAtSomething"/> does not name it. This one runs
 /// each rule on its <see cref="IArchitectureRule.Probe"/>, an example that breaks it, and names each that does not report
-/// the example, and each rule without one. A rule of fabric's own that has none yet says <see cref="RuleProbe.Pending"/>,
-/// and is not named, since the probe is fabric's to add.
+/// the example, and each rule without one, itself included.
 /// </summary>
 public sealed class EveryRuleFailsOnItsProbe : IArchitectureRule
 {
@@ -13,14 +12,33 @@ public sealed class EveryRuleFailsOnItsProbe : IArchitectureRule
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.Of("the rules", ArchitectureModel.Rules);
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "tests/Architecture.Tests/Rules/PlantedRuleThatFindsNothing.cs",
+        """
+        using System.Collections.Generic;
+
+        namespace {{ namespace }}.Architecture.Tests.Rules;
+
+        public sealed class PlantedRuleThatFindsNothing : IArchitectureRule
+        {
+            public string Description => "Finds nothing.";
+
+            public RuleProbe Probe => RuleProbe.Planting("src/Planted.cs", "public class Planted;");
+
+            public IEnumerable<string> Violations(ArchitectureModel model) => [];
+        }
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
-        return ArchitectureModel.Rules
-            .Where(rule => rule.Probe != RuleProbe.Pending)
+        // This rule by itself and first: when what follows names no rule any more, it would not name this one either.
+        var own = model.DeclaredRules.Contains(this) ? Probe.Problem(this) : null;
+        if (own is not null) return [$"{nameof(EveryRuleFailsOnItsProbe)} {own}"];
+
+        return model.DeclaredRules
+            .Where(rule => rule != this)
             .Select(rule => (Rule: rule.GetType().Name, Problem: rule.Probe.Problem(rule)))
             .Where(probe => probe.Problem is not null)
             .Select(probe => $"{probe.Rule} {probe.Problem}");

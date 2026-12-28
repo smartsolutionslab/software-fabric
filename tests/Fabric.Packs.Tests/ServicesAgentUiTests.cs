@@ -153,7 +153,7 @@ public sealed partial class ServicesAgentUiTests
         var files = WithModules(Services("keycloak"), "billing");
 
         var rule = files[Rule];
-        rule.ShouldContain("ServiceHostEntryPoints.All");
+        rule.ShouldContain("model.ServiceHosts");
         rule.ShouldNotContain("typeof(Program)", customMessage: "every service host has a Program of its own.");
         rule.ShouldContain("the edge");
         rule.ShouldContain("AgentConversations");

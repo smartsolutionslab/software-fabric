@@ -9,7 +9,15 @@ public sealed class EveryRequestHasOneHandler : IArchitectureRule
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model, "Application");
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Modules/Planted/Planted.Application/PlantedQuery.cs",
+        """
+        using {{ namespace }}.BuildingBlocks.Messaging;
+
+        namespace {{ namespace }}.Modules.Planted.Application;
+
+        public sealed record PlantedQuery : IQuery<string>;
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {

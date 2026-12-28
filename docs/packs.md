@@ -607,13 +607,43 @@ public RuleProbe Probe => RuleProbe.Planting(
   a rule that reports something else fails its probe, and so does an example
   that does not compile
   (`RuleProbesTests.A_projects_own_rule_without_a_probe_is_reported_and_fails_from_the_release_after`).
-- A new rule brings its probe. The rules written before say
-  `RuleProbe.Pending` until they have one, and a project is not told about
-  them: each says so itself, so a project never holds the name of a rule it
-  does not have. `RulesWithoutAProbe` in the tests lists exactly those rules
-  (`RuleProbesTests.The_packs_rules_without_a_probe_are_exactly_the_listed_ones`);
-  a rule that gets its probe leaves the list, and when it is empty, it and
-  `Pending` go.
+- A rule that runs services instead of reading the project (the retry of an
+  HttpClient, the redaction of a log, a host's answer to a lost write) has
+  `RuleProbe.Configuring(services => …)`: services that make it fail.
+
+  ```csharp
+  public RuleProbe Probe => RuleProbe.Configuring(services => services.RemoveAll<IExceptionHandler>());
+  ```
+
+  The rule calls `model.Configure(services)` last on the services it builds,
+  after everything the project registers. On the project that adds nothing, so
+  a rule may always call it; on the probe it adds the example. Such an example
+  cannot be named in a violation, so `EveryRuleFailsOnItsProbe` runs the rule
+  twice on the project itself: without the example it has to report nothing,
+  with it something. When it reports something without, the finding says that
+  the project breaks the rule, not that the probe failed
+  (`RuleProbesTests.A_rule_of_the_projects_services_is_proven_on_services_its_probe_configures`).
+  Prefer `Planting` or `Mapping` where the rule reads anything of the project:
+  they prove that it found the example, `Configuring` only that it found
+  something. It reaches services, not the order of the middleware in a host's
+  `Program.cs`, and not the hosts `model.HostsOf` shares between the rules. Each
+  service the rule starts is started twice more, and may run beside the rule
+  on the project: one that listens to something of the whole process (an
+  `ActivitySource`) takes a lock.
+- With services, a rule that runs the hosts of `model.ServiceHosts` has none to
+  run before the first module. Its `Configuring` example is not asked for until
+  there is one; no rule can say this of itself
+  (`RuleProbesTests.A_rule_of_service_hosts_waits_for_the_first_service_and_no_other_does`).
+- A rule about the rules reads `model.DeclaredRules`, and plants a rule under
+  `tests/Architecture.Tests/`. `EveryRuleFailsOnItsProbe` proves itself first
+  and by itself: broken, it would name no rule, itself included
+  (`RuleProbesTests.The_rule_that_runs_the_probes_is_named_by_its_own_when_it_names_no_other`).
+- Every rule brings its probe, with no list to be left out on:
+  `RuleProbesTests.Every_rule_of_the_packs_has_a_probe` fails for a template
+  without one, or with `RuleProbe.Pending` or `RuleProbe.Undeclared`, and a
+  project names such a rule like any other without a probe. A rule of fabric's
+  gets this at once, whatever `enforced-from` says: that only delays the
+  finding in a project, for the rules a project wrote itself.
 - The probe of a module's rule is written once, in the generic `Module<Rule>`,
   and plants in the module it names.
 

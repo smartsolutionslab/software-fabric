@@ -19,6 +19,8 @@ internal sealed class PlantedProject : IDisposable
     private const string Source = "src/";
 
     private const string Modules = "src/Modules/";
+
+    private const string Rules = "tests/Architecture.Tests/";
 {{~ if project["backend.topology"] == "services" ~}}
 
     private const string Services = "src/Services/";
@@ -50,12 +52,15 @@ internal sealed class PlantedProject : IDisposable
 
     private readonly Lazy<ServiceProvider> host;
 
+    private readonly Lazy<IReadOnlyList<IArchitectureRule>> rules;
+
     public PlantedProject(
         IReadOnlyList<(string Path, string Content)> files,
         Action<IEndpointRouteBuilder>? endpoints)
     {
         this.files = files;
         host = new Lazy<ServiceProvider>(() => Map(endpoints));
+        rules = new Lazy<IReadOnlyList<IArchitectureRule>>(CompileRules);
         libraries = new Lazy<List<Assembly>>(() => Compile(LibraryOf, folder => folder[Source.Length..], []));
         Directory.CreateDirectory(Path.Combine(root, Modules));
         Directory.CreateDirectory(Path.Combine(root, "tests"));
@@ -86,6 +91,7 @@ internal sealed class PlantedProject : IDisposable
         {
             Named = name => libraries.Value.SingleOrDefault(assembly => assembly.GetName().Name == name),
             Image = assembly => images.TryGetValue(assembly, out var image) ? new MemoryStream(image) : null,
+            Planted = () => rules.Value,
         };
     }
 
@@ -108,6 +114,16 @@ internal sealed class PlantedProject : IDisposable
         assemblies.Unload();
         Directory.Delete(root, recursive: true);
     }
+
+    /// <summary>The rules among the files, which use this project as the project's own do.</summary>
+    private IReadOnlyList<IArchitectureRule> CompileRules() =>
+        [.. Compile(
+            path => path.StartsWith(Rules, StringComparison.Ordinal) ? Rules : null,
+            _ => "{{ namespace }}.Architecture.Tests.Planted",
+            libraries.Value)
+            .SelectMany(assembly => assembly.GetTypes())
+            .Where(type => type.IsClass && typeof(IArchitectureRule).IsAssignableFrom(type))
+            .Select(type => (IArchitectureRule)Activator.CreateInstance(type)!)];
 
     /// <summary>
     /// The services of a host whose table has the endpoints and those of every <see cref="IModule"/> among the files;

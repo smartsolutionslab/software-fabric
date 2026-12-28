@@ -30,26 +30,34 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// </summary>
 public sealed class UseCasesAreLoggedOnce : IArchitectureRule
 {
+    private static readonly Lock OneAtATime = new();
+
     public string Description => "Every command and query sent through IDispatcher writes one entry and one Activity: a command at Information, a successful query at Debug,{{ if result }} a failed Result at Warning for 401, 403 and 429, Information for other 4xx, Error for 5xx,{{ end }} an exception at Error and rethrown, one the caller cancelled at Information, and one the host answers with a status at that status's level, without the exception attached.";
 
     public RuleScope Scope(ArchitectureModel model) =>
         RuleScope.MayBeEmpty("it searches no part of the project: it sends requests of its own through the dispatcher");
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    /// <summary>A minimum level above the entries', which writes none of them.</summary>
+    public RuleProbe Probe => RuleProbe.Configuring(services =>
+        services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.Critical)));
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
-        return ProbeAsync().GetAwaiter().GetResult();
+        // The rule on its probe may run beside the rule on the project, and both would hear each other's Activities.
+        lock (OneAtATime)
+        {
+            return ProbeAsync(model).GetAwaiter().GetResult();
+        }
     }
 
-    private static async Task<List<string>> ProbeAsync()
+    private static async Task<List<string>> ProbeAsync(ArchitectureModel model)
     {
         List<string> violations = [];
         var recorder = new Recorder();
         using var activities = new ActivityRecorder();
-        await using var services = Services(recorder);
+        await using var services = Services(model, recorder);
         await using var scope = services.CreateAsyncScope();
         var dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>();
         using var cancelled = new CancellationTokenSource();
@@ -249,14 +257,17 @@ public sealed class UseCasesAreLoggedOnce : IArchitectureRule
             .Select(fact => $"{name}: its Activity's {fact.What} is {fact.Actual ?? "absent"}; expected {fact.Expected ?? "none"}.");
     }
 
-    private static ServiceProvider Services(Recorder recorder)
+    private static ServiceProvider Services(
+        ArchitectureModel model,
+        Recorder recorder)
     {
-        return new ServiceCollection()
+        var services = new ServiceCollection()
             .AddLogging(logging => logging.AddProvider(recorder).SetMinimumLevel(LogLevel.Trace))
             .AddDispatcher()
             .AddScoped<ICommandHandler<ProbeCommand, ProbeAnswer>, ProbeCommandHandler>()
-            .AddScoped<IQueryHandler<ProbeQuery, ProbeAnswer>, ProbeQueryHandler>()
-            .BuildServiceProvider();
+            .AddScoped<IQueryHandler<ProbeQuery, ProbeAnswer>, ProbeQueryHandler>();
+        model.Configure(services);
+        return services.BuildServiceProvider();
     }
 
 {{~ if result }}

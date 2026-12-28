@@ -40,18 +40,30 @@ internal static class RetryProbe
     public static int Attempts(
         HttpMethod method,
         Failure failure,
-        Func<IHttpClientBuilder, IHttpClientBuilder> client)
+        Func<IHttpClientBuilder, IHttpClientBuilder> client) =>
+        Attempts(method, failure, client, _ => { });
+
+    /// <summary>
+    /// The attempts with what <paramref name="configure"/> adds last to the services: <see cref="ArchitectureModel.Configure"/>,
+    /// the example of a rule's probe.
+    /// </summary>
+    public static int Attempts(
+        HttpMethod method,
+        Failure failure,
+        Func<IHttpClientBuilder, IHttpClientBuilder> client,
+        Action<IServiceCollection> configure)
     {
         lock (OneAtATime)
         {
-            return Probe(method, failure, client);
+            return Probe(method, failure, client, configure);
         }
     }
 
     private static int Probe(
         HttpMethod method,
         Failure failure,
-        Func<IHttpClientBuilder, IHttpClientBuilder> client)
+        Func<IHttpClientBuilder, IHttpClientBuilder> client,
+        Action<IServiceCollection> configure)
     {
         // Qualified: once a rule references the host project, a bare Host names the {{ namespace }}.Host namespace.
         var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(settings: null);
@@ -67,6 +79,8 @@ internal static class RetryProbe
             options.Retry.Delay = TimeSpan.Zero;
             options.Retry.UseJitter = false;
         });
+
+        configure(builder.Services);
 
         using var provider = builder.Services.BuildServiceProvider();
         using var httpClient = provider.GetRequiredService<IHttpClientFactory>().CreateClient(ClientName);

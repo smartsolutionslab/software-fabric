@@ -38,32 +38,50 @@ public sealed class ConsumersAreLoggedOnce : IArchitectureRule
     private static readonly string[] Inclusions =
         ["IncludeType", "IncludeAssembly", "CustomizeHandlerDiscovery", "AddMessageHandler", "Include"];
 
+    private static readonly Lock OneAtATime = new();
+
     /// <summary>The types a method takes when it is part of a configuration.</summary>
     private static readonly string[] Options = ["WolverineOptions", "HandlerDiscovery"];
 
     public string Description => "Every consumer run writes one entry and one Activity, at Information, or at Error with the exception when it throws, and the exception still reaches Wolverine's retry; a configuration that turns conventional discovery off and includes nothing runs no consumer and needs no LogConsumers().{{ if mediator }} A command sent through IDispatcher is logged once, not also as a consumer.{{ end }}";
 
     public RuleScope Scope(ArchitectureModel model) =>
-        RuleScope.Of("the calls of UseWolverine or AddWolverine under src", WolverineStarts());
+        RuleScope.Of("the calls of UseWolverine or AddWolverine under src", WolverineStarts(model));
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Host/PlantedMessaging.cs",
+        """
+        using Microsoft.Extensions.Hosting;
+        using Wolverine;
+
+        namespace {{ namespace }}.Host;
+
+        public static class PlantedMessaging
+        {
+            public static void Start(IHostBuilder host) => host.UseWolverine(options => options.ServiceName = "planted");
+        }
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
-        return [.. Unwired(), .. ProbeAsync().GetAwaiter().GetResult()];
+        // The rule on its probe may run beside the rule on the project, and both would hear each other's Activities.
+        lock (OneAtATime)
+        {
+            return [.. Unwired(model), .. ProbeAsync().GetAwaiter().GetResult()];
+        }
     }
 
-    private static IEnumerable<InvocationExpressionSyntax> WolverineStarts() =>
-        Sources.All
+    private static IEnumerable<InvocationExpressionSyntax> WolverineStarts(ArchitectureModel model) =>
+        model.Sources
             .Where(tree => tree.FilePath.StartsWith("src/", StringComparison.Ordinal))
             .SelectMany(tree => Calls(tree.GetRoot()))
             .Where(call => Starts.Contains(NameOf(call)));
 
-    private static IEnumerable<string> Unwired() =>
-        WolverineStarts()
-            .Where(call => !LogsConsumers(call.ArgumentList, []) && !RunsNoConsumer(call.ArgumentList))
+    private static IEnumerable<string> Unwired(ArchitectureModel model) =>
+        WolverineStarts(model)
+            .Where(call => !LogsConsumers(call.ArgumentList, []) && !RunsNoConsumer(model, call.ArgumentList))
             .Select(call => $"{call.SyntaxTree.FilePath}:{LineOf(call)}: {NameOf(call)} starts Wolverine without {Wiring}(), so its consumer runs are not logged; call options.{Wiring}() in this configuration, after the handler discovery.");
 
     /// <summary>Whether the code calls <c>LogConsumers()</c>, itself or in a method of its file that it names.</summary>
@@ -93,9 +111,11 @@ public sealed class ConsumersAreLoggedOnce : IArchitectureRule
     /// <c>src/</c> it hands its options to. One that hands them to code that is not there, a delegate say, may include
     /// anything.
     /// </summary>
-    private static bool RunsNoConsumer(SyntaxNode configuration)
+    private static bool RunsNoConsumer(
+        ArchitectureModel model,
+        SyntaxNode configuration)
     {
-        var parts = Sources.All
+        var parts = model.Sources
             .Where(tree => tree.FilePath.StartsWith("src/", StringComparison.Ordinal))
             .SelectMany(tree => tree.GetRoot().DescendantNodes())
             .Where(TakesOptions)

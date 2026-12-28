@@ -15,7 +15,23 @@ public sealed class GrpcServicesOnlyDispatch : IArchitectureRule
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Modules/Planted/Planted.Api/PlantedService.cs",
+        """
+        namespace {{ namespace }}.Modules.Planted.Api;
+
+        public sealed class PlantedService(string name) : PlantedServiceBase
+        {
+            public string Name => name;
+        }
+        """).With(
+        "src/Modules/Planted/Planted.Api/PlantedServiceBase.cs",
+        """
+        namespace {{ namespace }}.Modules.Planted.Api;
+
+        [Grpc.Core.BindServiceMethod(typeof(PlantedServiceBase), "BindService")]
+        public abstract class PlantedServiceBase;
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {

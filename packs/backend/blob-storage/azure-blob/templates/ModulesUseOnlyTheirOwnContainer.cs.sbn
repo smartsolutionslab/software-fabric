@@ -30,7 +30,19 @@ public sealed class ModulesUseOnlyTheirOwnContainer : IArchitectureRule
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Modules/Planted/Planted.Infrastructure/PlantedFiles.cs",
+        """
+        using {{ namespace }}.BuildingBlocks.Blobs;
+
+        namespace {{ namespace }}.Modules.Planted.Infrastructure;
+
+        public sealed class PlantedFiles<TModule>
+            where TModule : class
+        {
+            public ModuleBlobStore<TModule>? Files => null;
+        }
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {

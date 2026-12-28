@@ -25,7 +25,28 @@ public sealed class TheDashboardAgentSavesNothing : IArchitectureRule
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModule(model, "Dashboards", "Application");
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Modules/Dashboards/Dashboards.Application/PlantedAgent.cs",
+        """
+        using {{ namespace }}.BuildingBlocks.Agents;
+        using {{ namespace }}.BuildingBlocks.Messaging;
+        using Microsoft.Extensions.AI;
+
+        namespace {{ namespace }}.Modules.Dashboards.Application;
+
+        public static class PlantedAgent
+        {
+            public static AITool Tool(IDispatcher dispatcher) => DispatcherTool.For<PlantedCommand>(dispatcher, "planted");
+        }
+        """).With(
+        "src/Modules/Dashboards/Dashboards.Application/PlantedCommand.cs",
+        """
+        using {{ namespace }}.BuildingBlocks.Messaging;
+
+        namespace {{ namespace }}.Modules.Dashboards.Application;
+
+        public sealed record PlantedCommand : ICommand<string>;
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {

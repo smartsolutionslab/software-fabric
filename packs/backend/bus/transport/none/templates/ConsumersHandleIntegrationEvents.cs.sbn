@@ -9,7 +9,18 @@ public sealed class ConsumersHandleIntegrationEvents : IArchitectureRule
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Modules/Planted/Planted.Application/PlantedConsumer.cs",
+        """
+        namespace {{ namespace }}.Modules.Planted.Application;
+
+        public sealed class PlantedConsumer
+        {
+            public void Handle(string message)
+            {
+            }
+        }
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
