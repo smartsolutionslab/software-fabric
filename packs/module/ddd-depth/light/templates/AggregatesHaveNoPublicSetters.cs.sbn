@@ -8,7 +8,25 @@ public sealed class AggregatesHaveNoPublicSetters : IArchitectureRule
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    /// <summary>It plants the base too: a project of event-sourced modules alone does not have it.</summary>
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Modules/Planted/Planted.Domain/PlantedOrder.cs",
+        """
+        using {{ namespace }}.BuildingBlocks.Domain;
+
+        namespace {{ namespace }}.Modules.Planted.Domain;
+
+        public sealed class PlantedOrder : AggregateRoot<int>
+        {
+            public int Size { get; set; }
+        }
+        """).With(
+        "src/{{ namespace }}.BuildingBlocks.Domain/AggregateRoot.cs",
+        """
+        namespace {{ namespace }}.BuildingBlocks.Domain;
+
+        public abstract class AggregateRoot<TIdentifier>;
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {

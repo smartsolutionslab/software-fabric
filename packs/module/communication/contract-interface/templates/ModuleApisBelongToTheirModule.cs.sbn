@@ -13,13 +13,19 @@ public sealed class ModuleApisBelongToTheirModule : IArchitectureRule
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model);
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Contracts/Planted/IPlantedApi.cs",
+        """
+        namespace {{ namespace }}.Contracts.Planted;
+
+        public interface IPlantedApi;
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
-        var contracts = Assembly.Load("Contracts");
+        var contracts = model.AssemblyNamed("Contracts");
 
         // Contracts and BuildingBlocks too: every module may reference them, so an implementation there is outside the module.
         var classes = model.ModuleAssemblies

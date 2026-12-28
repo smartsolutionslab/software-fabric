@@ -39,6 +39,12 @@ public sealed class ArchitectureModel
         this.hosts = hosts;
     }
 
+    /// <summary>The assembly of a project a probe plants outside the modules, or null.</summary>
+    internal Func<string, Assembly?> Named { get; init; } = _ => null;
+
+    /// <summary>The image of an assembly a probe compiles, or null.</summary>
+    internal Func<Assembly, Stream?> Image { get; init; } = _ => null;
+
     /// <summary>The directory whose files the rules read: <see cref="Repository.Root"/>, or the probe's own.</summary>
     public string Root { get; }
 
@@ -77,6 +83,18 @@ public sealed class ArchitectureModel
     public IEnumerable<IServiceProvider> HostsOf(
         IReadOnlyList<Type> entryPoints,
         string environment) => hosts(entryPoints, environment);
+
+    /// <summary>
+    /// A project under src that is no module's, by its assembly's name (<c>Contracts</c>), or the one a probe plants under
+    /// src/&lt;name&gt; in its place.
+    /// </summary>
+    public Assembly AssemblyNamed(string name) => Named(name) ?? Assembly.Load(name);
+
+    /// <summary>
+    /// The file of an assembly, for a rule that reads its metadata: one a probe compiles has no
+    /// <see cref="Assembly.Location"/>.
+    /// </summary>
+    public Stream ImageOf(Assembly assembly) => Image(assembly) ?? File.OpenRead(assembly.Location);
 
     /// <summary>The name of a module's Domain assembly.</summary>
     public static string DomainName(string module) => $"{{ namespace }}.Modules.{module}.Domain";

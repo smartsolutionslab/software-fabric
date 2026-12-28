@@ -16,6 +16,8 @@ namespace {{ namespace }}.Architecture.Tests;
 /// </summary>
 internal sealed class PlantedProject : IDisposable
 {
+    private const string Source = "src/";
+
     private const string Modules = "src/Modules/";
 {{~ if project["backend.topology"] == "services" ~}}
 
@@ -37,6 +39,15 @@ internal sealed class PlantedProject : IDisposable
 
     private readonly IReadOnlyList<(string Path, string Content)> files;
 
+    /// <summary>What was compiled for each assembly.</summary>
+    private readonly Dictionary<Assembly, byte[]> images = [];
+
+    /// <summary>
+    /// The projects under src that are no module's, each named after its folder; the modules' may use them. One named like
+    /// an assembly the tests run on (src/Contracts, src/Dapper) takes its place.
+    /// </summary>
+    private readonly Lazy<List<Assembly>> libraries;
+
     private readonly Lazy<ServiceProvider> host;
 
     public PlantedProject(
@@ -45,6 +56,7 @@ internal sealed class PlantedProject : IDisposable
     {
         this.files = files;
         host = new Lazy<ServiceProvider>(() => Map(endpoints));
+        libraries = new Lazy<List<Assembly>>(() => Compile(LibraryOf, folder => folder[Source.Length..], []));
         Directory.CreateDirectory(Path.Combine(root, Modules));
         Directory.CreateDirectory(Path.Combine(root, "tests"));
         foreach (var (path, content) in files)
@@ -56,15 +68,25 @@ internal sealed class PlantedProject : IDisposable
 
         Model = new ArchitectureModel(
             root,
-            () => Compile(Modules, project => $"Modules.{Path.GetFileName(project)}"),
+            () => Compile(
+                path => ProjectUnder(Modules, path),
+                project => $"{{ namespace }}.Modules.{Path.GetFileName(project)}",
+                libraries.Value),
             () => Sources.Under(root),
 {{~ if project["backend.topology"] == "services" ~}}
             (_, _) => [host.Value],
-            () => [.. Compile(Services, project => $"Services.{project.Split('/')[^2]}.Host")
-                .Select(assembly => assembly.GetType("Program", throwOnError: true)!)]);
+            () => [.. Compile(
+                path => ProjectUnder(Services, path),
+                project => $"{{ namespace }}.Services.{project.Split('/')[^2]}.Host",
+                libraries.Value)
+                .Select(assembly => assembly.GetType("Program", throwOnError: true)!)])
 {{~ else ~}}
-            (_, _) => [host.Value]);
+            (_, _) => [host.Value])
 {{~ end ~}}
+        {
+            Named = name => libraries.Value.SingleOrDefault(assembly => assembly.GetName().Name == name),
+            Image = assembly => images.TryGetValue(assembly, out var image) ? new MemoryStream(image) : null,
+        };
     }
 
     public ArchitectureModel Model { get; }
@@ -109,25 +131,50 @@ internal sealed class PlantedProject : IDisposable
         return services;
     }
 
+    /// <summary>The folder of a file's project two levels under <paramref name="folder"/>, or null for a file elsewhere.</summary>
+    private static string? ProjectUnder(
+        string folder,
+        string path) =>
+        path.StartsWith(folder, StringComparison.Ordinal) ? string.Join('/', path.Split('/').Take(4)) : null;
+
+    /// <summary>The folder directly under src of a file's project, or null for a file of a module{{ if project["backend.topology"] == "services" }} or a service{{ end }} or outside src.</summary>
+    private static string? LibraryOf(string path) =>
+        path.StartsWith(Source, StringComparison.Ordinal)
+        && !path.StartsWith(Modules, StringComparison.Ordinal)
+{{~ if project["backend.topology"] == "services" ~}}
+        && !path.StartsWith(Services, StringComparison.Ordinal)
+{{~ end ~}}
+            ? string.Join('/', path.Split('/').Take(2))
+            : null;
+
     /// <summary>
-    /// Each project under <paramref name="folder"/>, compiled in the order of the files; one may use those before it.
+    /// Each project <paramref name="projectOf"/> finds a file in, compiled in the order of the files; one may use those
+    /// before it and the <paramref name="used"/>, which take the place of an assembly of the same name.
     /// </summary>
     private List<Assembly> Compile(
-        string folder,
-        Func<string, string> nameOf)
+        Func<string, string?> projectOf,
+        Func<string, string> nameOf,
+        IReadOnlyList<Assembly> used)
     {
         List<Assembly> compiled = [];
-        List<MetadataReference> references = [.. References.Value];
-        foreach (var project in files
-            .Where(file => file.Path.StartsWith(folder, StringComparison.Ordinal))
+        var projects = files
             .Where(file => file.Path.EndsWith(".cs", StringComparison.Ordinal))
-            .GroupBy(file => string.Join('/', file.Path.Split('/').Take(4)), StringComparer.Ordinal))
+            .Where(file => projectOf(file.Path) is not null)
+            .GroupBy(file => projectOf(file.Path)!, StringComparer.Ordinal)
+            .ToList();
+        HashSet<string> planted = [.. projects.Select(project => nameOf(project.Key)), .. used.Select(assembly => assembly.GetName().Name!)];
+        List<MetadataReference> references =
+        [
+            .. References.Value.Where(reference => !planted.Contains(Path.GetFileNameWithoutExtension(reference.Display!))),
+            .. used.Select(assembly => MetadataReference.CreateFromImage(images[assembly])),
+        ];
+        foreach (var project in projects)
         {
             var options = new CSharpCompilationOptions(
                 OutputKind.DynamicallyLinkedLibrary,
                 nullableContextOptions: NullableContextOptions.Enable);
             var compilation = CSharpCompilation.Create(
-                $"{{ namespace }}.{nameOf(project.Key)}",
+                nameOf(project.Key),
                 project.Select(file => Model.Sources.Single(tree => tree.FilePath == file.Path)),
                 references,
                 options);
@@ -141,9 +188,11 @@ internal sealed class PlantedProject : IDisposable
                 throw new InvalidOperationException($"the example planted under {project.Key} does not compile: {string.Join(" ", errors)}");
             }
 
-            references.Add(MetadataReference.CreateFromImage(image.ToArray()));
             image.Position = 0;
-            compiled.Add(assemblies.LoadFromStream(image));
+            var assembly = assemblies.LoadFromStream(image);
+            images[assembly] = image.ToArray();
+            references.Add(MetadataReference.CreateFromImage(images[assembly]));
+            compiled.Add(assembly);
         }
 
         return compiled;
