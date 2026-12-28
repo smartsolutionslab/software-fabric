@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Fabric.Core.Generation;
 
 namespace Fabric.Cli.Tests;
 
@@ -134,8 +135,10 @@ public sealed partial class ModuleRulesUpgradeTests : IDisposable
         var (exitCode, output) = DotNet("test", "--project", ArchitectureTests, "-c", "Release", "--no-build", "--no-ansi");
 
         exitCode.ShouldNotBe(0, output);
+        // OwnRule's missing scope is only reported until 0.15.0, which fails on it.
+        string[] scopes = Releases.IsBefore(CliRun.Of("--version").Output.Trim(), "0.15.0") ? [] : ["EveryRuleLooksAtSomething"];
         FailedRule().Matches(output).Select(match => match.Groups[1].Value).Order(StringComparer.Ordinal).ShouldBe(
-            ["BillingAggregatesHaveNoPublicSetters", "BillingHoldsNoPrimitives", "LedgerTypeParametersExcludeNull", "NotesHasOneModel"]);
+            ["BillingAggregatesHaveNoPublicSetters", "BillingHoldsNoPrimitives", .. scopes, "LedgerTypeParametersExcludeNull", "NotesHasOneModel"]);
         output.ShouldContain("Shop.Modules.Billing.Domain.Invoices.Invoice.Note has a public setter.", customMessage: output);
         output.ShouldContain("Shop.Modules.Billing.Domain.Invoices.Invoice.Note holds String", customMessage: output);
         output.ShouldContain("Shop.Modules.Ledger.Domain.Invoices.Box`1 does not constrain its type parameter T", customMessage: output);

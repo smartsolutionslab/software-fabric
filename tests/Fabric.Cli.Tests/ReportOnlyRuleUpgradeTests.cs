@@ -21,6 +21,8 @@ public sealed class ReportOnlyRuleUpgradeTests : IDisposable
         {
             public string Description => "No file under docs/ ends in .probe-marker.";
 
+            public RuleScope Scope(ArchitectureModel model) => RuleScope.MayBeEmpty("a project without markers has none.");
+
             public IEnumerable<string> Violations(ArchitectureModel model)
             {
                 {{ not_null "model" }}
