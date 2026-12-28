@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,27 +26,31 @@ public sealed class SingletonsLiveOnTheEdge : IArchitectureRule
 
     public RuleScope Scope(ArchitectureModel model) => ServiceHostEntryPoints.Scope;
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe
+        .Mapping(endpoints => endpoints.MapGet("/me", () => "planted"))
+        .With("src/Services/Planted/Host/Program.cs", "public class Program;");
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
-        return [.. ServiceHostEntryPoints.All
+        return [.. model.ServiceHosts
             .SelectMany(entryPoint => Mapped(
+                model,
                 entryPoint,
-                Environments.Development).Concat(Mapped(entryPoint, Environments.Production)))
+                Environments.Development).Concat(Mapped(model, entryPoint, Environments.Production)))
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)];
     }
 
     private static List<string> Mapped(
+        ArchitectureModel model,
         Type entryPoint,
         string environment)
     {
-        var services = MappedHosts.Of(entryPoint, environment);
         var service = "src/Services/" + entryPoint.Assembly.GetName().Name!.Split('.')[^2] + "/Host";
-        return [.. services.GetRequiredService<EndpointDataSource>().Endpoints
+        return [.. model.HostsOf([entryPoint], environment)
+            .SelectMany(services => services.GetRequiredService<EndpointDataSource>().Endpoints)
             .OfType<RouteEndpoint>()
             .Where(IsSingleton)
             .Select(endpoint => $"{service} maps {Name(endpoint)}, which the application has once: map it on the edge (src/Edge) through edge.endpoints.")];

@@ -10,9 +10,11 @@ namespace {{ namespace }}.Architecture.Tests;
 public static class ServiceHostReferences
 {
     /// <summary>Every service, by its directory name, with the projects under src/Modules its host references, as paths relative to the repository.</summary>
-    public static IReadOnlyDictionary<string, IReadOnlyList<string>> Read()
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> Read() => Under(Repository.Root);
+
+    /// <summary>The services under <paramref name="root"/>, as <see cref="Read"/> has them: the project's, or a probe's.</summary>
+    internal static IReadOnlyDictionary<string, IReadOnlyList<string>> Under(string root)
     {
-        var root = Repository.Root;
         var services = Path.Combine(root, "src", "Services");
         if (!Directory.Exists(services)) return new Dictionary<string, IReadOnlyList<string>>();
 

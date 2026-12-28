@@ -20,14 +20,25 @@ public sealed class TenantScopeBeginsOnlyOutsideRequests : IArchitectureRule
     public RuleScope Scope(ArchitectureModel model) =>
         RuleScope.OfModules(model).And(RuleScope.OfModules(model, "Api"));
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Modules/Planted/Planted.Api/PlantedEndpoint.cs",
+        """
+        using {{ namespace }}.BuildingBlocks.Tenancy;
+
+        namespace {{ namespace }}.Modules.Planted.Api;
+
+        public static class PlantedEndpoint
+        {
+            public static IDisposable Enter(string tenant) => TenantScope.Begin(tenant);
+        }
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
         List<string> violations = [];
-        foreach (var tree in Sources.All.Where(tree => tree.FilePath.StartsWith(
+        foreach (var tree in model.Sources.Where(tree => tree.FilePath.StartsWith(
             "src/Modules/",
             StringComparison.Ordinal)))
         {

@@ -128,6 +128,95 @@ public sealed partial class RuleProbesTests
             ("WorkflowActionsArePinned", "{ Value: \"uses\" }", "{ Value: \"use\" }"),
         ];
         using var project = new GeneratedProject("saas-ai-react", "backend.authorization=roles");
+
+        NamesEachBrokenRule(project, breaks);
+    }
+
+    /// <summary>The rules of a project of services: its service hosts, its modules' errors and answers, and roles.</summary>
+    [Fact]
+    public void Each_rule_of_services_whose_filter_is_broken_is_named_by_its_probe()
+    {
+        (string Rule, string Filter, string Broken)[] breaks =
+        [
+            ("DomainErrorsCarryNoHttp", "Kernel.ApiError\"", "Kernel.HttpError\""),
+            ("ErrorsAreSealedRecords", "!error.IsSealed", "error.IsInterface"),
+            ("EveryServiceHostKnowsItsModule", ".Any(metadata => metadata.Key == \"ModuleName\" &&", ".All(metadata => metadata.Key != \"ModuleName\" ||"),
+            ("EveryServiceHostRunsExactlyOneModule", "modules != 1", "modules < 1"),
+            ("HandlersReturnResults", "\"Handler\"", "\"UseCase\""),
+            ("ModulesDoNotReferenceEachOther", ".Modules.\";", ".Contexts.\";"),
+            ("NoNullableReturns", "\".Domain\"", "\".Core\""),
+            ("NoTenantIds", "[\"TenantId\", ", "[\"TenantKey\", "),
+            ("OnlyModulePoliciesCheckRoles", "== \"IsInRole\" =>", "== \"InRole\" =>"),
+            ("ServicesDoNotReferenceEachOther", "ServiceHostReferences.ModuleOf(reference) != service.Key", "reference == service.Key"),
+            ("SingletonsLiveOnTheEdge", "[\"/me\", ", "[\"/myself\", "),
+        ];
+        using var project = new GeneratedProject("saas-services-vue", "backend.authorization=roles");
+
+        NamesEachBrokenRule(project, breaks);
+    }
+
+    /// <summary>The rules of a project with a tenant column, Entra ID, nullable absence and minimal results.</summary>
+    [Fact]
+    public void Each_rule_of_tenancy_and_absence_whose_filter_is_broken_is_named_by_its_probe()
+    {
+        (string Rule, string Filter, string Broken)[] breaks =
+        [
+            ("AbsenceIsANullableReference", "Identifier.ValueText: \"Option\"", "Identifier.ValueText: \"Maybe\""),
+            ("AcrossTenantsRequiresTheCrossTenantRole", "GetMetadata<ReadsAcrossTenants>() is not null)", "OfType<Type>().Contains(typeof(ReadsAcrossTenants)))"),
+            ("ErrorsDeriveFromApiError", "\"Error\"", "\"Mistake\""),
+            ("ForTenantRequiresTheCrossTenantRole", "GetMetadata<WritesForTenant>() is not null)", "OfType<Type>().Contains(typeof(WritesForTenant)))"),
+            ("ModulesDoNotReferenceEachOther", ".Modules.\";", ".Contexts.\";"),
+            ("NoNullForgivingOperatorInSrc", "SyntaxKind.SuppressNullableWarningExpression", "SyntaxKind.None"),
+            ("NoSentinelStandsForAbsence", "SyntaxKind.CoalesceExpression) => coalesce.Right", "SyntaxKind.None) => coalesce.Right"),
+            ("OnlyTheAppHostRunsTheStandIn", "token.Text.Contains(", "token.Text.Equals("),
+            ("TenantScopeBeginsOnlyOutsideRequests", "ValueText: \"Begin\"", "ValueText: \"Start\""),
+            ("WritesSharedRecordsRequiresTheCrossTenantRole", "GetMetadata<SharedRecordsWriter>() is not null)", "OfType<Type>().Contains(typeof(SharedRecordsWriter)))"),
+        ];
+        using var project = new GeneratedProject(
+            "saas-standard-react",
+            "backend.auth=entra-id",
+            "backend.authorization=roles",
+            "backend.absence=nullable",
+            "backend.result-style=minimal");
+
+        NamesEachBrokenRule(project, breaks);
+    }
+
+    /// <summary>The rules that differ with any OpenID Connect provider, a schema per tenant and results that are a union.</summary>
+    [Fact]
+    public void Each_rule_of_schemas_and_unions_whose_filter_is_broken_is_named_by_its_probe()
+    {
+        (string Rule, string Filter, string Broken)[] breaks =
+        [
+            ("DomainErrorsCarryNoHttp", "Kernel.ApiError\"", "Kernel.HttpError\""),
+            ("ErrorsAreSealedRecords", "!error.IsSealed", "error.IsInterface"),
+            ("HandlersReturnResults", "\"Handler\"", "\"UseCase\""),
+            ("NoTenantIds", "[\"TenantId\", ", "[\"TenantKey\", "),
+            ("ProviderNeutralHost", "token.Text.Contains(", "token.Text.Equals("),
+        ];
+        using var project = new GeneratedProject(
+            "saas-standard-react",
+            "backend.auth=generic-oidc",
+            "backend.tenancy=schema-per-tenant",
+            "backend.result-style=union");
+
+        NamesEachBrokenRule(project, breaks);
+    }
+
+    /// <summary>The rule of a project without authentication.</summary>
+    [Fact]
+    public void The_rule_against_authentication_whose_filter_is_broken_is_named_by_its_probe()
+    {
+        using var project = new GeneratedProject("lean-crud", "backend.auth=none");
+
+        NamesEachBrokenRule(project, [("NoAuthentication", "GetOrderedMetadata<IAuthorizeData>().Count > 0", "GetOrderedMetadata<IAuthorizeData>().Count > 9")]);
+    }
+
+    /// <summary>The rules still pass on the project with their filters broken; their probes, and no other rule's, are named.</summary>
+    private static void NamesEachBrokenRule(
+        GeneratedProject project,
+        (string Rule, string Filter, string Broken)[] breaks)
+    {
         project.AddModule("billing");
         Record(project, "0.15.0");
         foreach (var (rule, filter, broken) in breaks)

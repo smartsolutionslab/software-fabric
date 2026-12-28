@@ -21,14 +21,23 @@ public sealed class NoSentinelStandsForAbsence : IArchitectureRule
     public RuleScope Scope(ArchitectureModel model) =>
         RuleScope.Of(
             "the sources under src",
-            Sources.All.Where(tree => IsChecked(tree.FilePath)));
+            model.Sources.Where(tree => IsChecked(tree.FilePath)));
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Modules/Planted/Planted.Domain/PlantedName.cs",
+        """
+        namespace {{ namespace }}.Modules.Planted.Domain;
+
+        public static class PlantedName
+        {
+            public static string Shown(string? name) => name ?? string.Empty;
+        }
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
-        return Sources.All
+        return model.Sources
             .Where(tree => IsChecked(tree.FilePath))
             .SelectMany(Violations)
             .ToList();

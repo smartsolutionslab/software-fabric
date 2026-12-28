@@ -6,13 +6,21 @@ public sealed class ServicesDoNotReferenceEachOther : IArchitectureRule
 
     public RuleScope Scope(ArchitectureModel model) => ServiceHostEntryPoints.Scope;
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Services/Planted/Host/Host.csproj",
+        """
+        <Project>
+          <ItemGroup>
+            <ProjectReference Include="../../../Modules/Other/Other.Api/Other.Api.csproj" />
+          </ItemGroup>
+        </Project>
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
-        return [.. ServiceHostReferences.Read()
+        return [.. ServiceHostReferences.Under(model.Root)
             .SelectMany(service => service.Value
                 .Where(reference => ServiceHostReferences.ModuleOf(reference) != service.Key)
                 .Select(reference => $"src/Services/{service.Key}/Host/Host.csproj references {reference}, a project of the module {ServiceHostReferences.ModuleOf(reference)}."))];

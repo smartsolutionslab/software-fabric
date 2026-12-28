@@ -6,7 +6,9 @@ public sealed class ErrorsDeriveFromApiError : IArchitectureRule
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModules(model, "Application");
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Modules/Planted/Planted.Application/PlantedError.cs",
+        "namespace {{ namespace }}.Modules.Planted.Application; public sealed record PlantedError;");
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
