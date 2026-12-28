@@ -724,7 +724,7 @@ public sealed class SaasStandardReactTests
 
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
-        output.ShouldContain("succeeded: 11");
+        output.ShouldContain("succeeded: 12");
     }
 
     [Theory]
