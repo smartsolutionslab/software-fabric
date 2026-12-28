@@ -151,6 +151,21 @@ public sealed partial class FocusRingTests
         failingOutput.ShouldNotContain("ring-foreground", customMessage: failingOutput);
     }
 
+    /// <summary>
+    /// #1092: on a phone the sidebar's glass lies over a page the sheet's overlay dims, which the generated test measures
+    /// as dark as the overlay draws it: shadcn-vue's is darker than shadcn/ui's.
+    /// </summary>
+    [Theory]
+    [InlineData(React, "components/ui/sheet.tsx", "bg-black/50", "0.5")]
+    [InlineData(Vue, "components/ui/sheet/SheetOverlay.vue", "bg-black/80", "0.8")]
+    public void The_contrast_test_dims_the_page_behind_a_phones_sidebar_as_the_sheet_does(string profile, string sheet, string overlay, string dimming)
+    {
+        var files = Files(profile);
+
+        files[$"web/app/src/{sheet}"].ShouldContain($"fixed inset-0 z-50 {overlay}", customMessage: sheet);
+        files[$"web/app/{Contrast}"].ShouldContain($"const dimming = {dimming};");
+    }
+
     private static (int ExitCode, string Output) RunContrastTest(string app)
     {
         var (exitCode, output) = Shell.Run(app, "pnpm", "vitest", "run", Contrast, "--reporter=verbose");
