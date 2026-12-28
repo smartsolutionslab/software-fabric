@@ -6,7 +6,7 @@
     <AssemblyName>fabric</AssemblyName>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>fabric</ToolCommandName>
-    <!-- The codemod quotes the compiler's messages in English; its thirteen other languages would add 7 MB. -->
+    <!-- An upgrade reads C# with the compiler and shows none of its messages; their thirteen other languages would add 7 MB. -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <!-- GitHub Packages links the package to the repository its metadata names (release.yml, build/tool-check.sh). -->
     <RepositoryUrl>https://github.com/smartsolutionslab/software-fabric</RepositoryUrl>
