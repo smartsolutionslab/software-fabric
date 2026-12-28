@@ -28,34 +28,47 @@ public sealed class IntegrationTestsDeclareTheirModules : IArchitectureRule
 
     public string Description => "Every integration test class is tagged with the modules whose change can alter it, All or Platform.";
 
-    private static IEnumerable<SyntaxTree> Searched =>
-        Sources.All.Where(tree => tree.FilePath.StartsWith(Folder, StringComparison.Ordinal));
+    private static IEnumerable<SyntaxTree> Searched(ArchitectureModel model) =>
+        model.Sources.Where(tree => tree.FilePath.StartsWith(Folder, StringComparison.Ordinal));
 
     public RuleScope Scope(ArchitectureModel model) =>
-        Directory.Exists(Path.Combine(Repository.Root, Folder))
-            ? RuleScope.Of($"the sources under {Folder}", Searched)
+        Directory.Exists(Path.Combine(model.Root, Folder))
+            ? RuleScope.Of($"the sources under {Folder}", Searched(model))
             : RuleScope.MayBeEmpty("a project without tests/Integration.Tests has no integration test to select");
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "tests/Integration.Tests/PlantedTests.cs",
+        """
+        {{ test_trait "Module" "Planted" }}
+        public sealed class PlantedTests
+        {
+            {{ test_attribute }}
+            public void The_host_starts()
+            {
+            }
+        }
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
-        var classes = Searched
+        var modules = Repository.ModulesUnder(model.Root);
+        var classes = Searched(model)
             .SelectMany(tree => tree.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>())
             .ToLookup(declaration => declaration.Identifier.ValueText, StringComparer.Ordinal);
         return classes
             .Where(parts => !parts.Any(part => part.Modifiers.Any(SyntaxKind.AbstractKeyword)))
             .Select(parts => (Declared: parts.First(), Parts: WithBases(parts.Key, classes)))
             .Where(found => found.Parts.Any(HasATest))
-            .SelectMany(found => Violations(found.Declared, found.Parts))
+            .SelectMany(found => Violations(found.Declared, found.Parts, modules))
             .ToList();
     }
 
     private static IEnumerable<string> Violations(
         ClassDeclarationSyntax declared,
-        IReadOnlyList<ClassDeclarationSyntax> parts)
+        IReadOnlyList<ClassDeclarationSyntax> parts,
+        IReadOnlyList<string> modules)
     {
         var line = declared.Identifier.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
         var name = $"{declared.SyntaxTree.FilePath}:{line}: {declared.Identifier.ValueText}";
@@ -64,7 +77,7 @@ public sealed class IntegrationTestsDeclareTheirModules : IArchitectureRule
 
         return tags
             .Where(tag => tag is not (("Module", "All") or ("Scope", "Platform")))
-            .Where(tag => tag.Name == "Scope" || !Repository.Modules.Contains(tag.Value, StringComparer.Ordinal))
+            .Where(tag => tag.Name == "Scope" || !modules.Contains(tag.Value, StringComparer.Ordinal))
             .Select(tag => $"{name}: {tag.Name}={tag.Value} is no module. {Advice}");
     }
 

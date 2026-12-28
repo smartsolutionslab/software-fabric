@@ -20,15 +20,17 @@ public sealed class GuardBanReachesEveryProject : IArchitectureRule
 
     public string Description => $"Every project but the {Exempt} reads {BanList}, so the BCL guards do not compile there (RS0030).";
 
-    public RuleScope Scope(ArchitectureModel model) => RuleScope.Of("the project files", Projects(Repository.Root));
+    public RuleScope Scope(ArchitectureModel model) => RuleScope.Of("the project files", Projects(model.Root));
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe
+        .Planting("src/Planted/Planted.csproj", "<Project />")
+        .With(BanList, "T:Planted;named here, read nowhere");
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
-        var root = Repository.Root;
+        var root = model.Root;
         var configuration = typeof(GuardBanReachesEveryProject).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration
             ?? throw new InvalidOperationException("The architecture tests carry no AssemblyConfiguration to evaluate projects in.");
         var banList = Path.GetFullPath(Path.Combine(root, BanList));

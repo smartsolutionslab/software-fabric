@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.Loader;
+using {{ namespace }}.BuildingBlocks.Modules;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.CodeAnalysis;
@@ -32,14 +33,14 @@ internal sealed class PlantedProject : IDisposable
 
     private readonly IReadOnlyList<(string Path, string Content)> files;
 
-    private readonly Lazy<ServiceProvider?> host;
+    private readonly Lazy<ServiceProvider> host;
 
     public PlantedProject(
         IReadOnlyList<(string Path, string Content)> files,
         Action<IEndpointRouteBuilder>? endpoints)
     {
         this.files = files;
-        host = new Lazy<ServiceProvider?>(() => endpoints is null ? null : Map(endpoints));
+        host = new Lazy<ServiceProvider>(() => Map(endpoints));
         Directory.CreateDirectory(Path.Combine(root, Modules));
         Directory.CreateDirectory(Path.Combine(root, "tests"));
         foreach (var (path, content) in files)
@@ -53,7 +54,7 @@ internal sealed class PlantedProject : IDisposable
             root,
             Compile,
             () => Sources.Under(root),
-            (_, _) => host.Value is { } mapped ? [mapped] : []);
+            (_, _) => [host.Value]);
     }
 
     public ArchitectureModel Model { get; }
@@ -67,20 +68,34 @@ internal sealed class PlantedProject : IDisposable
 
     public void Dispose()
     {
-        if (host.IsValueCreated && host.Value is { } mapped)
+        if (host.IsValueCreated)
         {
-            mapped.Dispose();
+            host.Value.Dispose();
         }
 
         assemblies.Unload();
         Directory.Delete(root, recursive: true);
     }
 
-    /// <summary>The services of a host with the endpoints in its table; nothing is started.</summary>
-    private static ServiceProvider Map(Action<IEndpointRouteBuilder> endpoints)
+    /// <summary>
+    /// The services of a host whose table has the endpoints and those of every <see cref="IModule"/> among the files;
+    /// nothing is started.
+    /// </summary>
+    private ServiceProvider Map(Action<IEndpointRouteBuilder>? endpoints)
     {
-        var services = new ServiceCollection().AddLogging().AddRouting().BuildServiceProvider();
-        new ApplicationBuilder(services).UseRouting().UseEndpoints(endpoints);
+        var services = new ServiceCollection().AddLogging().AddRouting().AddAuthorization().BuildServiceProvider();
+        var modules = Model.ModuleAssemblies
+            .SelectMany(assembly => assembly.GetTypes())
+            .Where(type => type.IsClass && typeof(IModule).IsAssignableFrom(type))
+            .Select(type => (IModule)Activator.CreateInstance(type)!);
+        new ApplicationBuilder(services).UseRouting().UseEndpoints(routes =>
+        {
+            endpoints?.Invoke(routes);
+            foreach (var module in modules)
+            {
+                module.MapEndpoints(routes);
+            }
+        });
         return services;
     }
 

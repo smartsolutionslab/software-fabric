@@ -19,15 +19,17 @@ public sealed class DeclaredParametersAreOnePerLine : IArchitectureRule
     public RuleScope Scope(ArchitectureModel model) =>
         RuleScope.Of(
             "the C# sources under src and tests",
-            Sources.All.Where(tree => !GeneratedCode.Holds(tree.FilePath)));
+            model.Sources.Where(tree => !GeneratedCode.Holds(tree.FilePath)));
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Planted/Planted.cs",
+        "public delegate void Planted(int first, int second);");
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
-        return Sources.All
+        return model.Sources
             .Where(tree => !GeneratedCode.Holds(tree.FilePath))
             .SelectMany(Violations)
             .ToList();

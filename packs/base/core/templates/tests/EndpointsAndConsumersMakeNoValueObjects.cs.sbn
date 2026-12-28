@@ -27,7 +27,21 @@ public sealed class EndpointsAndConsumersMakeNoValueObjects : IArchitectureRule
     public RuleScope Scope(ArchitectureModel model) =>
         RuleScope.OfModules(model).And(RuleScope.OfModules(model, "Api"));
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Modules/Planted/Planted.Application/PlantedConsumer.cs",
+        """
+        namespace {{ namespace }}.Modules.Planted.Application;
+
+        public sealed class PlantedConsumer
+        {
+            public void Handle(int number) => PlantedNumber.From(number);
+        }
+
+        public sealed record PlantedNumber(int Value)
+        {
+            public static PlantedNumber From(int value) => new(value);
+        }
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {

@@ -9,44 +9,32 @@ namespace {{ namespace }}.Architecture.Tests;
 /// </summary>
 public static class Workflows
 {
-    /// <summary>The workflow's root mapping, or the reason it has none (missing, not valid YAML, not a mapping).</summary>
-    public static (YamlMappingNode? Root, string? Problem) Load(string name)
+    /// <summary>
+    /// The workflow's root mapping, or the reason it has none (missing, not valid YAML, not a mapping), in the project or
+    /// the example the model reads: what a rule with a <see cref="RuleProbe"/> calls.
+    /// </summary>
+    public static (YamlMappingNode? Root, string? Problem) Load(
+        ArchitectureModel model,
+        string name)
     {
-        var path = Path.Combine(Repository.Root, ".github", "workflows", name);
-        if (!File.Exists(path)) return (null, $".github/workflows/{name} is missing.");
+        {{ not_null "model" }}
 
-        var stream = new YamlStream();
-        try
-        {
-            using var reader = new StreamReader(path);
-            stream.Load(reader);
-        }
-        catch (YamlException exception)
-        {
-            return (null, $".github/workflows/{name}:{exception.Start.Line}: is not valid YAML: {exception.Message}");
-        }
-
-        if (stream.Documents.Count != 1 || stream.Documents[0].RootNode is not YamlMappingNode root)
-        {
-            return (null, $".github/workflows/{name} is not one YAML mapping.");
-        }
-
-        return (root, null);
+        return LoadUnder(model.Root, name);
     }
 
-    /// <summary>The file name of every workflow in <c>.github/workflows</c>, in order.</summary>
-    public static IReadOnlyList<string> Names()
+    /// <summary>The project's own workflow, whatever model a rule runs on.</summary>
+    public static (YamlMappingNode? Root, string? Problem) Load(string name) => LoadUnder(Repository.Root, name);
+
+    /// <summary>The file name of every workflow in <c>.github/workflows</c>, in order, where the model reads.</summary>
+    public static IReadOnlyList<string> Names(ArchitectureModel model)
     {
-        var directory = Path.Combine(Repository.Root, ".github", "workflows");
-        return Directory.Exists(directory)
-            ? [.. Directory.EnumerateFiles(directory)
-                .Where(path => path.EndsWith(".yml", StringComparison.Ordinal) || path.EndsWith(
-                    ".yaml",
-                    StringComparison.Ordinal))
-                .Select(path => Path.GetFileName(path))
-                .Order(StringComparer.Ordinal)]
-            : [];
+        {{ not_null "model" }}
+
+        return NamesUnder(model.Root);
     }
+
+    /// <summary>The file name of every workflow of the project, in order, whatever model a rule runs on.</summary>
+    public static IReadOnlyList<string> Names() => NamesUnder(Repository.Root);
 
     /// <summary>The value under <paramref name="key"/> when <paramref name="node"/> is a mapping that has it.</summary>
     public static YamlNode? Value(
@@ -78,4 +66,43 @@ public static class Workflows
                 .Where(entry => entry.Key is YamlScalarNode { Value: not null })
                 .Select(entry => (((YamlScalarNode)entry.Key).Value!, entry.Value is YamlScalarNode { Value: { } value } ? value : string.Empty))
             : [];
+
+    private static (YamlMappingNode? Root, string? Problem) LoadUnder(
+        string root,
+        string name)
+    {
+        var path = Path.Combine(root, ".github", "workflows", name);
+        if (!File.Exists(path)) return (null, $".github/workflows/{name} is missing.");
+
+        var stream = new YamlStream();
+        try
+        {
+            using var reader = new StreamReader(path);
+            stream.Load(reader);
+        }
+        catch (YamlException exception)
+        {
+            return (null, $".github/workflows/{name}:{exception.Start.Line}: is not valid YAML: {exception.Message}");
+        }
+
+        if (stream.Documents.Count != 1 || stream.Documents[0].RootNode is not YamlMappingNode workflow)
+        {
+            return (null, $".github/workflows/{name} is not one YAML mapping.");
+        }
+
+        return (workflow, null);
+    }
+
+    private static IReadOnlyList<string> NamesUnder(string root)
+    {
+        var directory = Path.Combine(root, ".github", "workflows");
+        return Directory.Exists(directory)
+            ? [.. Directory.EnumerateFiles(directory)
+                .Where(path => path.EndsWith(".yml", StringComparison.Ordinal) || path.EndsWith(
+                    ".yaml",
+                    StringComparison.Ordinal))
+                .Select(path => Path.GetFileName(path))
+                .Order(StringComparer.Ordinal)]
+            : [];
+    }
 }

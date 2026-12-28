@@ -29,14 +29,41 @@ public sealed class EveryEndpointPolicyIsRegisteredByItsModule : IArchitectureRu
 {{~ if project["backend.topology"] == "services" ~}}
     public RuleScope Scope(ArchitectureModel model) =>
         ServiceHostEntryPoints.Scope
-            .And(MappedHosts.EndpointsOf(model, ServiceHostEntryPoints.All))
+            .And(MappedHosts.EndpointsOf(model, EntryPoints))
             .And(RuleScope.OfModules(model, "Api"));
+
+    private static IReadOnlyList<Type> EntryPoints => ServiceHostEntryPoints.All;
 {{~ else ~}}
     public RuleScope Scope(ArchitectureModel model) =>
-        MappedHosts.EndpointsOf(model, typeof(Program)).And(RuleScope.OfModules(model, "Api"));
+        MappedHosts.EndpointsOf(model, EntryPoints).And(RuleScope.OfModules(model, "Api"));
+
+    private static IReadOnlyList<Type> EntryPoints => [typeof(Program)];
 {{~ end ~}}
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Modules/Planted/Planted.Api/PlantedModule.cs",
+        """
+        using {{ namespace }}.BuildingBlocks.Modules;
+        using Microsoft.AspNetCore.Builder;
+        using Microsoft.AspNetCore.Routing;
+        using Microsoft.Extensions.Configuration;
+        using Microsoft.Extensions.DependencyInjection;
+
+        namespace {{ namespace }}.Modules.Planted.Api;
+
+        public sealed class PlantedModule : IModule
+        {
+            public void AddServices(IServiceCollection services, IConfiguration configuration)
+            {
+            }
+
+            public void MapEndpoints(IEndpointRouteBuilder endpoints) =>
+                endpoints.MapGroup("/planted")
+                    .MapModuleEndpoints<PlantedModule>()
+                    .MapGet("/", () => "planted")
+                    .RequireAuthorization("planted.read");
+        }
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
@@ -46,33 +73,21 @@ public sealed class EveryEndpointPolicyIsRegisteredByItsModule : IArchitectureRu
             .Where(assembly => Module(assembly) is not null)
             .ToDictionary(assembly => Module(assembly)!, Policies, StringComparer.Ordinal);
 
-        return [.. Unregistered(Environments.Development, policies)
-            .Concat(Unregistered(Environments.Production, policies))
+        return [.. Unregistered(model, Environments.Development, policies)
+            .Concat(Unregistered(model, Environments.Production, policies))
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)];
     }
 
-{{~ if project["backend.topology"] == "services" ~}}
     private static List<string> Unregistered(
-        string environment,
-        Dictionary<string, AuthorizationOptions> policies) =>
-        [.. ServiceHostEntryPoints.All.SelectMany(entryPoint => Unregistered(entryPoint, environment, policies))];
-
-    private static List<string> Unregistered(
-        Type entryPoint,
+        ArchitectureModel model,
         string environment,
         Dictionary<string, AuthorizationOptions> policies)
     {
-        var services = MappedHosts.Of(entryPoint, environment);
-{{~ else ~}}
-    private static List<string> Unregistered(
-        string environment,
-        Dictionary<string, AuthorizationOptions> policies)
-    {
-        var services = MappedHosts.Of(typeof(Program), environment);
-{{~ end ~}}
+        var endpoints = model.HostsOf(EntryPoints, environment)
+            .SelectMany(services => services.GetRequiredService<EndpointDataSource>().Endpoints);
         List<string> violations = [];
-        foreach (var endpoint in services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>())
+        foreach (var endpoint in endpoints.OfType<RouteEndpoint>())
         {
             if (MappedHosts.MappedBy(endpoint) is not { } assembly || Module(assembly) is not { } owner) continue;
 

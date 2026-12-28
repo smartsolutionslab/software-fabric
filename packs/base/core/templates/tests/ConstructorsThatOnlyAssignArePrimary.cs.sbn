@@ -24,16 +24,25 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
     public RuleScope Scope(ArchitectureModel model) =>
         RuleScope.Of(
             "the C# sources under src and tests",
-            Sources.All.Where(tree => !GeneratedCode.Holds(tree.FilePath)));
+            model.Sources.Where(tree => !GeneratedCode.Holds(tree.FilePath)));
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Planted/PlantedGate.cs",
+        """
+        public sealed class PlantedGate
+        {
+            private readonly string name;
+
+            public PlantedGate(string name) => this.name = name;
+        }
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
-        var trees = Sources.All;
-        Dictionary<string, string> projects = [with(StringComparer.Ordinal)];
+        var trees = model.Sources;
+        var projects = Projects(model);
         var parts = trees
             .SelectMany(tree => tree.GetRoot().DescendantNodes().OfType<TypeDeclarationSyntax>())
             .ToLookup(type => Key(type, projects), StringComparer.Ordinal);
@@ -66,7 +75,7 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
 
     /// <summary>
     /// What every part of one partial type shares and no other type does: its project, its full name and, for a
-    /// file-local type, its file. <paramref name="projects"/> caches each source folder's project.
+    /// file-local type, its file. <paramref name="projects"/> has each source folder's project.
     /// </summary>
     private static string Key(
         TypeDeclarationSyntax type,
@@ -76,28 +85,31 @@ public sealed class ConstructorsThatOnlyAssignArePrimary : IArchitectureRule
         var local = type.AncestorsAndSelf().OfType<TypeDeclarationSyntax>()
             .Any(part => part.Modifiers.Any(SyntaxKind.FileKeyword));
         return local
-            ? $"{ProjectOf(path, projects)}|{path}|{FullName(type)}"
-            : $"{ProjectOf(path, projects)}|{FullName(type)}";
+            ? $"{projects[FolderOf(path)]}|{path}|{FullName(type)}"
+            : $"{projects[FolderOf(path)]}|{FullName(type)}";
     }
 
-    /// <summary>The folder of the nearest project file above a source, relative to the project root.</summary>
-    private static string ProjectOf(
-        string path,
-        Dictionary<string, string> projects)
-    {
-        var folder = Path.GetDirectoryName(path) ?? string.Empty;
-        if (projects.TryGetValue(folder, out var project)) return project;
+    /// <summary>Each source folder with the folder of the nearest project file above it, relative to the project root.</summary>
+    private static Dictionary<string, string> Projects(ArchitectureModel model) =>
+        model.Sources
+            .Select(tree => FolderOf(tree.FilePath))
+            .Distinct(StringComparer.Ordinal)
+            .ToDictionary(folder => folder, folder => ProjectOf(model.Root, folder), StringComparer.Ordinal);
 
+    private static string ProjectOf(
+        string root,
+        string folder)
+    {
         var directory = folder;
-        while (directory.Length > 0
-            && !Directory.EnumerateFiles(Path.Combine(Repository.Root, directory), "*.csproj").Any())
+        while (directory.Length > 0 && !Directory.EnumerateFiles(Path.Combine(root, directory), "*.csproj").Any())
         {
-            directory = Path.GetDirectoryName(directory) ?? string.Empty;
+            directory = FolderOf(directory);
         }
 
-        projects[folder] = directory;
         return directory;
     }
+
+    private static string FolderOf(string path) => Path.GetDirectoryName(path) ?? string.Empty;
 
     /// <summary>The type's name with its namespace, its containing types and each one's arity.</summary>
     private static string FullName(TypeDeclarationSyntax type) =>

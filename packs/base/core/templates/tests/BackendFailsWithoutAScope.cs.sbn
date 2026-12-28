@@ -24,15 +24,28 @@ public sealed partial class BackendFailsWithoutAScope : IArchitectureRule
     public string Description => "ci.yml's backend job needs the job that runs affected.sh, runs under always() alone without continue-on-error, has a step that names that job's result and holds an exit 1, with no if: but always() and no continue-on-error, and needs every job gated on its backend output.";
 
     public RuleScope Scope(ArchitectureModel model) =>
-        RuleScope.Of($".github/workflows/{Workflow}", Workflows.Names().Where(name => name == Workflow));
+        RuleScope.Of($".github/workflows/{Workflow}", Workflows.Names(model).Where(name => name == Workflow));
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        ".github/workflows/ci.yml",
+        """
+        on: pull_request
+        jobs:
+          planted:
+            runs-on: ubuntu-latest
+            steps:
+              - run: bash .github/scripts/affected.sh
+          backend:
+            runs-on: ubuntu-latest
+            steps:
+              - run: dotnet build
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
-        var (workflow, problem) = Workflows.Load(Workflow);
+        var (workflow, problem) = Workflows.Load(model, Workflow);
         if (workflow is null) return [problem!];
 
         return Violations(workflow);

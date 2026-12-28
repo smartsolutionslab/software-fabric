@@ -22,16 +22,18 @@ public sealed class OptionsAndSettingsAreFilledByInitializers : IArchitectureRul
     public RuleScope Scope(ArchitectureModel model) =>
         RuleScope.Of(
             "the sources under src",
-            Sources.All.Where(tree => tree.FilePath.StartsWith("src/", StringComparison.Ordinal)));
+            model.Sources.Where(tree => tree.FilePath.StartsWith("src/", StringComparison.Ordinal)));
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Planted/PlantedOptions.cs",
+        "public sealed record PlantedOptions(string Name);");
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
-        var classes = Classes(Sources.All.Select(tree => tree.GetRoot()));
-        return Sources.All
+        var classes = Classes(model.Sources.Select(tree => tree.GetRoot()));
+        return model.Sources
             .Where(tree => tree.FilePath.StartsWith("src/", StringComparison.Ordinal)
                 && !GeneratedCode.Holds(tree.FilePath))
             .SelectMany(tree => Violations(tree, classes))

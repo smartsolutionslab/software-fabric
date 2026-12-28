@@ -17,16 +17,18 @@ public sealed class TheAppHostRunsWhatItBuilt : IArchitectureRule
     public RuleScope Scope(ArchitectureModel model) =>
         RuleScope.Of(
             "the sources of the AppHost",
-            Sources.All.Where(tree => tree.FilePath.StartsWith("src/AppHost/", StringComparison.Ordinal)));
+            model.Sources.Where(tree => tree.FilePath.StartsWith("src/AppHost/", StringComparison.Ordinal)));
 
-    public RuleProbe Probe => RuleProbe.Pending;
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/AppHost/Planted.cs",
+        "builder.AddProject(\"planted\");");
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
         List<string> violations = [];
-        foreach (var tree in Sources.All.Where(tree => tree.FilePath.StartsWith(
+        foreach (var tree in model.Sources.Where(tree => tree.FilePath.StartsWith(
             "src/AppHost/",
             StringComparison.Ordinal)))
         {
