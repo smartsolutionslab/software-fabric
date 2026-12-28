@@ -21,14 +21,27 @@ public sealed class OnlyModulePoliciesCheckClaims : IArchitectureRule
     public RuleScope Scope(ArchitectureModel model) =>
         RuleScope.Of(
             "the sources under src",
-            Sources.All.Where(tree => IsChecked(tree.FilePath)));
+            model.Sources.Where(tree => IsChecked(tree.FilePath)));
+
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Modules/Planted/Planted.Application/PlantedAccess.cs",
+        """
+        using System.Security.Claims;
+
+        namespace {{ namespace }}.Modules.Planted.Application;
+
+        public static class PlantedAccess
+        {
+            public static bool IsInFinance(ClaimsPrincipal user) => user.HasClaim("department", "finance");
+        }
+        """);
 
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
         List<string> violations = [];
-        foreach (var tree in Sources.All.Where(tree => IsChecked(tree.FilePath)))
+        foreach (var tree in model.Sources.Where(tree => IsChecked(tree.FilePath)))
         {
             var path = tree.FilePath;
             var source = tree.GetRoot();

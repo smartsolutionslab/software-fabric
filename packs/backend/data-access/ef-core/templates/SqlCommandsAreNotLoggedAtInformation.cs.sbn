@@ -28,6 +28,8 @@ public sealed class SqlCommandsAreNotLoggedAtInformation : IArchitectureRule
     public RuleScope Scope(ArchitectureModel model) =>
         RuleScope.Of("the executable projects under src", ExecutableProjects(Repository.Root));
 
+    public RuleProbe Probe => RuleProbe.Pending;
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

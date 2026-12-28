@@ -33,6 +33,8 @@ public sealed class EveryIntegrationTestClassRunsInOneShard : IArchitectureRule
             ? RuleScope.Of($"the sources under {Folder}", Searched)
             : RuleScope.MayBeEmpty("a project without tests/Integration.Tests has no integration test to plan");
 
+    public RuleProbe Probe => RuleProbe.Pending;
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

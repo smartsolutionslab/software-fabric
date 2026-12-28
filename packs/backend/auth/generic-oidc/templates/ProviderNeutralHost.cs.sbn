@@ -16,6 +16,8 @@ public sealed class ProviderNeutralHost : IArchitectureRule
             "the sources under src",
             Sources.All.Where(tree => IsChecked(tree.FilePath)));
 
+    public RuleProbe Probe => RuleProbe.Pending;
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

@@ -46,6 +46,8 @@ public sealed class ConsumersAreLoggedOnce : IArchitectureRule
     public RuleScope Scope(ArchitectureModel model) =>
         RuleScope.Of("the calls of UseWolverine or AddWolverine under src", WolverineStarts());
 
+    public RuleProbe Probe => RuleProbe.Pending;
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

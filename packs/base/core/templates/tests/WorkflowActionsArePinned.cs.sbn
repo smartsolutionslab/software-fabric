@@ -15,6 +15,8 @@ public sealed partial class WorkflowActionsArePinned : IArchitectureRule
     public RuleScope Scope(ArchitectureModel model) =>
         RuleScope.MayBeEmpty("a project without a workflow under .github/workflows runs none, and GitHub reads no other folder");
 
+    public RuleProbe Probe => RuleProbe.Pending;
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

@@ -101,7 +101,10 @@ public sealed partial class RuleScopesTests
 
                 public RuleScope Scope(ArchitectureModel model) => RuleScope.MayBeEmpty("the project has no sagas yet");
 
-                public IEnumerable<string> Violations(ArchitectureModel model) => [];
+                public RuleProbe Probe => RuleProbe.Planting("src/Modules/Planted/PlantedSaga.cs", "class PlantedSaga;");
+
+                public IEnumerable<string> Violations(ArchitectureModel model) =>
+                    model.Sources.Select(tree => tree.FilePath).Where(path => path.EndsWith("Saga.cs", StringComparison.Ordinal));
             }
 
             public sealed class OwnRuleWithoutAScope : IArchitectureRule

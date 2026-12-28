@@ -22,14 +22,16 @@ public sealed partial class PersonalDataIsErasedFromLogs : IArchitectureRule
     public RuleScope Scope(ArchitectureModel model) =>
         RuleScope.MayBeEmpty("it searches no part of the project: it logs entries of its own through the service defaults");
 
+    public RuleProbe Probe => RuleProbe.Pending;
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
 
-        return new[] { Environments.Development, Environments.Production }.SelectMany(Probe);
+        return new[] { Environments.Development, Environments.Production }.SelectMany(Unerased);
     }
 
-    private static List<string> Probe(string environment)
+    private static List<string> Unerased(string environment)
     {
         var recorder = new Recorder();
 

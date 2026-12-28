@@ -1,13 +1,40 @@
 using System.Reflection;
+using Microsoft.CodeAnalysis;
 
 namespace {{ namespace }}.Architecture.Tests;
 
-/// <summary>The assemblies architecture rules look at.</summary>
+/// <summary>
+/// What architecture rules read: the project, or the example a rule's <see cref="RuleProbe"/> plants in its place. A rule
+/// that takes its input from here, and not from <see cref="Repository"/>, <see cref="Tests.Sources"/> or
+/// <see cref="MappedHosts"/>, can be run on its probe.
+/// </summary>
 public sealed class ArchitectureModel
 {
-    private ArchitectureModel(IReadOnlyList<Assembly> moduleAssemblies) => ModuleAssemblies = moduleAssemblies;
+    private readonly Lazy<IReadOnlyList<Assembly>> moduleAssemblies;
 
-    public IReadOnlyList<Assembly> ModuleAssemblies { get; }
+    private readonly Lazy<IReadOnlyList<SyntaxTree>> sources;
+
+    private readonly Func<IReadOnlyList<Type>, string, IEnumerable<IServiceProvider>> hosts;
+
+    internal ArchitectureModel(
+        string root,
+        Func<IReadOnlyList<Assembly>> moduleAssemblies,
+        Func<IReadOnlyList<SyntaxTree>> sources,
+        Func<IReadOnlyList<Type>, string, IEnumerable<IServiceProvider>> hosts)
+    {
+        Root = root;
+        this.moduleAssemblies = new Lazy<IReadOnlyList<Assembly>>(moduleAssemblies);
+        this.sources = new Lazy<IReadOnlyList<SyntaxTree>>(sources);
+        this.hosts = hosts;
+    }
+
+    /// <summary>The directory whose files the rules read: <see cref="Repository.Root"/>, or the probe's own.</summary>
+    public string Root { get; }
+
+    public IReadOnlyList<Assembly> ModuleAssemblies => moduleAssemblies.Value;
+
+    /// <summary>The C# sources, as <see cref="Tests.Sources.All"/> has them.</summary>
+    public IReadOnlyList<SyntaxTree> Sources => sources.Value;
 
     public static IReadOnlyList<IArchitectureRule> Rules { get; } =
         [.. typeof(ArchitectureModel).Assembly.GetTypes()
@@ -16,11 +43,19 @@ public sealed class ArchitectureModel
             .Select(type => (IArchitectureRule)Activator.CreateInstance(type)!)];
 
     public static ArchitectureModel Load() =>
-        new([.. Directory.EnumerateFiles(
-            AppContext.BaseDirectory,
-            "{{ namespace }}.Modules.*.dll")
-            .Order(StringComparer.Ordinal)
-            .Select(Assembly.LoadFrom)]);
+        new(
+            Repository.Root,
+            LoadModuleAssemblies,
+            () => Tests.Sources.All,
+            (entryPoints, environment) => entryPoints.Select(entryPoint => MappedHosts.Of(entryPoint, environment)));
+
+    /// <summary>
+    /// The services of each host by its entry point, in <paramref name="environment"/>, as <see cref="MappedHosts.Of"/>
+    /// builds them; a probe answers with the one host it plants, whatever the entry points.
+    /// </summary>
+    public IEnumerable<IServiceProvider> HostsOf(
+        IReadOnlyList<Type> entryPoints,
+        string environment) => hosts(entryPoints, environment);
 
     /// <summary>The name of a module's Domain assembly.</summary>
     public static string DomainName(string module) => $"{{ namespace }}.Modules.{module}.Domain";
@@ -34,4 +69,11 @@ public sealed class ArchitectureModel
     /// <summary>A module's Domain assembly, or nothing for a module without one.</summary>
     public IEnumerable<Assembly> DomainOf(string module) =>
         ModuleAssemblies.Where(assembly => assembly.GetName().Name == DomainName(module));
+
+    private static IReadOnlyList<Assembly> LoadModuleAssemblies() =>
+        [.. Directory.EnumerateFiles(
+            AppContext.BaseDirectory,
+            "{{ namespace }}.Modules.*.dll")
+            .Order(StringComparer.Ordinal)
+            .Select(Assembly.LoadFrom)];
 }

@@ -219,6 +219,16 @@ From 0.14.0 the architecture rule `LogPlaceholdersNameNoPersonalData` lists each
 `[LoggerMessage]` placeholder under `src/` named after personal data or a
 credential, such as `{Email}` or `{Token}`; 0.15.0 fails on them.
 
+**Architecture rules of your own have a probe by 0.16.0.** From 0.15.0
+`IArchitectureRule` has a member `Probe`, an example that breaks the rule, and
+`EveryRuleFailsOnItsProbe` names each rule that does not report its example
+(#1075). A rule you wrote compiles without it and is listed as declaring none;
+from 0.16.0 the finding fails the tests. Give it a `RuleProbe.Planting(path,
+content)` as `NoControllers` has it, and let it read `model.Root` and
+`model.Sources` where it read `Repository.Root` and `Sources.All`, which still
+work but show it the project, not the example. fabric's own rules without a
+probe yet are not listed.
+
 **A strict module keeps primitives out of all its types by 0.15.0.** From 0.14.0
 the rule `<Module>ModelsHoldNoPrimitives` lists each primitive a read model, an
 error, an application model or a public method of a strict module's Domain,

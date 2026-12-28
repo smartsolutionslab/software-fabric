@@ -12,7 +12,7 @@ internal static class GeneratedRules
 {
     private static readonly string[] SourceFolders = ["src", "tests"];
 
-    /// <summary>What a rule needs of its project besides its own files: the sources to read, a scope and a guard.</summary>
+    /// <summary>What a rule needs of its project besides its own files: the sources to read, a scope, a probe and a guard.</summary>
     private const string Surroundings = """
         global using System;
         global using System.Collections.Generic;
@@ -35,7 +35,19 @@ internal static class GeneratedRules
 
         namespace Shop.Architecture.Tests
         {
-            public sealed class ArchitectureModel;
+            public sealed class ArchitectureModel
+            {
+                public IReadOnlyList<Microsoft.CodeAnalysis.SyntaxTree> Sources => Tests.Sources.All;
+            }
+
+            public sealed class RuleProbe
+            {
+                public static RuleProbe Undeclared { get; } = new();
+
+                public static RuleProbe Pending { get; } = new();
+
+                public static RuleProbe Planting(string path, string content) => new();
+            }
 
             public sealed class RuleScope
             {

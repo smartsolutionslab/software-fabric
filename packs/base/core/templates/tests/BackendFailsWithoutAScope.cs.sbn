@@ -26,6 +26,8 @@ public sealed partial class BackendFailsWithoutAScope : IArchitectureRule
     public RuleScope Scope(ArchitectureModel model) =>
         RuleScope.Of($".github/workflows/{Workflow}", Workflows.Names().Where(name => name == Workflow));
 
+    public RuleProbe Probe => RuleProbe.Pending;
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
