@@ -203,13 +203,97 @@ public sealed partial class RuleProbesTests
         NamesEachBrokenRule(project, breaks);
     }
 
-    /// <summary>The rule of a project without authentication.</summary>
+    /// <summary>The rules of a project without authentication and of its CRUD modules.</summary>
     [Fact]
-    public void The_rule_against_authentication_whose_filter_is_broken_is_named_by_its_probe()
+    public void Each_rule_of_crud_without_authentication_whose_filter_is_broken_is_named_by_its_probe()
     {
+        (string Rule, string Filter, string Broken)[] breaks =
+        [
+            ("BillingEntitiesKnowNoPersistence", "\"Microsoft.EntityFrameworkCore\"", "\"Microsoft.EntityFrameworkCores\""),
+            ("NoAuthentication", "GetOrderedMetadata<IAuthorizeData>().Count > 0", "GetOrderedMetadata<IAuthorizeData>().Count > 9"),
+        ];
         using var project = new GeneratedProject("lean-crud", "backend.auth=none");
 
-        NamesEachBrokenRule(project, [("NoAuthentication", "GetOrderedMetadata<IAuthorizeData>().Count > 0", "GetOrderedMetadata<IAuthorizeData>().Count > 9")]);
+        NamesEachBrokenRule(project, breaks);
+    }
+
+    /// <summary>
+    /// The rules of domain-driven modules, their data and their communication. A module's rule is named after the module:
+    /// <c>BillingDomainIsPure</c> is <c>ModuleDomainIsPure</c> for billing.
+    /// </summary>
+    [Fact]
+    public void Each_rule_of_domain_driven_modules_whose_filter_is_broken_is_named_by_its_probe()
+    {
+        (string Rule, string Filter, string Broken)[] breaks =
+        [
+            ("AggregatesHaveNoPublicSetters", "BuildingBlocks.Domain.AggregateRoot`1", "BuildingBlocks.Domain.AggregateRoot`2"),
+            ("BillingDomainIsPure", "name.StartsWith(\"System.\", StringComparison.Ordinal)", "name.StartsWith(\"\", StringComparison.Ordinal)"),
+            ("BillingHandlersBuildNoDtos", "EndsWith(\"Dto\"", "EndsWith(\"Dtos\""),
+            ("BillingOnlyMappingsBuildDtos", "EndsWith(\"Dto\"", "EndsWith(\"Dtos\""),
+            ("EveryDomainEventHasAReaction", "EndsWith(\".Domain\"", "EndsWith(\".Domains\""),
+            ("EveryModuleServiceIsRegisteredOnce", "ApplicationSuffix = \".Application\"", "ApplicationSuffix = \".Applications\""),
+            ("IntegrationEventsAreVersionedRecords", ".Contracts.IIntegrationEvent\"", ".Contracts.IIntegrationEvents\""),
+            ("ModuleApisBelongToTheirModule", ".Where(ModuleApis.IsModuleApi)", ".Where(type => ModuleApis.IsModuleApi(type) && type.IsClass)"),
+            ("NoDapper", "Dapper = \"Dapper\"", "Dapper = \"Dappers\""),
+            ("OneDbContextPerModule", "\"Microsoft.EntityFrameworkCore.DbContext\"", "\"Microsoft.EntityFrameworkCore.DbContexts\""),
+            ("RequestsLiveInCommandsOrQueries", "\"ICommand`1\"", "\"ICommand`2\""),
+            ("SqlCommandsAreNotLoggedAtInformation", "if (LogsSql(logging, provider))", "if (provider is not null && LogsSql(logging, provider))"),
+        ];
+        using var project = new GeneratedProject(
+            "saas-standard-react",
+            "module.communication=integration-events,contract-interface");
+
+        NamesEachBrokenRule(project, breaks);
+    }
+
+    /// <summary>The rules of strict event-sourced modules, whose events are in Marten and whose reads are projections.</summary>
+    [Fact]
+    public void Each_rule_of_strict_event_sourced_modules_whose_filter_is_broken_is_named_by_its_probe()
+    {
+        const string AllAssemblies = "[.. model.AssembliesOf(module)]";
+        const string NoAssemblies = "[.. model.AssembliesOf(module).Take(0)]";
+        (string Rule, string Filter, string Broken)[] breaks =
+        [
+            ("BillingAggregatesHaveNoPublicSetters", "SetMethod is { IsPublic: true }", "SetMethod is { IsPublic: true, IsAbstract: true }"),
+            ("BillingEventSourcedDomainIsPure", "name.StartsWith(\"System.\", StringComparison.Ordinal)", "name.StartsWith(\"\", StringComparison.Ordinal)"),
+            ("BillingEventsTakeValueObjectsByConstructor", "EventSourcing.IDomainEvent\"", "EventSourcing.IDomainEvents\""),
+            ("BillingHoldsNoPrimitives", AllAssemblies, NoAssemblies),
+            ("BillingModelsHoldNoPrimitives", AllAssemblies, NoAssemblies),
+            ("BillingQueriesHoldNoPrimitives", AllAssemblies, NoAssemblies),
+            ("BillingTypeParametersExcludeNull", "type.IsGenericTypeDefinition", "type.IsEnum && type.IsGenericTypeDefinition"),
+            ("BillingValueObjectsHaveOneValue", "!= 1)", "> 9)"),
+            ("EventsAreAppliedByAnAggregate", "EventSourcing.IDomainEvent\"", "EventSourcing.IDomainEvents\""),
+            ("IdentitiesAreNamedIdentifier", "OldSuffix = \"Id\"", "OldSuffix = \"Ids\""),
+            ("MartenWritesAreCommitted", "[\"SaveAsync\", \"PublishAsync\"]", "[\"SavesAsync\", \"PublishesAsync\"]"),
+            ("OnlyInfrastructureUsesMarten", "reference.Name is \"Marten\"", "reference.Name is \"Martens\""),
+            ("QueriesReadOnlyReadModels", "Contains(\".Queries\"", "Contains(\".Querys\""),
+        ];
+        using var project = new GeneratedProject(
+            "lean-crud",
+            "module.style=event-sourced",
+            "module.ddd-depth=strict",
+            "module.cqrs=physical");
+
+        NamesEachBrokenRule(project, breaks);
+    }
+
+    /// <summary>The rules of reads through Dapper and of a module whose events are in KurrentDB.</summary>
+    [Fact]
+    public void Each_rule_of_dapper_and_kurrentdb_whose_filter_is_broken_is_named_by_its_probe()
+    {
+        (string Rule, string Filter, string Broken)[] breaks =
+        [
+            ("DapperReadsOnlyInQueryHandlers", "ICommandHandler`2", "ICommandHandler`3"),
+            ("OnlyInfrastructureUsesKurrentDb", "reference.Name is \"KurrentDB\"", "reference.Name is \"KurrentDBs\""),
+        ];
+        using var project = new GeneratedProject(
+            "lean-crud",
+            "backend.data-access.reads=dapper",
+            "module.style=event-sourced",
+            "module.cqrs=logical",
+            "module.event-store=kurrentdb");
+
+        NamesEachBrokenRule(project, breaks);
     }
 
     /// <summary>The rules still pass on the project with their filters broken; their probes, and no other rule's, are named.</summary>
@@ -221,7 +305,7 @@ public sealed partial class RuleProbesTests
         Record(project, "0.15.0");
         foreach (var (rule, filter, broken) in breaks)
         {
-            Break(project, rule, filter, broken);
+            Break(project, FileOf(rule), filter, broken);
         }
 
         project.Build("tests/Architecture.Tests");
@@ -345,6 +429,10 @@ public sealed partial class RuleProbesTests
         source.ShouldContain(filter, Case.Sensitive, rule);
         project.Write(file, source.Replace(filter, broken, StringComparison.Ordinal));
     }
+
+    /// <summary>The file a rule is written in: that of a module's rule is <c>Module&lt;Rule&gt;</c>, written once for every module.</summary>
+    private static string FileOf(string rule) =>
+        rule.StartsWith("Billing", StringComparison.Ordinal) ? $"Module{rule["Billing".Length..]}" : rule;
 
     private static List<string> Findings(string output) =>
         [.. output.Split('\n').Select(line => line.Trim()).Where(line => line.StartsWith("- ", StringComparison.Ordinal)).Select(line => line[2..])];
