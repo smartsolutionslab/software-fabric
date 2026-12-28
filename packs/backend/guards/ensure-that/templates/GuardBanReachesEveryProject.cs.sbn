@@ -22,6 +22,8 @@ public sealed class GuardBanReachesEveryProject : IArchitectureRule
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.Of("the project files", Projects(Repository.Root));
 
+    public RuleProbe Probe => RuleProbe.Pending;
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

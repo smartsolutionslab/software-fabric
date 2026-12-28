@@ -36,6 +36,8 @@ public sealed class EveryEndpointPolicyIsRegisteredByItsModule : IArchitectureRu
         MappedHosts.EndpointsOf(model, typeof(Program)).And(RuleScope.OfModules(model, "Api"));
 {{~ end ~}}
 
+    public RuleProbe Probe => RuleProbe.Pending;
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

@@ -36,6 +36,8 @@ public sealed class IntegrationTestsDeclareTheirModules : IArchitectureRule
             ? RuleScope.Of($"the sources under {Folder}", Searched)
             : RuleScope.MayBeEmpty("a project without tests/Integration.Tests has no integration test to select");
 
+    public RuleProbe Probe => RuleProbe.Pending;
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

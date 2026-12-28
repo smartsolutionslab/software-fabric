@@ -25,6 +25,8 @@ public sealed class TheDashboardAgentSavesNothing : IArchitectureRule
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModule(model, "Dashboards", "Application");
 
+    public RuleProbe Probe => RuleProbe.Pending;
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

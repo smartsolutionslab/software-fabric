@@ -44,6 +44,8 @@ internal static class GeneratedRules
             {
                 public static RuleProbe Undeclared { get; } = new();
 
+                public static RuleProbe Pending { get; } = new();
+
                 public static RuleProbe Planting(string path, string content) => new();
             }
 

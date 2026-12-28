@@ -28,6 +28,11 @@ public sealed class RuleProbe
     public static RuleProbe Undeclared { get; } = new([], null);
 
     /// <summary>
+    /// The probe of a rule fabric's packs write that has none yet: an upgrade brings it. Never a rule of the project's own.
+    /// </summary>
+    public static RuleProbe Pending { get; } = new([], null);
+
+    /// <summary>
     /// A file that breaks the rule, at its path relative to the project root. A C# file is one of the model's sources, and
     /// under src/Modules/&lt;Module&gt;/&lt;Module&gt;.&lt;Layer&gt; it is compiled into that project's assembly too; it needs its
     /// own <c>using</c> lines.

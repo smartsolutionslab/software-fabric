@@ -15,22 +15,45 @@ public sealed partial class RuleProbesTests
 
     private static readonly string Packs = Path.Combine(Repository.Root, "packs");
 
-    /// <summary>Which rules the generated project says nothing about: a rule that gets its probe leaves the list, and a new one brings a probe.</summary>
+    /// <summary>
+    /// Which rules the generated project says nothing about: a rule that gets its probe leaves the list, and a new one
+    /// brings a probe. Each rule says <c>Pending</c> itself, so a project holds no name of a rule it does not have.
+    /// </summary>
     [Fact]
     public void The_packs_rules_without_a_probe_are_exactly_the_listed_ones()
     {
-        var without = Directory
+        var rules = Directory
             .EnumerateFiles(Packs, "*.cs.sbn", SearchOption.AllDirectories)
             .Select(path => (Name: Path.GetFileName(path)[..^".cs.sbn".Length], Source: File.ReadAllText(path)))
-            .Where(rule => RuleClass().IsMatch(rule.Source) && !rule.Source.Contains("public RuleProbe Probe =>", StringComparison.Ordinal))
+            .Where(rule => RuleClass().IsMatch(rule.Source))
+            .ToList();
+
+        rules
+            .Where(rule => !rule.Source.Contains("public RuleProbe Probe =>", StringComparison.Ordinal))
+            .Select(rule => rule.Name)
+            .ShouldBeEmpty();
+
+        rules
+            .Where(rule => rule.Source.Contains("RuleProbe.Pending", StringComparison.Ordinal))
             .Select(rule => rule.Name)
             .Distinct()
-            .Order(StringComparer.Ordinal);
+            .Order(StringComparer.Ordinal)
+            .ShouldBe(RulesWithoutAProbe.Names);
+    }
 
-        var listed = Listed().Matches(File.ReadAllText(Path.Combine(Packs, "base/core/templates/tests/RulesWithoutAProbe.cs.sbn")))
-            .Select(match => match.Groups[1].Value);
+    /// <summary>The project's own files say nothing of a rule it does not have, whether or not that rule has a probe (ADR-0001).</summary>
+    [Fact]
+    public void A_project_names_no_rule_without_a_probe_that_it_does_not_have()
+    {
+        using var project = new GeneratedProject("lean-crud");
+        var sources = Directory
+            .EnumerateFiles(Path.Combine(project.ProjectDirectory, "tests", "Architecture.Tests"), "*.cs", SearchOption.AllDirectories)
+            .ToDictionary(path => Path.GetFileNameWithoutExtension(path), File.ReadAllText);
 
-        listed.ShouldBe(without);
+        RulesWithoutAProbe.Names
+            .Where(rule => !sources.ContainsKey(rule))
+            .Where(rule => sources.Values.Any(source => source.Contains($"\"{rule}\"", StringComparison.Ordinal)))
+            .ShouldBeEmpty();
     }
 
     /// <summary>
@@ -179,9 +202,6 @@ public sealed partial class RuleProbesTests
 
     [GeneratedRegex(@"\bclass\b[^{;]*:\s*IArchitectureRule\b")]
     private static partial Regex RuleClass();
-
-    [GeneratedRegex("^        \"(\\w+)\",$", RegexOptions.Multiline)]
-    private static partial Regex Listed();
 
     [GeneratedRegex("^generator: .*$", RegexOptions.Multiline)]
     private static partial Regex Generator();

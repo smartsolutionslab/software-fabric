@@ -24,6 +24,8 @@ public sealed class OptionsAndSettingsAreFilledByInitializers : IArchitectureRul
             "the sources under src",
             Sources.All.Where(tree => tree.FilePath.StartsWith("src/", StringComparison.Ordinal)));
 
+    public RuleProbe Probe => RuleProbe.Pending;
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

@@ -30,6 +30,8 @@ public sealed class NoAuthentication : IArchitectureRule
     public RuleScope Scope(ArchitectureModel model) => MappedHosts.EndpointsOf(model, typeof(Program));
 {{~ end ~}}
 
+    public RuleProbe Probe => RuleProbe.Pending;
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

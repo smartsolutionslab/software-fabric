@@ -23,6 +23,8 @@ public sealed class ArgumentsOfALongCallAreOnePerLine : IArchitectureRule
             "the C# sources under src and tests",
             Sources.All.Where(tree => !GeneratedCode.Holds(tree.FilePath)));
 
+    public RuleProbe Probe => RuleProbe.Pending;
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

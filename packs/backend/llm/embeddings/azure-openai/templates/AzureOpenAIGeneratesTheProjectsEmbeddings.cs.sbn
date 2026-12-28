@@ -42,6 +42,8 @@ public sealed class AzureOpenAIGeneratesTheProjectsEmbeddings : IArchitectureRul
         RuleScope.Of("the host's program", Sources.All.Where(tree => tree.FilePath == HostProgram));
 {{~ end ~}}
 
+    public RuleProbe Probe => RuleProbe.Pending;
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

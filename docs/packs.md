@@ -592,11 +592,13 @@ public RuleProbe Probe => RuleProbe.Planting(
   a rule that reports something else fails its probe, and so does an example
   that does not compile
   (`RuleProbesTests.A_projects_own_rule_without_a_probe_is_reported_and_fails_from_the_release_after`).
-- A new rule brings its probe. The rules written before are listed in the base's
-  `RulesWithoutAProbe.cs.sbn` until they have one, and a project is not told
-  about them. A rule that gets its probe leaves the list
+- A new rule brings its probe. The rules written before say
+  `RuleProbe.Pending` until they have one, and a project is not told about
+  them: each says so itself, so a project never holds the name of a rule it
+  does not have. `RulesWithoutAProbe` in the tests lists exactly those rules
   (`RuleProbesTests.The_packs_rules_without_a_probe_are_exactly_the_listed_ones`);
-  when the list is empty, it goes.
+  a rule that gets its probe leaves the list, and when it is empty, it and
+  `Pending` go.
 - The probe of a module's rule is written once, in the generic `Module<Rule>`,
   and plants in the module it names.
 

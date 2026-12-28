@@ -35,6 +35,8 @@ public sealed class UseCasesAreLoggedOnce : IArchitectureRule
     public RuleScope Scope(ArchitectureModel model) =>
         RuleScope.MayBeEmpty("it searches no part of the project: it sends requests of its own through the dispatcher");
 
+    public RuleProbe Probe => RuleProbe.Pending;
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

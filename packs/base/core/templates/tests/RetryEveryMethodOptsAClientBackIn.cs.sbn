@@ -21,6 +21,8 @@ public sealed class RetryEveryMethodOptsAClientBackIn : IArchitectureRule
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.Of("the failures it provokes", Cases);
 
+    public RuleProbe Probe => RuleProbe.Pending;
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

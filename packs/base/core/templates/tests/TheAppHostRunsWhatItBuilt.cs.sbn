@@ -19,6 +19,8 @@ public sealed class TheAppHostRunsWhatItBuilt : IArchitectureRule
             "the sources of the AppHost",
             Sources.All.Where(tree => tree.FilePath.StartsWith("src/AppHost/", StringComparison.Ordinal)));
 
+    public RuleProbe Probe => RuleProbe.Pending;
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

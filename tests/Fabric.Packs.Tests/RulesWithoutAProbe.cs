@@ -1,13 +1,12 @@
-namespace {{ namespace }}.Architecture.Tests;
+namespace Fabric.Packs.Tests;
 
 /// <summary>
-/// The rules fabric's packs write that have no probe yet, whether or not this project has them:
-/// <see cref="Rules.EveryRuleFailsOnItsProbe"/> does not name them, since a probe is fabric's to add. An upgrade takes
-/// this file from the new generator, shorter each time; never add a rule of the project's own.
+/// The packs' architecture rules that have no probe yet (#1075), whose templates say <c>RuleProbe.Pending</c>. A rule that
+/// gets its probe leaves the list; never add one.
 /// </summary>
 internal static class RulesWithoutAProbe
 {
-    private static readonly HashSet<string> Names =
+    public static readonly string[] Names =
     [
         "AbsenceIsANullableReference",
         "AcrossTenantsRequiresTheCrossTenantRole",
@@ -122,15 +121,4 @@ internal static class RulesWithoutAProbe
         "WorkflowActionsArePinned",
         "WritesSharedRecordsRequiresTheCrossTenantRole",
     ];
-
-    /// <summary>Whether the rule, or the one it derives from as a module's rule does, is listed.</summary>
-    public static bool Holds(IArchitectureRule rule)
-    {
-        for (var type = rule.GetType(); type is not null; type = type.BaseType)
-        {
-            if (Names.Contains(type.Name)) return true;
-        }
-
-        return false;
-    }
 }

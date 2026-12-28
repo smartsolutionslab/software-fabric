@@ -18,6 +18,8 @@ public abstract class ModuleOnlyMappingsBuildDtos(string module) : IArchitecture
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.OfModule(model, module);
 
+    public RuleProbe Probe => RuleProbe.Pending;
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

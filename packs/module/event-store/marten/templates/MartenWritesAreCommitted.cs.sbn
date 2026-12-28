@@ -21,6 +21,8 @@ public sealed class MartenWritesAreCommitted : IArchitectureRule
             .Where(module => model.AssembliesOf(module).Any(UsesMarten) && !HasEventStore(module))
             .Select(module => $"src/Modules/{module}: it uses Marten, but has no {EventStoreOf(module)}, by which the rule finds it")));
 
+    public RuleProbe Probe => RuleProbe.Pending;
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}

@@ -23,6 +23,8 @@ public sealed class StandardResilienceHandlerOnlyInServiceDefaults : IArchitectu
 
     public RuleScope Scope(ArchitectureModel model) => RuleScope.Of("the C# sources under src and tests", Sources.All);
 
+    public RuleProbe Probe => RuleProbe.Pending;
+
     public IEnumerable<string> Violations(ArchitectureModel model)
     {
         {{ not_null "model" }}
