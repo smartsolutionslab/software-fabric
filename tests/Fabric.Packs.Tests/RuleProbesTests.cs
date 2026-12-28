@@ -47,6 +47,15 @@ public sealed partial class RuleProbesTests
             .ShouldBeEmpty();
     }
 
+    /// <summary>A rule without a probe is undeclared; nothing else a project's own rule could say would mean the same.</summary>
+    [Fact]
+    public void A_rule_can_say_only_that_its_probe_is_undeclared()
+    {
+        var template = File.ReadAllText(Path.Combine(Packs, "base", "core", "templates", "tests", "RuleProbe.cs.sbn"));
+
+        ReadyMadeProbe().Matches(template).Select(probe => probe.Groups[1].Value).ShouldBe(["Undeclared"]);
+    }
+
     /// <summary>The project's own files say nothing of a rule it does not have (ADR-0001).</summary>
     [Fact]
     public void A_project_names_no_rule_that_it_does_not_have()
@@ -709,4 +718,7 @@ public sealed partial class RuleProbesTests
 
     [GeneratedRegex("^generator: .*$", RegexOptions.Multiline)]
     private static partial Regex Generator();
+
+    [GeneratedRegex(@"^    public static RuleProbe (\w+) (?:\{|=)", RegexOptions.Multiline)]
+    private static partial Regex ReadyMadeProbe();
 }
