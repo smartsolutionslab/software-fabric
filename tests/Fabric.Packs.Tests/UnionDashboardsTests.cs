@@ -128,7 +128,8 @@ public sealed partial class UnionDashboardsTests
 
         var agents = File.ReadAllText(Path.Combine(project.ProjectDirectory, "AGENTS.md"));
         agents.ShouldContain("for a query answering `Result<ChartSeries>`");
-        agents.ShouldContain("for one answering `Result<PagedResult<OpenInvoiceRow>>`");
+        agents.ShouldContain("for one answering `Result<PagedResult<OpenInvoiceDto>>`");
+        agents.ShouldContain("the row is a DTO, built by its `*Mappings` class");
         agents.ShouldNotContain("Result<ChartSeries, ApiError>");
     }
 
