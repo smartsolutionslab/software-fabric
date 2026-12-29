@@ -148,6 +148,7 @@ public sealed partial class IntegrationTestTagTests
         project.Write($"{Folder}/DerivedTests.cs", $"namespace Shop.Integration.Tests;\n\npublic class DerivedTests : UntaggedProbeTests;\n");
         project.Write($"{Folder}/Helper.cs", "namespace Shop.Integration.Tests;\n\npublic class Helper;\n");
 
+        RecordGenerator(project, "0.14.0");
         var (reportedExitCode, reported) = project.Test(ArchitectureTests);
         RecordGenerator(project, "0.15.0");
         var (enforcedExitCode, enforced) = project.Test(ArchitectureTests);

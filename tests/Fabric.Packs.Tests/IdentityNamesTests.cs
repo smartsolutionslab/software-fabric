@@ -117,6 +117,7 @@ public sealed partial class IdentityNamesTests
             """);
         project.Build();
 
+        RecordGenerator(project, "0.14.0");
         var (reportedExitCode, reported) = project.Test(ArchitectureTests);
 
         reportedExitCode.ShouldBe(0, reported);

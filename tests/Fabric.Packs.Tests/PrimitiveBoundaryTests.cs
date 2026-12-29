@@ -823,12 +823,13 @@ public sealed partial class PrimitiveBoundaryTests
 
     private const string Generics = """
         using System.Numerics;
+        using Shop.Modules.Billing.Domain.Samples;
 
         namespace Shop.Modules.Billing.Domain.Generics;
 
         public interface IMarker
         {
-            string Name { get; }
+            SampleName Name { get; }
         }
 
         public class Base;
@@ -920,6 +921,7 @@ public sealed partial class PrimitiveBoundaryTests
         project.WriteTypes("src/Modules/Billing/Billing.Application/Queries/Invoices", Queries);
         project.WriteTypes("tests/Modules/Billing.Tests", CustomerModelTests);
         project.Build();
+        RecordGenerator(project, "0.14.0");
 
         var (exitCode, output) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
 
@@ -1003,6 +1005,7 @@ public sealed partial class PrimitiveBoundaryTests
 
         project.WriteTypes("src/Modules/Billing/Billing.Domain/Routes", Routes);
         project.Build();
+        RecordGenerator(project, "0.14.0");
 
         var (ended, exitCode, everything) = TestWithin(project, "tests/Architecture.Tests/Architecture.Tests.csproj", TimeSpan.FromMinutes(3));
 
@@ -1143,6 +1146,16 @@ public sealed partial class PrimitiveBoundaryTests
         process.WaitForExit();
         return (ended, ended ? process.ExitCode : -1, standardOutput.Result + standardError.Result);
     }
+
+    /// <summary>The project as the given fabric wrote it, so what is report-only does not depend on this build's version.</summary>
+    private static void RecordGenerator(GeneratedProject project, string version)
+    {
+        var fabricYaml = File.ReadAllText(Path.Combine(project.ProjectDirectory, "fabric.yaml"));
+        project.Write("fabric.yaml", Generator().Replace(fabricYaml, $"generator: {version}"));
+    }
+
+    [GeneratedRegex("^generator: .*$", RegexOptions.Multiline)]
+    private static partial Regex Generator();
 
     [GeneratedRegex(@"Shop\.Modules\.\S+ holds \w+")]
     private static partial Regex Violation();

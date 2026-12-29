@@ -115,6 +115,7 @@ public sealed partial class RuleScopesTests
             }
             """);
         project.Build("tests/Architecture.Tests");
+        RecordGenerator(project, "0.14.0");
 
         var (reported, report) = project.Test(Tests);
 
@@ -128,8 +129,7 @@ public sealed partial class RuleScopesTests
         Findings(report).ShouldNotContain(finding => finding.StartsWith("OwnRuleOfSagas", StringComparison.Ordinal));
         Findings(report).ShouldNotContain(finding => finding.StartsWith("ServicesComeThroughTheConstructor", StringComparison.Ordinal));
 
-        var fabricYaml = File.ReadAllText(Path.Combine(project.ProjectDirectory, "fabric.yaml"));
-        project.Write("fabric.yaml", Generator().Replace(fabricYaml, "generator: 0.15.0"));
+        RecordGenerator(project, "0.15.0");
         var (enforced, failure) = project.Test(Tests);
 
         enforced.ShouldNotBe(0, failure);
@@ -154,6 +154,7 @@ public sealed partial class RuleScopesTests
             "endpoints.MapGroup(\"/shipping\").MapModuleEndpoints<ShippingModule>();",
             "endpoints.MapGroup(\"/shipping\");");
         project.Build("tests/Architecture.Tests");
+        RecordGenerator(project, "0.14.0");
 
         var (passed, unmapped) = project.Test(Tests);
 
@@ -221,6 +222,7 @@ public sealed partial class RuleScopesTests
                     }
             """);
         project.Build("tests/Architecture.Tests");
+        RecordGenerator(project, "0.14.0");
 
         var (exitCode, output) = project.Test(Tests);
 
@@ -257,6 +259,7 @@ public sealed partial class RuleScopesTests
         project.AddModule("billing");
         Move(project, "src/Services", "src/Hosts");
         project.Build("tests/Architecture.Tests");
+        RecordGenerator(project, "0.14.0");
 
         var (exitCode, report) = project.Test(Tests);
 
@@ -286,6 +289,7 @@ public sealed partial class RuleScopesTests
             "namespace Shop.Modules.Billing.Infrastructure.Persistence;");
         project.Write("src/Modules/Billing/Billing.Infrastructure/GlobalUsings.cs", "global using Shop.Modules.Billing.Infrastructure.Persistence;\n");
         project.Build("tests/Architecture.Tests");
+        RecordGenerator(project, "0.14.0");
 
         var (_, report) = project.Test(Tests);
 
@@ -322,6 +326,13 @@ public sealed partial class RuleScopesTests
                 private static Task Label(HttpContext context) => context.Response.WriteAsync("label");
             }
             """);
+    }
+
+    /// <summary>The project as the given fabric wrote it, so what is report-only does not depend on this build's version.</summary>
+    private static void RecordGenerator(GeneratedProject project, string version)
+    {
+        var fabricYaml = File.ReadAllText(Path.Combine(project.ProjectDirectory, "fabric.yaml"));
+        project.Write("fabric.yaml", Generator().Replace(fabricYaml, $"generator: {version}"));
     }
 
     private static void Move(

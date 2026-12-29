@@ -361,6 +361,7 @@ public sealed partial class ModelPrimitivesTests
         project.WriteTypes("src/Modules/Billing/Billing.Application/Commands/Customers", Commands);
         project.WriteTypes("src/Modules/Billing/Billing.Infrastructure/Customers", Infrastructure);
         project.Build();
+        RecordGenerator(project, "0.14.0");
 
         var (exitCode, output) = project.Test("tests/Architecture.Tests/Architecture.Tests.csproj");
 
@@ -397,8 +398,7 @@ public sealed partial class ModelPrimitivesTests
             () => exitCode.ShouldBe(0, output));
 
         // From the release that enforces the rule on, the same findings fail.
-        var manifest = Path.Combine(project.ProjectDirectory, "fabric.yaml");
-        File.WriteAllText(manifest, GeneratorLine().Replace(File.ReadAllText(manifest), "generator: 0.15.0"));
+        RecordGenerator(project, "0.15.0");
         project.Test("tests/Architecture.Tests/Architecture.Tests.csproj").ExitCode.ShouldNotBe(0);
     }
 
@@ -411,6 +411,7 @@ public sealed partial class ModelPrimitivesTests
 
         project.WriteTypes("src/Modules/Billing/Billing.Application/Steps", Steps);
         project.Build();
+        RecordGenerator(project, "0.14.0");
 
         var (ended, exitCode, output) = PrimitiveBoundaryTests.TestWithin(project, "tests/Architecture.Tests/Architecture.Tests.csproj", TimeSpan.FromMinutes(3));
 
@@ -454,6 +455,13 @@ public sealed partial class ModelPrimitivesTests
             "Shop.Modules.Billing.Application.ReadModels.SampleCopy.Id holds Guid",
             "Shop.Modules.Billing.Application.ReadModels.SampleCount.Count holds Int32",
         ]);
+    }
+
+    /// <summary>The project as the given fabric wrote it, so what is report-only does not depend on this build's version.</summary>
+    private static void RecordGenerator(GeneratedProject project, string version)
+    {
+        var fabricYaml = File.ReadAllText(Path.Combine(project.ProjectDirectory, "fabric.yaml"));
+        project.Write("fabric.yaml", GeneratorLine().Replace(fabricYaml, $"generator: {version}"));
     }
 
     private static List<string> Named(string output) =>

@@ -345,6 +345,9 @@ public sealed class ModuleCallerTests
         project.Build();
 
         ShouldPass(project, "tests/Modules/Billing.Tests/Billing.Tests.csproj");
+
+        // The probes that forge a caller are findings of the rule, which 0.14.0 only reports.
+        RecordGenerator(project, "0.14.0");
         ShouldPass(project, "tests/Architecture.Tests/Architecture.Tests.csproj");
 
         foreach (var environment in (string[])["Development", "Production"])
@@ -412,21 +415,27 @@ public sealed class ModuleCallerTests
         project.WriteTypes("src/Modules/Billing/Billing.Api/Endpoints", RuleProbes);
         project.Build();
 
+        RecordGenerator(project, "0.14.0");
         var (reportedExitCode, reported) = project.Test(ArchitectureTests);
 
         reportedExitCode.ShouldBe(0, reported);
         reported.ShouldContain("Report-only until fabric 0.15.0", customMessage: reported);
         ShouldNameTheForgeable(reported);
 
-        var record = Path.Combine(project.ProjectDirectory, FabricFile.FileName);
-        var lines = File.ReadAllLines(record);
-        File.WriteAllLines(record, lines.Select(line => line.StartsWith("generator:", StringComparison.Ordinal) ? "generator: 0.15.0" : line));
+        RecordGenerator(project, "0.15.0");
         var (enforcedExitCode, enforced) = project.Test(ArchitectureTests);
 
         enforcedExitCode.ShouldNotBe(0, enforced);
         enforced.ShouldContain($"failed Shop.Architecture.Tests.ArchitectureRulesTests.Rule_holds(rule: \"{Rule}\")", customMessage: enforced);
         enforced.ShouldContain("failed: 1", customMessage: enforced);
         ShouldNameTheForgeable(enforced);
+    }
+
+    private static void RecordGenerator(GeneratedProject project, string version)
+    {
+        var record = Path.Combine(project.ProjectDirectory, FabricFile.FileName);
+        var lines = File.ReadAllLines(record);
+        File.WriteAllLines(record, lines.Select(line => line.StartsWith("generator:", StringComparison.Ordinal) ? $"generator: {version}" : line));
     }
 
     [Fact]
