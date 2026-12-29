@@ -56,7 +56,7 @@ public sealed class BillingWidgets : IModuleWidgets
 {
     public void Declare(WidgetCatalogBuilder widgets) => widgets
         .Chart("monthly-revenue", "Monthly revenue", () => new MonthlyRevenue())
-        .Table<OpenInvoices, OpenInvoiceRow>("open-invoices", "Open invoices", (page, pageSize) => new OpenInvoices(page, pageSize));
+        .Table<OpenInvoices, OpenInvoiceDto>("open-invoices", "Open invoices", (page, pageSize) => new OpenInvoices(page, pageSize));
 }
 ```
 
