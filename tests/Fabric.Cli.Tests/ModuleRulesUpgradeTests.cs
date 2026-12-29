@@ -88,7 +88,7 @@ public sealed partial class ModuleRulesUpgradeTests : IDisposable
     /// <summary>
     /// Code the 0.13.0 copies failed on fails the upgraded rules by the same names, with the same findings; so does code
     /// written after the upgrade, since the class a project already has is the one that runs. A rule of the project's own
-    /// that knows no scope still compiles, and is only listed (its name is not among the failed).
+    /// that knows neither scope nor probe still compiles: the rules about them name it, and it is not among the failed.
     /// </summary>
     [Fact]
     public void The_upgraded_rules_fail_on_what_the_copies_failed_on_under_the_same_names()
@@ -135,15 +135,18 @@ public sealed partial class ModuleRulesUpgradeTests : IDisposable
         var (exitCode, output) = DotNet("test", "--project", ArchitectureTests, "-c", "Release", "--no-build", "--no-ansi");
 
         exitCode.ShouldNotBe(0, output);
-        // OwnRule's missing scope is only reported until 0.15.0, which fails on it.
-        string[] scopes = Releases.IsBefore(CliRun.Of("--version").Output.Trim(), "0.15.0") ? [] : ["EveryRuleLooksAtSomething"];
+        // OwnRule's missing scope is only reported until 0.15.0, which fails on it, and its missing probe until 0.16.0.
+        var version = CliRun.Of("--version").Output.Trim();
+        string[] scopes = Releases.IsBefore(version, "0.15.0") ? [] : ["EveryRuleLooksAtSomething"];
+        string[] probes = Releases.IsBefore(version, "0.16.0") ? [] : ["EveryRuleFailsOnItsProbe"];
         FailedRule().Matches(output).Select(match => match.Groups[1].Value).Order(StringComparer.Ordinal).ShouldBe(
-            ["BillingAggregatesHaveNoPublicSetters", "BillingHoldsNoPrimitives", .. scopes, "LedgerTypeParametersExcludeNull", "NotesHasOneModel"]);
+            ["BillingAggregatesHaveNoPublicSetters", "BillingHoldsNoPrimitives", .. probes, .. scopes, "LedgerTypeParametersExcludeNull", "NotesHasOneModel"]);
         output.ShouldContain("Shop.Modules.Billing.Domain.Invoices.Invoice.Note has a public setter.", customMessage: output);
         output.ShouldContain("Shop.Modules.Billing.Domain.Invoices.Invoice.Note holds String", customMessage: output);
         output.ShouldContain("Shop.Modules.Ledger.Domain.Invoices.Box`1 does not constrain its type parameter T", customMessage: output);
         output.ShouldContain("Shop.Modules.Notes.Application.EntryReadModel is a separate read model;", customMessage: output);
         output.ShouldContain("OwnRule declares no scope", customMessage: output);
+        output.ShouldContain("OwnRule declares no probe", customMessage: output);
     }
 
     private static void Generate(string directory, Action<string[]> fabric)
