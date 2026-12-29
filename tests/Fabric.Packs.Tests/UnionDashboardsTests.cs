@@ -33,25 +33,33 @@ public sealed partial class UnionDashboardsTests
             }
         }
 
-        public sealed record OpenInvoiceRow(string Number);
+        public sealed record OpenInvoiceDto(string Number);
+
+        public static class OpenInvoiceMappings
+        {
+            extension(string number)
+            {
+                public OpenInvoiceDto ToOpenInvoiceDto() => new(number);
+            }
+        }
 
         public sealed record OpenInvoices(
             Page Page,
-            PageSize PageSize) : IQuery<Result<PagedResult<OpenInvoiceRow>>>;
+            PageSize PageSize) : IQuery<Result<PagedResult<OpenInvoiceDto>>>;
 
-        public sealed class OpenInvoicesHandler : IQueryHandler<OpenInvoices, Result<PagedResult<OpenInvoiceRow>>>
+        public sealed class OpenInvoicesHandler : IQueryHandler<OpenInvoices, Result<PagedResult<OpenInvoiceDto>>>
         {
-            public Task<Result<PagedResult<OpenInvoiceRow>>> HandleAsync(
+            public Task<Result<PagedResult<OpenInvoiceDto>>> HandleAsync(
                 OpenInvoices query,
                 CancellationToken cancellationToken)
             {
-                var row = new OpenInvoiceRow("INV-1");
-                var invoices = new PagedResult<OpenInvoiceRow>(
+                var row = "INV-1".ToOpenInvoiceDto();
+                var invoices = new PagedResult<OpenInvoiceDto>(
                     [row],
                     1,
                     query.Page.Value,
                     query.PageSize.Value);
-                return Task.FromResult<Result<PagedResult<OpenInvoiceRow>>>(invoices);
+                return Task.FromResult<Result<PagedResult<OpenInvoiceDto>>>(invoices);
             }
         }
 
@@ -60,7 +68,7 @@ public sealed partial class UnionDashboardsTests
             public void Declare(WidgetCatalogBuilder widgets) =>
                 widgets
                     .Chart("revenue", "Revenue", () => new Revenue())
-                    .Table<OpenInvoices, OpenInvoiceRow>(
+                    .Table<OpenInvoices, OpenInvoiceDto>(
                         "open-invoices",
                         "Open invoices",
                         (page, pageSize) => new OpenInvoices(page, pageSize));

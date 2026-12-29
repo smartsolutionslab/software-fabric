@@ -83,6 +83,7 @@ public sealed class PersonalDataPlaceholderTests
         project.Write(Allowed, AllowedLog + "\n");
         project.Build();
 
+        RecordGenerator(project, "0.14.0");
         var (reportedExitCode, reported) = project.Test(ArchitectureTests);
 
         reportedExitCode.ShouldBe(0, reported);
@@ -90,15 +91,20 @@ public sealed class PersonalDataPlaceholderTests
         reported.ShouldContain("Report-only until fabric 0.15.0", customMessage: reported);
         ShouldNameEveryRefusedPlaceholder(reported);
 
-        var fabricYaml = Path.Combine(project.ProjectDirectory, "fabric.yaml");
-        File.WriteAllLines(fabricYaml, File.ReadAllLines(fabricYaml).Select(line =>
-            line.StartsWith("generator: ", StringComparison.Ordinal) ? "generator: 0.15.0" : line));
+        RecordGenerator(project, "0.15.0");
         var (enforcedExitCode, enforced) = project.Test(ArchitectureTests);
 
         enforcedExitCode.ShouldNotBe(0, enforced);
         enforced.ShouldContain($"failed Shop.Architecture.Tests.ArchitectureRulesTests.Rule_holds(rule: \"{Rule}\")", customMessage: enforced);
         enforced.ShouldContain("failed: 1", customMessage: enforced);
         ShouldNameEveryRefusedPlaceholder(enforced);
+    }
+
+    private static void RecordGenerator(GeneratedProject project, string version)
+    {
+        var fabricYaml = Path.Combine(project.ProjectDirectory, "fabric.yaml");
+        File.WriteAllLines(fabricYaml, File.ReadAllLines(fabricYaml).Select(line =>
+            line.StartsWith("generator: ", StringComparison.Ordinal) ? $"generator: {version}" : line));
     }
 
     private static void ShouldNameEveryRefusedPlaceholder(string output)
