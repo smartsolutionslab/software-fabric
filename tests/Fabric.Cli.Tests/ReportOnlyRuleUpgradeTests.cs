@@ -23,19 +23,13 @@ public sealed class ReportOnlyRuleUpgradeTests : IDisposable
 
             public RuleScope Scope(ArchitectureModel model) => RuleScope.MayBeEmpty("a project without markers has none.");
 
+            public RuleProbe Probe => RuleProbe.Planting("docs/planted.probe-marker", "one");
+
             public IEnumerable<string> Violations(ArchitectureModel model)
             {
                 {{ not_null "model" }}
 
-                var directory = new DirectoryInfo(AppContext.BaseDirectory);
-                while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "build.proj")))
-                {
-                    directory = directory.Parent;
-                }
-
-                if (directory is null) return [];
-
-                return Directory.EnumerateFiles(Path.Combine(directory.FullName, "docs"), "*.probe-marker")
+                return Directory.EnumerateFiles(Path.Combine(model.Root, "docs"), "*.probe-marker")
                     .Select(path => $"docs/{Path.GetFileName(path)} is a probe marker.")
                     .Order(StringComparer.Ordinal);
             }
