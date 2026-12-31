@@ -19,7 +19,7 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@softarc/native-federation": "4.8.1",
-    "@testing-library/jest-dom": "7.0.1",
+    "@testing-library/jest-dom": "8.0.0",
     "@testing-library/vue": "8.1.0",
     "@types/node": "26.6.12",
     "@vitejs/plugin-vue": "6.1.2",
@@ -58,7 +58,7 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@softarc/native-federation": "4.8.1",
-    "@testing-library/jest-dom": "7.0.1",
+    "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
