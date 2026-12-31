@@ -212,6 +212,27 @@ dark themes keep their values. A ring colour of your own fails `pnpm test` when
 it has less than 3:1 there: darken it in `:root`. Where you changed the opacity
 of the sheet's overlay, give `dimming` in the test the same value.
 
+**Upgrading to 0.16.0 with a web app:** its npm packages move to their newest
+versions (#1135), four across a major: Storybook 11, `@microsoft/signalr` 11,
+jest-dom 8 and react-chartjs-2 6. Run `pnpm install` in `web/` and commit the
+lockfile. Code of your own may need a change:
+
+- a test that calls a Vite plugin's `load` hook passes the third argument Vite
+  8.4 gives it, as `remoteBoundary.test.ts` does;
+- with RTK Query, removing a cache entry now aborts its running request, and its
+  `unwrap()` or `queryFulfilled` rejects: catch that where nothing does;
+- with orval, `setQueryData` checks what it is given against the answer's type,
+  so a stand-in has to be complete;
+- with FormKit, an input's props are type-checked, and `onInput` may be given
+  `undefined`;
+- with MSAL, `msalConfig.ts` keeps the operating system's account broker off,
+  which MSAL 5.32 turned on by default;
+- with the `screenshot-tests` extra, the browser is a newer one: look at the
+  baselines that differ, and write them again.
+
+Leave jsdom at 31.2.0 while Vitest is at 5.1.2: with 31.3.0 a test that hands a
+`Blob` to `URL.createObjectURL` or `fetch` fails.
+
 **Architecture rules of your own declare a scope by 0.15.0.** From 0.14.0
 `IArchitectureRule` has a member `Scope`, what the rule searches, and
 `EveryRuleLooksAtSomething` names each rule whose scope is empty (#926). A rule
