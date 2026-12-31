@@ -20,4 +20,5 @@ With the colour scheme, {{ project["frontend.color-scheme"] }}, the tokens take 
 ## Consequences
 
 - The app and the ui package's Storybook read the tokens' CSS, so the tokens are built before them: the app's `dev`, `build` and `test` and the ui package's `storybook` and `test` build them first, and a fresh clone needs no prior `pnpm build`.
+- Storybook stays at 10.6.10 for now: 10.6.11 and 11 write `.storybook/storybook.lock` on the first run outside CI, with the time in it, and want it committed. With Nx or Turborepo that file is an input of every task of the ui package, so the build after the first runs again instead of being read from the cache. Taking either is a decision about that file.
 - A token that references one that does not exist fails the build.

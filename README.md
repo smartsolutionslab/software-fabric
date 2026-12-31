@@ -213,9 +213,9 @@ it has less than 3:1 there: darken it in `:root`. Where you changed the opacity
 of the sheet's overlay, give `dimming` in the test the same value.
 
 **Upgrading to 0.16.0 with a web app:** its npm packages move to their newest
-versions (#1135), four across a major: Storybook 11, `@microsoft/signalr` 11,
-jest-dom 8 and react-chartjs-2 6. Run `pnpm install` in `web/` and commit the
-lockfile. Code of your own may need a change:
+versions (#1135), three across a major: `@microsoft/signalr` 11, jest-dom 8 and
+react-chartjs-2 6. Run `pnpm install` in `web/` and commit the lockfile. Code of
+your own may need a change:
 
 - a test that calls a Vite plugin's `load` hook passes the third argument Vite
   8.4 gives it, as `remoteBoundary.test.ts` does;
