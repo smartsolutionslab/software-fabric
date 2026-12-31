@@ -22,6 +22,8 @@ export const msalConfig = {
     // The stand-in answers in the query, as Entra ID can; MSAL's default is the fragment.
     OIDCOptions: { responseMode: 'query' },
   },
+  // MSAL 5.32 asks the operating system's account broker for tokens by default; the app signs in by redirect alone.
+  system: { allowPlatformBroker: false },
 } satisfies Configuration;
 
 /** What a sign-in asks for: the scopes of VITE_OIDC_SCOPE. */
