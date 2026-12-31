@@ -157,6 +157,31 @@ public sealed partial class TypeScriptSevenTests
             "TS2322");
     }
 
+    /// <summary>TypeScript 7 fails a tag a template does not know, so Vue is told the design system's elements.</summary>
+    [Fact]
+    public void A_vue_screen_and_a_remotes_render_the_design_systems_elements_with_their_properties_checked()
+    {
+        using var project = new GeneratedProject(
+            Vue,
+            Remotes,
+            "frontend.design-system=web-components",
+            "frontend.mfe-technique=web-components");
+        project.AddModule("billing");
+        Install(project);
+
+        foreach (var package in new[] { "app", "modules/billing" })
+        {
+            var screen = $"web/{package}/src/BadgePage.vue";
+            project.Write(screen, Component("const count = 1;", "<ds-badge tone=\"primary\">{{ count }}</ds-badge>"));
+            var (exitCode, output) = Shell.Run(PathOf(project, $"web/{package}"), "pnpm", "build");
+            exitCode.ShouldBe(0, output);
+            File.Delete(PathOf(project, screen));
+
+            var wrong = Component("const count = 1;", "<ds-badge tone=\"loud\">{{ count }}</ds-badge>");
+            ShouldFailTheBuild(project, package, "src/BadgePage.vue", wrong, "TS2322");
+        }
+    }
+
     /// <summary>
     /// The control runs what CI's own step runs, in every package with components, whichever tool runs the workspace: a
     /// second run after a green one still finds a new error, as the step goes past Nx's and Turborepo's caches.
