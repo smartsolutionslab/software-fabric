@@ -105,8 +105,15 @@ some change what a project does. Check these before you deploy the upgrade:
   new hosting packages name. If you go back to the older KurrentDB, delete its
   local data volume: an older server may not read what the newer one wrote.
 
-`global.json` still asks for SDK 11.0.100 or later. Install 11.0.101, whose
-runtime 11.0.1 has December's security fixes, wherever you build and run.
+`global.json` now requires SDK 11.0.101, or a later 11.0 SDK (#1138): its
+runtime 11.0.1 has December's security fixes. Install it wherever you build,
+also in a CI or container image of your own that brings its SDK, before you take
+the upgrade; the generated workflows install what `global.json` asks for. With
+only 11.0.100 installed, `dotnet build`, `run`, `test` and even `dotnet
+--version` in the project stop at once with exit code 155 (on Linux) and "A
+compatible .NET SDK was not found." and "Requested SDK version: 11.0.101",
+naming the `global.json`. Where you run the application, install runtime 11.0.1:
+`global.json` says nothing about a server that has only a runtime.
 
 **Upgrading to 0.14.0 with an agent panel (`frontend.agent-ui: ag-ui`):** the
 host now refuses an agent run that holds anything but text, tool calls and
