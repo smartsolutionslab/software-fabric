@@ -182,6 +182,20 @@ public sealed partial class TypeScriptSevenTests
         }
     }
 
+    /// <summary>TypeScript 7 checks what a v-model writes back, which vue-tsc does not: FormKit may give undefined.</summary>
+    [Fact]
+    public void The_dashboards_screens_with_formkit_pass_the_stricter_check_of_what_a_v_model_writes_back()
+    {
+        using var project = new GeneratedProject(Vue, "frontend.dashboards=user-editable", "frontend.forms=formkit");
+        Install(project);
+
+        var (exitCode, output) = Shell.Run(PathOf(project, "web/app"), "pnpm", "build");
+
+        exitCode.ShouldBe(0, output);
+        output.ShouldContain("tsc -b --runExternalCode");
+        File.Exists(PathOf(project, "web/app/src/dashboards/DashboardCanvas.vue")).ShouldBeTrue();
+    }
+
     /// <summary>
     /// The control runs what CI's own step runs, in every package with components, whichever tool runs the workspace: a
     /// second run after a green one still finds a new error, as the step goes past Nx's and Turborepo's caches.

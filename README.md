@@ -278,6 +278,9 @@ build names each place:
   `src/design-system-elements.d.ts` in the app and in every remote;
 - an attribute, property or listener the component neither declares nor passes on
   to something that takes it;
+- a `v-model` whose component may write back what its variable does not take: a
+  FormKit select gives `undefined`, so type it `ref<string | undefined>('')`;
+- a syntax error in a template's expression;
 - a package of your own with `.vue` files needs `contentMappers` in its
   `tsconfig.json` and the scripts `build` and `typecheck:vue-tsc` as `web/app`
   has them.

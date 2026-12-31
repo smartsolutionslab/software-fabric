@@ -262,9 +262,10 @@ const edited = () => {
 // The widget form, which another page of the picker resets.
 let adding: FormKitNode | undefined;
 const addingNode = (node: FormKitNode) => (adding = node);
-const source = ref('');
-const visual = ref('');
-const chosen = computed(() => listed.value.get(source.value));
+// FormKit gives a select without a value as undefined.
+const source = ref<string | undefined>('');
+const visual = ref<string | undefined>('');
+const chosen = computed(() => listed.value.get(source.value ?? ''));
 const sources = computed(() => [
   { label: 'Choose a widget', value: '' },
   ...catalog.value.map((widget) => ({ label: widget.title, value: widget.id })),
@@ -272,7 +273,7 @@ const sources = computed(() => [
 const shownAs = computed<{ label: string; value: string }[]>(() => [...visuals[chosen.value?.kind ?? 'Chart']]);
 
 // A widget chosen: show it the first way its kind can be shown.
-watch(source, (chosenSource) => (visual.value = visuals[listed.value.get(chosenSource)?.kind ?? 'Chart'][0].value));
+watch(source, (id) => (visual.value = visuals[listed.value.get(id ?? '')?.kind ?? 'Chart'][0].value));
 
 // Another page of the picker lists other widgets: a choice from this one would be added with the next page's visual.
 const pickerPage = (page: number) => {
