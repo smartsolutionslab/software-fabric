@@ -69,7 +69,7 @@ public sealed partial class RekaUiCssModulesTests
         utils.ShouldNotContain("twMerge");
 
         var package = files["web/app/package.json"];
-        package.ShouldContain("\"reka-ui\": \"2.11.0\"");
+        package.ShouldContain("\"reka-ui\": \"2.13.1\"");
         package.ShouldContain("\"class-variance-authority\": \"0.7.1\"");
         package.ShouldContain("\"clsx\": \"2.1.1\"");
         package.ShouldNotContain("tailwind-merge");
@@ -99,7 +99,7 @@ public sealed partial class RekaUiCssModulesTests
         files.Keys.ShouldNotContain(ButtonStyles);
         files[Button].ShouldContain("bg-slate-900 text-white hover:bg-slate-700");
         files[Utils].ShouldContain("twMerge(clsx(inputs))");
-        files["web/app/package.json"].ShouldContain("\"tailwind-merge\": \"3.7.0\"");
+        files["web/app/package.json"].ShouldContain("\"tailwind-merge\": \"3.7.3\"");
     }
 
     [Fact]

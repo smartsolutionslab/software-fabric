@@ -22,7 +22,7 @@ permissions:
 # The Playwright whose Chromium the jobs install and cache, in one place so the cache key cannot drift from what is
 # installed. It matches the @playwright/test the frontend packs generate.
 env:
-  PLAYWRIGHT_VERSION: 1.65.1
+  PLAYWRIGHT_VERSION: 1.66.1
 
 jobs:
   # The fast stage (#987): the Release build, which carries the style rules, and the test projects that need the SDK and
@@ -166,7 +166,7 @@ jobs:
       # The frontend tests install, build, lint and test generated web apps.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          version: 10.34.9
+          version: 10.34.10
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
@@ -378,7 +378,7 @@ jobs:
           global-json-file: global.json
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          version: 10.34.9
+          version: 10.34.10
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22

@@ -79,8 +79,8 @@ public sealed partial class AppShellTests
             files.Keys.ShouldContain("web/app/src/components/ui/command/CommandDialog.vue");
             files.Keys.ShouldContain("web/app/src/components/ui/breadcrumb/Breadcrumb.vue");
             files.Keys.ShouldContain("web/app/src/components/ui/sonner/Sonner.vue");
-            package.ShouldContain("\"vue-sonner\": \"2.0.9\"");
-            package.ShouldContain("\"@vueuse/core\": \"15.0.0\"");
+            package.ShouldContain("\"vue-sonner\": \"2.1.0\"");
+            package.ShouldContain("\"@vueuse/core\": \"15.1.0\"");
         }
         else
         {
@@ -90,7 +90,7 @@ public sealed partial class AppShellTests
             files.Keys.ShouldContain("web/app/src/components/ui/sonner.tsx");
             package.ShouldContain("\"cmdk\": \"1.1.1\"");
             package.ShouldContain("\"sonner\": \"2.0.8\"");
-            package.ShouldContain("\"@radix-ui/react-dialog\": \"1.3.1\"");
+            package.ShouldContain("\"@radix-ui/react-dialog\": \"1.3.8\"");
         }
     }
 

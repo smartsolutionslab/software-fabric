@@ -184,7 +184,7 @@ public sealed partial class ValibotTests
         {
             var files = Files(profile, Valibot);
 
-            files["web/app/package.json"].ShouldContain("\"valibot\": \"1.5.0\"", customMessage: profile);
+            files["web/app/package.json"].ShouldContain("\"valibot\": \"1.6.0\"", customMessage: profile);
             files["web/app/package.json"].ShouldNotContain("\"zod\"", customMessage: profile);
             files["web/app/eslint.config.js"].ShouldContain("{ group: ['yup', 'joi', 'zod'], message: 'Use valibot (docs/adr).' }", customMessage: profile);
             files["web/app/eslint.config.js"].ShouldNotContain("Use zod", customMessage: profile);

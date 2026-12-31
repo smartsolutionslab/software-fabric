@@ -65,7 +65,7 @@ public sealed partial class TanStackAppShellTests
         var package = files["web/app/package.json"];
         package.ShouldContain("\"cmdk\": \"1.1.1\"");
         package.ShouldContain("\"sonner\": \"2.0.8\"");
-        package.ShouldContain("\"@radix-ui/react-dialog\": \"1.3.1\"");
+        package.ShouldContain("\"@radix-ui/react-dialog\": \"1.3.8\"");
         files["web/app/src/test-setup.ts"].ShouldContain("ResizeObserver");
         files.Keys.ShouldNotContain(path => path.Contains("react-router", StringComparison.Ordinal));
         package.ShouldNotContain("\"react-router\":");

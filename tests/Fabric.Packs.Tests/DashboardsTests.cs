@@ -447,7 +447,7 @@ public sealed class DashboardsTests
     {
         var files = Files(Profile, Dashboards);
 
-        files["web/app/package.json"].ShouldContain("\"react-grid-layout\": \"2.3.0\"");
+        files["web/app/package.json"].ShouldContain("\"react-grid-layout\": \"2.4.0\"");
         files["web/app/src/index.css"].ShouldStartWith("@import 'react-grid-layout/css/styles.css';\n");
         files["web/app/src/modules/dashboards/DashboardsPage.tsx"].ShouldContain("<DashboardEditor />");
         files.Keys.ShouldContain("web/app/src/dashboards/DashboardEditor.tsx");

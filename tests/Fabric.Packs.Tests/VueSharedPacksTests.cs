@@ -105,9 +105,9 @@ public sealed partial class VueSharedPacksTests
         var package = files["web/app/package.json"];
         package.ShouldNotContain("react");
         package.ShouldContain("\"oidc-client-ts\": \"3.5.0\"");
-        package.ShouldContain("\"@tanstack/vue-table\": \"9.3.1\"");
+        package.ShouldContain("\"@tanstack/vue-table\": \"9.3.8\"");
         package.ShouldContain("\"echarts\": \"6.1.0\"");
-        package.ShouldContain("\"vue-echarts\": \"8.3.2\"");
+        package.ShouldContain("\"vue-echarts\": \"8.4.0\"");
 
         files["AGENTS.md"].ShouldNotContain("react-oidc-context");
         files["AGENTS.md"].ShouldContain("useAuth()` from `@/auth/useAuth`");

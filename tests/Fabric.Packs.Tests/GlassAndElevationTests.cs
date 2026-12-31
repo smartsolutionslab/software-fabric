@@ -155,7 +155,7 @@ public sealed partial class GlassAndElevationTests
         spec.ShouldContain("[data-slot=\"sidebar-container\"]");
         spec.ShouldContain("ControlOrMeta+K");
         spec.ShouldContain("getByRole('dialog')");
-        files["web/app/package.json"].ShouldContain("\"@axe-core/playwright\": \"4.14.0\"");
+        files["web/app/package.json"].ShouldContain("\"@axe-core/playwright\": \"4.14.1\"");
     }
 
     [Theory]

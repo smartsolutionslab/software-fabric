@@ -75,7 +75,7 @@ public sealed partial class RechartsTests
     {
         var files = Files(React, Recharts);
 
-        files["web/app/package.json"].ShouldContain("\"recharts\": \"3.10.1\"");
+        files["web/app/package.json"].ShouldContain("\"recharts\": \"3.11.3\"");
         files["web/app/package.json"].ShouldContain("\"react-is\": \"19.3.1\"");
         NamesECharts().IsMatch(files["web/app/package.json"]).ShouldBeFalse("package.json names no ECharts package");
         files["web/app/eslint.config.js"].ShouldContain("group: ['echarts', 'echarts-for-react', 'chart.js', 'react-chartjs-2'],");

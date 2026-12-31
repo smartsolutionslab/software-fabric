@@ -103,6 +103,10 @@ test('the authority is https, the only kind msal-common accepts', () => {
   expect(authority.protocol).toBe('https:');
 });
 
+test('tokens come from the redirect, never from the account broker of the operating system', () => {
+  expect(createMsal().getConfiguration().system.allowPlatformBroker).toBe(false);
+});
+
 test('msal-browser accepts the configuration and sends the user to the stand-in, which answers in the query', async () => {
   const msal = await started();
 
