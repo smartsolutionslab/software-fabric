@@ -6,7 +6,7 @@ using Fabric.Core.Generation;
 namespace Fabric.Packs.Tests;
 
 /// <summary>
-/// Generated projects are .NET 11 projects (#550): SDK 11.0.100, net11.0, and the 11.0.1 release of every ASP.NET
+/// Generated projects are .NET 11 projects (#550): SDK 11.0.101, net11.0, and the 11.0.1 release of every ASP.NET
 /// Core and EF Core package (#1135). A PostgreSQL project takes Npgsql.EntityFrameworkCore.PostgreSQL 11.0.0 and EF Core
 /// 11.0.1 like every other project, and no generated project depends on a prerelease package (#551).
 /// </summary>
@@ -48,7 +48,8 @@ public sealed partial class GeneratedDotNetTests
     {
         var files = Files(profile);
 
-        ((string?)JsonNode.Parse(files["global.json"])!["sdk"]?["version"]).ShouldBe("11.0.100");
+        ((string?)JsonNode.Parse(files["global.json"])!["sdk"]?["version"]).ShouldBe("11.0.101");
+        files["README.md"].ShouldContain("- The .NET SDK 11.0.101 or a later 11.0 SDK (`global.json`)");
         files["Directory.Build.props"].ShouldContain("<TargetFramework>net11.0</TargetFramework>");
     }
 

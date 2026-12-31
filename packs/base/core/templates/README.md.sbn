@@ -17,7 +17,7 @@ dotnet build build.proj
 
 You need:
 
-- The .NET SDK 11.0.100, or a later feature band of 11.0 (`global.json`).
+- The .NET SDK 11.0.101 or a later 11.0 SDK (`global.json`).
 - Docker, installed and running: the AppHost starts the project's database and services in containers, and the integration tests do too.
 {{ if slots["readme.prerequisites"] != "" }}{{ slots["readme.prerequisites"] }}
 {{ end }}
