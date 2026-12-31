@@ -93,6 +93,18 @@ public sealed class ContainerTests
     }
 
     [Fact]
+    public void A_PostgreSQL_server_that_listens_on_its_socket_only_is_not_ready()
+    {
+        // As the server the image runs for its set-up on the first start; initdb writes the setting, so this one stays that way.
+        using var postgres = Container.Start("postgres:18.6", 5432, ["POSTGRES_PASSWORD=fabric-tests", "POSTGRES_INITDB_ARGS=-c listen_addresses=''"]);
+        postgres.WaitUntil(90, "postgres", "pg_isready", "-h", "/var/run/postgresql", "-U", "postgres");
+
+        var exception = Should.Throw<InvalidOperationException>(() => postgres.WaitUntilPostgresIsReady(attempts: 5));
+
+        exception.Message.ShouldContain("did not become ready");
+    }
+
+    [Fact]
     public void A_Service_Bus_emulator_whose_start_fails_at_networking_is_removed_with_its_SQL_Server_and_network()
     {
         var network = $"fabric-tests-failed-servicebus-{Guid.NewGuid():N}";
