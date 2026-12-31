@@ -1,2 +1,2 @@
-    <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="17.0.1" />
+    <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="17.0.2" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />

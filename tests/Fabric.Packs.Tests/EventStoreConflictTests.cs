@@ -16,7 +16,7 @@ public sealed class EventStoreConflictTests
     private const string DatabasePassword = "fabric-tests";
 
     /// <summary>The image the KurrentDB pack's AppHost runs (KurrentDbTests).</summary>
-    private const string KurrentDbImage = "docker.kurrent.io/kurrent-latest/kurrentdb:26.1.1";
+    private const string KurrentDbImage = "docker.kurrent.io/kurrent-latest/kurrentdb:26.2.3";
 
     private const string Invoice = """
         using Shop.BuildingBlocks.EventSourcing;

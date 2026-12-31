@@ -1,6 +1,6 @@
         // The AppHost's event store, "eventstore": the image and settings the Aspire integration runs it with.
         var eventstore = await StartAsync(
-            new ContainerBuilder("docker.kurrent.io/kurrent-latest/kurrentdb:26.1.1")
+            new ContainerBuilder("docker.kurrent.io/kurrent-latest/kurrentdb:26.2.3")
                 .WithPortBinding(2113, assignRandomHostPort: true)
                 .WithEnvironment("KURRENTDB_CLUSTER_SIZE", "1")
                 .WithEnvironment("KURRENTDB_RUN_PROJECTIONS", "All")

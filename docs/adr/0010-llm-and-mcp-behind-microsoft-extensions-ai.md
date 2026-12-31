@@ -168,10 +168,10 @@ accepted all four.
 `Microsoft.Extensions.AI.Ollama` is deprecated and was never stable; its
 NuGet notice recommends `OllamaSharp`. Aspire has no Ollama hosting
 integration of its own, so the AppHost uses
-`CommunityToolkit.Aspire.Hosting.Ollama` 17.0.0 (13.6.1 when this was
-decided; moved with Aspire 17 in #895), which depends on `Aspire.Hosting`
-17.0.0 and so takes the 17.0.1 the base pins: an `ollama/ollama` container at the
-tag the package pins (0.34.4), with a data volume, and a model resource
+`CommunityToolkit.Aspire.Hosting.Ollama` 17.0.2 (13.6.1 when this was
+decided; moved with Aspire 17 in #895 and #1135), which depends on the
+`Aspire.Hosting` 17.0.2 the base pins: an `ollama/ollama` container at the
+tag the package pins (0.40.26), with a data volume, and a model resource
 that pulls the model at start, which the host waits for. The default
 model is `llama3.2:1b`. The integration-test fixture removes the Ollama
 resources and gives the host an endpoint nothing listens on, so no test

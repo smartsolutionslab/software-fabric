@@ -35,7 +35,7 @@ partial class _20261118000000_CreateSamples
 #pragma warning disable 612, 618
         modelBuilder
             .HasDefaultSchema("{{ schema }}")
-            .HasAnnotation("ProductVersion", "11.0.0")
+            .HasAnnotation("ProductVersion", "11.0.1")
             .HasAnnotation("Relational:MaxIdentifierLength", {{ sqlserver ? 128 : 63 }});
 
         {{ sqlserver ? "SqlServerModelBuilderExtensions.UseIdentityColumns" : "NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns" }}(modelBuilder);

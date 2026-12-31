@@ -4,20 +4,21 @@ using Fabric.Core.Generation;
 namespace Fabric.Packs.Tests;
 
 /// <summary>
-/// Generated projects take Aspire 17.0.1 (#562, #895): every Aspire package and the Aspire CLI that sets up its bundle,
-/// in the packs and in this repository's own workflows, which set the bundle up for the projects they generate. The
-/// AppHost is a plain <c>Microsoft.NET.Sdk</c> project that references <c>Aspire.Hosting.AppHost</c> and
+/// Generated projects take Aspire 17.0.2 (#562, #895, #1135): every Aspire package and the Aspire CLI that sets up its
+/// bundle, in the packs and in this repository's own workflows, which set the bundle up for the projects they generate.
+/// The AppHost is a plain <c>Microsoft.NET.Sdk</c> project that references <c>Aspire.Hosting.AppHost</c> and
 /// <c>Aspire.Hosting.Dotnet</c>; Aspire 17 makes the AppHost SDK obsolete. Community Toolkit integrations are versioned
-/// on their own and are not Aspire's: they take 17.0.0, the newest stable (#895). Every Microsoft.Extensions
-/// package takes 11.0.0 (#574), the AI packages included; the one exception is the EF Core health check, which moves
+/// on their own and are not Aspire's: they take 17.0.2, the newest stable (#1135). Every Microsoft.Extensions
+/// package takes 11.1.0 (#574, #1135), the AI packages included; the one exception is the EF Core health check, which moves
 /// with EF Core (see <see cref="GeneratedDotNetTests"/>).
 /// </summary>
 public sealed partial class AspireReleaseTests
 {
-    private const string Aspire = "17.0.1";
-    private const string CommunityToolkit = "17.0.0";
-    private const string Extensions = "11.0.0";
+    private const string Aspire = "17.0.2";
+    private const string CommunityToolkit = "17.0.2";
+    private const string Extensions = "11.1.0";
     private const string EfCoreHealthCheck = "Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore";
+    private const string EfCore = "11.0.1";
 
     private static readonly string[] ExtensionsPackages =
     [
@@ -31,7 +32,7 @@ public sealed partial class AspireReleaseTests
     public static TheoryData<string> Profiles => [.. Repository.Catalog.Profiles.Keys];
 
     [Fact]
-    public void No_pack_or_workflow_names_an_Aspire_version_other_than_17_0_1()
+    public void No_pack_or_workflow_names_an_Aspire_version_other_than_17_0_2()
     {
         var others = Scanned
             .SelectMany(directory => Directory.EnumerateFiles(Path.Combine(Repository.Root, directory), "*", SearchOption.AllDirectories))
@@ -44,11 +45,11 @@ public sealed partial class AspireReleaseTests
     }
 
     [Fact]
-    public void No_pack_pins_a_Microsoft_Extensions_package_at_a_version_other_than_11_0_0()
+    public void No_pack_pins_a_Microsoft_Extensions_package_at_a_version_other_than_11_1_0_or_EF_Cores()
     {
         var others = Directory.EnumerateFiles(Path.Combine(Repository.Root, "packs"), "*", SearchOption.AllDirectories)
             .SelectMany(path => ExtensionsVersion().Matches(File.ReadAllText(path))
-                .Where(match => match.Groups["version"].Value != Extensions)
+                .Where(match => match.Groups["version"].Value != (match.Groups["id"].Value == EfCoreHealthCheck ? EfCore : Extensions))
                 .Select(match => $"{Path.GetRelativePath(Repository.Root, path)}: {match.Value}"))
             .ToList();
 
@@ -56,7 +57,7 @@ public sealed partial class AspireReleaseTests
     }
 
     [Fact]
-    public void No_pack_pins_a_Community_Toolkit_integration_at_a_version_other_than_17_0_0()
+    public void No_pack_pins_a_Community_Toolkit_integration_at_a_version_other_than_17_0_2()
     {
         var packages = Directory.EnumerateFiles(Path.Combine(Repository.Root, "packs"), "*", SearchOption.AllDirectories)
             .SelectMany(path => CommunityToolkitVersion().Matches(File.ReadAllText(path))
@@ -71,7 +72,7 @@ public sealed partial class AspireReleaseTests
 
     [Theory]
     [MemberData(nameof(Profiles))]
-    public void Every_profile_takes_Aspire_17_0_1_the_Community_Toolkit_17_0_0_and_Microsoft_Extensions_11_0_0(string profile)
+    public void Every_profile_takes_Aspire_17_0_2_the_Community_Toolkit_17_0_2_and_Microsoft_Extensions_11_1_0(string profile)
     {
         var generated = Generator.New(Repository.Catalog, Repository.GeneratorPacks, "shop", profile, []);
         generated.Errors.ShouldBeEmpty();
@@ -85,8 +86,7 @@ public sealed partial class AspireReleaseTests
         }
 
         versions.Where(version => version.Key.StartsWith("Microsoft.Extensions.", StringComparison.Ordinal))
-            .Where(version => version.Key != EfCoreHealthCheck)
-            .ShouldAllBe(version => version.Value == Extensions);
+            .ShouldAllBe(version => version.Value == (version.Key == EfCoreHealthCheck ? EfCore : Extensions));
 
         versions.Where(version => version.Key.StartsWith("Aspire.", StringComparison.Ordinal))
             .ShouldAllBe(version => version.Value == Aspire);
@@ -111,6 +111,6 @@ public sealed partial class AspireReleaseTests
     [GeneratedRegex("""Include="CommunityToolkit\.Aspire\.[A-Za-z.]+" Version="(?<version>[^"]+)""")]
     private static partial Regex CommunityToolkitVersion();
 
-    [GeneratedRegex("""(?:Include="Microsoft\.Extensions\.[A-Za-z.]+" Version="|"microsoft\.extensions\.[a-z.]+": \{\s*"version": ")(?<version>[0-9][^"]*)""")]
+    [GeneratedRegex("""(?:Include="(?<id>Microsoft\.Extensions\.[A-Za-z.]+)" Version="|"microsoft\.extensions\.[a-z.]+": \{\s*"version": ")(?<version>[0-9][^"]*)""")]
     private static partial Regex ExtensionsVersion();
 }

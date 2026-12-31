@@ -30,7 +30,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - run: dnx --yes aspire.cli@17.0.1 -- setup --install-path "$HOME/.aspire"
+      - run: dnx --yes aspire.cli@17.0.2 -- setup --install-path "$HOME/.aspire"
       # Builds and tests the generator under the release's version, packs the tool, installs it from the folder feed,
       # generates a profile with it and builds the result. release-rehearsal.yml runs the same script before the tag.
       - run: build/release-check.sh "$RUNNER_TEMP/feed" "$GITHUB_REF_NAME"

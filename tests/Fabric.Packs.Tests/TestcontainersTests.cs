@@ -17,7 +17,7 @@ public sealed partial class TestcontainersTests
 {
     private const string Testcontainers = "backend.test.integration=testcontainers";
     private const string StandIn = "This option's pack is not written yet.";
-    private const string TestcontainersVersion = "4.16.0";
+    private const string TestcontainersVersion = "4.17.0";
     private const string CoverageSettings = "tests/coverage.settings.xml";
 
     /// <summary>The test projects that start containers: the application's, and rag's database alone.</summary>
@@ -70,7 +70,7 @@ public sealed partial class TestcontainersTests
         File.ReadAllText(Path.Combine(project.ProjectDirectory, "Directory.Packages.props"))
             .ShouldContain($"<PackageVersion Include=\"Testcontainers.ServiceBus\" Version=\"{TestcontainersVersion}\" />");
         var fixture = File.ReadAllText(Path.Combine(tests, "ContainerFixture.cs"));
-        fixture.ShouldContain("servicebus-emulator:2.0.0");
+        fixture.ShouldContain("servicebus-emulator:2.0.1");
         fixture.ShouldContain("settings[\"ConnectionStrings:messaging\"]");
         fixture.ShouldContain("settings[\"ConnectionStrings:messaging-management\"]");
         fixture.ShouldNotContain("RabbitMq", Case.Insensitive);

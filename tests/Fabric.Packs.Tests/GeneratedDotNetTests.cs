@@ -6,13 +6,14 @@ using Fabric.Core.Generation;
 namespace Fabric.Packs.Tests;
 
 /// <summary>
-/// Generated projects are .NET 11 projects (#550): SDK 11.0.100, net11.0, and the 11.0.0 release of every Microsoft
-/// package that has one. A PostgreSQL project takes Npgsql.EntityFrameworkCore.PostgreSQL 11.0.0 and EF Core 11.0.0 like
-/// every other project, and no generated project depends on a prerelease package (#551).
+/// Generated projects are .NET 11 projects (#550): SDK 11.0.100, net11.0, and the 11.0.1 release of every ASP.NET
+/// Core and EF Core package (#1135). A PostgreSQL project takes Npgsql.EntityFrameworkCore.PostgreSQL 11.0.0 and EF Core
+/// 11.0.1 like every other project, and no generated project depends on a prerelease package (#551).
 /// </summary>
 public sealed partial class GeneratedDotNetTests
 {
-    private const string Release = "11.0.0";
+    private const string Release = "11.0.1";
+    private const string Npgsql = "11.0.0";
 
     private static readonly string[] EfCore =
     [
@@ -77,11 +78,11 @@ public sealed partial class GeneratedDotNetTests
 
     [Theory]
     [MemberData(nameof(PostgresProfiles))]
-    public void A_postgres_profile_takes_Npgsql_11_0_0_and_EF_Core_11_0_0(string profile)
+    public void A_postgres_profile_takes_Npgsql_11_0_0_and_EF_Core_11_0_1(string profile)
     {
         var versions = PackageVersions(Files(profile));
 
-        versions["Npgsql.EntityFrameworkCore.PostgreSQL"].ShouldBe(Release);
+        versions["Npgsql.EntityFrameworkCore.PostgreSQL"].ShouldBe(Npgsql);
         foreach (var package in EfCore)
         {
             versions[package].ShouldBe(Release, package);
@@ -102,7 +103,7 @@ public sealed partial class GeneratedDotNetTests
 
     [Theory]
     [MemberData(nameof(PostgresProfilesWithMigrations))]
-    public void A_postgres_modules_migration_records_EF_Core_11_0_0(string profile)
+    public void A_postgres_modules_migration_records_EF_Core_11_0_1(string profile)
     {
         using var project = new GeneratedProject(profile);
         project.AddModule("billing");
@@ -119,7 +120,7 @@ public sealed partial class GeneratedDotNetTests
     }
 
     [Fact]
-    public void A_SQL_Server_project_takes_EF_Core_11_0_0()
+    public void A_SQL_Server_project_takes_EF_Core_11_0_1()
     {
         var versions = PackageVersions(Files("lean-crud", "backend.database=sqlserver"));
 
@@ -148,7 +149,7 @@ public sealed partial class GeneratedDotNetTests
 
     [Theory]
     [MemberData(nameof(AuthenticationPackages))]
-    public void Every_authentication_option_takes_the_ASP_NET_Core_11_0_0_packages(string auth, string[] packages)
+    public void Every_authentication_option_takes_the_ASP_NET_Core_11_0_1_packages(string auth, string[] packages)
     {
         var versions = PackageVersions(Files("lean-crud", $"backend.auth={auth}"));
 
@@ -159,13 +160,13 @@ public sealed partial class GeneratedDotNetTests
     }
 
     [Fact]
-    public void The_SignalR_client_is_the_11_0_0_release()
+    public void The_SignalR_client_is_the_11_0_1_release()
     {
         PackageVersions(Files("lean-crud", "frontend.realtime=signalr"))["Microsoft.AspNetCore.SignalR.Client"].ShouldBe(Release);
     }
 
     [Fact]
-    public void The_dotnet_ef_tool_is_the_11_0_0_release_in_a_postgres_project_too()
+    public void The_dotnet_ef_tool_is_the_11_0_1_release_in_a_postgres_project_too()
     {
         var tools = JsonNode.Parse(Files("lean-crud")[".config/dotnet-tools.json"])!;
 

@@ -8,7 +8,7 @@
             "net11.0"));
         var identity = await StartAsync(
             new ContainerBuilder("mcr.microsoft.com/dotnet/aspnet:11.0")
-                .WithResourceMapping(standInFiles, "/app/")
+                .WithResourceMapping(DirectoryPath.Of(standInFiles.FullName), DirectoryPath.Of("/app/"))
                 .WithWorkingDirectory("/app")
                 .WithEntrypoint("dotnet", "IdentityStandIn.dll")
                 .WithEnvironment("ASPNETCORE_ENVIRONMENT", "Development")

@@ -175,7 +175,7 @@ jobs:
         with:
           version: ${{ env.PLAYWRIGHT_VERSION }}
       # Generated AppHosts use the Aspire CLI bundle; set it up once instead of letting parallel builds race to do it.
-      - run: dnx --yes aspire.cli@17.0.1 -- setup --install-path "$HOME/.aspire"
+      - run: dnx --yes aspire.cli@17.0.2 -- setup --install-path "$HOME/.aspire"
       - run: dotnet build Fabric.slnx -c Release
       # The assembly writes an xUnit XML report: what ran, and per-class and per-test times; and, beside it, the packs
       # each class asked for.
@@ -386,6 +386,6 @@ jobs:
       - uses: ./.github/actions/playwright-chromium
         with:
           version: ${{ env.PLAYWRIGHT_VERSION }}
-      - run: dnx --yes aspire.cli@17.0.1 -- setup --install-path "$HOME/.aspire"
+      - run: dnx --yes aspire.cli@17.0.2 -- setup --install-path "$HOME/.aspire"
       - run: dotnet build Fabric.slnx -c Release
       - run: build/profile-ci.sh "${{ matrix.profile }}"
