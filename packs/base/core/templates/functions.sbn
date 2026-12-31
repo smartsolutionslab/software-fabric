@@ -1,3 +1,23 @@
 func pnpm_version
   ret "10.34.10"
 end
+func npm_held_updates
+  held = `    # Versions the generator holds back on purpose.
+    ignore:
+      # @typescript/native is TypeScript 7, which checks the types, and typescript is TypeScript 6, for the tools that
+      # need its API. typescript-eslint takes TypeScript 7 below 7.2 only (smartsolutionslab/software-fabric#597).
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "@typescript/native"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]`
+  if project["frontend.framework"] == "vue"
+    held = held + `
+      # An alpha whose every release may change what the build finds, and vue-tsc 3, its control on TypeScript 6. The
+      # generator moves both, and drops the control once the mapper is stable (smartsolutionslab/software-fabric#597).
+      - dependency-name: "@vue/content-mapper"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: vue-tsc
+        update-types: ["version-update:semver-major"]`
+  end
+  ret held
+end

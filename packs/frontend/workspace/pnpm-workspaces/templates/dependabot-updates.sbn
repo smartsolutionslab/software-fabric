@@ -12,3 +12,4 @@
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
+{{ npm_held_updates }}
