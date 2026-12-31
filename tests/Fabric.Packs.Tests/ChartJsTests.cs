@@ -140,7 +140,7 @@ public sealed partial class ChartJsTests
         var files = Files(React, ChartJs);
 
         files["web/app/package.json"].ShouldContain("\"chart.js\": \"4.6.4\"");
-        files["web/app/package.json"].ShouldContain("\"react-chartjs-2\": \"5.3.1\"");
+        files["web/app/package.json"].ShouldContain("\"react-chartjs-2\": \"6.0.2\"");
         NamesECharts().IsMatch(files["web/app/package.json"]).ShouldBeFalse("package.json names no ECharts package");
         files["web/app/eslint.config.js"].ShouldContain("group: ['echarts', 'echarts-for-react', 'recharts'],");
         files["web/app/eslint.config.js"].ShouldContain("message: 'Use Chart from src/components/chart (docs/adr).',");
