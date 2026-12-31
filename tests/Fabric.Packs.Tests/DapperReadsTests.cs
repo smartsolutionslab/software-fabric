@@ -100,7 +100,7 @@ public sealed class DapperReadsTests
     {
         var files = Files(Overrides(database));
 
-        files["Directory.Packages.props"].ShouldContain("<PackageVersion Include=\"Dapper\" Version=\"2.1.89\" />");
+        files["Directory.Packages.props"].ShouldContain("<PackageVersion Include=\"Dapper\" Version=\"2.1.100\" />");
         var modules = files["src/Modules/Directory.Build.props"];
         var application = modules[modules.IndexOf("'$(ModuleLayer)' == 'Application'", StringComparison.Ordinal)..modules.IndexOf("'$(ModuleLayer)' == 'Infrastructure'", StringComparison.Ordinal)];
         application.ShouldContain("<PackageReference Include=\"Dapper\" />");

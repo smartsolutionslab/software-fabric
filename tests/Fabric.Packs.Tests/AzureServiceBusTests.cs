@@ -66,8 +66,8 @@ public sealed class AzureServiceBusTests
         appHost.ShouldNotContain("AddRabbitMQ");
 
         var versions = File.ReadAllText(Path.Combine(project.ProjectDirectory, "Directory.Packages.props"));
-        versions.ShouldContain("<PackageVersion Include=\"Aspire.Hosting.Azure.ServiceBus\" Version=\"17.0.1\" />");
-        versions.ShouldContain("<PackageVersion Include=\"WolverineFx.AzureServiceBus\" Version=\"7.2.0\" />");
+        versions.ShouldContain("<PackageVersion Include=\"Aspire.Hosting.Azure.ServiceBus\" Version=\"17.0.2\" />");
+        versions.ShouldContain("<PackageVersion Include=\"WolverineFx.AzureServiceBus\" Version=\"7.4.4\" />");
 
         var messaging = File.ReadAllText(Path.Combine(project.ProjectDirectory, "src", "Host", "Wiring", "Messaging.cs"));
         messaging.ShouldContain("UseAzureServiceBus(");

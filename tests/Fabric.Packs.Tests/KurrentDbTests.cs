@@ -12,10 +12,10 @@ public sealed class KurrentDbTests
 {
     private const string Profile = "industrial-event-driven-mfe";
     private const string ClientVersion = "1.6.1";
-    private const string HostingVersion = "17.0.0";
+    private const string HostingVersion = "17.0.2";
 
     /// <summary>The image the Aspire integration runs, which the Testcontainers fixture runs too.</summary>
-    private const string Image = "docker.kurrent.io/kurrent-latest/kurrentdb:26.1.1";
+    private const string Image = "docker.kurrent.io/kurrent-latest/kurrentdb:26.2.3";
 
     private static readonly string[] KurrentDb =
         ["frontend.state=redux-toolkit", "frontend.api-client=rtk-query-codegen", "module.event-store=kurrentdb", "module.cqrs=logical"];

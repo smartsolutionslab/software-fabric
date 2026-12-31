@@ -105,7 +105,7 @@ public sealed class EmailTests
     {
         var files = Files(Profile, Smtp);
 
-        files["Directory.Packages.props"].ShouldContain("<PackageVersion Include=\"MailKit\" Version=\"5.0.0\" />");
+        files["Directory.Packages.props"].ShouldContain("<PackageVersion Include=\"MailKit\" Version=\"5.2.1\" />");
         files["src/BuildingBlocks/BuildingBlocks.csproj"].ShouldContain("<PackageReference Include=\"MailKit\" />");
         files["src/Host/Program.cs"].ShouldContain("builder.Services.AddEmail(builder.Configuration);");
         files["src/BuildingBlocks/Email/Wiring/EmailRegistration.cs"].ShouldContain("public IServiceCollection AddEmail(IConfiguration configuration)");
@@ -239,7 +239,7 @@ public sealed class EmailTests
         using var project = new GeneratedProject(Profile);
         project.AddModule("billing");
         project.Write("Directory.Packages.props", File.ReadAllText(Path.Combine(project.ProjectDirectory, "Directory.Packages.props"))
-            .Replace("</ItemGroup>", "  <PackageVersion Include=\"MailKit\" Version=\"5.0.0\" />\n  </ItemGroup>", StringComparison.Ordinal));
+            .Replace("</ItemGroup>", "  <PackageVersion Include=\"MailKit\" Version=\"5.2.1\" />\n  </ItemGroup>", StringComparison.Ordinal));
         project.Write("src/Modules/Billing/Billing.Application/Billing.Application.csproj", """
             <Project Sdk="Microsoft.NET.Sdk">
               <ItemGroup>

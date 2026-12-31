@@ -17,7 +17,7 @@ public sealed partial class TestcontainersTests
 {
     private const string Testcontainers = "backend.test.integration=testcontainers";
     private const string StandIn = "This option's pack is not written yet.";
-    private const string TestcontainersVersion = "4.16.0";
+    private const string TestcontainersVersion = "4.17.0";
     private const string CoverageSettings = "tests/coverage.settings.xml";
 
     /// <summary>The test projects that start containers: the application's, and rag's database alone.</summary>

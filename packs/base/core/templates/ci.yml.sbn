@@ -137,7 +137,7 @@ jobs:
         with:
           global-json-file: global.json
       # The AppHost uses the Aspire CLI bundle (DCP and dashboard); set it up before anything builds the AppHost.
-      - run: dnx --yes aspire.cli@17.0.1 -- setup --install-path "$HOME/.aspire"
+      - run: dnx --yes aspire.cli@17.0.2 -- setup --install-path "$HOME/.aspire"
         if: needs.changes.outputs.backend == 'true'
       - name: Check formatting
         if: needs.changes.outputs.backend == 'true'
@@ -191,7 +191,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - run: dnx --yes aspire.cli@17.0.1 -- setup --install-path "$HOME/.aspire"
+      - run: dnx --yes aspire.cli@17.0.2 -- setup --install-path "$HOME/.aspire"
 {{ slots["ci.integration-steps"] }}
       - run: dotnet build build.proj -c Release
 {%{      - name: Test
@@ -318,6 +318,6 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - run: dnx --yes aspire.cli@17.0.1 -- setup --install-path "$HOME/.aspire"
+      - run: dnx --yes aspire.cli@17.0.2 -- setup --install-path "$HOME/.aspire"
 {{ slots["ci.e2e-steps"] }}
 {{ end }}

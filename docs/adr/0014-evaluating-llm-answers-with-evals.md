@@ -116,7 +116,7 @@ and XML documentation.
     `OPENAI_API_KEY`, or `AZURE_OPENAI_API_KEY` with the variable
     `AZURE_OPENAI_ENDPOINT`. It is passed to the provider's Aspire parameter.
   - With `ollama`, the job runs the `ollama/ollama` image the provider pack
-    pins (0.34.4) as a service, pulls the model, and needs no secret.
+    pins (0.40.26) as a service, pulls the model, and needs no secret.
   - The report is uploaded as an artifact. The eval tests stay out of the
     regular CI test run.
 - **Proving it without a model:** a fake judge `IChatClient` in `tests/Fakes`

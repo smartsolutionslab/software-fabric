@@ -109,7 +109,7 @@ public sealed class WorkflowContainerRuntimeTests : IClassFixture<WorkflowContai
                     <Nullable>enable</Nullable>
                   </PropertyGroup>
                   <ItemGroup>
-                    <PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.1" />
+                    <PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.2" />
                   </ItemGroup>
                 </Project>
                 """);

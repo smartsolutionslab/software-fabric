@@ -12,7 +12,7 @@ The generated tests check what each choice promises at runtime: the host's `/hea
 
 **Code coverage is measured by one instrumentation, not two.** Microsoft.Testing.Extensions.CodeCoverage rewrites the assemblies on disk before the run and, by default, also instruments them through a profiler while they run. With the host in the test process the two clash in some builds: the host does not start, with `InvalidProgramException: Common Language Runtime detected an invalid program`. Which builds are hit depends on the assembly's layout, so any commit can bring it or hide it. Where the host does start, the two together also report lines as covered that nothing ran, such as a migration's `Down`. `tests/coverage.settings.xml`, which `.github/scripts/test.sh` passes, therefore switches the profiler off. It is the half to give up: it has no library for arm64 Linux or arm64 macOS, where the one on disk alone measures.
 
-Testcontainers is MIT-licensed; its packages are pinned in `Directory.Packages.props` (4.16.0).
+Testcontainers is MIT-licensed; its packages are pinned in `Directory.Packages.props` (4.17.0).
 
 ## Consequences
 

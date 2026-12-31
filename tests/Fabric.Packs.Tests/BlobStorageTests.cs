@@ -130,7 +130,7 @@ public sealed class BlobStorageTests
             appHost);
         appHost.ShouldContain("    .WithReference(blobs)\n    .WaitFor(blobs)", Case.Sensitive, appHost);
         files["src/AppHost/AppHost.csproj"].ShouldContain("<PackageReference Include=\"Aspire.Hosting.Azure.Storage\" />");
-        files["Directory.Packages.props"].ShouldContain("<PackageVersion Include=\"Aspire.Hosting.Azure.Storage\" Version=\"17.0.1\" />");
+        files["Directory.Packages.props"].ShouldContain("<PackageVersion Include=\"Aspire.Hosting.Azure.Storage\" Version=\"17.0.2\" />");
     }
 
     [Fact]
@@ -152,7 +152,7 @@ public sealed class BlobStorageTests
     {
         var files = Files(Profile, AzureBlob);
 
-        files["Directory.Packages.props"].ShouldContain("<PackageVersion Include=\"Azure.Storage.Blobs\" Version=\"12.30.1\" />");
+        files["Directory.Packages.props"].ShouldContain("<PackageVersion Include=\"Azure.Storage.Blobs\" Version=\"12.30.2\" />");
         files["Directory.Packages.props"].ShouldContain("<PackageVersion Include=\"Azure.Identity\" Version=\"1.21.0\" />");
         files["src/BuildingBlocks/BuildingBlocks.csproj"].ShouldContain("<PackageReference Include=\"Azure.Storage.Blobs\" />");
         files.Where(file => file.Key.StartsWith("src/", StringComparison.Ordinal) && file.Key.EndsWith(".cs", StringComparison.Ordinal) && file.Value.Contains("using Azure", StringComparison.Ordinal))

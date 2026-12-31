@@ -89,6 +89,25 @@ the merge would take it back: install that version or a later one, as the
 refusal says. `add-module`, `change` and `remove-sample` give the same advice
 for it (ADR-0016 D4).
 
+**Upgrading to 0.16.0 takes the NuGet releases of December 2026** (#1135), and
+some change what a project does. Check these before you deploy the upgrade:
+
+- MailKit 5.2.1 refuses an address without a domain. `Notifications:SenderAddress`
+  and every recipient need one.
+- Wolverine 7.4.4 reads the time from the `TimeProvider` the host registers for
+  retention, scheduled retries and its nodes' heartbeats too. A test of yours that
+  gives a whole host a `FakeTimeProvider` has to `Advance` it for a retry to run.
+- Marten 10.7.0 does not retry a write in a transaction your code opened, and the
+  MigrationRunner replaces a few of its functions; no table changes.
+- OpenTelemetry 1.22.0 writes `url.query` without the leading `?`. A dashboard or
+  alert of yours that matches it has to follow.
+- KurrentDB runs as 26.2.3 and Ollama as 0.40.26 in development, the images the
+  new hosting packages name. If you go back to the older KurrentDB, delete its
+  local data volume: an older server may not read what the newer one wrote.
+
+`global.json` still asks for SDK 11.0.100 or later. Install 11.0.101, whose
+runtime 11.0.1 has December's security fixes, wherever you build and run.
+
 **Upgrading to 0.14.0 with an agent panel (`frontend.agent-ui: ag-ui`):** the
 host now refuses an agent run that holds anything but text, tool calls and
 their results, or more than 100 messages, 200 texts, calls and results, or

@@ -65,13 +65,13 @@ public sealed partial class EvalsTests
 
         foreach (var package in new[] { "Microsoft.Extensions.AI.Evaluation", "Microsoft.Extensions.AI.Evaluation.Quality", "Microsoft.Extensions.AI.Evaluation.Reporting" })
         {
-            Count(files["Directory.Packages.props"], $"<PackageVersion Include=\"{package}\" Version=\"11.0.0\" />").ShouldBe(1, package);
+            Count(files["Directory.Packages.props"], $"<PackageVersion Include=\"{package}\" Version=\"11.1.0\" />").ShouldBe(1, package);
             files[EvalProject].ShouldContain($"<PackageReference Include=\"{package}\" />");
         }
 
         var tools = files[".config/dotnet-tools.json"];
         tools.ShouldContain("\"microsoft.extensions.ai.evaluation.console\": {");
-        tools.ShouldContain("\"version\": \"11.0.0\"");
+        tools.ShouldContain("\"version\": \"11.1.0\"");
         tools.ShouldContain("\"commands\": [\"aieval\"]");
         files.Keys.ShouldContain("tests/Fakes/FakeJudge.cs");
         files["Solution.slnx"].ShouldContain(EvalProject);
@@ -143,7 +143,7 @@ public sealed partial class EvalsTests
         var text = Files("backend.llm=ollama", Evals)[Workflow];
         var job = Map(Map(Yaml(text), "jobs"), "evals");
 
-        Scalar(Map(Map(job, "services"), "ollama"), "image").ShouldBe("ollama/ollama:0.34.4");
+        Scalar(Map(Map(job, "services"), "ollama"), "image").ShouldBe("ollama/ollama:0.40.26");
         Scalar(Map(job, "env"), "Ollama__Model").ShouldBe("llama3.2:1b");
         Steps(job).ShouldContain(step => step.Contains("/api/pull", StringComparison.Ordinal));
         text.ShouldNotContain("secrets.");

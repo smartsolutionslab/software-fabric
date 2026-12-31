@@ -4,7 +4,7 @@ using Fabric.Core.Generation;
 namespace Fabric.Packs.Tests;
 
 /// <summary>
-/// The NuGet minor and patch releases of #588, one family at a time so a breakage points at its family: every pin of a
+/// The NuGet minor and patch releases of #588 and #1135, one family at a time so a breakage points at its family: every pin of a
 /// package in the packs, and the generator's own in <c>Directory.Packages.props</c>, names the release below, and so
 /// does every profile's generated <c>Directory.Packages.props</c>. StyleCop and Npgsql are not part of it.
 /// Wolverine 7 and Marten 10 run on Npgsql 11 (#551). Wolverine 7's runtime compiler (<c>JasperFx.RuntimeCompiler</c>
@@ -19,33 +19,33 @@ public sealed partial class NuGetReleaseTests
 
     private static readonly (string Family, string Package, string Version)[] Releases =
     [
-        ("wolverine", "WolverineFx", "7.2.0"),
-        ("wolverine", "WolverineFx.EntityFrameworkCore", "7.2.0"),
-        ("wolverine", "WolverineFx.RuntimeCompilation", "7.2.0"),
-        ("wolverine", "WolverineFx.Postgresql", "7.2.0"),
-        ("wolverine", "WolverineFx.SqlServer", "7.2.0"),
-        ("wolverine", "WolverineFx.RabbitMQ", "7.2.0"),
-        ("wolverine", "WolverineFx.AzureServiceBus", "7.2.0"),
-        ("wolverine", "WolverineFx.Kafka", "7.2.0"),
-        ("wolverine", "WolverineFx.Marten", "7.2.0"),
-        ("marten", "Marten", "10.4.0"),
-        ("opentelemetry", "OpenTelemetry.Exporter.OpenTelemetryProtocol", "1.21.0"),
-        ("opentelemetry", "OpenTelemetry.Extensions.Hosting", "1.21.0"),
-        ("opentelemetry", "OpenTelemetry.Instrumentation.AspNetCore", "1.21.0"),
-        ("opentelemetry", "OpenTelemetry.Instrumentation.Http", "1.21.0"),
-        ("opentelemetry", "OpenTelemetry.Instrumentation.Runtime", "1.21.0"),
-        ("ai", "Anthropic", "13.8.0"),
-        ("ai", "Microsoft.Agents.AI", "1.28.0"),
-        ("ai", "ModelContextProtocol.Core", "2.4.0"),
-        ("ai", "ModelContextProtocol.AspNetCore", "2.4.0"),
-        ("ai", "OllamaSharp", "5.5.2"),
-        ("identity", "Microsoft.IdentityModel.JsonWebTokens", "8.23.0"),
-        ("testing", "TUnit.Engine", "1.83.0"),
-        ("testing", "xunit.v3", "4.0.3"),
+        ("wolverine", "WolverineFx", "7.4.4"),
+        ("wolverine", "WolverineFx.EntityFrameworkCore", "7.4.4"),
+        ("wolverine", "WolverineFx.RuntimeCompilation", "7.4.4"),
+        ("wolverine", "WolverineFx.Postgresql", "7.4.4"),
+        ("wolverine", "WolverineFx.SqlServer", "7.4.4"),
+        ("wolverine", "WolverineFx.RabbitMQ", "7.4.4"),
+        ("wolverine", "WolverineFx.AzureServiceBus", "7.4.4"),
+        ("wolverine", "WolverineFx.Kafka", "7.4.4"),
+        ("wolverine", "WolverineFx.Marten", "7.4.4"),
+        ("marten", "Marten", "10.7.0"),
+        ("opentelemetry", "OpenTelemetry.Exporter.OpenTelemetryProtocol", "1.22.0"),
+        ("opentelemetry", "OpenTelemetry.Extensions.Hosting", "1.22.0"),
+        ("opentelemetry", "OpenTelemetry.Instrumentation.AspNetCore", "1.22.0"),
+        ("opentelemetry", "OpenTelemetry.Instrumentation.Http", "1.22.0"),
+        ("opentelemetry", "OpenTelemetry.Instrumentation.Runtime", "1.22.0"),
+        ("ai", "Anthropic", "13.25.0"),
+        ("ai", "Microsoft.Agents.AI", "1.29.0"),
+        ("ai", "ModelContextProtocol.Core", "2.5.0"),
+        ("ai", "ModelContextProtocol.AspNetCore", "2.5.0"),
+        ("ai", "OllamaSharp", "5.5.7"),
+        ("identity", "Microsoft.IdentityModel.JsonWebTokens", "8.26.0"),
+        ("testing", "TUnit.Engine", "1.96.0"),
+        ("testing", "xunit.v3", "4.0.4"),
         ("held", "Microsoft.CodeAnalysis.CSharp", "5.9.0"),
-        (GeneratorFamily, "Scriban", "7.6.1"),
-        (GeneratorFamily, "JsonSchema.Net", "9.6.0"),
-        (GeneratorFamily, "xunit.v3", "4.0.3"),
+        (GeneratorFamily, "Scriban", "7.7.0"),
+        (GeneratorFamily, "JsonSchema.Net", "9.7.3"),
+        (GeneratorFamily, "xunit.v3", "4.0.4"),
     ];
 
     public static TheoryData<string> Families => [.. Releases.Select(release => release.Family).Distinct()];

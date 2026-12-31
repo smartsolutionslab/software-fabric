@@ -59,7 +59,7 @@ public sealed class EfCoreReadsTests
         var application = Path.Combine(project.ProjectDirectory, "src/Modules/Billing/Billing.Application/Billing.Application.csproj");
         File.WriteAllText(application, File.ReadAllText(application).Replace(
             "</Project>",
-            "  <ItemGroup>\n    <PackageReference Include=\"Dapper\" VersionOverride=\"2.1.89\" />\n  </ItemGroup>\n\n</Project>",
+            "  <ItemGroup>\n    <PackageReference Include=\"Dapper\" VersionOverride=\"2.1.100\" />\n  </ItemGroup>\n\n</Project>",
             StringComparison.Ordinal));
         project.WriteTypes("src/Modules/Billing/Billing.Application", ApplicationUsingDapper);
         project.Build();
