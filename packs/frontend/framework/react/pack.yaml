@@ -51,7 +51,7 @@ agents:
   agents-md: docs/agents.md
 adr: docs/adr.md
 gates:
-  - { kind: lint-rule, describes: "TypeScript strict (tsc -b in the build) and the strict typescript-eslint rules fail the frontend job.", file: templates/eslint.config.js.sbn }
+  - { kind: lint-rule, describes: "TypeScript strict (TypeScript 7, tsc -b in the build) and the strict typescript-eslint rules fail the frontend job.", file: templates/eslint.config.js.sbn }
   - { kind: lint-rule, describes: "In *.test.ts(x), a loop of awaited promises or a settle right before expect fails lint: tests wait for a condition (findBy*, waitFor), not a count.", file: templates/eslint.config.js.sbn }
   - { kind: ci-step, describes: "After tsc -b the app's build checks the app again with skipLibCheck off; an error in a declaration file of the app's own, included or imported, fails the frontend job, while those under node_modules stay skipped.", file: templates/check-declarations.mjs.sbn }
   - { kind: unit-test, describes: "Every end-to-end test is tagged with a module of the project or @app (src/e2e.test.ts asks Playwright for its list), so CI finds it when that module changes.", file: templates/e2e.test.ts.sbn }

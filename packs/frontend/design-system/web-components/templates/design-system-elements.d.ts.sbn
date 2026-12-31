@@ -1,0 +1,11 @@
+import type { HTMLAttributes } from 'vue';
+import type { Badge, BadgeTone } from '@{{ name }}/ui';
+
+// The design system's elements as tags in a template: one entry per element, with the properties it takes.
+type Tag<T extends HTMLElement, Properties> = new () => T & { $props: HTMLAttributes & Partial<Properties> };
+
+declare module 'vue' {
+  interface GlobalComponents {
+    'ds-badge': Tag<Badge, { tone: BadgeTone }>;
+  }
+}

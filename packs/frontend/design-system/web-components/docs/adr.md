@@ -12,7 +12,7 @@ The visual language is the project's own, in two workspace packages, and serves 
 The components render into shadow DOM: the page's styles, Tailwind's utilities included, do not reach inside them. They are styled only through the tokens' `--ds-*` variables, which custom properties inherit into the shadow root, so a token changed in its JSON file changes the components and the app alike.
 {{~ if project["frontend.framework"] == "vue" ~}}
 
-Vue's compiler is told to leave every `ds-` tag to the browser (`isCustomElement` in `vite.config.ts`), so it does not look for a Vue component of that name.
+Vue's compiler is told to leave every `ds-` tag to the browser (`isCustomElement` in `vite.config.ts`), so it does not look for a Vue component of that name. `src/design-system-elements.d.ts` declares each element and its properties in Vue's `GlobalComponents`, as Vue's documentation types a custom element, so a template's use of it is type-checked; the build fails on an element it does not declare.
 {{~ else ~}}
 
 React renders a tag with a hyphen as a custom element and passes a property the element defines (`tone`) as that property. `src/design-system.d.ts` declares each element's tag for JSX, so a screen's use of it is type-checked.

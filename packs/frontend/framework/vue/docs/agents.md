@@ -8,6 +8,10 @@
 - End-to-end tests go in `e2e/` (Playwright); run them with the AppHost up: `pnpm e2e`.
 - Tag every end-to-end test with each module it exercises, by its route name, or with `@app` when it exercises the shell, the sign-in or a journey across modules: `test('…', { tag: '@order-management' }, async ({ page }) => { … })`, or `{ tag: ['@billing', '@order-management'] }`. CI runs a changed module's tests by their tags, and `src/e2e.test.ts` fails a test without a tag or with one that is no module.
 - No `any`, no non-null assertions (`!`); lint fails on both.
+- TypeScript 7 checks the types: `pnpm build` runs it, and `pnpm exec tsc -b --runExternalCode` in a package runs it alone. The package `@typescript/native` is TypeScript 7 and gives `tsc`; `typescript` is TypeScript 6, for the tools that need its API. Never import from `typescript` expecting 7, never call `typescript/bin/tsc`, and change neither version.
+- `--runExternalCode` lets `tsc` start `@vue/content-mapper`, which reads `.vue` files for it, and only that: never name another content mapper in a `tsconfig.json`, give it options or plugins, or change its version. A new package with `.vue` files gets the same `contentMappers` entry and the same `build` and `typecheck:vue-tsc` scripts as `web/app`.
+- CI checks every package again with vue-tsc on TypeScript 6, as a control: `pnpm --recursive run typecheck:vue-tsc` in `web/`. What it finds, fix in the code; never drop or skip the step.
+- A template's component must be imported, and its props and attributes must fit it. A component installed globally or a custom element is declared in Vue's `GlobalComponents`, in a `.d.ts` file; never cast or ignore it.
 - A `.d.ts` file you write is type-checked by `pnpm build` (`check-declarations.mjs`), although `skipLibCheck` is on; fix its errors, never exclude it.
 - A library is installed in `src/main.ts` through its pack's provider, never with `app.use` added by hand there.
 - Run `pnpm format` in `web/app` before committing; CI runs `pnpm format:check` and fails on any file Prettier would change. Do not add formatting rules to ESLint.

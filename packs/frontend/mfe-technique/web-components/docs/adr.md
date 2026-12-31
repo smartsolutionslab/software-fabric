@@ -58,7 +58,8 @@ script module and mounts its tag.
 - **The design system's elements are defined once, by the shell**: a page's custom elements share one registry, and a
   second `customElements.define` of a tag throws. A remote's page renders their tags (`<ds-badge>`) without importing
   `@{{ name }}/ui`, which its lint refuses except for types{{ if vue }}; Vue's compiler leaves them to the browser
-  through the remote's `isCustomElement` in `vite.config.ts`, as in the shell's{{ else }}, and its `src/design-system.d.ts`
+  through the remote's `isCustomElement` in `vite.config.ts`, as in the shell's, and its
+  `src/design-system-elements.d.ts` declares them for its templates' type check as the shell's does{{ else }}, and its `src/design-system.d.ts`
   declares them for React's JSX as the shell's does{{ end }}. The remote's tests define them in `src/test-setup.ts`, as the
   shell's tests do.
 {{~ end ~}}

@@ -249,6 +249,39 @@ your own may need a change:
 - with the `screenshot-tests` extra, the browser is a newer one: look at the
   baselines that differ, and write them again.
 
+**Upgrading to 0.16.0 has TypeScript 7 check a web app's types** (#597). The
+check takes a fraction of the time, and every package of `web/` now has two
+TypeScripts: `@typescript/native` is 7 and gives `tsc`, `typescript` is 6, for
+the tools that need its API. The upgrade changes the generated packages'
+scripts, versions and, with Vue, `tsconfig.json`. There is no release that only
+reports what is new: it is the compiler, not an architecture rule (ADR-0021).
+After the upgrade run `pnpm install` in `web/`, then `pnpm build`, and commit the
+lockfile. What of yours may need a change:
+
+- a script that calls `typescript/bin/tsc`, or a package of your own under `web/`
+  that has only `typescript` and calls `tsc`: neither is there any more once you
+  take the new `typescript`. Give the package `@typescript/native` as `web/app`
+  has it, and resolve it as `web/app/check-declarations.mjs` does;
+- code that imports from `typescript` gets TypeScript 6, as before. Do not expect
+  7 there.
+
+With Vue, `tsc -b --runExternalCode` takes the place of `vue-tsc -b`. The flag lets
+`tsc` run `@vue/content-mapper`, the pinned package that reads `.vue` files for it
+and is still an alpha, so CI checks them with `vue-tsc` as well. The Vue pack's ADR
+says whose code runs. Templates are checked more strictly than before, and the
+build names each place:
+
+- a component the template does not import (`Property 'X' does not exist`):
+  import it, or declare one installed globally in Vue's `GlobalComponents`;
+- a custom element of your own, `ds-` or not, likewise. With
+  `frontend.design-system: web-components`, add it to
+  `src/design-system-elements.d.ts` in the app and in every remote;
+- an attribute, property or listener the component neither declares nor passes on
+  to something that takes it;
+- a package of your own with `.vue` files needs `contentMappers` in its
+  `tsconfig.json` and the scripts `build` and `typecheck:vue-tsc` as `web/app`
+  has them.
+
 Leave jsdom at 31.2.0 while Vitest is at 5.1.2: with 31.3.0 a test that hands a
 `Blob` to `URL.createObjectURL` or `fetch` fails.
 
