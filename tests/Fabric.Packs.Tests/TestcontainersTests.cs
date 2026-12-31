@@ -70,7 +70,7 @@ public sealed partial class TestcontainersTests
         File.ReadAllText(Path.Combine(project.ProjectDirectory, "Directory.Packages.props"))
             .ShouldContain($"<PackageVersion Include=\"Testcontainers.ServiceBus\" Version=\"{TestcontainersVersion}\" />");
         var fixture = File.ReadAllText(Path.Combine(tests, "ContainerFixture.cs"));
-        fixture.ShouldContain("servicebus-emulator:2.0.0");
+        fixture.ShouldContain("servicebus-emulator:2.0.1");
         fixture.ShouldContain("settings[\"ConnectionStrings:messaging\"]");
         fixture.ShouldContain("settings[\"ConnectionStrings:messaging-management\"]");
         fixture.ShouldNotContain("RabbitMq", Case.Insensitive);

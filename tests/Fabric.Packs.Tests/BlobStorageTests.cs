@@ -18,7 +18,7 @@ public sealed class BlobStorageTests
     private const string AzureBlob = "backend.blob-storage=azure-blob";
     private const string Store = "src/BuildingBlocks/Blobs";
     private const string IntegrationTests = "tests/Integration.Tests/BlobStoreTests.cs";
-    private const string Azurite = "mcr.microsoft.com/azure-storage/azurite:3.35.0";
+    private const string Azurite = "mcr.microsoft.com/azure-storage/azurite:3.37.0";
 
     private static readonly string[] Services = ["backend.topology=services", "backend.tenancy=none", AzureBlob];
 

@@ -30,7 +30,7 @@ internal sealed class Container : IDisposable
 
     public static Container Postgres(string password)
     {
-        var container = Start("postgres:18.3", 5432, [$"POSTGRES_PASSWORD={password}"]);
+        var container = Start("postgres:18.6", 5432, [$"POSTGRES_PASSWORD={password}"]);
         container.WaitUntil("postgres", "pg_isready", "-U", "postgres");
         return container;
     }
@@ -47,7 +47,7 @@ internal sealed class Container : IDisposable
 
     public static Container RabbitMq()
     {
-        var container = Start("rabbitmq:4.3-management", 5672, []);
+        var container = Start("rabbitmq:4.4-management", 5672, []);
         // As the broker's own user: run as root, the check creates the Erlang cookie the broker then cannot read.
         container.WaitUntil("rabbitmq", "rabbitmq-diagnostics", "-q", "check_port_connectivity");
         return container;
@@ -91,7 +91,7 @@ internal sealed class Container : IDisposable
     {
         var port = hostPort ?? FreePort();
         var container = Start(
-            "confluentinc/confluent-local:8.2.0",
+            "confluentinc/confluent-local:8.4.0",
             port,
             [
                 $"KAFKA_LISTENERS=PLAINTEXT://localhost:29092,CONTROLLER://localhost:29093,PLAINTEXT_HOST://0.0.0.0:{port}",
@@ -127,7 +127,7 @@ internal sealed class Container : IDisposable
                 "--name", $"{networkName}-emulator", "--network", network,
                 "--publish", $"127.0.0.1:{amqpHostPort}:5672", "--publish", "127.0.0.1::5300",
                 "--env", "ACCEPT_EULA=Y", "--env", "SQL_SERVER=sqlserver", "--env", $"MSSQL_SA_PASSWORD={password}",
-                "mcr.microsoft.com/azure-messaging/servicebus-emulator:2.0.0"));
+                "mcr.microsoft.com/azure-messaging/servicebus-emulator:2.0.1"));
             container = new Container(started[1], PublishedPort(started[1], 5672), [started[0]], network, PublishedPort(started[1], 5300));
         }
         catch (Exception)

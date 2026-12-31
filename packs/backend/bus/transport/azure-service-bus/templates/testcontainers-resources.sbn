@@ -6,7 +6,7 @@
             .WithNetworkAliases("messaging-database")
             .Build();
         var messaging = await StartAsync(
-            new Testcontainers.ServiceBus.ServiceBusBuilder("mcr.microsoft.com/azure-messaging/servicebus-emulator:2.0.0")
+            new Testcontainers.ServiceBus.ServiceBusBuilder("mcr.microsoft.com/azure-messaging/servicebus-emulator:2.0.1")
                 .WithAcceptLicenseAgreement(true)
                 .WithMsSqlContainer(serviceBusNetwork, serviceBusDatabase, "messaging-database")
                 .Build(),

@@ -21,7 +21,7 @@ public sealed class ContainerTests
             postgres.Dispose();
         }
 
-        volumes.ShouldNotBeEmpty("postgres:18.3 declares /var/lib/postgresql, so its container has an anonymous volume");
+        volumes.ShouldNotBeEmpty("postgres:18.6 declares /var/lib/postgresql, so its container has an anonymous volume");
         var left = volumes.Where(volume => Docker("volume", "inspect", volume).ExitCode == 0).ToArray();
 
         // Only this container's volumes, never the daemon's total: other runs share the daemon. Remove what is left so a failing run does not add to the pile.
@@ -43,13 +43,13 @@ public sealed class ContainerTests
             occupant.Start();
             var occupied = ((IPEndPoint)occupant.LocalEndpoint).Port;
 
-            var exception = Should.Throw<InvalidOperationException>(() => Container.Start("postgres:18.3", 5432, ["POSTGRES_PASSWORD=fabric-tests"], occupied, name));
+            var exception = Should.Throw<InvalidOperationException>(() => Container.Start("postgres:18.6", 5432, ["POSTGRES_PASSWORD=fabric-tests"], occupied, name));
             exception.Message.ShouldContain("address already in use");
         }
 
         var (containerLeft, volumes, volumesLeft) = Leftovers(since, name);
 
-        volumes.ShouldNotBeEmpty("postgres:18.3 declares /var/lib/postgresql, so docker mounted an anonymous volume before networking");
+        volumes.ShouldNotBeEmpty("postgres:18.6 declares /var/lib/postgresql, so docker mounted an anonymous volume before networking");
         containerLeft.ShouldBeFalse($"container {name} is left behind");
         volumesLeft.ShouldBeEmpty();
     }
@@ -80,14 +80,14 @@ public sealed class ContainerTests
     {
         var name = $"fabric-tests-never-ready-{Guid.NewGuid():N}";
         var since = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
-        var container = Container.Start("postgres:18.3", 5432, ["POSTGRES_PASSWORD=fabric-tests"], name: name);
+        var container = Container.Start("postgres:18.6", 5432, ["POSTGRES_PASSWORD=fabric-tests"], name: name);
 
         var exception = Should.Throw<InvalidOperationException>(() => container.WaitUntil(1, "postgres", "false"));
         exception.Message.ShouldContain("did not become ready");
 
         var (containerLeft, volumes, volumesLeft) = Leftovers(since, name);
 
-        volumes.ShouldNotBeEmpty("postgres:18.3 declares /var/lib/postgresql, so its running container has an anonymous volume");
+        volumes.ShouldNotBeEmpty("postgres:18.6 declares /var/lib/postgresql, so its running container has an anonymous volume");
         containerLeft.ShouldBeFalse($"container {name} is left behind");
         volumesLeft.ShouldBeEmpty();
     }
