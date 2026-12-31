@@ -20,6 +20,7 @@ Turborepo's default is kept: `turbo` sends anonymous usage telemetry unless it i
 
 - Commit `web/pnpm-lock.yaml` once `pnpm install` has created it; CI then installs exactly what you tested.
 - `web/.gitignore` ignores `.turbo/` and the builds' own outputs (`dist/`, `*.tsbuildinfo`). Turborepo hashes every file of a package that is not ignored, so a build output it could see would change the next build's inputs and no build would ever be read from the cache.
+- Turborepo stays at 2.11.17 for now: 2.11.18 and 2.11.19 also hash the files in `node_modules` when the project is not in a git repository (an exported archive, a container build without `.git`), and Vitest and Storybook write their caches there, so no second run is read from the cache. Inside a git repository both work as before. Before taking a later release, run `pnpm build` twice in a copy without `.git`; the second has to say `FULL TURBO`.
 - Turborepo runs tasks in strict environment mode: a task sees the system's basic variables and those `turbo.json` names, so a build sees every `VITE_*` and `REMOTE_*` variable and nothing else of yours. A variable a build or test needs is added to that task's `env` in `turbo.json`, which also makes it part of the task's key.
 - A build that writes somewhere other than `dist/` or `storybook-static/` is still cached as a success, but its output is not restored from the cache; add the folder to `build.outputs` in `turbo.json` when another package reads it.
 - Delete `web/.turbo/cache`, or run with `--force`, when the local cache is in doubt.
