@@ -25,6 +25,23 @@ public sealed partial class DependabotHoldsTests
     /// <summary>A held package admits no newer version at all, so every kind of update is ignored.</summary>
     private static readonly string[] EveryUpdateType = ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"];
 
+    /// <summary>
+    /// What a generated web project holds back of npm (#597): TypeScript 7.2 is outside typescript-eslint's peer range,
+    /// whichever of its two names Dependabot reads the alias by.
+    /// </summary>
+    private static readonly Dictionary<string, string[]> HeldNpm = new()
+    {
+        ["typescript"] = ["version-update:semver-major", "version-update:semver-minor"],
+        ["@typescript/native"] = ["version-update:semver-major", "version-update:semver-minor"],
+    };
+
+    /// <summary>With Vue also the alpha, whose every release may change what it finds, and its control's TypeScript 6.</summary>
+    private static readonly Dictionary<string, string[]> HeldNpmForVue = new(HeldNpm)
+    {
+        ["@vue/content-mapper"] = EveryUpdateType,
+        ["vue-tsc"] = ["version-update:semver-major"],
+    };
+
     /// <summary>Every profile, and lean-crud on SQL Server.</summary>
     public static TheoryData<string, string> Projects
     {
@@ -58,6 +75,26 @@ public sealed partial class DependabotHoldsTests
         foreach (var (package, updateTypes) in ignored)
         {
             updateTypes.ShouldBe(EveryUpdateType, ignoreOrder: true, package);
+        }
+    }
+
+    [Theory]
+    [InlineData("saas-standard-react", "pnpm-workspaces")]
+    [InlineData("saas-standard-react", "nx")]
+    [InlineData("saas-standard-react", "turborepo")]
+    [InlineData("saas-standard-vue", "pnpm-workspaces")]
+    [InlineData("saas-standard-vue", "nx")]
+    [InlineData("saas-standard-vue", "turborepo")]
+    public void The_npm_entry_holds_back_what_the_type_check_is_pinned_to_and_nothing_else(string profile, string workspace)
+    {
+        var (_, dependabot) = Generate(profile, $"frontend.workspace={workspace}");
+
+        var expected = profile == "saas-standard-vue" ? HeldNpmForVue : HeldNpm;
+        var ignored = Ignores(dependabot, "npm");
+        ignored.Keys.ShouldBe(expected.Keys, ignoreOrder: true);
+        foreach (var (package, updateTypes) in ignored)
+        {
+            updateTypes.ShouldBe(expected[package], ignoreOrder: true, package);
         }
     }
 
@@ -106,14 +143,14 @@ public sealed partial class DependabotHoldsTests
             generated.Files.Single(file => file.Path == ".github/dependabot.yml").Content);
     }
 
-    /// <summary>The NuGet entry's ignore list: each dependency name with its update types.</summary>
-    private static Dictionary<string, List<string>> Ignores(string dependabot)
+    /// <summary>An ecosystem's ignore list, the NuGet entry's by default: each dependency name with its update types.</summary>
+    private static Dictionary<string, List<string>> Ignores(string dependabot, string ecosystem = "nuget")
     {
         var stream = new YamlStream();
         stream.Load(new StringReader(dependabot));
         var updates = (YamlSequenceNode)((YamlMappingNode)stream.Documents[0].RootNode).Children[new YamlScalarNode("updates")];
-        var nuget = updates.Children.Cast<YamlMappingNode>().Single(entry => entry.Children[new YamlScalarNode("package-ecosystem")].ToString() == "nuget");
-        if (!nuget.Children.TryGetValue(new YamlScalarNode("ignore"), out var ignore))
+        var updated = updates.Children.Cast<YamlMappingNode>().Single(entry => entry.Children[new YamlScalarNode("package-ecosystem")].ToString() == ecosystem);
+        if (!updated.Children.TryGetValue(new YamlScalarNode("ignore"), out var ignore))
         {
             return [];
         }

@@ -135,6 +135,13 @@ if runs web; then
     echo "::endgroup::"
   done
 
+  # A Vue project's control of its type check, as its frontend job runs it.
+  if grep -q '"typecheck:vue-tsc"' web/app/package.json; then
+    step "vue-tsc finds nothing the build's type check missed"
+    (cd web && pnpm --recursive run typecheck:vue-tsc)
+    echo "::endgroup::"
+  fi
+
   step "pnpm format:check"
   (cd web/app && pnpm format:check)
   echo "::endgroup::"

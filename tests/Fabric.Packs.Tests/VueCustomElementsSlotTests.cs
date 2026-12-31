@@ -19,6 +19,17 @@ public sealed class VueCustomElementsSlotTests
         </template>
         """;
 
+    /// <summary>The tag for the template's type check, which a pack with a prefix declares beside it (#597).</summary>
+    private const string ProbeDeclarations = """
+        import type { HTMLAttributes } from 'vue';
+
+        declare module 'vue' {
+          interface GlobalComponents {
+            'probe-widget': new () => HTMLElement & { $props: HTMLAttributes & { label?: string } };
+          }
+        }
+        """;
+
     /// <summary>Vue warns when it resolves a tag as a component and finds none; a custom element it leaves alone.</summary>
     private const string ProbeHostTest = """
         import { render } from '@testing-library/vue';
@@ -79,6 +90,7 @@ public sealed class VueCustomElementsSlotTests
         using var probe = Probe();
         using var project = new GeneratedProject(Profile, [probe.Manifest], "frontend.pwa=yes");
         project.Write("web/app/src/components/ProbeHost.vue", ProbeHost + "\n");
+        project.Write("web/app/src/probe-elements.d.ts", ProbeDeclarations + "\n");
         project.Write("web/app/src/components/ProbeHost.test.ts", ProbeHostTest + "\n");
         var web = Path.Combine(project.ProjectDirectory, "web");
         foreach (var step in new[] { "install", "build", "test" })

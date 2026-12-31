@@ -14,5 +14,7 @@
 - Screens use the elements as tags (`<ds-badge tone="primary">New</ds-badge>`); the app's entry imports `@{{ name }}/ui` once, so never import a component file from a screen.
 {{~ if project["frontend.framework"] == "react" ~}}
 - A new element gets its JSX entry in `web/app/src/design-system.d.ts`{{ if project["frontend.architecture"] == "micro-frontends" }} and in every remote's `src/design-system.d.ts`{{ end }}, with the properties it takes, or the screens that use it do not type-check.
+{{~ else ~}}
+- A new element gets its entry in `web/app/src/design-system-elements.d.ts`{{ if project["frontend.architecture"] == "micro-frontends" }} and in every remote's `src/design-system-elements.d.ts`{{ end }}, with the properties it takes, or the screens that use it do not type-check.
 {{~ end ~}}
 - Browse the components with `pnpm --filter @{{ name }}/ui storybook` in `web/`; `pnpm build` builds Storybook, so a story that does not compile fails CI.

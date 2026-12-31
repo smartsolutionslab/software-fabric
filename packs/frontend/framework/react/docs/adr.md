@@ -6,7 +6,12 @@
 
 React 19, built with Vite and TypeScript in strict mode, linted with typescript-eslint's strict rules, formatted with Prettier, tested with Vitest and Testing Library. `@/` resolves to `web/app/src`. Aspire runs the app in development (`AddViteApp`) alongside the backend.
 
-TypeScript is pinned to the 6.x line: typescript-eslint does not support TypeScript 7 yet. Move to 7 when it does.
+TypeScript 7 checks the types, and TypeScript 6 stays beside it for the tools that need its API, which 7.1 does not offer in the old form. Two packages, by the names typescript-eslint looks for:
+
+- `@typescript/native` (`npm:typescript@7.1.2`) is TypeScript 7. It gives the package's `tsc`, which the build and `check-declarations.mjs` run.
+- `typescript` (`npm:@typescript/typescript6@6.0.2`) is TypeScript 6. Tools and scripts that `import` from `typescript` get it; it offers `tsc6`, not `tsc`, and no `typescript/bin/tsc`.
+
+`.github/dependabot.yml` holds both back at a minor or major release: typescript-eslint takes TypeScript 7 below 7.2 only, and the release that takes 7.2 moves both together (smartsolutionslab/software-fabric#597).
 
 Tests wait for a condition, never for a count. A fixed number of timer yields, or a settle right before an assertion, passes on the author's machine (the fastest the test will ever run on) and fails on a loaded CI runner. A test waits with `findBy*` or `waitFor`, which poll the condition against a deadline: the deadline bounds failure, not the wait. Driving fake timers forward (`vi.advanceTimersByTimeAsync`) is not waiting and stays allowed.
 
@@ -14,7 +19,7 @@ Playwright runs end-to-end tests in `web/app/e2e` against the running applicatio
 
 ## Consequences
 
-- Type errors fail the build (`tsc -b` runs before `vite build`), lint errors fail CI.
+- Type errors fail the build (`tsc -b`, TypeScript 7, runs before `vite build`), lint errors fail CI.
 - `skipLibCheck` skips every declaration file, so after `tsc -b` the build runs `check-declarations.mjs`: `tsc` checks the app again with `skipLibCheck` off, so a declaration file it includes or imports is checked, and only errors outside `node_modules` fail the build; a check that does not finish fails it too. A micro-frontend's remote runs its own copy in its own build, as a workspace's cache keys each build on its own package. Declaration files under `node_modules` stay skipped; their errors are not ours to fix.
 - Formatting is Prettier's alone (`.prettierrc.json`: single quotes, trailing commas, 2 spaces, 120 columns); CI runs `pnpm format:check` and fails on any file Prettier would change. The ESLint rules are correctness rules only, so the two never disagree; files a tool writes (the generated client, `openapi.json`) are listed in `.prettierignore`.
 - In `*.test.ts(x)`, ESLint (`no-restricted-syntax`) fails on two shapes: a `for`, `for...of` or `for...in` loop that awaits a `new Promise(...)`, whatever its bound; and, immediately before a statement calling `expect`, an awaited `new Promise(...)`, an awaited call to a helper named `settle`, `sleep`, `delay`, `wait`, `pause`, `tick`, `nextTick`, `flushPromises` or `setTimeout`, or an empty `await act(async () => {})`.

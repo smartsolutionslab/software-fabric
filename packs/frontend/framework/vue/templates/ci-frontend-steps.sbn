@@ -1,3 +1,8 @@
+      # The build checks .vue files with TypeScript 7 through @vue/content-mapper, an alpha; vue-tsc on TypeScript 6 is
+      # the control. pnpm runs it itself, so no workspace tool's cache answers for it.
+      - name: vue-tsc finds nothing the build's type check missed
+        run: pnpm --recursive run typecheck:vue-tsc
+        working-directory: web
       # Formatting is Prettier's (.prettierrc.json); run pnpm format in web/app to fix what this reports.
       - run: pnpm format:check
         working-directory: web/app

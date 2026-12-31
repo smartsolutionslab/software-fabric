@@ -83,7 +83,8 @@ exactly.
 {{~ else if project["frontend.design-system"] == "web-components" ~}}
 - **The design system's elements are defined once**, by the shell's instance of `@{{ name }}/ui`: a remote's page imports
   the package for its elements and renders them as tags (`<ds-badge>`), which {{ if vue }}Vue's compiler leaves to the
-  browser as custom elements through the remote's `isCustomElement` in `vite.config.ts`, as in the shell's{{ else }}its `src/design-system.d.ts` declares
+  browser as custom elements through the remote's `isCustomElement` in `vite.config.ts`, as in the shell's,
+  and its `src/design-system-elements.d.ts` declares for its templates' type check as the shell's does{{ else }}its `src/design-system.d.ts` declares
   for React's JSX as the shell's does{{ end }}.
 {{~ end ~}}
 - No type declarations are exchanged: a remote is loaded by name, and its page takes no props.
