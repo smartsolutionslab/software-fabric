@@ -15,7 +15,8 @@ public sealed partial class FontTests
 {
     private const string React = "saas-standard-react";
     private const string Vue = "saas-standard-vue";
-    private const string FontsourceVersion = "5.3.0";
+    private const string GeistVersion = "5.3.1";
+    private const string InterVersion = "5.3.2";
 
     public static TheoryData<string, string> FontsAndProfiles => new()
     {
@@ -51,7 +52,7 @@ public sealed partial class FontTests
 
         if (font == "inter")
         {
-            dependencies.ShouldContain($"\"@fontsource-variable/inter\": \"{FontsourceVersion}\"");
+            dependencies.ShouldContain($"\"@fontsource-variable/inter\": \"{InterVersion}\"");
             dependencies.ShouldNotContain("geist");
             styles.ShouldContain("@import '@fontsource-variable/inter';");
             theme.ShouldContain("--font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;");
@@ -59,8 +60,8 @@ public sealed partial class FontTests
         }
         else
         {
-            dependencies.ShouldContain($"\"@fontsource-variable/geist\": \"{FontsourceVersion}\"");
-            dependencies.ShouldContain($"\"@fontsource-variable/geist-mono\": \"{FontsourceVersion}\"");
+            dependencies.ShouldContain($"\"@fontsource-variable/geist\": \"{GeistVersion}\"");
+            dependencies.ShouldContain($"\"@fontsource-variable/geist-mono\": \"{GeistVersion}\"");
             dependencies.ShouldNotContain("inter\"");
             styles.ShouldContain("@import '@fontsource-variable/geist';");
             styles.ShouldContain("@import '@fontsource-variable/geist-mono';");

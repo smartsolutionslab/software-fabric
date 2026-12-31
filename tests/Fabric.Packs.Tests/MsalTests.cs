@@ -109,7 +109,7 @@ public sealed partial class MsalTests
         package.Select(dependency => dependency.Key).ShouldNotContain("react-oidc-context");
         if (profile.EndsWith("react", StringComparison.Ordinal))
         {
-            ((string?)package["@azure/msal-react"]).ShouldBe("5.8.2");
+            ((string?)package["@azure/msal-react"]).ShouldBe("5.9.1");
         }
         else
         {
