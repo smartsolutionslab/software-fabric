@@ -60,7 +60,7 @@ public sealed class ServerEventsVueTests
     {
         var files = Files(Profile, [SignalR]);
 
-        files["web/app/package.json"].ShouldContain("\"@microsoft/signalr\": \"10.0.11\"");
+        files["web/app/package.json"].ShouldContain("\"@microsoft/signalr\": \"11.0.0\"");
         files["web/app/src/main.ts"].ShouldContain("import { withServerEvents } from './providers/serverEvents';");
         files[Provider].ShouldContain("import ServerEvents from '@/realtime/ServerEvents.vue';");
         files[Holder].ShouldContain("<script setup lang=\"ts\">");
