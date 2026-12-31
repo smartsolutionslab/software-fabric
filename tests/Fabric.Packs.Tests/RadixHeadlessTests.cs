@@ -50,10 +50,10 @@ public sealed partial class RadixHeadlessTests
         stylesheet.ShouldNotContain("@theme inline");
 
         var package = files["web/app/package.json"];
-        package.ShouldContain("\"@radix-ui/react-slot\": \"1.5.0\"");
+        package.ShouldContain("\"@radix-ui/react-slot\": \"1.5.6\"");
         package.ShouldContain("\"class-variance-authority\": \"0.7.1\"");
         package.ShouldContain("\"clsx\": \"2.1.1\"");
-        package.ShouldContain("\"tailwind-merge\": \"3.7.0\"");
+        package.ShouldContain("\"tailwind-merge\": \"3.7.3\"");
         package.ShouldNotContain("tw-animate-css");
         package.ShouldNotContain("lucide-react");
     }

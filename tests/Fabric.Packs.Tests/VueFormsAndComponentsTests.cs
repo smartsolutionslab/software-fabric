@@ -179,13 +179,13 @@ public sealed partial class VueFormsAndComponentsTests
 
         var package = files["web/app/package.json"];
         package.ShouldContain("\"vee-validate\": \"4.15.1\"");
-        package.ShouldContain("\"reka-ui\": \"2.11.0\"");
-        package.ShouldContain("\"@lucide/vue\": \"1.73.0\"");
+        package.ShouldContain("\"reka-ui\": \"2.13.1\"");
+        package.ShouldContain("\"@lucide/vue\": \"1.97.0\"");
         package.ShouldContain("\"tailwindcss\": \"4.3.5\"");
         package.ShouldNotContain("primevue");
         package.ShouldNotContain("@vee-validate/zod");
         package.ShouldNotContain("react");
-        package.ShouldContain("\"tw-animate-css\": \"1.4.0\"");
+        package.ShouldContain("\"tw-animate-css\": \"1.5.0\"");
         var styles = files["web/app/src/index.css"];
         styles.ShouldContain("@import 'tailwindcss';");
         styles.ShouldContain("@import 'tw-animate-css';");
@@ -215,7 +215,7 @@ public sealed partial class VueFormsAndComponentsTests
         files.Keys.ShouldContain("web/app/src/lib/utils.ts");
         files.Keys.ShouldNotContain("web/app/components.json");
         files.Keys.ShouldNotContain("web/app/src/components/ui/button/Button.vue");
-        files["web/app/package.json"].ShouldContain("\"reka-ui\": \"2.11.0\"");
+        files["web/app/package.json"].ShouldContain("\"reka-ui\": \"2.13.1\"");
         files["web/app/package.json"].ShouldNotContain("@lucide/vue");
         files["web/app/package.json"].ShouldNotContain("tw-animate-css");
         files["web/app/src/index.css"].ShouldNotContain("@theme inline");

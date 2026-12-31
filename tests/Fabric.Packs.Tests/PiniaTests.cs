@@ -38,7 +38,7 @@ public sealed class PiniaTests
         files[Provider].ShouldContain("app.use(createPinia());");
         files["web/app/src/main.ts"].ShouldContain("import { withPinia } from './providers/pinia';");
         files["web/app/src/main.ts"].ShouldNotContain("withQueryClient");
-        files["web/app/package.json"].ShouldContain("\"pinia\": \"4.1.0\"");
+        files["web/app/package.json"].ShouldContain("\"pinia\": \"4.1.1\"");
         files["web/app/package.json"].ShouldNotContain("@tanstack/vue-query");
         files["web/app/orval.config.ts"].ShouldContain("client: 'fetch',");
         files["web/app/orval.config.ts"].ShouldNotContain("throw new Error");

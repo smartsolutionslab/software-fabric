@@ -236,7 +236,7 @@ public sealed partial class TanStackFormTests
     {
         var files = Files(React, TanStackForm);
 
-        files["web/app/package.json"].ShouldContain("\"@tanstack/react-form\": \"1.33.5\"");
+        files["web/app/package.json"].ShouldContain("\"@tanstack/react-form\": \"1.33.6\"");
         files["web/app/package.json"].ShouldNotContain("react-hook-form");
         files["web/app/package.json"].ShouldNotContain("@hookform/");
         files["web/app/eslint.config.js"].ShouldContain("group: ['react-hook-form', '@hookform/*', 'formik', 'react-final-form', 'final-form'],");
@@ -255,7 +255,7 @@ public sealed partial class TanStackFormTests
     {
         var files = Files(Vue, TanStackForm);
 
-        files["web/app/package.json"].ShouldContain("\"@tanstack/vue-form\": \"1.33.5\"");
+        files["web/app/package.json"].ShouldContain("\"@tanstack/vue-form\": \"1.33.6\"");
         files["web/app/package.json"].ShouldNotContain("vee-validate");
         files.Keys.ShouldNotContain(path => path.StartsWith("web/app/src/forms/", StringComparison.Ordinal));
         files["web/app/eslint.config.js"].ShouldContain("group: ['vee-validate', '@vee-validate/*', '@formkit/*'],");

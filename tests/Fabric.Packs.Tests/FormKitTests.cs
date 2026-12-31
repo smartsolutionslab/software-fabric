@@ -6,7 +6,7 @@ using Fabric.Core.Generation;
 namespace Fabric.Packs.Tests;
 
 /// <summary>
-/// frontend.forms.formkit (#269), by the owner's decisions there: unstyled FormKit 2.5.0 inputs whose sections take
+/// frontend.forms.formkit (#269), by the owner's decisions there: unstyled FormKit 2.10.0 inputs whose sections take
 /// their classes from the project's own <c>src/forms/formkit.config.ts</c>, a project-owned zod and Valibot adapter
 /// (<c>schemaSubmit</c>) that puts the schema's messages on the fields with <c>node.setErrors</c>, and lint refusing
 /// the other form libraries and <c>@formkit/zod</c>; and the FormKit branches of the Vue agent panel and dashboards.
@@ -118,8 +118,8 @@ public sealed partial class FormKitTests
     {
         var files = Files(Vue, FormKit);
 
-        files["web/app/package.json"].ShouldContain("\"@formkit/vue\": \"2.5.0\"");
-        files["web/app/package.json"].ShouldContain("\"@formkit/core\": \"2.5.0\"");
+        files["web/app/package.json"].ShouldContain("\"@formkit/vue\": \"2.10.0\"");
+        files["web/app/package.json"].ShouldContain("\"@formkit/core\": \"2.10.0\"");
         files["web/app/package.json"].ShouldContain("\"@vue/test-utils\": \"2.6.0\"");
         files["web/app/package.json"].ShouldNotContain("vee-validate");
         files["web/app/package.json"].ShouldNotContain("@formkit/themes");
@@ -141,7 +141,7 @@ public sealed partial class FormKitTests
         files["AGENTS.md"].ShouldContain("`schemaSubmit(schema, handler)`");
         files["AGENTS.md"].ShouldNotContain("## Forms: vee-validate");
         files["AGENTS.md"].ShouldNotContain("toTypedSchema");
-        Adr(files).ShouldContain("FormKit 2.5.0");
+        Adr(files).ShouldContain("FormKit 2.10.0");
         Adr(files).ShouldContain("src/forms/formkit.config.ts");
     }
 

@@ -92,7 +92,7 @@ public sealed partial class ShadcnComponentsTests
             button.ShouldContain(variant);
         }
 
-        files["web/app/package.json"].ShouldContain("\"tw-animate-css\": \"1.4.0\"");
+        files["web/app/package.json"].ShouldContain("\"tw-animate-css\": \"1.5.0\"");
         var styles = files["web/app/src/index.css"];
         styles.ShouldContain("@import 'tailwindcss';");
         styles.ShouldContain("@import 'tw-animate-css';");

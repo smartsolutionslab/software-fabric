@@ -315,7 +315,7 @@ public sealed partial class MuiTests
         var files = Files(React, Mui);
 
         var package = files["web/app/package.json"];
-        package.ShouldContain("\"@mui/material\": \"9.5.0\"");
+        package.ShouldContain("\"@mui/material\": \"9.6.0\"");
         package.ShouldContain("\"@emotion/react\": \"11.14.0\"");
         package.ShouldContain("\"@emotion/styled\": \"11.14.1\"");
         foreach (var tailwind in new[] { "tailwindcss", "tailwind-merge", "tw-animate-css", "class-variance-authority", "@radix-ui/react-slot", "clsx" })

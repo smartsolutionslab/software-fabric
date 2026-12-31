@@ -2,5 +2,5 @@
 {{~ if project["frontend.framework"] == "vue" ~}}
     "grid-layout-plus": "1.1.1"
 {{- else ~}}
-    "react-grid-layout": "2.3.0"
+    "react-grid-layout": "2.4.0"
 {{- end }}

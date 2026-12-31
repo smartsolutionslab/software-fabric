@@ -11,7 +11,7 @@ const load = (plugin: Plugin, id: string) => () => {
       throw new Error(message);
     },
   };
-  return handler?.call(context as never, id);
+  return handler?.call(context as never, id, { rawId: id, attributes: {}, phase: 'evaluation' });
 };
 
 test("a remote's file is refused whatever the platform's path separator", () => {
