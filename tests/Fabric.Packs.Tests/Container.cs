@@ -31,9 +31,14 @@ internal sealed class Container : IDisposable
     public static Container Postgres(string password)
     {
         var container = Start("postgres:18.6", 5432, [$"POSTGRES_PASSWORD={password}"]);
-        container.WaitUntil("postgres", "pg_isready", "-U", "postgres");
+        container.WaitUntilPostgresIsReady();
         return container;
     }
+
+    /// <summary>Waits until PostgreSQL takes connections, at most <paramref name="attempts"/> seconds; otherwise removes the container and throws.</summary>
+    internal void WaitUntilPostgresIsReady(int attempts = 90) =>
+        // The image's first start runs a server on its socket only; the server on TCP is the one that stays.
+        WaitUntil(attempts, "postgres", "pg_isready", "-h", "127.0.0.1", "-U", "postgres");
 
     /// <summary>SQL Server, the image the AppHost runs; ready once sqlcmd can sign in as sa. The licence is accepted for this test only.</summary>
     public static Container SqlServer(string password)
