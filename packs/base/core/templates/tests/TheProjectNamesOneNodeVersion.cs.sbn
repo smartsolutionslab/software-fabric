@@ -67,9 +67,11 @@ public sealed partial class TheProjectNamesOneNodeVersion : IArchitectureRule
         from path in Dockerfiles.Under(root)
         let file = Path.GetRelativePath(root, path).Replace('\\', '/')
         from use in Images(Dockerfiles.Instructions(path))
+        where !PlatformStage().IsMatch(use.Image)
+        let hidden = use.Image.Contains('$')
         let node = NodeImage().Match(use.Image)
-        where node.Success || (use.Image.Contains('$') && !PlatformStage().IsMatch(use.Image))
-        select ($"{file}:{use.Line}", node.Groups["major"].Value);
+        where hidden || node.Success
+        select ($"{file}:{use.Line}", hidden ? string.Empty : node.Groups["major"].Value);
 
     /// <summary>Every image, its variables filled in. A FROM sees only the arguments before the first FROM.</summary>
     private static IEnumerable<(int Line, string Image)> Images(IEnumerable<(int Line, string Text)> instructions)
@@ -130,6 +132,6 @@ public sealed partial class TheProjectNamesOneNodeVersion : IArchitectureRule
     [GeneratedRegex(@"^([\w.-]|\$\{?(BUILD|TARGET)(PLATFORM|OS|ARCH|VARIANT)\b\}?)+$")]
     private static partial Regex PlatformStage();
 
-    [GeneratedRegex(@"^(\S+/)?node:(?<major>\d+)(?![\d$])")]
+    [GeneratedRegex(@"^(\S+/)?node:(?<major>\d+)")]
     private static partial Regex NodeImage();
 }
