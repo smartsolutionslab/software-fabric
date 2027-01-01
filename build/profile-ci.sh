@@ -5,7 +5,7 @@
 # application.
 # A profile with a directory of its own under build/profile-ci/ gets the modules and files it holds as well, before the
 # first step.
-# Needs a Release build of the solution, Docker, Node 22 with pnpm, the Aspire CLI bundle and Playwright's Chromium;
+# Needs a Release build of the solution, Docker, Node 26 with pnpm, the Aspire CLI bundle and Playwright's Chromium;
 # jq for --combination.
 #
 # Overrides go to `fabric new` as they are, so a pack can go through profile CI before the profile that needs it is

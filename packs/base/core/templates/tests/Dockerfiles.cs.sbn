@@ -1,0 +1,97 @@
+using System.IO.Enumeration;
+using System.Text;
+using System.Text.RegularExpressions;
+using Match = System.Text.RegularExpressions.Match;
+
+namespace {{ namespace }}.Architecture.Tests;
+
+/// <summary>The project's Dockerfiles, and a Dockerfile's instructions as Docker reads them.</summary>
+public static partial class Dockerfiles
+{
+    private static readonly string[] Skipped = ["bin", "obj", "node_modules", ".git", ".claude"];
+
+    /// <summary>Every Dockerfile, Dockerfile.web, Web.Dockerfile and Containerfile under the folder.</summary>
+    public static IEnumerable<string> Under(string root) =>
+        new FileSystemEnumerable<string>(
+            root,
+            (ref FileSystemEntry entry) => entry.ToFullPath(),
+            new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })
+        {
+            ShouldIncludePredicate = (ref FileSystemEntry entry) =>
+                !entry.IsDirectory && FileName().IsMatch(entry.FileName),
+            ShouldRecursePredicate = (ref FileSystemEntry entry) => !Skipped.Contains(entry.FileName.ToString()),
+        }.Order(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Each instruction on one line, with the number of its first: continued lines joined, without the comments and
+    /// blank lines between them, and without the text of its heredocs.
+    /// </summary>
+    public static IEnumerable<(int Line, string Text)> Instructions(string path)
+    {
+        var lines = File.ReadAllLines(path);
+        var escape = lines
+            .TakeWhile(line => Directive().IsMatch(line))
+            .Select(line => EscapeDirective().Match(line))
+            .FirstOrDefault(directive => directive.Success)?.Groups["escape"].Value ?? "\\";
+        var text = new StringBuilder();
+        var start = 0;
+        for (var index = 0; index < lines.Length; index++)
+        {
+            var line = lines[index].TrimEnd();
+            if (line.Length == 0 || line.TrimStart().StartsWith('#')) continue;
+
+            if (text.Length == 0)
+            {
+                start = index + 1;
+            }
+
+            if (line.EndsWith(escape, StringComparison.Ordinal))
+            {
+                text.Append(line.AsSpan(0, line.Length - 1));
+                continue;
+            }
+
+            var instruction = text.Append(line).ToString().Trim();
+            text.Clear();
+            yield return (start, instruction);
+
+            if (!OpensHeredocs().IsMatch(instruction)) continue;
+
+            foreach (Match heredoc in Heredoc().Matches(instruction))
+            {
+                var end = heredoc.Groups["end"].Value.Trim('"', '\'');
+                var indented = heredoc.Groups["indented"].Success;
+                index = Math.Max(
+                    index,
+                    Array.FindIndex(lines, index + 1, one => (indented ? one.TrimStart('\t') : one) == end));
+            }
+        }
+
+        if (text.Length > 0)
+        {
+            yield return (start, text.ToString().Trim());
+        }
+    }
+
+    [GeneratedRegex(@"^(.+\.)?(Dockerfile|Containerfile)(\..+)?$", RegexOptions.IgnoreCase)]
+    private static partial Regex FileName();
+
+    [GeneratedRegex(@"^\s*#\s*\w+\s*=")]
+    private static partial Regex Directive();
+
+    [GeneratedRegex(@"^\s*#\s*escape\s*=\s*(?<escape>\S)\s*$", RegexOptions.IgnoreCase)]
+    private static partial Regex EscapeDirective();
+
+    /// <summary>
+    /// A RUN, COPY or ADD with a heredoc and no quotes but those of its delimiters. Quotes elsewhere may hold what only
+    /// looks like one, and skipping that would hide a FROM: its lines are read, and at worst reported.
+    /// </summary>
+    [GeneratedRegex(
+        @"^(ONBUILD\s+)?(RUN|COPY|ADD)(\s+(\d*<<-?(?<quote>[""'])[^<\s""']+\k<quote>|[^\s""'\\]+))+$",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex OpensHeredocs();
+
+    /// <summary>A whole word, as Docker takes it: neither a shell's $((1&lt;&lt;BITS)) nor a here-string is.</summary>
+    [GeneratedRegex(@"(?<!\S)\d*<<(?<indented>-)?(?<end>[^<\s]+)(?!\S)")]
+    private static partial Regex Heredoc();
+}

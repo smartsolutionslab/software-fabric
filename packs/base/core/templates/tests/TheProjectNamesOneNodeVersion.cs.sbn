@@ -1,0 +1,137 @@
+using System.Text.RegularExpressions;
+using YamlDotNet.RepresentationModel;
+using Match = System.Text.RegularExpressions.Match;
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// An image that builds the web app on another Node.js than CI tests it on ships what no test ran on. So the workflows
+/// and every Dockerfile of the project name one major version. An alias (<c>lts/*</c>, <c>node:lts</c>) names none, nor
+/// does a workflow's expression or <c>node-version-file</c>; an image a variable without a default hides fails.
+/// </summary>
+public sealed partial class TheProjectNamesOneNodeVersion : IArchitectureRule
+{
+    public string Description => "The workflows' setup-node steps and the project's Dockerfiles name one Node major.";
+
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.MayBeEmpty("a project without a web app or a tool on Node.js names no version of it");
+
+    public RuleProbe Probe => RuleProbe.Planting(
+        ".github/workflows/planted.yml",
+        """
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - { uses: actions/setup-node@v4, with: { node-version: 24 } }
+        """).With("web/Dockerfile", "FROM node:22-alpine");
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        List<(string Place, string Major)> uses = [.. SetUp(model), .. Images(model.Root)];
+        var unreadable =
+            from use in uses
+            where use.Major.Length == 0
+            select $"{use.Place}: names an image this rule cannot read; give its ARG a default or write it out.";
+        List<(string Place, string Major)> named = [.. uses.Where(use => use.Major.Length > 0)];
+        List<string> majors = [.. named.Select(use => use.Major).Distinct().Order(StringComparer.Ordinal)];
+        if (majors.Count < 2) return unreadable;
+
+        return unreadable.Concat(
+            from use in named
+            let others = string.Join(" and ", majors.Where(major => major != use.Major))
+            select $"{use.Place}: uses Node.js {use.Major}, but the project also names {others}; use one everywhere.");
+    }
+
+    /// <summary>
+    /// The major of every step that sets up Node.js. A file that is not YAML is WorkflowActionsArePinned's finding.
+    /// </summary>
+    private static IEnumerable<(string Place, string Major)> SetUp(ArchitectureModel model) =>
+        from file in Workflows.Names(model)
+        let workflow = Workflows.Load(model, file).Root
+        where workflow is not null
+        from job in Workflows.Jobs(workflow)
+        from step in Workflows.Steps(job.Job)
+        where Workflows.Scalar(step, "uses")?.StartsWith("actions/setup-node@", StringComparison.Ordinal) == true
+        let version = Workflows.Value(Workflows.Value(step, "with"), "node-version") as YamlScalarNode
+        where version is not null
+        let major = Number().Match(version.Value ?? string.Empty)
+        where major.Success
+        select ($".github/workflows/{file}:{version.Start.Line}", major.Groups["major"].Value);
+
+    /// <summary>The major of every node image a Dockerfile uses, an empty one where a variable hides it.</summary>
+    private static IEnumerable<(string Place, string Major)> Images(string root) =>
+        from path in Dockerfiles.Under(root)
+        let file = Path.GetRelativePath(root, path).Replace('\\', '/')
+        from use in Images(Dockerfiles.Instructions(path))
+        where !PlatformStage().IsMatch(use.Image)
+        let hidden = use.Image.Contains('$')
+        let node = NodeImage().Match(use.Image)
+        where hidden || node.Success
+        select ($"{file}:{use.Line}", hidden ? string.Empty : node.Groups["major"].Value);
+
+    /// <summary>Every image, its variables filled in. A FROM sees only the arguments before the first FROM.</summary>
+    private static IEnumerable<(int Line, string Image)> Images(IEnumerable<(int Line, string Text)> instructions)
+    {
+        Dictionary<string, string> defaults = [with(StringComparer.Ordinal)];
+        var inStage = false;
+        foreach (var (line, text) in instructions)
+        {
+            var filled = Reference().Replace(text, reference => ValueOf(reference, defaults));
+            if (!inStage && ArgumentInstruction().IsMatch(filled))
+            {
+                foreach (Match argument in Argument().Matches(filled))
+                {
+                    defaults[argument.Groups["name"].Value] = Unquoted(argument.Groups["value"].Value);
+                }
+            }
+
+            if (ImageOf().Match(filled) is not { Success: true } use) continue;
+
+            inStage = true;
+            yield return (line, Unquoted(use.Groups["image"].Value));
+        }
+    }
+
+    /// <summary>A variable's default, else the fallback written with it, else the reference itself.</summary>
+    private static string ValueOf(
+        Match reference,
+        Dictionary<string, string> defaults)
+    {
+        var value = defaults.GetValueOrDefault(reference.Groups["name"].Value, string.Empty);
+        if (value.Length > 0) return value;
+
+        return reference.Groups["fallback"] is { Success: true } fallback ? fallback.Value : reference.Value;
+    }
+
+    private static string Unquoted(string text) => text
+        .Replace("\"", string.Empty, StringComparison.Ordinal)
+        .Replace("'", string.Empty, StringComparison.Ordinal);
+
+    [GeneratedRegex(@"^[v^~>=\s]*(?<major>\d+)")]
+    private static partial Regex Number();
+
+    [GeneratedRegex(@"^ARG\s", RegexOptions.IgnoreCase)]
+    private static partial Regex ArgumentInstruction();
+
+    [GeneratedRegex(@"(?<=\s)[""']?(?<name>\w+)=(?<value>(""[^""]*""|'[^']*'|[^\s""'])*)")]
+    private static partial Regex Argument();
+
+    [GeneratedRegex(@"\$(\{(?<name>\w+)(:?-(?<fallback>[^}]*))?\}|(?<name>\w+))")]
+    private static partial Regex Reference();
+
+    [GeneratedRegex(@"^(FROM\s+(--\S+\s+)*|COPY\s+(--\S+\s+)*?--from=)(?<image>[^-\s]\S*)", RegexOptions.IgnoreCase)]
+    private static partial Regex ImageOf();
+
+    /// <summary>
+    /// A stage chosen by what Docker sets itself, FROM base-${TARGETARCH}: no image, and nowhere to give a default.
+    /// </summary>
+    [GeneratedRegex(@"^([\w.-]|\$\{?(BUILD|TARGET)(PLATFORM|OS|ARCH|VARIANT)\b\}?)+$")]
+    private static partial Regex PlatformStage();
+
+    [GeneratedRegex(@"^(\S+/)?node:(?<major>\d+)")]
+    private static partial Regex NodeImage();
+}

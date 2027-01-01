@@ -1,6 +1,9 @@
 func pnpm_version
   ret "10.34.10"
 end
+func node_version
+  ret "26"
+end
 func npm_held_updates
   held = `    # Versions the generator holds back on purpose.
     ignore:
