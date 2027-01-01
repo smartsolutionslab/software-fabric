@@ -23,7 +23,8 @@ if [[ ($1 == add-module || $1 == change || $1 == remove-sample) && -d $project/.
   git -C "$project" -c user.name=old-fabric -c user.email=old-fabric@example.com -c commit.gpgsign=false \
     commit -q --allow-empty --no-verify -m "fabric.yaml as fabric $version reads it" -- fabric.yaml
 fi
-dotnet "$fabric" "$@" --catalog "$catalog" --packs "$packs"
+# A process this short never earns back the code the runtime instruments to optimise it.
+DOTNET_TieredPGO=0 dotnet "$fabric" "$@" --catalog "$catalog" --packs "$packs"
 sed -i "s/^generator: .*/generator: $version/" "$project/fabric.yaml"
 if [[ $adrs == numbered-adrs && -d $project/docs/adr/fabric ]]; then
   number=0
