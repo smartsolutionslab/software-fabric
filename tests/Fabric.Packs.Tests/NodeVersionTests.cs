@@ -134,6 +134,35 @@ public sealed partial class NodeVersionTests
         output.ShouldMatch($@"\.github/workflows/ci\.yml:\d+: uses Node\.js {Version()}, but the project also names 22 and 24");
     }
 
+    /// <summary>
+    /// A FROM sees the arguments declared before the first FROM, never a stage's own, and an argument's fallback where it
+    /// has no default. A version the rule cannot read is a finding, not a pass.
+    /// </summary>
+    [Fact]
+    public void A_dockerfiles_node_version_is_read_as_docker_reads_it_and_one_that_cannot_be_read_is_named()
+    {
+        using var project = new GeneratedProject("lean-crud");
+        project.Write("tools/a/Dockerfile", "ARG NODE_VERSION=22\nFROM alpine AS tools\nARG NODE_VERSION=26\nFROM node:${NODE_VERSION}-alpine\n");
+        project.Write("tools/b/Dockerfile", "ARG NODE_VERSION=26\nFROM alpine AS tools\nARG NODE_VERSION=18\nFROM node:${NODE_VERSION}-alpine\n");
+        project.Write("tools/c/Dockerfile", "FROM node:${NODE_VERSION:-20}-alpine\n");
+        project.Write("tools/d/Dockerfile", "ARG NODE_VERSION=26\nFROM node:${NODE_VERSION:-16}-alpine\n");
+        project.Write("tools/e/Dockerfile", "ARG NODE_VERSION\nFROM node:${NODE_VERSION}-alpine\n");
+        project.Write("tools/f/Dockerfile", "FROM --platform=$BUILDPLATFORM ${REGISTRY}/node:lts-alpine\n");
+        project.Write("tools/g/Dockerfile", "ARG MAJOR=24\nARG IMAGE=node:${MAJOR}-alpine\nFROM $IMAGE\n");
+        project.Build("tests/Architecture.Tests");
+
+        var (exitCode, output) = project.Test(ArchitectureTests);
+
+        exitCode.ShouldNotBe(0, output);
+        output.ShouldContain("tools/a/Dockerfile:4: uses Node.js 22, but the project also names 20 and 24 and 26", Case.Sensitive, output);
+        output.ShouldContain("tools/b/Dockerfile:4: uses Node.js 26, but the project also names 20 and 22 and 24", Case.Sensitive, output);
+        output.ShouldContain("tools/c/Dockerfile:1: uses Node.js 20, ", Case.Sensitive, output);
+        output.ShouldContain("tools/d/Dockerfile:2: uses Node.js 26, ", Case.Sensitive, output);
+        output.ShouldContain("tools/e/Dockerfile:2: names no Node.js version this rule can read", Case.Sensitive, output);
+        output.ShouldNotContain("tools/f/Dockerfile", Case.Sensitive, output);
+        output.ShouldContain("tools/g/Dockerfile:3: uses Node.js 24, ", Case.Sensitive, output);
+    }
+
     /// <summary>The Node.js major line the base pack's <c>node_version</c> function returns.</summary>
     private static string Version()
     {
