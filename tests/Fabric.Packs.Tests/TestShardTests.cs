@@ -195,6 +195,7 @@ public sealed class TestShardTests : IDisposable
         var (shardExitCode, shardOutput) = Shell.Run(Repository.Root, "bash", ["build/test-shard.sh", "fast", results, .. filters]);
 
         shardExitCode.ShouldBe(0, shardOutput);
+        shardOutput.ShouldNotContain("grep:", Case.Sensitive, "the filter is not the name of a split.");
         Directory.GetFiles(results, "*.xml").Select(Path.GetFileName)
             .ShouldBe(classes.Keys.Select(assembly => $"{assembly}-shard-fast.xunit.xml"), ignoreOrder: true, shardOutput);
         foreach (var (assembly, type) in classes)
