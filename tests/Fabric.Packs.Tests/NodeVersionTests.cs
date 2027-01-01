@@ -135,33 +135,79 @@ public sealed partial class NodeVersionTests
     }
 
     /// <summary>
-    /// A FROM sees the arguments declared before the first FROM, never a stage's own, and an argument's fallback where it
-    /// has no default. A version the rule cannot read is a finding, not a pass.
+    /// Docker's grammar for FROM and the arguments it sees: each Dockerfile with the line and the major the rule names, no
+    /// major where it has to refuse the image, and neither where the file is fine. CI's 26 makes every other one a finding.
     /// </summary>
+    private static readonly (string What, string Dockerfile, int Line, string? Major)[] Dockerfiles =
+    [
+        ("a stage's own argument", "ARG V=22\nFROM alpine AS tools\nARG V=26\nFROM node:${V}-alpine\n", 4, "22"),
+        ("a stage's own argument, the other way", "ARG V=26\nFROM alpine AS tools\nARG V=18\nFROM node:$V-alpine\n", 0, null),
+        ("a fallback", "FROM node:${V:-20}-alpine\n", 1, "20"),
+        ("a fallback without a colon", "FROM node:${V-20}-alpine\n", 1, "20"),
+        ("a default before the fallback", "ARG V=26\nFROM node:${V:-16}-alpine\n", 0, null),
+        ("an empty default before the fallback", "ARG V=\nFROM node:${V:-16}-alpine\n", 2, "16"),
+        ("an argument without a default", "ARG V\nFROM node:${V}-alpine\n", 2, ""),
+        ("an image that is an argument without a default", "ARG IMAGE\nFROM $IMAGE\n", 2, ""),
+        ("an image that is an argument", "ARG V=24\nARG IMAGE=node:${V}-alpine\nFROM $IMAGE\n", 3, "24"),
+        ("an argument of an argument without a default", "ARG V\nARG IMAGE=node:${V}\nFROM $IMAGE\n", 3, ""),
+        ("an alternative value", "ARG V=1\nFROM node:${V:+22}\n", 2, ""),
+        ("a pattern", "ARG V=22.1\nFROM node:${V%.*}\n", 2, ""),
+        ("several arguments on one line", "ARG R=docker.io V=18 W=1\nFROM ${R}/library/node:${V:-26}\n", 2, "18"),
+        ("quotes", "ARG V=\"18\"\nFROM 'node:${V}'\n", 2, "18"),
+        ("the case of an instruction", "arg V=18\nfrom node:${V} as build\n", 2, "18"),
+        ("a platform", "FROM --platform=$BUILDPLATFORM node:22-alpine AS build\n", 1, "22"),
+        ("a registry and a digest", "FROM registry.local:5000/library/node:22@sha256:0a1b\n", 1, "22"),
+        ("a continued line", "\nFROM --platform=linux/amd64 \\  \n    node:22-alpine AS build\n", 2, "22"),
+        ("comments and blank lines in a continued line", "FROM \\\n  # the build \\\n\n  node:22\n", 1, "22"),
+        ("a continued argument", "ARG R=docker.io \\\n  V=18\nFROM node:${V}\n", 3, "18"),
+        ("an escape directive", "# syntax=docker/dockerfile:1\n# Escape = `\nFROM `\n  node:20\n", 3, "20"),
+        ("a backtick without the directive", "FROM alpine\nRUN echo `date`\nFROM node:20\n", 3, "20"),
+        ("a later stage", "FROM node:26 AS base\nFROM base AS build\nFROM node:22\n", 3, "22"),
+        ("an image copied from", "FROM alpine\nCOPY --chown=app --from=node:14-slim /usr/local/bin/node /usr/bin/\n", 2, "14"),
+        ("after a heredoc", "FROM alpine\nRUN <<EOF\necho\nEOF\nFROM node:22\n", 5, "22"),
+        ("no heredoc", "FROM alpine\nRUN cat <<EOT || true\nFROM node:22\n", 3, "22"),
+        ("a here-string", "FROM alpine\nRUN cat <<<FROM\nFROM node:22\n", 3, "22"),
+        ("a heredoc's text", "FROM alpine\nRUN psql <<-'SQL'\nSELECT 1\nFROM ${TABLE}\nSQL\nFROM node:26\n", 0, null),
+        ("a comment", "# FROM node:18\nFROM node:26\n", 0, null),
+        ("a stage of a platform", "FROM alpine AS base-arm64\nFROM base-${TARGETARCH}\n", 0, null),
+        ("an alias", "FROM node:lts-alpine\n", 0, null),
+        ("another image", "FROM node-exporter:1\nFROM my-node:18\n", 0, null),
+    ];
+
     [Fact]
-    public void A_dockerfiles_node_version_is_read_as_docker_reads_it_and_one_that_cannot_be_read_is_named()
+    public void A_dockerfiles_images_are_read_as_docker_reads_them_and_one_that_cannot_be_read_is_named()
     {
         using var project = new GeneratedProject("lean-crud");
-        project.Write("tools/a/Dockerfile", "ARG NODE_VERSION=22\nFROM alpine AS tools\nARG NODE_VERSION=26\nFROM node:${NODE_VERSION}-alpine\n");
-        project.Write("tools/b/Dockerfile", "ARG NODE_VERSION=26\nFROM alpine AS tools\nARG NODE_VERSION=18\nFROM node:${NODE_VERSION}-alpine\n");
-        project.Write("tools/c/Dockerfile", "FROM node:${NODE_VERSION:-20}-alpine\n");
-        project.Write("tools/d/Dockerfile", "ARG NODE_VERSION=26\nFROM node:${NODE_VERSION:-16}-alpine\n");
-        project.Write("tools/e/Dockerfile", "ARG NODE_VERSION\nFROM node:${NODE_VERSION}-alpine\n");
-        project.Write("tools/f/Dockerfile", "FROM --platform=$BUILDPLATFORM ${REGISTRY}/node:lts-alpine\n");
-        project.Write("tools/g/Dockerfile", "ARG MAJOR=24\nARG IMAGE=node:${MAJOR}-alpine\nFROM $IMAGE\n");
+        foreach (var (index, file) in Dockerfiles.Index())
+        {
+            project.Write($"tools/{index:00}/Dockerfile", file.Dockerfile);
+        }
+
         project.Build("tests/Architecture.Tests");
 
         var (exitCode, output) = project.Test(ArchitectureTests);
 
         exitCode.ShouldNotBe(0, output);
-        output.ShouldContain("tools/a/Dockerfile:4: uses Node.js 22, but the project also names 20 and 24 and 26", Case.Sensitive, output);
-        output.ShouldContain("tools/b/Dockerfile:4: uses Node.js 26, but the project also names 20 and 22 and 24", Case.Sensitive, output);
-        output.ShouldContain("tools/c/Dockerfile:1: uses Node.js 20, ", Case.Sensitive, output);
-        output.ShouldContain("tools/d/Dockerfile:2: uses Node.js 26, ", Case.Sensitive, output);
-        output.ShouldContain("tools/e/Dockerfile:2: names no Node.js version this rule can read", Case.Sensitive, output);
-        output.ShouldNotContain("tools/f/Dockerfile", Case.Sensitive, output);
-        output.ShouldContain("tools/g/Dockerfile:3: uses Node.js 24, ", Case.Sensitive, output);
+        Dockerfiles.Index()
+            .Select(file => (file.Item.What, Expected: Finding(file.Item.Line, file.Item.Major), Found: FindingsOf(output, $"tools/{file.Index:00}/Dockerfile")))
+            .Where(file => file.Expected != file.Found)
+            .ShouldBeEmpty();
     }
+
+    private static string Finding(int line, string? major) => major switch
+    {
+        null => string.Empty,
+        "" => $"{line}: names an image",
+        _ => $"{line}: uses Node.js {major}",
+    };
+
+    /// <summary>What the rule said of the file; a project's 26 is found too, as another version than its neighbours', and is left out.</summary>
+    private static string FindingsOf(string output, string file) => string.Join(
+        " and ",
+        Regex.Matches(output, $@"{Regex.Escape(file)}:(?<finding>\d+: (uses Node\.js \d+|names an image))")
+            .Select(finding => finding.Groups["finding"].Value)
+            .Where(finding => !finding.EndsWith($" {Version()}", StringComparison.Ordinal))
+            .Distinct());
 
     /// <summary>The Node.js major line the base pack's <c>node_version</c> function returns.</summary>
     private static string Version()
