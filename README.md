@@ -305,9 +305,9 @@ workflows and the README's "Run locally". What is left to you:
   ran `corepack enable` installs pnpm with `npm install --global pnpm@<version>`
   instead, the version `web/package.json`'s `packageManager` pins. The new
   architecture rule `TheProjectNamesOneNodeVersion` names every `setup-node` step
-  and every Dockerfile's `FROM node:` while there are two versions, and a `FROM`
-  whose version comes from an `ARG` without a default: give it one. Settings
-  outside the repository, such as a hosting service's, it cannot see;
+  and every Dockerfile's `FROM node:` while there are two versions, and every
+  image, Node.js or not, that depends on an `ARG` without a default: give it one.
+  Settings outside the repository, such as a hosting service's, it cannot see;
 - a project that moved to 26 by itself has nothing to do in its workflows. Where
   it rewrote the README's Node.js line the merge conflicts there: keep either. A
   rule of its own that compares an image with CI may stay beside the new one.

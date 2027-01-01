@@ -1,4 +1,3 @@
-using System.IO.Enumeration;
 using System.Text.RegularExpressions;
 using YamlDotNet.RepresentationModel;
 
@@ -6,12 +5,17 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 
 /// <summary>
 /// An image that builds the web app on another Node.js than CI tests it on ships what no test ran on. So the workflows
-/// and every Dockerfile of the project name one major version. An expression, an alias such as <c>lts/*</c> and a
-/// <c>node-version-file</c> name none.
+/// and every Dockerfile of the project name one major version. An alias (<c>lts/*</c>, <c>node:lts</c>) names none, nor
+/// does a workflow's expression or <c>node-version-file</c>; an image a variable without a default hides fails.
 /// </summary>
 public sealed partial class TheProjectNamesOneNodeVersion : IArchitectureRule
 {
-    private static readonly string[] Skipped = ["bin", "obj", "node_modules", ".git", ".claude"];
+    /// <summary>What Docker sets by itself: FROM base-${TARGETARCH} picks a stage, never a version.</summary>
+    private static readonly string[] Platform =
+    [
+        "BUILDPLATFORM", "BUILDOS", "BUILDARCH", "BUILDVARIANT",
+        "TARGETPLATFORM", "TARGETOS", "TARGETARCH", "TARGETVARIANT",
+    ];
 
     public string Description => "The workflows' setup-node steps and the project's Dockerfiles name one Node major.";
 
@@ -38,7 +42,7 @@ public sealed partial class TheProjectNamesOneNodeVersion : IArchitectureRule
         var unreadable =
             from use in uses
             where use.Major.Length == 0
-            select $"{use.Place}: names no Node.js version this rule can read; write it, or give its ARG a default.";
+            select $"{use.Place}: names an image this rule cannot read; give its ARG a default or write it out.";
         List<(string Place, string Major)> named = [.. uses.Where(use => use.Major.Length > 0)];
         List<string> majors = [.. named.Select(use => use.Major).Distinct().Order(StringComparer.Ordinal)];
         if (majors.Count < 2) return unreadable;
@@ -65,38 +69,35 @@ public sealed partial class TheProjectNamesOneNodeVersion : IArchitectureRule
         where major.Success
         select ($".github/workflows/{file}:{version.Start.Line}", major.Groups["major"].Value);
 
-    /// <summary>
-    /// The major of every node image a Dockerfile builds from, empty where a variable without a default hides it.
-    /// A FROM sees only the arguments declared before the first FROM.
-    /// </summary>
-    private static IEnumerable<(string Place, string Major)> Images(string root)
+    /// <summary>The major of every node image a Dockerfile uses, an empty one where a variable hides it.</summary>
+    private static IEnumerable<(string Place, string Major)> Images(string root) =>
+        from path in Dockerfiles.Under(root)
+        let file = Path.GetRelativePath(root, path).Replace('\\', '/')
+        from use in Images(Dockerfiles.Instructions(path))
+        let node = NodeImage().Match(use.Image)
+        where node.Success || use.Image.Contains('$')
+        select ($"{file}:{use.Line}", node.Groups["major"].Value);
+
+    /// <summary>Every image, its variables filled in. A FROM sees only the arguments before the first FROM.</summary>
+    private static IEnumerable<(int Line, string Image)> Images(IEnumerable<(int Line, string Text)> instructions)
     {
-        foreach (var path in Dockerfiles(root))
+        var defaults = Platform.ToDictionary(name => name, name => name, StringComparer.Ordinal);
+        var inStage = false;
+        foreach (var (line, text) in instructions)
         {
-            var file = Path.GetRelativePath(root, path).Replace('\\', '/');
-            Dictionary<string, string> defaults = [with(StringComparer.Ordinal)];
-            var inStage = false;
-            foreach (var (index, line) in File.ReadLines(path).Index())
+            var filled = Reference().Replace(text, reference => ValueOf(reference, defaults));
+            if (!inStage && ArgumentInstruction().IsMatch(filled))
             {
-                var filled = Reference().Replace(line, reference => ValueOf(reference, defaults));
-                if (!inStage && Argument().Match(filled) is { Success: true } argument)
+                foreach (Match argument in Argument().Matches(filled))
                 {
-                    defaults[argument.Groups["name"].Value] = argument.Groups["value"].Value;
-                }
-
-                if (BaseImage().Match(filled) is not { Success: true } from) continue;
-
-                inStage = true;
-                var image = from.Groups["image"].Value;
-                if (NodeImage().Match(image) is { Success: true } node)
-                {
-                    yield return ($"{file}:{index + 1}", node.Groups["major"].Value);
-                }
-                else if (HiddenNodeVersion().IsMatch(image))
-                {
-                    yield return ($"{file}:{index + 1}", string.Empty);
+                    defaults[argument.Groups["name"].Value] = Unquoted(argument.Groups["value"].Value);
                 }
             }
+
+            if (ImageOf().Match(filled) is not { Success: true } use) continue;
+
+            inStage = true;
+            yield return (line, Unquoted(use.Groups["image"].Value));
         }
     }
 
@@ -105,42 +106,31 @@ public sealed partial class TheProjectNamesOneNodeVersion : IArchitectureRule
         Match reference,
         Dictionary<string, string> defaults)
     {
-        if (defaults.TryGetValue(reference.Groups["name"].Value, out var value)) return value;
+        var value = defaults.GetValueOrDefault(reference.Groups["name"].Value, string.Empty);
+        if (value.Length > 0) return value;
 
         return reference.Groups["fallback"] is { Success: true } fallback ? fallback.Value : reference.Value;
     }
 
-    private static IEnumerable<string> Dockerfiles(string root) =>
-        new FileSystemEnumerable<string>(
-            root,
-            (ref FileSystemEntry entry) => entry.ToFullPath(),
-            new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })
-        {
-            ShouldIncludePredicate = (ref FileSystemEntry entry) =>
-                !entry.IsDirectory && DockerfileName().IsMatch(entry.FileName),
-            ShouldRecursePredicate = (ref FileSystemEntry entry) => !Skipped.Contains(entry.FileName.ToString()),
-        }.Order(StringComparer.Ordinal);
-
-    /// <summary>Dockerfile, Dockerfile.web and Web.Dockerfile, and a Containerfile in the same spellings.</summary>
-    [GeneratedRegex(@"^(.+\.)?(Dockerfile|Containerfile)(\..+)?$", RegexOptions.IgnoreCase)]
-    private static partial Regex DockerfileName();
+    private static string Unquoted(string text) => text
+        .Replace("\"", string.Empty, StringComparison.Ordinal)
+        .Replace("'", string.Empty, StringComparison.Ordinal);
 
     [GeneratedRegex(@"^[v^~>=\s]*(?<major>\d+)")]
     private static partial Regex Number();
 
-    [GeneratedRegex(@"^\s*ARG\s+(?<name>\w+)=[""']?(?<value>[^\s""']+)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^ARG\s", RegexOptions.IgnoreCase)]
+    private static partial Regex ArgumentInstruction();
+
+    [GeneratedRegex(@"(?<=\s)(?<name>\w+)=(?<value>(""[^""]*""|'[^']*'|[^\s""'])*)")]
     private static partial Regex Argument();
 
     [GeneratedRegex(@"\$(\{(?<name>\w+)(:?-(?<fallback>[^}]*))?\}|(?<name>\w+))")]
     private static partial Regex Reference();
 
-    [GeneratedRegex(@"^\s*FROM\s+(--platform=\S+\s+)?(?<image>\S+)", RegexOptions.IgnoreCase)]
-    private static partial Regex BaseImage();
+    [GeneratedRegex(@"^(FROM\s+(--\S+\s+)*|COPY\s+(--\S+\s+)*?--from=)(?<image>[^-\s]\S*)", RegexOptions.IgnoreCase)]
+    private static partial Regex ImageOf();
 
     [GeneratedRegex(@"^(\S+/)?node:(?<major>\d+)(?![\d$])")]
     private static partial Regex NodeImage();
-
-    /// <summary>A node image whose tag still holds a variable, or that is itself inside one.</summary>
-    [GeneratedRegex(@"(?<![\w.-])node:\S*[$}]")]
-    private static partial Regex HiddenNodeVersion();
 }

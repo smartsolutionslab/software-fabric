@@ -159,6 +159,7 @@ public sealed partial class NodeVersionTests
         ("a registry and a digest", "FROM registry.local:5000/library/node:22@sha256:0a1b\n", 1, "22"),
         ("a continued line", "\nFROM --platform=linux/amd64 \\  \n    node:22-alpine AS build\n", 2, "22"),
         ("comments and blank lines in a continued line", "FROM \\\n  # the build \\\n\n  node:22\n", 1, "22"),
+        ("a continued last line", "FROM node:22 \\\n", 1, "22"),
         ("a continued argument", "ARG R=docker.io \\\n  V=18\nFROM node:${V}\n", 3, "18"),
         ("an escape directive", "# syntax=docker/dockerfile:1\n# Escape = `\nFROM `\n  node:20\n", 3, "20"),
         ("a backtick without the directive", "FROM alpine\nRUN echo `date`\nFROM node:20\n", 3, "20"),
