@@ -49,6 +49,17 @@ on, through the board protocol in ADR-0004.
 - A change to `catalog/catalog.yaml` regenerates `docs/catalog.md` (`fabric reference`), and a change to the catalog or
   `packs/` regenerates `build/matrix.json` (`fabric matrix`), in the same PR; a test fails while either is stale. The
   commands are in `docs/catalog-rules.md` and `docs/packs.md`.
+- Dependabot (`.github/dependabot.yml`) proposes this repository's NuGet packages and actions weekly, never what
+  `packs/` pins. A pull request of its that changes only `Directory.Packages.props` or workflows' `uses:` lines gets
+  no model review (ADR-0004) and its verdict within the hour from `cross-model-review-retry`: with every check green, a
+  person merges it. Two kinds cannot go green as they are:
+  - a test holds the templates or a list to the same version (`ActionVersionsTests`, `NuGetReleaseTests`);
+  - it changes a composite action (`.github/actions/`), which `dependency-update.sh` does not exempt, so a model
+    review is owed, and Dependabot's runs cannot do one.
+
+  For those, take the update up in a pull request of your own, for an issue, that moves every place at once;
+  Dependabot closes its own when `main` has the version. Never push to its branch, and never widen
+  `dependency-update.sh` to let one through.
 
 ## Board protocol (from M2)
 

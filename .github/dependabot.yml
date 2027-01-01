@@ -1,0 +1,38 @@
+# Dependabot keeps this repository's own NuGet packages and actions current (#1148), by the rules the base pack
+# generates for a project: minor and patch updates grouped, a major one on its own. What the templates under packs/ pin
+# it does not see: a test that compares them fails until they follow. What to do with its pull requests: AGENTS.md.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    # The release age of a generated project's npm packages. Security updates do not wait.
+    cooldown:
+      default-days: 1
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      nuget-minor-and-patch:
+        update-types: [minor, patch]
+    # Versions held back on purpose. Each says why and which issue lifts it.
+    ignore:
+      # Microsoft.CodeAnalysis.CSharp stays at 5.9.0, the version generated projects hold: Wolverine's runtime compiler
+      # requires exactly Roslyn 5.9.0. Lifted by #1016, which removes this entry with theirs.
+      - dependency-name: Microsoft.CodeAnalysis.CSharp
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+
+  - package-ecosystem: github-actions
+    # "/" is .github/workflows; a composite action is looked for in its own directory alone.
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 1
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      actions-minor-and-patch:
+        update-types: [minor, patch]
