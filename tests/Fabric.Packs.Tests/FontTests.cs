@@ -189,7 +189,7 @@ public sealed partial class FontTests
         var styles = Path.Combine(app, "src", "index.css");
         File.WriteAllText(styles, "@import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');\n" + File.ReadAllText(styles));
 
-        var (hostExitCode, hostOutput) = Shell.Run(app, "pnpm", "test");
+        var (hostExitCode, hostOutput) = Shell.Run(app, "pnpm", "test", "src/theme/font.test.ts");
 
         hostExitCode.ShouldNotBe(0, $"pnpm test passed with a Google Fonts import in index.css:\n{hostOutput}");
         hostOutput.ShouldContain("index.css and index.html load nothing from another host", Case.Sensitive, hostOutput);

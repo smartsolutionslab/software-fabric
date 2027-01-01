@@ -153,7 +153,7 @@ public sealed partial class MsalTests
         formatExitCode.ShouldBe(0, $"pnpm format:check:\n{formatOutput}");
 
         // A non-https authority cannot slip back in: built with the stand-in's http address, the same tests fail.
-        var (httpExitCode, httpOutput) = Shell.Run(app, new Dictionary<string, string> { ["VITE_OIDC_AUTHORITY"] = HttpAuthority }, "pnpm", "test", "--reporter=verbose");
+        var (httpExitCode, httpOutput) = Shell.Run(app, new Dictionary<string, string> { ["VITE_OIDC_AUTHORITY"] = HttpAuthority }, "pnpm", "test", "src/auth/msalConfig.test.ts", "--reporter=verbose");
         httpExitCode.ShouldNotBe(0, httpOutput);
         Plain(httpOutput).ShouldContain("× src/auth/msalConfig.test.ts > the authority is https, the only kind msal-common accepts", customMessage: httpOutput);
         httpOutput.ShouldContain("authority_uri_insecure", customMessage: httpOutput);

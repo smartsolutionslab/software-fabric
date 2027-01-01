@@ -54,6 +54,8 @@ public sealed class ModuleScreenAccessibilityTests
 
         """;
 
+    private const string BillingScreen = "src/modules/billing/";
+
     private const string UnlabelledField = """<input type="text" />""";
 
     /// <summary>The screen's own test, its axe check skipped.</summary>
@@ -201,7 +203,7 @@ public sealed class ModuleScreenAccessibilityTests
 
         project.Write(screen, behindLoading);
         project.Write(DataOf(screen), example);
-        var (populatedExitCode, populatedOutput, populated) = Statuses(project);
+        var (populatedExitCode, populatedOutput, populated) = Statuses(project, BillingScreen);
         populatedExitCode.ShouldNotBe(0, $"pnpm test passed with a field without a label behind the loading branch:\n{populatedOutput}");
         populated.GetValueOrDefault(generated).ShouldBe(AxeChecks("passed", "passed", "failed", "failed"), populatedOutput);
 
@@ -213,7 +215,7 @@ public sealed class ModuleScreenAccessibilityTests
 
         project.Write(screen, behindLoading);
         project.Write(DataOf(screen), "export const examples: Record<string, unknown> = {};\n");
-        var (loadingExitCode, loadingOutput, loading) = Statuses(project);
+        var (loadingExitCode, loadingOutput, loading) = Statuses(project, BillingScreen);
         loadingExitCode.ShouldBe(0, $"pnpm test:\n{loadingOutput}");
         loading.GetValueOrDefault(generated).ShouldBe(AxeChecks("passed", "passed", "skipped", "skipped"));
     }
@@ -298,7 +300,7 @@ public sealed class ModuleScreenAccessibilityTests
 
         project.Write(screen, behindData);
         project.Write(DataOf(screen), example);
-        var (populatedExitCode, populatedOutput, populated) = Statuses(project);
+        var (populatedExitCode, populatedOutput, populated) = Statuses(project, BillingScreen);
         populatedExitCode.ShouldNotBe(0, $"pnpm test passed with a field without a label shown only with the {hook} example:\n{populatedOutput}");
         populated.GetValueOrDefault(generated).ShouldBe(AxeChecks("passed", "passed", "failed", "failed"), populatedOutput);
 
@@ -396,7 +398,7 @@ public sealed class ModuleScreenAccessibilityTests
         };
 
         project.Write(screen, form);
-        var (violationExitCode, violationOutput, violation) = Statuses(project);
+        var (violationExitCode, violationOutput, violation) = Statuses(project, BillingScreen);
         violationExitCode.ShouldNotBe(0, $"pnpm test passed with a field without a label on a form nobody has submitted:\n{violationOutput}");
         violation.GetValueOrDefault(generated).ShouldBe(AxeChecks("failed", "failed", "skipped", "skipped"), violationOutput);
 
@@ -438,7 +440,7 @@ public sealed class ModuleScreenAccessibilityTests
 
         project.Write(screen, vue ? VueScreen : ReactScreen);
         project.Write(OwnTestOf(screen), ownTest == "skipped" ? (vue ? VueSkippedOwnTest : ReactSkippedOwnTest) : CommentedOutOwnTest);
-        var (violationExitCode, violationOutput, violation) = Statuses(project);
+        var (violationExitCode, violationOutput, violation) = Statuses(project, BillingScreen);
         violationExitCode.ShouldNotBe(0, $"pnpm test passed with a field without a label:\n{violationOutput}");
         violation.GetValueOrDefault(generated).ShouldBe(AxeChecks("failed", "failed", "skipped", "skipped"), violationOutput);
 
@@ -516,12 +518,12 @@ public sealed class ModuleScreenAccessibilityTests
         installExitCode.ShouldBe(0, $"pnpm install:\n{installOutput}");
 
         project.Write(screen, vue ? VueOwnScreen : ReactOwnScreen);
-        var (violationExitCode, violationOutput, violation) = Statuses(project);
+        var (violationExitCode, violationOutput, violation) = Statuses(project, BillingScreen);
         violationExitCode.ShouldNotBe(0, $"pnpm test passed with a field without a label:\n{violationOutput}");
         violation.GetValueOrDefault(generated).ShouldNotBeNull(violationOutput).First().ShouldBe("failed", violationOutput);
 
         project.Write(screen, (vue ? VueOwnScreen : ReactOwnScreen).Replace(UnlabelledField, """<input type="text" aria-label="Invoice number" />""", StringComparison.Ordinal));
-        var (_, labelledOutput, labelled) = Statuses(project);
+        var (_, labelledOutput, labelled) = Statuses(project, BillingScreen);
         var checks = labelled.GetValueOrDefault(generated).ShouldNotBeNull(labelledOutput);
         checks.First().ShouldBe("passed", labelledOutput);
         checks.ShouldNotContain("failed", labelledOutput);
@@ -633,13 +635,13 @@ public sealed class ModuleScreenAccessibilityTests
         installExitCode.ShouldBe(0, $"pnpm install:\n{installOutput}");
 
         project.Write(screen, forManagers.Replace(UnlabelledField, """<input type="text" aria-label="Invoice number" />""", StringComparison.Ordinal));
-        var (_, labelledOutput, labelled) = Statuses(project);
+        var (_, labelledOutput, labelled) = Statuses(project, BillingScreen);
         var checks = labelled.GetValueOrDefault(generated).ShouldNotBeNull(labelledOutput);
         checks.First().ShouldBe("passed", labelledOutput);
         checks.ShouldNotContain("failed", labelledOutput);
 
         project.Write(screen, forManagers);
-        var (violationExitCode, violationOutput, violation) = Statuses(project);
+        var (violationExitCode, violationOutput, violation) = Statuses(project, BillingScreen);
         violationExitCode.ShouldNotBe(0, $"pnpm test passed with a field without a label shown to a manager:\n{violationOutput}");
         violation.GetValueOrDefault(generated).ShouldNotBeNull(violationOutput).First().ShouldBe("failed", violationOutput);
         File.ReadAllText(Path.Combine(project.ProjectDirectory, "vitest-report.json")).ShouldContain("Form elements must have labels", Case.Sensitive, violationOutput);
@@ -657,12 +659,19 @@ public sealed class ModuleScreenAccessibilityTests
     /// shadcn's dark theme (#693) a screen's axe check runs each check again in the dark theme, so its statuses come in
     /// pairs: as it loads, light then dark, and with its example data, light then dark.
     /// </summary>
-    private static (int ExitCode, string Output, Dictionary<string, List<string>> Statuses) Statuses(GeneratedProject project)
+    /// <param name="files">
+    /// The tests to run, as vitest filters their paths; none for all of the app's. A run that only has to say what the
+    /// billing screen's own tests report runs those alone: the app's other tests take some thirty seconds and say
+    /// nothing of it.
+    /// </param>
+    private static (int ExitCode, string Output, Dictionary<string, List<string>> Statuses) Statuses(
+        GeneratedProject project,
+        params string[] files)
     {
         var app = Path.Combine(project.ProjectDirectory, "web", "app");
         var report = Path.Combine(project.ProjectDirectory, "vitest-report.json");
         File.Delete(report);
-        var (exitCode, output) = Shell.Run(app, "pnpm", "test", "--reporter=json", $"--outputFile={report}");
+        var (exitCode, output) = Shell.Run(app, "pnpm", ["test", .. files, "--reporter=json", $"--outputFile={report}"]);
         File.Exists(report).ShouldBeTrue($"vitest wrote no report:\n{output}");
 
         using var json = JsonDocument.Parse(File.ReadAllText(report));

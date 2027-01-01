@@ -288,7 +288,7 @@ public sealed partial class ColorSchemeTests
         var original = File.ReadAllText(darkTokens);
         File.WriteAllText(darkTokens, MutedForeground().Replace(original, "\"muted-foreground\": { \"$value\": \"{color.ink.900}\" }"));
 
-        var (contrastExitCode, contrastOutput) = Shell.Run(app, "pnpm", "test");
+        var (contrastExitCode, contrastOutput) = Shell.Run(app, "pnpm", "test", "src/theme/contrast.test.ts");
 
         contrastExitCode.ShouldNotBe(0, $"pnpm test passed with a dark muted-foreground token the background hides:\n{contrastOutput}");
         contrastOutput.ShouldContain("in the dark theme muted-foreground on background", Case.Sensitive, contrastOutput);

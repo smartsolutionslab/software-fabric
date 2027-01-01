@@ -46,7 +46,7 @@ public sealed class CoverageGateTests
         project.Write($"{directory}/Discount.cs", Discount(layer));
         project.Build();
 
-        var (failedExitCode, failedOutput) = RunTests(project);
+        var (failedExitCode, failedOutput) = RunTestsWithoutAppHost(project);
 
         failedExitCode.ShouldNotBe(0, failedOutput);
         CoverageFailure(layer, threshold).IsMatch(failedOutput).ShouldBeTrue(failedOutput);
@@ -54,7 +54,7 @@ public sealed class CoverageGateTests
         project.Write("tests/Modules/Billing.Tests/DiscountTests.cs", DiscountTests(layer));
         project.Build();
 
-        var (exitCode, output) = RunTests(project);
+        var (exitCode, output) = RunTestsWithoutAppHost(project);
 
         exitCode.ShouldBe(0, output);
     }
@@ -73,7 +73,7 @@ public sealed class CoverageGateTests
         thresholds.ShouldContain("<CoverageThresholdKernel>90</CoverageThresholdKernel>");
         project.Write(Thresholds, thresholds.Replace("<CoverageThresholdDomain>90<", "<CoverageThresholdDomain>0<", StringComparison.Ordinal));
 
-        var (exitCode, output) = RunTests(project);
+        var (exitCode, output) = RunTestsWithoutAppHost(project);
 
         exitCode.ShouldBe(0, output);
     }
@@ -112,7 +112,7 @@ public sealed class CoverageGateTests
         project.AddModule("billing");
         project.Build();
 
-        var (exitCode, output) = RunTests(project);
+        var (exitCode, output) = RunTestsWithoutAppHost(project);
 
         exitCode.ShouldBe(0, output);
         output.ShouldContain("Shop.Modules.Dashboards.Domain: ");
@@ -128,7 +128,7 @@ public sealed class CoverageGateTests
         project.ChangeModule("dashboards", "module.style=ddd", "module.ddd-depth=strict");
         project.Build();
 
-        var (exitCode, output) = RunTests(project);
+        var (exitCode, output) = RunTestsWithoutAppHost(project);
 
         exitCode.ShouldBe(0, output);
         output.ShouldContain("Shop.Modules.Dashboards.Domain: ");
@@ -154,7 +154,17 @@ public sealed class CoverageGateTests
     /// Runs the script the backend CI's test step runs, on every test project but the integration tests, which need
     /// Docker. Their coverage of the host is measured too, but a module must meet the gate through its own tests.
     /// </summary>
-    private static (int ExitCode, string Output) RunTests(GeneratedProject project)
+    private static (int ExitCode, string Output) RunTests(GeneratedProject project) =>
+        RunTests(project, "tests/Integration.Tests/");
+
+    /// <summary>
+    /// The same without the advisory locks' tests, which start the AppHost for its database and run no line of a module or
+    /// the Kernel the other tests do not: for a project whose advisory locks AdvisoryLockTests and the profile jobs run.
+    /// </summary>
+    private static (int ExitCode, string Output) RunTestsWithoutAppHost(GeneratedProject project) =>
+        RunTests(project, "tests/Integration.Tests/", "tests/AdvisoryLocks.Tests/");
+
+    private static (int ExitCode, string Output) RunTests(GeneratedProject project, params string[] leftOut)
     {
         var ci = File.ReadAllText(Path.Combine(project.ProjectDirectory, ".github", "workflows", "ci.yml"));
         ci.ShouldContain(TestStep, Case.Sensitive, "the generated backend CI does not run its tests through .github/scripts/test.sh");
@@ -164,7 +174,7 @@ public sealed class CoverageGateTests
         [
             .. Directory.EnumerateFiles(tests, "*.Tests.csproj", SearchOption.AllDirectories)
                 .Select(path => Path.GetRelativePath(project.ProjectDirectory, path).Replace('\\', '/'))
-                .Where(path => !path.StartsWith("tests/Integration.Tests/", StringComparison.Ordinal))
+                .Where(path => !leftOut.Any(directory => path.StartsWith(directory, StringComparison.Ordinal)))
                 .Order(StringComparer.Ordinal),
         ];
 

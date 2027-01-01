@@ -154,7 +154,7 @@ public sealed partial class DarkModeTests
         var dark = Block(theme, ".dark");
         File.WriteAllText(styles, theme.Replace(dark, dark.Replace("--muted-foreground: oklch(0.704 0.04 256.788);", "--muted-foreground: oklch(0.3 0.04 256.788);", StringComparison.Ordinal), StringComparison.Ordinal));
 
-        var (contrastExitCode, contrastOutput) = Shell.Run(app, "pnpm", "test");
+        var (contrastExitCode, contrastOutput) = Shell.Run(app, "pnpm", "test", "src/theme/contrast.test.ts");
 
         contrastExitCode.ShouldNotBe(0, $"pnpm test passed with a dark muted-foreground the background hides:\n{contrastOutput}");
         contrastOutput.ShouldContain("in the dark theme muted-foreground on background", Case.Sensitive, contrastOutput);
@@ -193,7 +193,7 @@ public sealed partial class DarkModeTests
                 """);
         }
 
-        var (darkExitCode, darkOutput) = Shell.Run(app, "pnpm", "test", "--reporter=verbose");
+        var (darkExitCode, darkOutput) = Shell.Run(app, "pnpm", "test", axeCheck, "--reporter=verbose");
 
         darkExitCode.ShouldNotBe(0, $"pnpm test passed with a field without a label shown in the dark theme:\n{darkOutput}");
         var darkPlain = Escapes().Replace(darkOutput, string.Empty);
