@@ -57,9 +57,9 @@ jobs:
   #   class longer than the 15-minute target in parts, by method (#738). The times carry each run's load and parts,
   #   from which the split learns how classes slow each other and what a part costs (#757); the cache key's v2 keeps
   #   it from reading a history without them. Without one the split is build/test-shards.txt, which also sets how many
-  #   shards a full run has: 30 (#774). The test steps add up to 311-332 min a run, and the slowest shard has run
-  #   1.34-1.45 times the mean, so 15 min needs a mean of about 11 min. Selected classes take as few shards as keep
-  #   that mean.
+  #   shards a full run has: 30 (#774). The test steps added up to 551-602 min a run at the end of 2026, before
+  #   #1146, and the slowest shard ran 1.3-1.6 times the mean, 25-31 min; 15 min needs a mean of about 11 min, which
+  #   30 shards keep only up to 330 min. Selected classes take as few shards as keep that mean.
   # - Whether the test shards and profile jobs run at all: not on a draft, where the fast stage is the whole run; and
   #   not when the same diff, owing the same, already passed in an earlier run of this pull request
   #   (build/ci-passed.sh), as after merging main into a branch that main's changes do not touch. The diff is the
