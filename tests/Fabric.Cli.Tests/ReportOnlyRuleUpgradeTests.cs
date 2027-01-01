@@ -75,8 +75,7 @@ public sealed class ReportOnlyRuleUpgradeTests : IDisposable
         File.WriteAllText(Path.Combine(core, "pack.yaml"), withRule);
 
         oldFabric = OldFabric.Create(root, OldVersion, Paths.RepositoryCatalog, oldPacks);
-        var (exitCode, output, error) = Programs.Run(oldFabric, root, ["new", project, "--profile", "lean-crud"]);
-        exitCode.ShouldBe(0, output + error);
+        OldFabric.Run(oldFabric, ["new", project, "--profile", "lean-crud"]);
         Git.Run(project, "init", "-q");
         Git.Commit(project, $"generate with fabric {OldVersion}");
     }

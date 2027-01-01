@@ -33,4 +33,30 @@ public sealed class OldFabricTests : IDisposable
         exitCode.ShouldBe(0, error);
         output.Trim().ShouldBe("0.0.1");
     }
+    /// <summary>Most projects the upgrade tests start from are generated in this process, and upgraded from what the script writes.</summary>
+    [Fact]
+    public void What_the_old_fabric_writes_in_the_tests_process_is_what_it_writes_when_started()
+    {
+        var script = OldFabric.Create(root, "0.0.1", Paths.FixtureCatalog, Paths.FixturePacks);
+        var (here, started) = (Path.Combine(root, "here", "shop"), Path.Combine(root, "started", "shop"));
+
+        Generate(here, arguments => OldFabric.Run(script, arguments));
+        Generate(started, arguments =>
+        {
+            var (exitCode, output, error) = Programs.Run(script, root, arguments);
+            exitCode.ShouldBe(0, output + error);
+        });
+
+        File.ReadAllText(Path.Combine(here, "fabric.yaml")).ShouldContain("\ngenerator: 0.0.1\n");
+        Git.Run(here, "log", "--format=%T %s").ShouldBe(Git.Run(started, "log", "--format=%T %s"));
+    }
+
+    private static void Generate(string directory, Action<string[]> fabric)
+    {
+        fabric(["new", directory, "--profile", "minimal"]);
+        Git.Run(directory, "init", "-q");
+        Git.Commit(directory, "generate");
+        fabric(["add-module", "billing", "--project", directory]);
+        Git.Commit(directory, "add billing");
+    }
 }

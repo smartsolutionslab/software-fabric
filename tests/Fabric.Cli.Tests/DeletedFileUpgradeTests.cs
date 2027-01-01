@@ -200,11 +200,7 @@ public sealed class DeletedFileUpgradeTests : IDisposable
         return run.Output;
     }
 
-    private void Run(params string[] arguments)
-    {
-        var (exitCode, output, error) = Programs.Run(oldFabric, root, arguments);
-        exitCode.ShouldBe(0, output + error);
-    }
+    private void Run(params string[] arguments) => OldFabric.Run(oldFabric, arguments);
 
     private bool Exists(string path) => File.Exists(Path.Combine(project, path));
 
