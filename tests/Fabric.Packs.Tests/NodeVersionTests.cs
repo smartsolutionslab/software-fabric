@@ -183,6 +183,9 @@ public sealed partial class NodeVersionTests
         ("a platform argument after a version", "FROM node:22${TARGETVARIANT}\n", 1, ""),
         ("a heredoc in quotes", "FROM node:26\nRUN printf '%s\\n' ' <<EOF '\nFROM node:22\nRUN <<EOF\necho hi\nEOF\n", 3, "22"),
         ("an argument in quotes", "ARG \"V=22\"\nFROM node:${V:-26}\n", 2, "22"),
+        ("a registry without a default", "ARG REGISTRY\nFROM ${REGISTRY}/node:26-alpine\n", 2, ""),
+        ("a patch version without a default", "FROM node:26.${PATCH}-alpine\n", 1, ""),
+        ("a suffix without a default", "FROM node:26-${VARIANT}\n", 1, ""),
         ("an alias", "FROM node:lts-alpine\n", 0, null),
         ("another image", "FROM node-exporter:1\nFROM my-node:18\n", 0, null),
     ];
