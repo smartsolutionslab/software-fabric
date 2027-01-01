@@ -1,1 +1,1 @@
-- Node.js 22 and pnpm {{ pnpm_version }}, the version `web/package.json`'s `packageManager` pins (`corepack enable` provides it): the AppHost's `web` resource runs `pnpm` and does not start without both on `PATH`.
+- Node.js {{ node_version }} and pnpm {{ pnpm_version }}, the version `web/package.json`'s `packageManager` pins (`npm install --global pnpm@{{ pnpm_version }}` installs it; Node.js ships no corepack since 25): the AppHost's `web` resource runs `pnpm` and does not start without both on `PATH`.

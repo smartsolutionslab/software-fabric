@@ -141,6 +141,7 @@ public sealed partial class RuleProbesTests
             ("ServicesComeThroughTheConstructor", "[\"IServiceProvider\", ", "[\"IProvider\", "),
             ("StandardResilienceHandlerOnlyInServiceDefaults", "Registration = \"AddStandardResilienceHandler\"", "Registration = \"AddStandardResilience\""),
             ("TheAppHostRunsWhatItBuilt", "[\"AddProject\", ", "[\"AddProjects\", "),
+            ("TheProjectNamesOneNodeVersion", "\"actions/setup-node@\"", "\"actions/setup-nodejs@\""),
             ("WorkflowActionsArePinned", "{ Value: \"uses\" }", "{ Value: \"use\" }"),
         ];
         using var project = new GeneratedProject("saas-ai-react", "backend.authorization=roles");

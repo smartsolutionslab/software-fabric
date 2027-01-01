@@ -295,6 +295,22 @@ build names each place:
 Leave jsdom at 31.2.0 while Vitest is at 5.1.2: with 31.3.0 a test that hands a
 `Blob` to `URL.createObjectURL` or `fetch` fails.
 
+**Upgrading to 0.16.0 moves a project to Node.js 26** (#1144), the active LTS
+line; 22 reaches its end of life on 2027-04-30. The upgrade changes the generated
+workflows and the README's "Run locally". What is left to you:
+
+- on every machine, install Node.js 26, and pnpm with the command the README
+  names: Node.js ships no corepack since 25, so `corepack enable` is not there;
+- workflows, jobs, images and deployments of your own: 26 as well. An image that
+  ran `corepack enable` installs pnpm with `npm install --global pnpm@<version>`
+  instead, the version `web/package.json`'s `packageManager` pins. The new
+  architecture rule `TheProjectNamesOneNodeVersion` names every `setup-node` step
+  and every Dockerfile's `FROM node:` while there are two versions. Settings
+  outside the repository, such as a hosting service's, it cannot see;
+- a project that moved to 26 by itself has nothing to do in its workflows. Where
+  it rewrote the README's Node.js line the merge conflicts there: keep either. A
+  rule of its own that compares an image with CI may stay beside the new one.
+
 **Architecture rules of your own declare a scope by 0.15.0.** From 0.14.0
 `IArchitectureRule` has a member `Scope`, what the rule searches, and
 `EveryRuleLooksAtSomething` names each rule whose scope is empty (#926). A rule
@@ -466,7 +482,7 @@ fixture profile generated twice and compared, a module added, every real
 profile validated.
 `build/profile-ci.sh saas-standard-react` generates that profile from the
 real packs and runs the generated project's CI steps against it (Docker,
-Node 22 with pnpm and the Aspire CLI bundle needed).
+Node 26 with pnpm and the Aspire CLI bundle needed).
 `build/profile-ci.sh saas-standard-react --set frontend.design-system=tokens-and-components`
 does the same with overrides, so a pack can go through profile CI before
 the profile that needs it is complete.

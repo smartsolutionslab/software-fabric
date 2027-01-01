@@ -1,0 +1,114 @@
+using System.IO.Enumeration;
+using System.Text.RegularExpressions;
+using YamlDotNet.RepresentationModel;
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// An image that builds the web app on another Node.js than CI tests it on ships what no test ran on. So the workflows
+/// and every Dockerfile of the project name one major version. An expression, an alias such as <c>lts/*</c> and a
+/// <c>node-version-file</c> name none.
+/// </summary>
+public sealed partial class TheProjectNamesOneNodeVersion : IArchitectureRule
+{
+    private static readonly string[] Skipped = ["bin", "obj", "node_modules", ".git", ".claude"];
+
+    public string Description => "The workflows' setup-node steps and the project's Dockerfiles name one Node major.";
+
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.MayBeEmpty("a project without a web app or a tool on Node.js names no version of it");
+
+    public RuleProbe Probe => RuleProbe.Planting(
+        ".github/workflows/planted.yml",
+        """
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/setup-node@v4
+                with: { node-version: 24 }
+        """).With("web/Dockerfile", "FROM node:22-alpine");
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        List<(string Place, string Major)> named = [.. SetUp(model), .. Images(model.Root)];
+        List<string> majors = [.. named.Select(use => use.Major).Distinct().Order(StringComparer.Ordinal)];
+        if (majors.Count < 2) return [];
+
+        return
+            from use in named
+            let others = string.Join(" and ", majors.Where(major => major != use.Major))
+            select $"{use.Place}: uses Node.js {use.Major}, but the project also names {others}; use one everywhere.";
+    }
+
+    /// <summary>
+    /// The major of every step that sets up Node.js. A file that is not YAML is WorkflowActionsArePinned's finding.
+    /// </summary>
+    private static IEnumerable<(string Place, string Major)> SetUp(ArchitectureModel model) =>
+        from file in Workflows.Names(model)
+        let workflow = Workflows.Load(model, file).Root
+        where workflow is not null
+        from job in Workflows.Jobs(workflow)
+        from step in Workflows.Steps(job.Job)
+        where Workflows.Scalar(step, "uses")?.StartsWith("actions/setup-node@", StringComparison.Ordinal) == true
+        let version = Workflows.Value(Workflows.Value(step, "with"), "node-version") as YamlScalarNode
+        where version is not null
+        let major = Number().Match(version.Value ?? string.Empty)
+        where major.Success
+        select ($".github/workflows/{file}:{version.Start.Line}", major.Groups["major"].Value);
+
+    /// <summary>The major of every node image a Dockerfile builds from, its arguments' defaults filled in.</summary>
+    private static IEnumerable<(string Place, string Major)> Images(string root)
+    {
+        foreach (var path in Dockerfiles(root))
+        {
+            var file = Path.GetRelativePath(root, path).Replace('\\', '/');
+            Dictionary<string, string> defaults = [with(StringComparer.Ordinal)];
+            foreach (var (index, line) in File.ReadLines(path).Index())
+            {
+                if (Argument().Match(line) is { Success: true } argument)
+                {
+                    defaults[argument.Groups["name"].Value] = argument.Groups["value"].Value;
+                }
+
+                var filled = Reference().Replace(
+                    line,
+                    reference => defaults.GetValueOrDefault(reference.Groups["name"].Value, reference.Value));
+                if (NodeImage().Match(filled) is { Success: true } image)
+                {
+                    yield return ($"{file}:{index + 1}", image.Groups["major"].Value);
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<string> Dockerfiles(string root) =>
+        new FileSystemEnumerable<string>(
+            root,
+            (ref FileSystemEntry entry) => entry.ToFullPath(),
+            new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })
+        {
+            ShouldIncludePredicate = (ref FileSystemEntry entry) =>
+                !entry.IsDirectory && DockerfileName().IsMatch(entry.FileName),
+            ShouldRecursePredicate = (ref FileSystemEntry entry) => !Skipped.Contains(entry.FileName.ToString()),
+        }.Order(StringComparer.Ordinal);
+
+    /// <summary>Dockerfile, Dockerfile.web and Web.Dockerfile, and a Containerfile in the same spellings.</summary>
+    [GeneratedRegex(@"^(.+\.)?(Dockerfile|Containerfile)(\..+)?$", RegexOptions.IgnoreCase)]
+    private static partial Regex DockerfileName();
+
+    [GeneratedRegex(@"^[v^~>=\s]*(?<major>\d+)")]
+    private static partial Regex Number();
+
+    [GeneratedRegex(@"^\s*ARG\s+(?<name>\w+)=[""']?(?<value>[^\s""']+)", RegexOptions.IgnoreCase)]
+    private static partial Regex Argument();
+
+    [GeneratedRegex(@"\$(\{(?<name>\w+)(:-[^}]*)?\}|(?<name>\w+))")]
+    private static partial Regex Reference();
+
+    [GeneratedRegex(@"^\s*FROM\s+(--platform=\S+\s+)?(\S+/)?node:(?<major>\d+)", RegexOptions.IgnoreCase)]
+    private static partial Regex NodeImage();
+}

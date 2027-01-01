@@ -11,7 +11,7 @@
 # "fast" runs every other test project, Fabric.Core.Tests and Fabric.Cli.Tests today, whole (#987): they take about a
 # minute and need the SDK and git alone, so they run before any shard, and a new test project runs there without
 # anyone assigning it.
-# Needs a Release build of the solution, and for a numbered shard what the tests need: Docker, Node 22 with pnpm, the
+# Needs a Release build of the solution, and for a numbered shard what the tests need: Docker, Node 26 with pnpm, the
 # Aspire CLI bundle and Playwright's Chromium.
 # Usage: build/test-shard.sh <shard>|fast <results directory> [<split>]
 set -euo pipefail

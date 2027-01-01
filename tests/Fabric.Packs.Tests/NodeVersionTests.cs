@@ -80,7 +80,11 @@ public sealed partial class NodeVersionTests
     [Fact]
     public void No_pack_template_names_a_node_version_of_its_own()
     {
-        FilesUnder("packs").Where(path => NamedNode().IsMatch(File.ReadAllText(path))).Select(Relative).ShouldBeEmpty();
+        // The rule's probe plants two versions: they are its example, not one the project runs on.
+        FilesUnder("packs")
+            .Where(path => NamedNode().IsMatch(File.ReadAllText(path)))
+            .Select(Relative)
+            .ShouldBe(["packs/base/core/templates/tests/TheProjectNamesOneNodeVersion.cs.sbn"]);
     }
 
     [Fact]
