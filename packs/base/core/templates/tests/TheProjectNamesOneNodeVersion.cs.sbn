@@ -34,14 +34,19 @@ public sealed partial class TheProjectNamesOneNodeVersion : IArchitectureRule
     {
         {{ not_null "model" }}
 
-        List<(string Place, string Major)> named = [.. SetUp(model), .. Images(model.Root)];
+        List<(string Place, string Major)> uses = [.. SetUp(model), .. Images(model.Root)];
+        var unreadable =
+            from use in uses
+            where use.Major.Length == 0
+            select $"{use.Place}: names no Node.js version this rule can read; write it, or give its ARG a default.";
+        List<(string Place, string Major)> named = [.. uses.Where(use => use.Major.Length > 0)];
         List<string> majors = [.. named.Select(use => use.Major).Distinct().Order(StringComparer.Ordinal)];
-        if (majors.Count < 2) return [];
+        if (majors.Count < 2) return unreadable;
 
-        return
+        return unreadable.Concat(
             from use in named
             let others = string.Join(" and ", majors.Where(major => major != use.Major))
-            select $"{use.Place}: uses Node.js {use.Major}, but the project also names {others}; use one everywhere.";
+            select $"{use.Place}: uses Node.js {use.Major}, but the project also names {others}; use one everywhere.");
     }
 
     /// <summary>
@@ -60,29 +65,49 @@ public sealed partial class TheProjectNamesOneNodeVersion : IArchitectureRule
         where major.Success
         select ($".github/workflows/{file}:{version.Start.Line}", major.Groups["major"].Value);
 
-    /// <summary>The major of every node image a Dockerfile builds from, its arguments' defaults filled in.</summary>
+    /// <summary>
+    /// The major of every node image a Dockerfile builds from, empty where a variable without a default hides it.
+    /// A FROM sees only the arguments declared before the first FROM.
+    /// </summary>
     private static IEnumerable<(string Place, string Major)> Images(string root)
     {
         foreach (var path in Dockerfiles(root))
         {
             var file = Path.GetRelativePath(root, path).Replace('\\', '/');
             Dictionary<string, string> defaults = [with(StringComparer.Ordinal)];
+            var inStage = false;
             foreach (var (index, line) in File.ReadLines(path).Index())
             {
-                if (Argument().Match(line) is { Success: true } argument)
+                var filled = Reference().Replace(line, reference => ValueOf(reference, defaults));
+                if (!inStage && Argument().Match(filled) is { Success: true } argument)
                 {
                     defaults[argument.Groups["name"].Value] = argument.Groups["value"].Value;
                 }
 
-                var filled = Reference().Replace(
-                    line,
-                    reference => defaults.GetValueOrDefault(reference.Groups["name"].Value, reference.Value));
-                if (NodeImage().Match(filled) is { Success: true } image)
+                if (BaseImage().Match(filled) is not { Success: true } from) continue;
+
+                inStage = true;
+                var image = from.Groups["image"].Value;
+                if (NodeImage().Match(image) is { Success: true } node)
                 {
-                    yield return ($"{file}:{index + 1}", image.Groups["major"].Value);
+                    yield return ($"{file}:{index + 1}", node.Groups["major"].Value);
+                }
+                else if (HiddenNodeVersion().IsMatch(image))
+                {
+                    yield return ($"{file}:{index + 1}", string.Empty);
                 }
             }
         }
+    }
+
+    /// <summary>A variable's default, else the fallback written with it, else the reference itself.</summary>
+    private static string ValueOf(
+        Match reference,
+        Dictionary<string, string> defaults)
+    {
+        if (defaults.TryGetValue(reference.Groups["name"].Value, out var value)) return value;
+
+        return reference.Groups["fallback"] is { Success: true } fallback ? fallback.Value : reference.Value;
     }
 
     private static IEnumerable<string> Dockerfiles(string root) =>
@@ -106,9 +131,16 @@ public sealed partial class TheProjectNamesOneNodeVersion : IArchitectureRule
     [GeneratedRegex(@"^\s*ARG\s+(?<name>\w+)=[""']?(?<value>[^\s""']+)", RegexOptions.IgnoreCase)]
     private static partial Regex Argument();
 
-    [GeneratedRegex(@"\$(\{(?<name>\w+)(:-[^}]*)?\}|(?<name>\w+))")]
+    [GeneratedRegex(@"\$(\{(?<name>\w+)(:?-(?<fallback>[^}]*))?\}|(?<name>\w+))")]
     private static partial Regex Reference();
 
-    [GeneratedRegex(@"^\s*FROM\s+(--platform=\S+\s+)?(\S+/)?node:(?<major>\d+)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*FROM\s+(--platform=\S+\s+)?(?<image>\S+)", RegexOptions.IgnoreCase)]
+    private static partial Regex BaseImage();
+
+    [GeneratedRegex(@"^(\S+/)?node:(?<major>\d+)(?![\d$])")]
     private static partial Regex NodeImage();
+
+    /// <summary>A node image whose tag still holds a variable, or that is itself inside one.</summary>
+    [GeneratedRegex(@"(?<![\w.-])node:\S*[$}]")]
+    private static partial Regex HiddenNodeVersion();
 }
