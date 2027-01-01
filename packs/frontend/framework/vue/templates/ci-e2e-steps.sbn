@@ -22,7 +22,8 @@
           key: ${{ steps.playwright.outputs.cache-key }}
       - if: steps.chromium.outputs.cache-hit == 'true'
         run: find ~/.cache/playwright-debs -name '*.deb' -exec sudo cp -t /var/cache/apt/archives {} +
-      # On a hit this downloads nothing: the browser is in place, and apt finds its packages among its archives.
+      # On a hit the browser is in place and apt finds its packages among its archives. It still fetches the package
+      # lists, and any package Ubuntu has updated since the entry was made, until a new runner image starts a new one.
       - run: pnpm exec playwright install --with-deps chromium
         working-directory: web/app
       # No .deb file when the image already has every package; that is not a failure.
