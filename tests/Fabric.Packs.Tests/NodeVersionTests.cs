@@ -178,6 +178,11 @@ public sealed partial class NodeVersionTests
         ("a heredoc's text", "FROM alpine\nRUN psql <<-'SQL'\nSELECT 1\nFROM ${TABLE}\nSQL\nFROM node:26\n", 0, null),
         ("a comment", "# FROM node:18\nFROM node:26\n", 0, null),
         ("a stage of a platform", "FROM alpine AS base-arm64\nFROM base-${TARGETARCH}\n", 0, null),
+        ("a platform argument's fallback", "FROM node:${TARGETVARIANT:-22}\n", 1, "22"),
+        ("a platform argument in a node image", "FROM node:${TARGETVARIANT}\n", 1, ""),
+        ("a platform argument after a version", "FROM node:22${TARGETVARIANT}\n", 1, ""),
+        ("a heredoc in quotes", "FROM node:26\nRUN printf '%s\\n' ' <<EOF '\nFROM node:22\nRUN <<EOF\necho hi\nEOF\n", 3, "22"),
+        ("an argument in quotes", "ARG \"V=22\"\nFROM node:${V:-26}\n", 2, "22"),
         ("an alias", "FROM node:lts-alpine\n", 0, null),
         ("another image", "FROM node-exporter:1\nFROM my-node:18\n", 0, null),
     ];
