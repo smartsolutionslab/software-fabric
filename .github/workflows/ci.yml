@@ -182,11 +182,7 @@ jobs:
       - env:
           SHARDS: ${{ needs.plan.outputs.shards }}
         run: printf '%s\n' "$SHARDS" > "$RUNNER_TEMP/test-shards.txt"
-      - env:
-          FABRIC_COMMAND_TIMES: ${{ runner.temp }}/command-times.tsv
-        run: build/test-shard.sh "${{ matrix.shard }}" "$RUNNER_TEMP/test-results" "$RUNNER_TEMP/test-shards.txt"
-      - if: always()
-        run: cat "$RUNNER_TEMP/command-times.tsv"
+      - run: build/test-shard.sh "${{ matrix.shard }}" "$RUNNER_TEMP/test-results" "$RUNNER_TEMP/test-shards.txt"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

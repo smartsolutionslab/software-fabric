@@ -47,8 +47,7 @@ internal sealed partial class GeneratedProject : IDisposable
         packs = new RecordedPacks(completed, PackUse.Log, enumerationIsUse: false);
         ProjectDirectory = Path.Combine(root, name);
 
-        CommandTimes.Name(ProjectDirectory, $"{profile} {string.Join(' ', overrides)} replaced={replacements.Count} name={name}");
-        var generated = CommandTimes.Measure(ProjectDirectory, "(generate)", () => Generator.New(Repository.Catalog, packs, name, profile, overrides, rootNamespace));
+        var generated = Generator.New(Repository.Catalog, packs, name, profile, overrides, rootNamespace);
         generated.Errors.ShouldBeEmpty();
         ProjectWriter.Write(ProjectDirectory, generated.Files).ShouldBeNull();
     }
@@ -62,7 +61,7 @@ internal sealed partial class GeneratedProject : IDisposable
     public void AddModule(string name, params string[] overrides)
     {
         var record = FabricFile.Read(new StringReader(File.ReadAllText(Path.Combine(ProjectDirectory, FabricFile.FileName))), FabricFile.FileName);
-        var addition = CommandTimes.Measure(ProjectDirectory, $"(add-module {name} {string.Join(' ', overrides)})", () => Generator.AddModule(Repository.Catalog, packs, record, name, overrides));
+        var addition = Generator.AddModule(Repository.Catalog, packs, record, name, overrides);
         addition.Errors.ShouldBeEmpty();
         ProjectWriter.Add(ProjectDirectory, addition.Created, addition.FabricYaml!, addition.OpenApi).ShouldBeNull();
     }

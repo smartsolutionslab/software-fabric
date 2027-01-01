@@ -5,10 +5,7 @@ namespace Fabric.Packs.Tests;
 internal static class DotNet
 {
     /// <returns>The exit code and everything the command wrote.</returns>
-    public static (int ExitCode, string Output) Run(string workingDirectory, IReadOnlyDictionary<string, string> environment, params string[] arguments) =>
-        CommandTimes.Measure(workingDirectory, $"dotnet {string.Join(' ', arguments)}", () => Start(workingDirectory, environment, arguments));
-
-    private static (int ExitCode, string Output) Start(string workingDirectory, IReadOnlyDictionary<string, string> environment, string[] arguments)
+    public static (int ExitCode, string Output) Run(string workingDirectory, IReadOnlyDictionary<string, string> environment, params string[] arguments)
     {
         var start = new ProcessStartInfo("dotnet")
         {
