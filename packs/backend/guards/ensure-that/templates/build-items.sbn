@@ -2,5 +2,8 @@
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)build/guards/BannedSymbols.txt" />
   </ItemGroup>
 
-  <!-- What the project reads, for build/guards/AdditionalFiles.proj, which asks every project in one MSBuild process. -->
-  <Target Name="ReadAdditionalFiles" Returns="@(AdditionalFiles)" />
+  <!--
+    What the project reads, for build/guards/AdditionalFiles.proj, which asks every project in one MSBuild process. Full
+    paths, since there a relative one would be taken from the directory MSBuild runs in.
+  -->
+  <Target Name="ReadAdditionalFiles" Returns="@(AdditionalFiles->'%(FullPath)')" />

@@ -81,6 +81,33 @@ public class GuardBanEvaluationTests
         commands.Length.ShouldBe(2, string.Join('\n', commands));
     }
 
+    /// <summary>
+    /// MSBuild takes a relative path in another project's answer from the directory it runs in, so the projects answer with
+    /// full paths: a list of the same name in a project's own directory is not the guards' list, wherever it is asked.
+    /// </summary>
+    [Fact]
+    public void The_shared_process_reports_a_relative_path_from_the_projects_own_directory()
+    {
+        using var project = new GeneratedProject("lean-crud");
+        project.Write("tools/Own/Own.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                <AdditionalFiles Remove="@(AdditionalFiles)" />
+                <AdditionalFiles Include="BannedSymbols.txt" />
+              </ItemGroup>
+            </Project>
+            """);
+        var guards = Path.Combine(project.ProjectDirectory, "build", "guards");
+        var own = Path.Combine(project.ProjectDirectory, "tools", "Own");
+        Dictionary<string, string> environment = new() { ["ProjectsToRead"] = Path.Combine(own, "Own.csproj") };
+
+        var (exitCode, output) = DotNet.Run(guards, environment, "msbuild", "AdditionalFiles.proj", "-getTargetResult:AdditionalFilesOfEveryProject", "-nologo");
+
+        exitCode.ShouldBe(0, output);
+        output.ShouldContain($"\"FullPath\": \"{Path.Combine(own, "BannedSymbols.txt")}\"");
+        output.ShouldNotContain($"\"FullPath\": \"{Path.Combine(guards, "BannedSymbols.txt")}\"");
+    }
+
     /// <summary>Runs the architecture tests with a dotnet before the real one that writes down what it is asked.</summary>
     private static (int ExitCode, string Output, string[] Commands) Evaluate(GeneratedProject project)
     {
