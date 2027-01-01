@@ -139,6 +139,7 @@ public sealed class TestShardTests : IDisposable
         var test = steps.FindIndex(step => Scalar(step, "run") is { } run && run.TrimStart().StartsWith("build/test-shard.sh fast ", StringComparison.Ordinal));
         build.ShouldBeGreaterThan(-1, "the Release build carries the style rules.");
         test.ShouldBeGreaterThan(build);
+        Scalar(steps[test], "run").ShouldBe("build/test-shard.sh fast \"$RUNNER_TEMP/test-results\"", "a filter after it would leave tests out.");
         var upload = steps.SingleOrDefault(step => Scalar(step, "uses")?.StartsWith("actions/upload-artifact@", StringComparison.Ordinal) == true);
         upload.ShouldNotBeNull("the build job checks the fast stage's reports with the shards'.");
         Scalar((YamlMappingNode)upload["with"], "name").ShouldBe("test-results-fast");
@@ -174,26 +175,67 @@ public sealed class TestShardTests : IDisposable
             .Select(test => test.Attribute("type")!.Value).Distinct().ShouldBe([kept]);
     }
 
+    /// <summary>
+    /// One class of each assembly runs here; that the fast stage runs all of them is the next test's, and the build job
+    /// checks it in every run.
+    /// </summary>
     [Fact]
-    public void The_fast_stage_runs_every_other_test_project_each_writes_its_own_report_and_the_check_reads_each()
+    public void Each_test_project_of_the_fast_stage_writes_its_own_report_and_the_check_reads_each()
     {
         // The reports used to be named after the instant they were written, so two assemblies finishing together wrote
         // one file and the check found the other's tests in no shard (#795).
-        string[] assemblies = ["Fabric.Core.Tests", "Fabric.Cli.Tests"];
-        var paths = assemblies.Select(assembly => typeof(TestShardTests).Assembly.Location.Replace("Fabric.Packs.Tests", assembly, StringComparison.Ordinal)).ToArray();
+        Dictionary<string, string> classes = new()
+        {
+            ["Fabric.Core.Tests"] = "Fabric.Core.Tests.Catalog.ConditionParserTests",
+            ["Fabric.Cli.Tests"] = "Fabric.Cli.Tests.VersionOptionTests",
+        };
         var results = Path.Combine(reports, "results", "fast");
+        string[] filters = [.. classes.Values.SelectMany(name => new[] { "--filter-class", name })];
 
-        var (shardExitCode, shardOutput) = Shell.Run(Repository.Root, "bash", "build/test-shard.sh", "fast", results);
+        var (shardExitCode, shardOutput) = Shell.Run(Repository.Root, "bash", ["build/test-shard.sh", "fast", results, .. filters]);
 
         shardExitCode.ShouldBe(0, shardOutput);
-        Directory.GetFiles(results, "*.xml").Select(Path.GetFileName).Order(StringComparer.Ordinal)
-            .ShouldBe(assemblies.Select(assembly => $"{assembly}-shard-fast.xunit.xml").Order(StringComparer.Ordinal), shardOutput);
-        var (exitCode, output) = Shell.Run(Repository.Root, "bash", ["build/tests-all-ran.sh", Path.Combine(reports, "results"), .. paths]);
-        exitCode.ShouldBe(0, output);
-        foreach (var assembly in assemblies)
+        Directory.GetFiles(results, "*.xml").Select(Path.GetFileName)
+            .ShouldBe(classes.Keys.Select(assembly => $"{assembly}-shard-fast.xunit.xml"), ignoreOrder: true, shardOutput);
+        foreach (var (assembly, type) in classes)
         {
-            output.ShouldMatch($@"{Regex.Escape(assembly)}: \d+ test methods, every one ran in one shard", output);
+            var path = typeof(TestShardTests).Assembly.Location.Replace("Fabric.Packs.Tests", assembly, StringComparison.Ordinal);
+            var selected = Path.Combine(reports, $"{assembly}.txt");
+            File.WriteAllLines(selected, [type]);
+
+            var (exitCode, output) = Shell.Run(
+                Repository.Root, "bash", "build/tests-all-ran.sh", "--selected", assembly, selected, Path.Combine(reports, "results"), path);
+
+            exitCode.ShouldBe(0, output);
+            output.ShouldMatch($@"{Regex.Escape(assembly)}: [1-9]\d* of \d+ test methods were selected, every one ran in one shard", output);
         }
+    }
+
+    [Fact]
+    public void The_fast_stage_runs_every_test_project_but_Fabric_Packs_Tests_whole()
+    {
+        var bin = Path.Combine(reports, "bin");
+        var calls = Path.Combine(reports, "calls");
+        Directory.CreateDirectory(bin);
+        Shell.Run(Repository.Root, "bash", "-c", "printf '#!/bin/sh\necho \"$*\" >> \"$CALLS\"\n' > \"$0/dotnet\" && chmod +x \"$0/dotnet\"", bin).ExitCode.ShouldBe(0);
+
+        var (exitCode, output) = Shell.Run(
+            Repository.Root,
+            new Dictionary<string, string> { ["PATH"] = $"{bin}:{Environment.GetEnvironmentVariable("PATH")}", ["CALLS"] = calls },
+            "bash",
+            "build/test-shard.sh",
+            "fast",
+            "results");
+
+        exitCode.ShouldBe(0, output);
+        var projects = Directory.GetFiles(Path.Combine(Repository.Root, "tests"), "*.Tests.csproj", SearchOption.AllDirectories)
+            .Select(project => Path.GetRelativePath(Repository.Root, project))
+            .Where(project => !project.Contains("Fabric.Packs.Tests", StringComparison.Ordinal))
+            .ToArray();
+        projects.Length.ShouldBeGreaterThanOrEqualTo(2);
+        File.ReadAllLines(calls).ShouldBe(
+            projects.Select(project => $"test --project {project} -c Release --no-build --results-directory results --report-xunit-xml -p:TestShard=fast"),
+            ignoreOrder: true);
     }
 
     [Fact]
