@@ -6,7 +6,7 @@ namespace Fabric.Cli.Tests;
 /// project's stays as it is, fabric's is left out with its test, and the summary says so. The old generator is this
 /// build with the real packs minus the caller's files.
 /// </summary>
-public sealed class ModuleCallerUpgradeTests : IDisposable
+public sealed class ModuleCallerUpgradeTests : IClassFixture<ModuleCallerUpgradeTests.Release>, IDisposable
 {
     private const string OldVersion = "0.13.0";
 
@@ -38,12 +38,10 @@ public sealed class ModuleCallerUpgradeTests : IDisposable
 
     private readonly string oldFabric;
 
-    public ModuleCallerUpgradeTests()
+    public ModuleCallerUpgradeTests(Release release)
     {
         project = Path.Combine(root, "shop");
-        var oldPacks = Path.Combine(root, "packs");
-        CopyWithoutTheCaller(Paths.RepositoryPacks, oldPacks);
-        oldFabric = OldFabric.Create(root, OldVersion, Paths.RepositoryCatalog, oldPacks);
+        oldFabric = release.Fabric;
     }
 
     public void Dispose() => Directory.Delete(root, recursive: true);
@@ -133,11 +131,7 @@ public sealed class ModuleCallerUpgradeTests : IDisposable
     private CliRun Upgrade() =>
         CliRun.Of("upgrade", "--project", project, "--from", oldFabric, "--catalog", Paths.RepositoryCatalog, "--packs", Paths.RepositoryPacks);
 
-    private void Run(string[] arguments)
-    {
-        var (exitCode, output, error) = Programs.Run(oldFabric, root, arguments);
-        exitCode.ShouldBe(0, output + error);
-    }
+    private void Run(string[] arguments) => OldFabric.Run(oldFabric, arguments);
 
     private static void CopyWithoutTheCaller(string source, string target)
     {
@@ -154,4 +148,6 @@ public sealed class ModuleCallerUpgradeTests : IDisposable
             File.WriteAllLines(copy, File.ReadAllLines(file).Where(line => !OfTheCaller.Any(line.Contains)));
         }
     }
+
+    public sealed class Release() : OldRelease(OldVersion, packs => CopyWithoutTheCaller(Paths.RepositoryPacks, packs));
 }

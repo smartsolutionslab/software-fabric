@@ -53,11 +53,7 @@ public sealed class TransitionUpgradeTests : IDisposable
         CopyDirectory(Path.Combine(Paths.Repository, "tests", "fixtures", "transition-upgrade", "old"), oldPacks);
         var oldFabric = OldFabric.Create(root, "0.13.0", Paths.RepositoryCatalog, oldPacks);
         var project = Path.Combine(root, "shop");
-        Generate(project, arguments =>
-        {
-            var (exitCode, output, error) = Programs.Run(oldFabric, root, arguments);
-            exitCode.ShouldBe(0, output + error);
-        });
+        Generate(project, arguments => OldFabric.Run(oldFabric, arguments));
         foreach (var path in Transition)
         {
             File.Exists(Path.Combine(project, path)).ShouldBeTrue(path);

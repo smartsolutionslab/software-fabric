@@ -7,7 +7,7 @@ namespace Fabric.Cli.Tests;
 /// did not touch them: no conflict, the tree the current fabric writes, and no change to what is not a type's name. The
 /// old generator is this build with the real packs under the old names and without the rule.
 /// </summary>
-public sealed class IdentityNamesUpgradeTests : IDisposable
+public sealed class IdentityNamesUpgradeTests : IClassFixture<IdentityNamesUpgradeTests.Release>, IDisposable
 {
     private const string OldVersion = "0.13.0";
 
@@ -28,12 +28,10 @@ public sealed class IdentityNamesUpgradeTests : IDisposable
 
     private readonly string oldFabric;
 
-    public IdentityNamesUpgradeTests()
+    public IdentityNamesUpgradeTests(Release release)
     {
         project = Path.Combine(root, "shop");
-        var oldPacks = Path.Combine(root, "packs");
-        CopyUnderTheOldNames(Paths.RepositoryPacks, oldPacks);
-        oldFabric = OldFabric.Create(root, OldVersion, Paths.RepositoryCatalog, oldPacks);
+        oldFabric = release.Fabric;
     }
 
     public void Dispose() => Directory.Delete(root, recursive: true);
@@ -190,11 +188,7 @@ public sealed class IdentityNamesUpgradeTests : IDisposable
     private CliRun Upgrade() =>
         CliRun.Of("upgrade", "--project", project, "--from", oldFabric, "--catalog", Paths.RepositoryCatalog, "--packs", Paths.RepositoryPacks);
 
-    private void Run(string[] arguments)
-    {
-        var (exitCode, output, error) = Programs.Run(oldFabric, root, arguments);
-        exitCode.ShouldBe(0, output + error);
-    }
+    private void Run(string[] arguments) => OldFabric.Run(oldFabric, arguments);
 
     private static Dictionary<string, string> Files(string directory) =>
         Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
@@ -222,4 +216,6 @@ public sealed class IdentityNamesUpgradeTests : IDisposable
             File.WriteAllText(copy, string.Join('\n', Path.GetFileName(file) == "pack.yaml" ? lines.Where(line => !line.Contains(Rule, StringComparison.Ordinal)) : lines));
         }
     }
+
+    public sealed class Release() : OldRelease(OldVersion, packs => CopyUnderTheOldNames(Paths.RepositoryPacks, packs));
 }
