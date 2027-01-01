@@ -334,8 +334,7 @@ credential, such as `{Email}` or `{Token}`; 0.15.0 fails on them.
 from 0.16.0 the finding fails the tests. Give it a `RuleProbe.Planting(path,
 content)` as `NoControllers` has it, and let it read `model.Root` and
 `model.Sources` where it read `Repository.Root` and `Sources.All`, which still
-work but show it the project, not the example. fabric's own rules without a
-probe yet are not listed.
+work but show it the project, not the example.
 
 **A strict module keeps primitives out of all its types by 0.15.0.** From 0.14.0
 the rule `<Module>ModelsHoldNoPrimitives` lists each primitive a read model, an
