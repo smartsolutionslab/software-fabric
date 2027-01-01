@@ -38,13 +38,16 @@ jobs:
           fabric add-module billing --project "$RUNNER_TEMP/shop"
           (cd "$RUNNER_TEMP/shop/web" && npx --yes pnpm@10.34.10 install)
           cp -R "$RUNNER_TEMP/shop/." "$GITHUB_WORKSPACE/"
+      # The first run hit: this repository's own action caches the same paths under the same key, so main's entry was
+      # found. The run's id in place of the key's first words makes the cache cold; nothing else is changed.
       - name: The e2e job's steps after the checkout, as a local action
         run: |
           mkdir -p .github/actions/e2e-job
           yq '{"name": "e2e job", "description": "The generated steps.",
             "runs": {"using": "composite", "steps": .jobs.e2e.steps[1:]}}
             | (.runs.steps[] | select(has("run"))).shell = "bash"
-            | del(.runs.steps[] | select(.name == "End-to-end tests") | .env)' \
+            | del(.runs.steps[] | select(.name == "End-to-end tests") | .env)
+            | (.runs.steps[] | select(.id == "playwright")).run |= sub("playwright-chromium-", "evidence-$GITHUB_RUN_ID-")' \
             .github/workflows/ci.yml > .github/actions/e2e-job/action.yml
           cat .github/actions/e2e-job/action.yml
       - uses: ./.github/actions/e2e-job
