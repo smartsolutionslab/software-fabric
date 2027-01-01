@@ -36,8 +36,8 @@ public static partial class Dockerfiles
         var start = 0;
         for (var index = 0; index < lines.Length; index++)
         {
-            var line = lines[index].Trim();
-            if (line.Length == 0 || line.StartsWith('#')) continue;
+            var line = lines[index].TrimEnd();
+            if (line.Length == 0 || line.TrimStart().StartsWith('#')) continue;
 
             if (text.Length == 0)
             {
@@ -46,25 +46,29 @@ public static partial class Dockerfiles
 
             if (line.EndsWith(escape, StringComparison.Ordinal))
             {
-                text.Append(line.AsSpan(0, line.Length - 1)).Append(' ');
+                text.Append(line.AsSpan(0, line.Length - 1));
                 continue;
             }
 
-            var instruction = text.Append(line).ToString();
+            var instruction = text.Append(line).ToString().Trim();
             text.Clear();
             yield return (start, instruction);
 
-            foreach (var end in Heredoc().Matches(instruction).Select(heredoc => heredoc.Groups["end"].Value))
+            if (!TakesHeredocs().IsMatch(instruction)) continue;
+
+            foreach (Match heredoc in Heredoc().Matches(instruction))
             {
-                // A word that ends nothing opened no heredoc ($((1<<BITS))): skipping to the end would hide every FROM.
-                var closing = Array.FindIndex(lines, index + 1, one => one.Trim('\t') == end);
-                index = closing < 0 ? index : closing;
+                var end = heredoc.Groups["end"].Value.Trim('"', '\'');
+                var indented = heredoc.Groups["indented"].Success;
+                index = Math.Max(
+                    index,
+                    Array.FindIndex(lines, index + 1, one => (indented ? one.TrimStart('\t') : one) == end));
             }
         }
 
         if (text.Length > 0)
         {
-            yield return (start, text.ToString());
+            yield return (start, text.ToString().Trim());
         }
     }
 
@@ -77,6 +81,10 @@ public static partial class Dockerfiles
     [GeneratedRegex(@"^\s*#\s*escape\s*=\s*(?<escape>\S)\s*$", RegexOptions.IgnoreCase)]
     private static partial Regex EscapeDirective();
 
-    [GeneratedRegex(@"(?<!<)<<-?(?<quote>[""']?)(?<end>[A-Za-z_]\w*)\k<quote>")]
+    [GeneratedRegex(@"^(ONBUILD\s+)?(RUN|COPY|ADD)\s", RegexOptions.IgnoreCase)]
+    private static partial Regex TakesHeredocs();
+
+    /// <summary>A whole word, as Docker takes it: neither a shell's $((1&lt;&lt;BITS)) nor a here-string is.</summary>
+    [GeneratedRegex(@"(?<!\S)\d*<<(?<indented>-)?(?<end>[^<\s]+)(?!\S)")]
     private static partial Regex Heredoc();
 }
