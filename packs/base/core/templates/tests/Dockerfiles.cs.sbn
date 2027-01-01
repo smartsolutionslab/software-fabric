@@ -54,7 +54,7 @@ public static partial class Dockerfiles
             text.Clear();
             yield return (start, instruction);
 
-            if (!TakesHeredocs().IsMatch(instruction)) continue;
+            if (!OpensHeredocs().IsMatch(instruction)) continue;
 
             foreach (Match heredoc in Heredoc().Matches(instruction))
             {
@@ -81,8 +81,14 @@ public static partial class Dockerfiles
     [GeneratedRegex(@"^\s*#\s*escape\s*=\s*(?<escape>\S)\s*$", RegexOptions.IgnoreCase)]
     private static partial Regex EscapeDirective();
 
-    [GeneratedRegex(@"^(ONBUILD\s+)?(RUN|COPY|ADD)\s", RegexOptions.IgnoreCase)]
-    private static partial Regex TakesHeredocs();
+    /// <summary>
+    /// A RUN, COPY or ADD with a heredoc and no quotes but those of its delimiters. Quotes elsewhere may hold what only
+    /// looks like one, and skipping that would hide a FROM: its lines are read, and at worst reported.
+    /// </summary>
+    [GeneratedRegex(
+        @"^(ONBUILD\s+)?(RUN|COPY|ADD)(\s+(\d*<<-?(?<quote>[""'])[^<\s""']+\k<quote>|[^\s""'\\]+))+$",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex OpensHeredocs();
 
     /// <summary>A whole word, as Docker takes it: neither a shell's $((1&lt;&lt;BITS)) nor a here-string is.</summary>
     [GeneratedRegex(@"(?<!\S)\d*<<(?<indented>-)?(?<end>[^<\s]+)(?!\S)")]

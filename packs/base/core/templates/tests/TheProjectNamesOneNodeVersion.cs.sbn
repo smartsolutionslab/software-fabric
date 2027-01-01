@@ -10,13 +10,6 @@ namespace {{ namespace }}.Architecture.Tests.Rules;
 /// </summary>
 public sealed partial class TheProjectNamesOneNodeVersion : IArchitectureRule
 {
-    /// <summary>What Docker sets by itself: FROM base-${TARGETARCH} picks a stage, never a version.</summary>
-    private static readonly string[] Platform =
-    [
-        "BUILDPLATFORM", "BUILDOS", "BUILDARCH", "BUILDVARIANT",
-        "TARGETPLATFORM", "TARGETOS", "TARGETARCH", "TARGETVARIANT",
-    ];
-
     public string Description => "The workflows' setup-node steps and the project's Dockerfiles name one Node major.";
 
     public RuleScope Scope(ArchitectureModel model) =>
@@ -75,13 +68,13 @@ public sealed partial class TheProjectNamesOneNodeVersion : IArchitectureRule
         let file = Path.GetRelativePath(root, path).Replace('\\', '/')
         from use in Images(Dockerfiles.Instructions(path))
         let node = NodeImage().Match(use.Image)
-        where node.Success || use.Image.Contains('$')
+        where node.Success || (use.Image.Contains('$') && !PlatformStage().IsMatch(use.Image))
         select ($"{file}:{use.Line}", node.Groups["major"].Value);
 
     /// <summary>Every image, its variables filled in. A FROM sees only the arguments before the first FROM.</summary>
     private static IEnumerable<(int Line, string Image)> Images(IEnumerable<(int Line, string Text)> instructions)
     {
-        var defaults = Platform.ToDictionary(name => name, name => name, StringComparer.Ordinal);
+        Dictionary<string, string> defaults = [with(StringComparer.Ordinal)];
         var inStage = false;
         foreach (var (line, text) in instructions)
         {
@@ -122,7 +115,7 @@ public sealed partial class TheProjectNamesOneNodeVersion : IArchitectureRule
     [GeneratedRegex(@"^ARG\s", RegexOptions.IgnoreCase)]
     private static partial Regex ArgumentInstruction();
 
-    [GeneratedRegex(@"(?<=\s)(?<name>\w+)=(?<value>(""[^""]*""|'[^']*'|[^\s""'])*)")]
+    [GeneratedRegex(@"(?<=\s)[""']?(?<name>\w+)=(?<value>(""[^""]*""|'[^']*'|[^\s""'])*)")]
     private static partial Regex Argument();
 
     [GeneratedRegex(@"\$(\{(?<name>\w+)(:?-(?<fallback>[^}]*))?\}|(?<name>\w+))")]
@@ -130,6 +123,12 @@ public sealed partial class TheProjectNamesOneNodeVersion : IArchitectureRule
 
     [GeneratedRegex(@"^(FROM\s+(--\S+\s+)*|COPY\s+(--\S+\s+)*?--from=)(?<image>[^-\s]\S*)", RegexOptions.IgnoreCase)]
     private static partial Regex ImageOf();
+
+    /// <summary>
+    /// A stage chosen by what Docker sets itself, FROM base-${TARGETARCH}: no image, and nowhere to give a default.
+    /// </summary>
+    [GeneratedRegex(@"^([\w.-]|\$\{?(BUILD|TARGET)(PLATFORM|OS|ARCH|VARIANT)\b\}?)+$")]
+    private static partial Regex PlatformStage();
 
     [GeneratedRegex(@"^(\S+/)?node:(?<major>\d+)(?![\d$])")]
     private static partial Regex NodeImage();
