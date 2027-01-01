@@ -215,7 +215,7 @@ public sealed class ModuleScreenAccessibilityTests
 
         project.Write(screen, behindLoading);
         project.Write(DataOf(screen), "export const examples: Record<string, unknown> = {};\n");
-        var (loadingExitCode, loadingOutput, loading) = Statuses(project, BillingScreen);
+        var (loadingExitCode, loadingOutput, loading) = Statuses(project);
         loadingExitCode.ShouldBe(0, $"pnpm test:\n{loadingOutput}");
         loading.GetValueOrDefault(generated).ShouldBe(AxeChecks("passed", "passed", "skipped", "skipped"));
     }
