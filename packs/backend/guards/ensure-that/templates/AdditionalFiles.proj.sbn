@@ -2,21 +2,18 @@
 
   <!--
     Reads the AdditionalFiles items of all the projects named in ProjectsToRead in one MSBuild process, for the
-    architecture rule GuardBanReachesEveryProject: a process for each project takes most of that rule's time. Each
-    project imports this file as its CustomAfterMicrosoftCommonTargets, which gives it AdditionalFilesOfThisProject. The
-    rule evaluates a project that answers nothing here by itself, so a project that cannot be read is no error.
+    architecture rule GuardBanReachesEveryProject: a process for each project takes most of that rule's time. Every
+    project has the target from Directory.Build.props, and is evaluated as in a build: no property is passed to it, which
+    would override one of its own. The rule evaluates a project that answers nothing here by itself.
   -->
   <Target Name="AdditionalFilesOfEveryProject" Returns="@(AdditionalFilesRead)">
     <MSBuild
       Projects="$(ProjectsToRead)"
-      Targets="AdditionalFilesOfThisProject"
-      Properties="CustomAfterMicrosoftCommonTargets=$(MSBuildThisFileFullPath)"
+      Targets="ReadAdditionalFiles"
       SkipNonexistentTargets="true"
       ContinueOnError="true">
       <Output TaskParameter="TargetOutputs" ItemName="AdditionalFilesRead" />
     </MSBuild>
   </Target>
-
-  <Target Name="AdditionalFilesOfThisProject" Returns="@(AdditionalFiles)" />
 
 </Project>

@@ -49,6 +49,38 @@ public class GuardBanEvaluationTests
         brokenOutput.ShouldNotContain("Billing.Domain.csproj");
     }
 
+    /// <summary>
+    /// A project may use MSBuild's own extension points. The shared process must leave them in place, or it confirms a
+    /// project that drops the list there.
+    /// </summary>
+    [Fact]
+    public void A_project_that_drops_the_guard_ban_list_in_its_custom_targets_is_named()
+    {
+        using var project = new GeneratedProject("lean-crud");
+        project.AddModule("billing");
+        project.Build(ArchitectureTests);
+        project.Write("tools/Hooked/Hooked.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <CustomAfterMicrosoftCommonTargets>$(MSBuildThisFileDirectory)dropped.targets</CustomAfterMicrosoftCommonTargets>
+              </PropertyGroup>
+            </Project>
+            """);
+        project.Write("tools/Hooked/dropped.targets", """
+            <Project>
+              <ItemGroup>
+                <AdditionalFiles Remove="@(AdditionalFiles)" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        var (exitCode, output, commands) = Evaluate(project);
+
+        exitCode.ShouldNotBe(0, output);
+        output.ShouldContain("tools/Hooked/Hooked.csproj does not read build/guards/BannedSymbols.txt");
+        commands.Length.ShouldBe(2, string.Join('\n', commands));
+    }
+
     /// <summary>Runs the architecture tests with a dotnet before the real one that writes down what it is asked.</summary>
     private static (int ExitCode, string Output, string[] Commands) Evaluate(GeneratedProject project)
     {

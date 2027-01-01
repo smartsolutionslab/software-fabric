@@ -191,7 +191,7 @@ declares-slots:
   - { slot: dotnet.tools, description: "Entries of the local tool manifest (.config/dotnet-tools.json), restored with dotnet tool restore.", separator: ",\n" }
   - { slot: dotnet.package-versions, description: "<PackageVersion> lines; one owner per package." }
   - { slot: templates.functions, description: "Scriban function definitions every template can call (not_null, not_blank, ...); filled by packs, never rendered as text." }
-  - { slot: dotnet.build-items, description: "Item lines (references, usings, analyzer files) in an ItemGroup of Directory.Build.props, conditioned by the contributor." }
+  - { slot: dotnet.build-items, description: "Item lines (references, usings, analyzer files) in an ItemGroup of Directory.Build.props, conditioned by the contributor, or a Target that returns such items." }
   - { slot: dotnet.build-properties, description: "Properties for every .NET project." }
   - { slot: apphost.packages, description: "<PackageReference> lines for the AppHost." }
   - { slot: apphost.project-references, description: "<ProjectReference> lines for the projects the AppHost runs." }

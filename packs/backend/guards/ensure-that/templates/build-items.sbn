@@ -1,3 +1,6 @@
   <ItemGroup Condition="'$(MSBuildProjectName)' != 'AppHost'">
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)build/guards/BannedSymbols.txt" />
   </ItemGroup>
+
+  <!-- What the project reads, for build/guards/AdditionalFiles.proj, which asks every project in one MSBuild process. -->
+  <Target Name="ReadAdditionalFiles" Returns="@(AdditionalFiles)" />
