@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using YamlDotNet.RepresentationModel;
+using Match = System.Text.RegularExpressions.Match;
 
 namespace {{ namespace }}.Architecture.Tests.Rules;
 
@@ -23,8 +24,7 @@ public sealed partial class TheProjectNamesOneNodeVersion : IArchitectureRule
           build:
             runs-on: ubuntu-latest
             steps:
-              - uses: actions/setup-node@v4
-                with: { node-version: 24 }
+              - { uses: actions/setup-node@v4, with: { node-version: 24 } }
         """).With("web/Dockerfile", "FROM node:22-alpine");
 
     public IEnumerable<string> Violations(ArchitectureModel model)
