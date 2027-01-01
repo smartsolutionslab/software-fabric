@@ -28,7 +28,9 @@ internal sealed class CiWorkflow
     public static CiWorkflow Of(string profile, params string[] overrides)
     {
         using var standIns = new StandIns();
-        var packs = standIns.Complete(Repository.Catalog, Repository.UnrecordedPacks, profile, overrides);
+        // Recorded as a generated project's are: the class that reads this workflow uses the packs that made it (#987).
+        var completed = standIns.Complete(Repository.Catalog, Repository.UnrecordedPacks, profile, overrides);
+        var packs = new RecordedPacks(completed, PackUse.Log, enumerationIsUse: false);
         var generated = Generator.New(Repository.Catalog, packs, "shop", profile, overrides);
         generated.Errors.ShouldBeEmpty();
         return new CiWorkflow(generated.Files.Single(file => file.Path == File).Content);
