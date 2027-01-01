@@ -43,10 +43,13 @@ public class DimensionRequiresTests
         .. Catalog.Dimensions.Values.SelectMany(dimension => dimension.Options.Keys.Select(option => $"{dimension.Id}.{option}")),
     ];
 
+    /// <summary>Building it takes seconds, so the tests share it.</summary>
+    private static readonly Lazy<MatrixResult> Built = new(() => PairwiseMatrix.Build(Catalog, Domain, []));
+
     [Fact]
     public void A_pair_that_breaks_a_dimension_level_requires_is_infeasible_instead_of_exhausting_the_search()
     {
-        var matrix = PairwiseMatrix.Build(Catalog, Domain, []);
+        var matrix = Built.Value;
 
         matrix.Errors.ShouldBeEmpty();
         matrix.InfeasiblePairs.Select(pair => string.Join(" & ", new[] { pair.First, pair.Second }.Order(StringComparer.Ordinal)))
@@ -64,7 +67,7 @@ public class DimensionRequiresTests
     [Fact]
     public void A_dimension_level_requires_does_not_bind_while_its_dimension_is_inactive()
     {
-        var matrix = PairwiseMatrix.Build(Catalog, Domain, []);
+        var matrix = Built.Value;
 
         matrix.Errors.ShouldBeEmpty();
         matrix.Combinations.ShouldContain(combination =>

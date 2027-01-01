@@ -4,7 +4,7 @@ namespace Fabric.Cli.Tests;
 /// ADR-0029 (#927): a sample a module removed stays removed when its template changes and the project is upgraded. The old
 /// generator is this build with the real packs, whose templates of the two samples differ from today's in a line.
 /// </summary>
-public sealed class RemovedSampleUpgradeTests : IDisposable
+public sealed class RemovedSampleUpgradeTests : IClassFixture<RemovedSampleUpgradeTests.Release>, IDisposable
 {
     private const string OldVersion = "0.1.0";
 
@@ -29,24 +29,10 @@ public sealed class RemovedSampleUpgradeTests : IDisposable
 
     private readonly string oldFabric;
 
-    public RemovedSampleUpgradeTests()
+    public RemovedSampleUpgradeTests(Release release)
     {
         project = Path.Combine(root, "shop");
-        var oldPacks = Path.Combine(root, "packs");
-        foreach (var file in Directory.EnumerateFiles(Paths.RepositoryPacks, "*", SearchOption.AllDirectories))
-        {
-            var copy = Path.Combine(oldPacks, Path.GetRelativePath(Paths.RepositoryPacks, file));
-            Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
-            File.Copy(file, copy);
-        }
-
-        foreach (var template in ChangedTemplates)
-        {
-            var path = Path.Combine(oldPacks, template);
-            File.WriteAllText(path, OldLine + File.ReadAllText(path));
-        }
-
-        oldFabric = OldFabric.Create(root, OldVersion, Paths.RepositoryCatalog, oldPacks);
+        oldFabric = release.Fabric;
         Run("new", project, "--profile", "saas-ai-react");
         Git.Run(project, "init", "-q");
         Git.Commit(project, "generate with fabric 0.1.0");
@@ -140,11 +126,25 @@ public sealed class RemovedSampleUpgradeTests : IDisposable
     private CliRun Upgrade() =>
         CliRun.Of("upgrade", "--project", project, "--from", oldFabric, "--catalog", Paths.RepositoryCatalog, "--packs", Paths.RepositoryPacks);
 
-    private void Run(params string[] arguments)
-    {
-        var (exitCode, output, error) = Programs.Run(oldFabric, root, arguments);
-        exitCode.ShouldBe(0, output + error);
-    }
+    private void Run(params string[] arguments) => OldFabric.Run(oldFabric, arguments);
 
     private string Read(string path) => File.ReadAllText(Path.Combine(project, path));
+
+    private static void WritePacks(string oldPacks)
+    {
+        foreach (var file in Directory.EnumerateFiles(Paths.RepositoryPacks, "*", SearchOption.AllDirectories))
+        {
+            var copy = Path.Combine(oldPacks, Path.GetRelativePath(Paths.RepositoryPacks, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+            File.Copy(file, copy);
+        }
+
+        foreach (var template in ChangedTemplates)
+        {
+            var path = Path.Combine(oldPacks, template);
+            File.WriteAllText(path, OldLine + File.ReadAllText(path));
+        }
+    }
+
+    public sealed class Release() : OldRelease(OldVersion, WritePacks);
 }

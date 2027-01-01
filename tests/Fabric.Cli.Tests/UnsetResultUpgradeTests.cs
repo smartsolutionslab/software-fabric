@@ -17,11 +17,7 @@ public sealed class UnsetResultUpgradeTests : IDisposable
     {
         var project = Path.Combine(root, "shop");
         var oldFabric = OldFabric.Create(root, "0.13.0", Paths.RepositoryCatalog, Paths.RepositoryPacks);
-        var (exitCode, output, error) = Programs.Run(
-            oldFabric,
-            root,
-            ["new", project, "--profile", "lean-crud", "--set", $"backend.result-style={resultStyle}"]);
-        exitCode.ShouldBe(0, output + error);
+        OldFabric.Run(oldFabric, ["new", project, "--profile", "lean-crud", "--set", $"backend.result-style={resultStyle}"]);
         Git.Run(project, "init", "-q");
         Git.Commit(project, "generate with fabric 0.13.0");
 

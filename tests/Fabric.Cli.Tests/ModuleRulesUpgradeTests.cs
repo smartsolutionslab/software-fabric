@@ -49,11 +49,7 @@ public sealed partial class ModuleRulesUpgradeTests : IDisposable
         }
 
         oldFabric = OldFabric.Create(root, OldVersion, Paths.RepositoryCatalog, oldPacks);
-        Generate(project, arguments =>
-        {
-            var (exitCode, output, error) = Programs.Run(oldFabric, root, arguments);
-            exitCode.ShouldBe(0, output + error);
-        });
+        Generate(project, arguments => OldFabric.Run(oldFabric, arguments));
     }
 
     public void Dispose() => Directory.Delete(root, recursive: true);

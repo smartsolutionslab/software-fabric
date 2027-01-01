@@ -26,9 +26,9 @@ env:
 
 jobs:
   # The fast stage (#987): the Release build, which carries the style rules, and the test projects that need the SDK and
-  # git alone, Fabric.Core.Tests and Fabric.Cli.Tests, in about two minutes. It runs on every push, on a draft too, and
-  # the test shards and profile jobs wait for it: a change that does not build or fails a generator test costs one
-  # runner, not forty. Its reports go to the build job with the shards'.
+  # git alone, Fabric.Core.Tests and Fabric.Cli.Tests, in three to five minutes, by the runner's speed (#1147). It runs
+  # on every push, on a draft too, and the test shards and profile jobs wait for it: a change that does not build or fails a
+  # generator test costs one runner, not forty. Its reports go to the build job with the shards'.
   fast:
     runs-on: ubuntu-latest
     steps:

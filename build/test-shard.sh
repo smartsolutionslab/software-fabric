@@ -8,26 +8,21 @@
 # xUnit XML reports each shard writes, that every test method ran in exactly one shard.
 # A numbered shard also writes <results directory>/pack-use-<shard>.tsv, the option packs each of its test classes
 # asked for (FABRIC_PACK_USE, #987); build/test-packs.sh makes a full run's pack record from them.
-# "fast" runs every other test project, Fabric.Core.Tests and Fabric.Cli.Tests today, whole (#987): they take about a
-# minute and need the SDK and git alone, so they run before any shard, and a new test project runs there without
-# anyone assigning it.
+# "fast" runs every other test project, Fabric.Core.Tests and Fabric.Cli.Tests today, whole (#987): they take two
+# to four minutes (#1147) and need the SDK and git alone, so they run before any shard, and a new test project runs
+# there without anyone assigning it. Arguments after the results directory go to every run, such as a filter; ci.yml
+# passes none.
 # Needs a Release build of the solution, and for a numbered shard what the tests need: Docker, Node 26 with pnpm, the
 # Aspire CLI bundle and Playwright's Chromium.
-# Usage: build/test-shard.sh <shard>|fast <results directory> [<split>]
+# Usage: build/test-shard.sh <shard> <results directory> [<split>]
+#        build/test-shard.sh fast <results directory> [<argument of dotnet test>...]
 set -euo pipefail
 
 shard="$1"
 results="${2:-}"
 repository="$(cd "$(dirname "$0")/.." && pwd)"
-split="${3:-$repository/build/test-shards.txt}"
 
-shards=()
-while read -r line; do
-  shards+=("$line")
-done < <(grep -vE '^[[:space:]]*(#|$)' "$split")
-rest=$((${#shards[@]} + 1))
-
-usage="Usage: build/test-shard.sh <shard>|fast <results directory> [<split>]"
+usage="Usage: build/test-shard.sh <shard> <results directory> [<split>] | fast <results directory> [<argument>...]"
 if [ "$shard" = fast ]; then
   if [ -z "$results" ]; then
     echo "$usage" >&2
@@ -37,10 +32,17 @@ if [ "$shard" = fast ]; then
   status=0
   for project in tests/*/*.Tests.csproj; do
     [ "$(basename "$project" .csproj)" != Fabric.Packs.Tests ] || continue
-    dotnet test --project "$project" -c Release --no-build --results-directory "$results" --report-xunit-xml -p:TestShard=fast || status=1
+    dotnet test --project "$project" -c Release --no-build --results-directory "$results" --report-xunit-xml -p:TestShard=fast "${@:3}" || status=1
   done
   exit "$status"
 fi
+
+split="${3:-$repository/build/test-shards.txt}"
+shards=()
+while read -r line; do
+  shards+=("$line")
+done < <(grep -vE '^[[:space:]]*(#|$)' "$split")
+rest=$((${#shards[@]} + 1))
 
 if ! [[ "$shard" =~ ^[1-9][0-9]*$ ]] || [ "$shard" -gt "$rest" ]; then
   echo "There is no shard $shard: the split names ${#shards[@]}, and shard $rest runs the rest." >&2
