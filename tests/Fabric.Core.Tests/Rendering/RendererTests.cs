@@ -261,6 +261,15 @@ public sealed class RendererTests : IDisposable
         SingleError(template).ShouldStartWith("base.core: t.sbn: ");
     }
 
+    /// <summary>Every template shares them, so a template that changed one would change what the next ones see.</summary>
+    [Theory]
+    [InlineData("{{ string.shout = 'x' }}")]
+    [InlineData("{{ array.mine = 1 }}")]
+    public void A_template_cannot_change_the_functions_every_template_sees(string template)
+    {
+        SingleError(template).ShouldStartWith("base.core: t.sbn: ");
+    }
+
     [Fact]
     public void A_template_that_does_not_parse_is_an_error()
     {
