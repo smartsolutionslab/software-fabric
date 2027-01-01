@@ -1,7 +1,19 @@
+import { webcrypto } from 'node:crypto';
+import * as streams from 'node:stream/web';
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/vue';
 import { afterEach } from 'vitest';
 {{ slots["web.test-setup"] }}
+
+// On the vmThreads pool jsdom's window lacks the web streams and crypto.subtle, which a browser has.
+for (const [name, value] of Object.entries(streams)) {
+  if (!(name in globalThis)) {
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+  }
+}
+if (!('subtle' in crypto)) {
+  Object.defineProperty(crypto, 'subtle', { value: webcrypto.subtle, configurable: true });
+}
 
 // Vitest runs without globals, so Testing Library cannot register its own cleanup.
 afterEach(cleanup);

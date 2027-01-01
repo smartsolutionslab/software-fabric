@@ -38,5 +38,5 @@ export default defineConfig({
     // retry under a new address loads all of it again.
     rolldownOptions: { input: './src/element.ts', output: { entryFileNames: 'remote.js', codeSplitting: false } },
   },
-  test: { environment: 'jsdom', include: ['src/**/*.test.{{ if vue }}ts{{ else }}{ts,tsx}{{ end }}'], setupFiles: ['./src/test-setup.ts'] },
+  test: { environment: 'jsdom', pool: 'vmThreads', include: ['src/**/*.test.{{ if vue }}ts{{ else }}{ts,tsx}{{ end }}'], setupFiles: ['./src/test-setup.ts'] },
 });
