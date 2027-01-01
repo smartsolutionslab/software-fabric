@@ -27,6 +27,7 @@ internal static partial class OldFabric
         File.CreateSymbolicLink(script, Path.Combine(AppContext.BaseDirectory, "old-fabric.sh"));
         return script;
     }
+
     /// <summary>
     /// What starting <paramref name="script"/> with <paramref name="arguments"/> does, in this process: a project a test
     /// starts from needs no process of its own, which takes half a second to a second to compile what this one has

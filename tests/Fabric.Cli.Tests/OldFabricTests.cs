@@ -33,6 +33,7 @@ public sealed class OldFabricTests : IDisposable
         exitCode.ShouldBe(0, error);
         output.Trim().ShouldBe("0.0.1");
     }
+
     /// <summary>Most projects the upgrade tests start from are generated in this process, and upgraded from what the script writes.</summary>
     [Fact]
     public void What_the_old_fabric_writes_in_the_tests_process_is_what_it_writes_when_started()
