@@ -76,6 +76,29 @@ public sealed partial class DependabotTests
         }
     }
 
+    /// <summary>
+    /// Dependabot takes an action's every path for a dependency of its own, so a major update of one pinned by two paths
+    /// comes in two pull requests (#1160). A generated project pins each by one; a template that adds a second adds the
+    /// group this repository's own configuration has.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Profiles))]
+    public void No_action_is_pinned_by_two_of_its_paths(string profile)
+    {
+        using var project = new GeneratedProject(profile, FormattingTests.FrontendStandIns.GetValueOrDefault(profile, []));
+
+        var actions = Directory.EnumerateFiles(Path.Combine(project.ProjectDirectory, ".github"), "*.yml", SearchOption.AllDirectories)
+            .SelectMany(File.ReadLines)
+            .Select(line => PinnedPath().Match(line))
+            .Where(pin => pin.Success)
+            .Select(pin => (Action: pin.Groups["action"].Value, Path: pin.Groups["path"].Value))
+            .Distinct()
+            .ToLookup(pin => pin.Action, pin => pin.Action + pin.Path);
+
+        actions.Select(paths => paths.Key).ShouldContain("actions/checkout");
+        actions.Where(paths => paths.Count() > 1).SelectMany(paths => paths).ShouldBeEmpty();
+    }
+
     public static TheoryData<string> Workspaces => ["pnpm-workspaces", "nx", "turborepo"];
 
     /// <summary>
@@ -279,6 +302,9 @@ public sealed partial class DependabotTests
 
     [GeneratedRegex(@"^(?<type>[a-z]+)\((?<scope>[a-z0-9-]+)\)$")]
     private static partial Regex ConventionalPrefix();
+
+    [GeneratedRegex("""^[^#]*\buses["']?\s*:\s*["']?(?<action>[\w.-]+/[\w.-]+)(?<path>/[^@\s]+)?@""")]
+    private static partial Regex PinnedPath();
 
     [GeneratedRegex(@"\$\{\{\s*(.+?)\s*\}\}")]
     private static partial Regex Expression();
