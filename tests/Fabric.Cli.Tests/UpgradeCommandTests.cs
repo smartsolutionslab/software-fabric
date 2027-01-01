@@ -134,11 +134,7 @@ public sealed class UpgradeCommandTests : IDisposable
         }
     }
 
-    private static void Run(string fabric, string[] arguments)
-    {
-        var (exitCode, output, error) = Programs.Run(fabric, Path.GetDirectoryName(fabric)!, arguments);
-        exitCode.ShouldBe(0, output + error);
-    }
+    private static void Run(string fabric, string[] arguments) => OldFabric.Run(fabric, arguments);
 
     /// <summary>What this build writes for the project from scratch: the tree an unedited project must upgrade to (D1 b).</summary>
     private Dictionary<string, string> Fresh()

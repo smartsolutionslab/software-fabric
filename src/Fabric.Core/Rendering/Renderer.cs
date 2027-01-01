@@ -32,6 +32,12 @@ public static partial class Renderer
     /// </summary>
     private const int CharactersPerModule = 1024 * 1024;
 
+    /// <summary>
+    /// What every template and condition sees of Scriban's own functions. Made once and read-only, as Scriban keeps its
+    /// own: an object of functions is filled by reflection, and one for each template took most of a generation's time.
+    /// </summary>
+    private static readonly ScriptObject Builtins = ReadOnlyBuiltins();
+
     public static RenderedProject Render(CatalogModel catalog, Composition composition, ProjectChoices choices, string name)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -238,7 +244,7 @@ public static partial class Renderer
     {
         var modules = globals.Select(global => global.GetSafeValue<ScriptArray>("modules")).FirstOrDefault(found => found is not null);
         var units = 1 + (modules?.Count ?? 0);
-        var context = new TemplateContext(Builtins())
+        var context = new TemplateContext(Builtins)
         {
             StrictVariables = true,
             LoopLimit = int.CreateSaturating((long)IterationsPerModule * units),
@@ -265,14 +271,15 @@ public static partial class Renderer
     private static partial Regex BlankLineRun();
 
     /// <summary>Scriban's built-ins minus <c>date</c>, <c>timespan</c> and <c>math</c>, which can read the clock or a random source.</summary>
-    private static ScriptObject Builtins()
+    private static ScriptObject ReadOnlyBuiltins()
     {
         var builtins = new ScriptObject();
-        builtins.SetValue("array", new ArrayFunctions(), readOnly: true);
-        builtins.SetValue("html", new HtmlFunctions(), readOnly: true);
-        builtins.SetValue("object", new ObjectFunctions(), readOnly: true);
-        builtins.SetValue("regex", new RegexFunctions(), readOnly: true);
-        builtins.SetValue("string", new StringFunctions(), readOnly: true);
+        builtins.SetValue("array", new ArrayFunctions { IsReadOnly = true }, readOnly: true);
+        builtins.SetValue("html", new HtmlFunctions { IsReadOnly = true }, readOnly: true);
+        builtins.SetValue("object", new ObjectFunctions { IsReadOnly = true }, readOnly: true);
+        builtins.SetValue("regex", new RegexFunctions { IsReadOnly = true }, readOnly: true);
+        builtins.SetValue("string", new StringFunctions { IsReadOnly = true }, readOnly: true);
+        builtins.IsReadOnly = true;
         return builtins;
     }
 
