@@ -51,12 +51,28 @@ public sealed class ProposeWidgetHandler(
     {
         {{ not_null "query" }}
 
-        if ({{ if !strict }}query.Source is null || {{ end }}!catalog.TryFind(
-            {{ source }},
-            out var widget) || !await access.AllowsAsync(widget, cancellationToken))
+{{~ if strict && union ~}}
+        if (!catalog.TryFind(query.Source.Value, out var widget)) return {{ fail "WidgetProposalDto" "DashboardsFailures.UnknownWidget(query.Source)" }};
+{{~ else if strict ~}}
+        if (!catalog.TryFind(query.Source.Value, out var widget))
         {
             return {{ fail "WidgetProposalDto" "DashboardsFailures.UnknownWidget(query.Source)" }};
         }
+{{~ else ~}}
+        if (query.Source is null || !catalog.TryFind(query.Source, out var widget))
+        {
+            return {{ fail "WidgetProposalDto" "DashboardsFailures.UnknownWidget(query.Source)" }};
+        }
+{{~ end ~}}
+
+{{~ if union ~}}
+        if (!await access.AllowsAsync(widget, cancellationToken)) return {{ fail "WidgetProposalDto" "DashboardsFailures.UnknownWidget(query.Source)" }};
+{{~ else ~}}
+        if (!await access.AllowsAsync(widget, cancellationToken))
+        {
+            return {{ fail "WidgetProposalDto" "DashboardsFailures.UnknownWidget(query.Source)" }};
+        }
+{{~ end ~}}
 
         var fits = widget.Kind == WidgetKind.Chart ? ChartVisuals.Contains(
             {{ visual }},
@@ -71,11 +87,13 @@ public sealed class ProposeWidgetHandler(
 {{~ else ~}}
         var replaces = query.Replaces{{ if strict }}?.Value{{ end }};
 {{~ end ~}}
-        if (replaces is not null && (string.IsNullOrWhiteSpace(replaces) || replaces.Length > MaximumKeyLength))
+        if (replaces is not null && !IsWidgetKey(replaces))
         {
             return {{ fail "WidgetProposalDto" (strict ? (typed || union ? "DashboardsFailures.InvalidWidget(WidgetKey.From(replaces), WidgetRefusal.Key)" : "DashboardsFailures.InvalidWidget(\n                WidgetKey.From(replaces),\n                WidgetRefusal.Key)") : "DashboardsFailures.InvalidWidget(\n                replaces,\n                $\"is not a key a dashboard's widget can have: 1 to {MaximumKeyLength} characters.\")") }};
         }
 
         return {{ ok "WidgetProposalDto" ("widget.ToWidgetProposalDto(" + visual + ", replaces)") }};
     }
+
+    private static bool IsWidgetKey(string text) => !string.IsNullOrWhiteSpace(text) && text.Length <= MaximumKeyLength;
 }

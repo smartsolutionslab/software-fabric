@@ -83,13 +83,10 @@ public sealed class TheDashboardAgentSavesNothing : IArchitectureRule
             var code = OpCodesByValue[twoBytes ? unchecked((short)(0xFE00 | il[position + 1])) : il[position]];
             position += twoBytes ? 2 : 1;
 
-            if ((code == OpCodes.Call || code == OpCodes.Callvirt)
-                && method.Module.ResolveMember(
-                    BitConverter.ToInt32(il, position),
-                    typeArguments,
-                    methodArguments) is MethodInfo { IsGenericMethod: true } called
-                && called.DeclaringType == typeof(DispatcherTool)
-                && called.Name == nameof(DispatcherTool.For))
+            var member = IsCall(code)
+                ? method.Module.ResolveMember(BitConverter.ToInt32(il, position), typeArguments, methodArguments)
+                : null;
+            if (member is MethodInfo called && MakesATool(called))
             {
                 yield return called.GetGenericArguments()[0];
             }
@@ -97,6 +94,11 @@ public sealed class TheDashboardAgentSavesNothing : IArchitectureRule
             position += OperandSize(code, il, position);
         }
     }
+
+    private static bool IsCall(OpCode code) => code == OpCodes.Call || code == OpCodes.Callvirt;
+
+    private static bool MakesATool(MethodInfo called) =>
+        called is { IsGenericMethod: true, Name: nameof(DispatcherTool.For) } && called.DeclaringType == typeof(DispatcherTool);
 
     private static int OperandSize(
         OpCode code,

@@ -60,7 +60,7 @@ public sealed class GetDashboardHandler(
 
 {{~ if event_sourced && option ~}}
         var found = await aggregates.LoadAsync<Dashboard>(query.Id, cancellationToken);
-        if (!found.HasValue || found.Value.IsRemoved() || found.Value.Owner != DashboardOwner.From(owner))
+        if (!found.HasValue || !found.Value.IsOpenTo(DashboardOwner.From(owner)))
         {
             return {{ fail "DashboardDto" ("DashboardsFailures.NotFound(" + id + ")") }};
         }
@@ -68,7 +68,7 @@ public sealed class GetDashboardHandler(
         return {{ ok "DashboardDto" "found.Value.ToDashboardDto()" }};
 {{~ else if event_sourced ~}}
         var dashboard = await aggregates.LoadAsync<Dashboard>(query.Id, cancellationToken);
-        if (dashboard is null || dashboard.IsRemoved() || dashboard.Owner != DashboardOwner.From(owner))
+        if (dashboard is null || !dashboard.IsOpenTo(DashboardOwner.From(owner)))
         {
             return {{ fail "DashboardDto" ("DashboardsFailures.NotFound(" + id + ")") }};
         }

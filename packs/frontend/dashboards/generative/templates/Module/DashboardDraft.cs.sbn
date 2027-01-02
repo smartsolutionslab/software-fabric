@@ -91,10 +91,15 @@ public static class DashboardDraft
             var key = Text(widget, "key", ProposeWidgetHandler.MaximumKeyLength);
             var source = Text(widget, "source", MaximumSourceLength);
             var visual = Text(widget, "visual", MaximumVisualLength);
-            if (key.Length == 0 || source.Length == 0 || visual.Length == 0)
+            var isComplete = key.Length > 0 && source.Length > 0 && visual.Length > 0;
+{{~ if strict && (typed || union) ~}}
+            if (!isComplete) return {{ fail "IReadOnlyList<DraftWidget>" "DashboardAgentFailures.InvalidDraft(DraftRefusal.IncompleteWidget)" }};
+{{~ else ~}}
+            if (!isComplete)
             {
                 return {{ fail "IReadOnlyList<DraftWidget>" (strict ? "DashboardAgentFailures.InvalidDraft(DraftRefusal.IncompleteWidget)" : "DashboardAgentFailures.InvalidDraft(\"has a widget without a key, a source and a visual, each a short text.\")") }};
             }
+{{~ end ~}}
 
 {{~ if strict ~}}
             read.Add(new DraftWidget(WidgetKey.From(key), WidgetSource.From(source), WidgetVisual.From(visual)));
@@ -126,13 +131,10 @@ public static class DashboardDraft
         string name,
         int maximum)
     {
-        if (widget.ValueKind != JsonValueKind.Object || !widget.TryGetProperty(
-            name,
-            out var property) || property.ValueKind != JsonValueKind.String || property.GetString() is not { } text)
-        {
-            return string.Empty;
-        }
+        if (widget.ValueKind != JsonValueKind.Object) return string.Empty;
+        if (!widget.TryGetProperty(name, out var property)) return string.Empty;
 
+        var text = property.ValueKind == JsonValueKind.String ? property.GetString() : null;
         return string.IsNullOrWhiteSpace(text) || text.Length > maximum ? string.Empty : text;
     }
 }
