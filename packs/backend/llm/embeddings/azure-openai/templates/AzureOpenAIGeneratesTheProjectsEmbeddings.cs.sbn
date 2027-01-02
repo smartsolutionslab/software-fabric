@@ -87,7 +87,7 @@ public sealed class AzureOpenAIGeneratesTheProjectsEmbeddings : IArchitectureRul
         {
             var chat = both.GetRequiredService<IChatClient>().GetService<OpenAI.Chat.ChatClient>();
             var embeddings = both.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>().GetService<OpenAI.Embeddings.EmbeddingClient>();
-            if (chat is null || !ReferenceEquals(chat.Pipeline, embeddings?.Pipeline))
+            if (!ShareOnePipeline(chat, embeddings))
             {
                 violations.Add("The IChatClient and the IEmbeddingGenerator do not share one OpenAI client: each holds a pipeline of its own to the same Azure OpenAI resource.");
             }
@@ -114,6 +114,13 @@ public sealed class AzureOpenAIGeneratesTheProjectsEmbeddings : IArchitectureRul
         return violations;
     }
 
+{{~ if project["backend.llm"] == "azure-openai" ~}}
+    private static bool ShareOnePipeline(
+        OpenAI.Chat.ChatClient? chat,
+        OpenAI.Embeddings.EmbeddingClient? embeddings) =>
+        chat is not null && embeddings is not null && ReferenceEquals(chat.Pipeline, embeddings.Pipeline);
+
+{{~ end ~}}
     private static Dictionary<string, string?> Settings() =>
 {{~ if project["backend.llm"] == "azure-openai" ~}}
         new() { ["AzureOpenAI:Endpoint"] = Endpoint, ["AzureOpenAI:EmbeddingDeployment"] = Deployment, ["AzureOpenAI:Deployment"] = "gpt-5-mini", ["AzureOpenAI:ApiKey"] = "not-a-real-key" };

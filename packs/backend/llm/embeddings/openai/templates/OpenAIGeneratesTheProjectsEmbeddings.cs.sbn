@@ -88,7 +88,7 @@ public sealed class OpenAIGeneratesTheProjectsEmbeddings : IArchitectureRule
             var chat = both.GetRequiredService<IChatClient>().GetService<OpenAI.Chat.ChatClient>();
             var embeddings = both.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>()
                 .GetService<OpenAI.Embeddings.EmbeddingClient>();
-            if (chat is null || !ReferenceEquals(chat.Pipeline, embeddings?.Pipeline))
+            if (!ShareOnePipeline(chat, embeddings))
             {
                 violations.Add("The IChatClient and the IEmbeddingGenerator do not share one OpenAI client: each holds a pipeline of its own to OpenAI.");
             }
@@ -112,6 +112,13 @@ public sealed class OpenAIGeneratesTheProjectsEmbeddings : IArchitectureRule
         return violations;
     }
 
+{{~ if project["backend.llm"] == "openai" ~}}
+    private static bool ShareOnePipeline(
+        OpenAI.Chat.ChatClient? chat,
+        OpenAI.Embeddings.EmbeddingClient? embeddings) =>
+        chat is not null && embeddings is not null && ReferenceEquals(chat.Pipeline, embeddings.Pipeline);
+
+{{~ end ~}}
 {{~ if project["backend.topology"] == "services" ~}}
     /// <summary>The Program.cs of every service host, src/Services/&lt;Module&gt;/Host, that never calls the registration.</summary>
     private static List<string> ServiceHostsWithoutTheGenerator(ArchitectureModel model)
