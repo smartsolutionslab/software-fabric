@@ -227,6 +227,14 @@ under warnings-as-errors), bind to `ProjectResource` (which matches nothing
 anything) or name a `Projects` type (no longer generated). Unlike #845's,
 the summary searches the code here, after the merge, since no rule names a
 `ProjectResource` builder, a `Projects` type or an empty test query.
+Packages a merge lists twice have a section of their own in the summary of
+every command that merges (#1171). The pilot listed MailKit itself when `fabric
+change` brought `backend.email=smtp` (fabric-pilot#118): both entries were kept,
+on different lines of `Directory.Packages.props` and of a `.csproj`, so nothing
+was lost and there was no conflict, but the project had to find them. The
+summary names each with its file, lines and versions, and the merge removes
+none, not even one of two the same: which line stays, and the comment beside it,
+is the project's.
 
 ### D2. Where the old generator comes from
 

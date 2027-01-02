@@ -1,0 +1,165 @@
+using System.Xml;
+using System.Xml.Linq;
+
+namespace Fabric.Core.Upgrade;
+
+/// <summary>
+/// The packages a merge lists twice in one project file (#1171): the project and the generator each added an entry on
+/// lines of their own, which git merges without a conflict. It reports only; which entry stays is the project's decision.
+/// </summary>
+public static class DuplicatePackages
+{
+    private static readonly string[] Items = ["PackageVersion", "PackageReference", "GlobalPackageReference"];
+
+    public static bool IsProjectFile(string path) => Path.GetExtension(path) is ".csproj" or ".props" or ".targets";
+
+    /// <summary>
+    /// The packages <paramref name="merged"/>, which may hold git's conflict markers, lists more than once where neither
+    /// <paramref name="project"/> nor <paramref name="theirs"/> does; <c>null</c> when it is no XML, so nobody can tell.
+    /// Entries under different conditions, and the two sides of one conflict, are no duplicates.
+    /// </summary>
+    public static IReadOnlyList<DuplicatePackage>? Find(
+        string path,
+        string project,
+        string theirs,
+        string merged)
+    {
+        var lines = Lines(merged);
+        if (Read(lines.Where(line => line.FromTheirs != true)) is not { } entries || Read(lines.Where(line => line.FromTheirs != false)) is not { } others)
+        {
+            return null;
+        }
+
+        entries.AddRange(others.Where(entry => entry.FromTheirs));
+        var (projectKeys, theirKeys) = (Keys(project), Keys(theirs));
+        return
+        [
+            .. entries.OrderBy(entry => entry.Line)
+                .GroupBy(entry => (entry.Item.ToUpperInvariant(), entry.Package.ToUpperInvariant()))
+                .Select(package => new DuplicatePackage(path, Duplicated([.. package], projectKeys, theirKeys)))
+                .Where(duplicate => duplicate.Entries.Count > 0),
+        ];
+    }
+
+    /// <summary>The entries of one package that overlap with another of it, unless one side lists those two itself.</summary>
+    private static List<PackageEntry> Duplicated(
+        List<PackageEntry> entries,
+        Dictionary<string, int> project,
+        Dictionary<string, int> theirs)
+    {
+        var merged = Counted(entries);
+        return [.. entries.Where(entry => entries.Exists(other => !ReferenceEquals(entry, other) && Overlap(entry, other) &&
+            !Has(project, entry, other, merged) && !Has(theirs, entry, other, merged)))];
+    }
+
+    private static bool Overlap(PackageEntry one, PackageEntry other) =>
+        (one.Conflict == 0 || one.Conflict != other.Conflict || one.FromTheirs == other.FromTheirs) &&
+        (one.Conditions.All(other.Conditions.Contains) || other.Conditions.All(one.Conditions.Contains));
+
+    private static bool Has(
+        Dictionary<string, int> side,
+        PackageEntry one,
+        PackageEntry other,
+        Dictionary<string, int> merged)
+    {
+        var (key, otherKey) = (Key(one), Key(other));
+        return key == otherKey
+            ? side.GetValueOrDefault(key) >= merged[key]
+            : side.ContainsKey(key) && side.ContainsKey(otherKey);
+    }
+
+    private static Dictionary<string, int> Keys(string text) => Counted(Read(Lines(text)) ?? []);
+
+    private static Dictionary<string, int> Counted(List<PackageEntry> entries) =>
+        entries.CountBy(Key).ToDictionary(StringComparer.Ordinal);
+
+    /// <summary>What makes two entries the same one on two sides: a changed version does not make it another.</summary>
+    private static string Key(PackageEntry entry) =>
+        string.Join('\n', [entry.Item.ToUpperInvariant(), entry.Package.ToUpperInvariant(), .. entry.Conditions]);
+
+    /// <summary>The file's lines without git's markers and the merge base's side of a conflict, each with its number in the file.</summary>
+    private static List<(string Text, int Number, int Conflict, bool? FromTheirs)> Lines(string text)
+    {
+        List<(string Text, int Number, int Conflict, bool? FromTheirs)> lines = [];
+        var (conflict, inBase, fromTheirs) = (0, false, (bool?)null);
+        foreach (var (index, line) in text.TrimStart('\uFEFF').ReplaceLineEndings("\n").Split('\n').Index())
+        {
+            if (fromTheirs is null && line.StartsWith("<<<<<<< ", StringComparison.Ordinal))
+            {
+                (conflict, fromTheirs) = (conflict + 1, false);
+            }
+            else if (fromTheirs == false && line.StartsWith("||||||| ", StringComparison.Ordinal))
+            {
+                inBase = true;
+            }
+            else if (fromTheirs == false && line == "=======")
+            {
+                (inBase, fromTheirs) = (false, true);
+            }
+            else if (fromTheirs == true && line.StartsWith(">>>>>>> ", StringComparison.Ordinal))
+            {
+                fromTheirs = null;
+            }
+            else if (!inBase)
+            {
+                lines.Add((line, index + 1, fromTheirs is null ? 0 : conflict, fromTheirs));
+            }
+        }
+
+        return lines;
+    }
+
+    private static List<PackageEntry>? Read(IEnumerable<(string Text, int Number, int Conflict, bool? FromTheirs)> side)
+    {
+        List<(string Text, int Number, int Conflict, bool? FromTheirs)> lines = [.. side];
+        XDocument document;
+        try
+        {
+            document = XDocument.Parse(string.Join('\n', lines.Select(line => line.Text)), LoadOptions.SetLineInfo);
+        }
+        catch (XmlException)
+        {
+            return null;
+        }
+
+        return
+        [
+            .. document.Descendants()
+                .Where(element => Items.Contains(element.Name.LocalName, StringComparer.OrdinalIgnoreCase))
+                .SelectMany(
+                    element => ((string?)element.Attribute("Include") ?? string.Empty)
+                        .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+                    (element, package) =>
+                    {
+                        var line = lines[((IXmlLineInfo)element).LineNumber - 1];
+                        return new PackageEntry(
+                            element.Name.LocalName,
+                            package,
+                            Metadata(element),
+                            Conditions(element),
+                            line.Number,
+                            line.Conflict,
+                            line.FromTheirs == true);
+                    }),
+        ];
+    }
+
+    private static string Metadata(XElement element) => string.Join(
+        ", ",
+        element.Attributes()
+            .Where(attribute => attribute.Name.LocalName is not ("Include" or "Condition"))
+            .Select(attribute => $"{attribute.Name.LocalName}={attribute.Value}")
+            .Concat(element.Elements().Select(child => $"{child.Name.LocalName}={child.Value.Trim()}"))
+            .Order(StringComparer.Ordinal));
+
+    /// <summary>The conditions of an entry and everything around it; <c>Otherwise</c> is the condition that none beside it holds.</summary>
+    private static List<string> Conditions(XElement element) =>
+    [
+        .. element.AncestorsAndSelf().Reverse()
+            .Select(ancestor => ancestor.Name.LocalName == "Otherwise"
+                ? $"not {string.Join(" or ", ancestor.ElementsBeforeSelf().Select(when => (string?)when.Attribute("Condition")))}"
+                : ((string?)ancestor.Attribute("Condition"))?.Trim())
+            .OfType<string>()
+            .Where(condition => condition.Length > 0),
+    ];
+}

@@ -16,4 +16,10 @@ public sealed record UpgradeOutcome(
 
     /// <summary>The taken files that are new beside files the project deleted, ordered by path.</summary>
     public IReadOnlyList<BesideDeleted> BesideDeleted { get; init; } = [];
+
+    /// <summary>The packages the merge lists twice in one project file, ordered by file (#1171).</summary>
+    public IReadOnlyList<DuplicatePackage> DuplicatePackages { get; init; } = [];
+
+    /// <summary>The project files the merge left as no XML, so nobody can tell whether they list a package twice.</summary>
+    public IReadOnlyList<string> UnreadableProjectFiles { get; init; } = [];
 }

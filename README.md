@@ -89,6 +89,16 @@ the merge would take it back: install that version or a later one, as the
 refusal says. `add-module`, `change` and `remove-sample` give the same advice
 for it (ADR-0016 D4).
 
+A merge can list a package twice without a conflict: the project has an entry
+for it on one line, and the merge adds the generator's on another.
+`upgrade`, `change`, `add-module` and `remove-sample` name each such package in
+their summary, with its project file (`.csproj`, `.props` or `.targets`), the
+line and version of every entry, and whether the entries are the same. They
+remove none and, as with a conflict, exit with 0: keep one entry yourself.
+Entries under different conditions or target frameworks, and a package the
+project listed twice before the merge, are left alone. Entries are compared
+within one file, not across files that import one another.
+
 **Upgrading to 0.17.0 with `backend.email: smtp`:** the host checks
 `Email:SenderAddress` when it starts (#1166). A deployment whose sender is empty,
 has no domain (`noreply`, `Shop <noreply>`) or is not an address starts today and

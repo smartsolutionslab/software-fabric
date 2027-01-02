@@ -39,6 +39,40 @@ public class UpgradeSummaryTests
         summary.ShouldNotContain("report-only");
     }
 
+    /// <summary>#1171: what a merge lists twice, with the condition and the conflict an entry stands in, and what it could not check.</summary>
+    [Fact]
+    public void The_summary_names_a_package_listed_twice_with_every_entry_and_a_project_file_it_cannot_read()
+    {
+        static PackageEntry Entry(string version, string[] conditions, int line, int conflict) =>
+            new("PackageVersion", "MailKit", $"Version={version}", conditions, line, conflict, FromTheirs: conflict > 0);
+
+        var summary = UpgradeSummary.Write(
+            "shop",
+            "0.16.0",
+            "0.17.0",
+            Outcome with
+            {
+                DuplicatePackages =
+                [
+                    new("Directory.Packages.props", [Entry("4.0.0", [], 3, 0), Entry("4.0.0", ["'$(Old)' == 'true'"], 5, 0), Entry("5.2.1", [], 9, 1)]),
+                ],
+                UnreadableProjectFiles = ["src/Host/Host.csproj"],
+            },
+            false,
+            false,
+            [],
+            [],
+            []);
+
+        summary.ShouldContain("""
+            packages the merge lists twice; keep one entry of each, then git add (1):
+              Directory.Packages.props: PackageVersion MailKit, line 3 (Version=4.0.0), line 5 (Version=4.0.0, when '$(Old)' == 'true') and line 9 (Version=5.2.1, in a conflict); they differ, so the project decides
+            project files the merge left as no XML; repair them, and look for packages listed twice (1):
+              src/Host/Host.csproj
+
+            """.ReplaceLineEndings("\n"));
+    }
+
     /// <summary>ADR-0031: fabric 0.14.0 renames its identity types; a project older than that hears what changed and what is up to it.</summary>
     [Fact]
     public void An_upgrade_from_before_the_identity_names_changed_names_fabrics_renamed_types_and_leaves_the_projects_own_to_the_project()
