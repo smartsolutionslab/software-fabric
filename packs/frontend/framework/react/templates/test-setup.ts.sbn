@@ -1,7 +1,7 @@
 import { webcrypto } from 'node:crypto';
 import * as streams from 'node:stream/web';
 import '@testing-library/jest-dom/vitest';
-// On the vmThreads pool jsdom's window lacks the web streams and crypto.subtle, which a browser has.
+// On a vm pool jsdom's window lacks the web streams and crypto.subtle, which a browser has.
 for (const [name, value] of Object.entries(streams)) {
   if (!(name in globalThis)) {
     Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });

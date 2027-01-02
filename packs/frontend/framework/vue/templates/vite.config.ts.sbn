@@ -29,7 +29,8 @@ export default defineConfig({
     : {},
   test: {
     environment: 'jsdom',
-    pool: 'vmThreads',
+    pool: 'vmForks',
+    vmMemoryLimit: '512MB',
     include: ['src/**/*.test.ts'],
     setupFiles: ['./src/test-setup.ts'],
   },

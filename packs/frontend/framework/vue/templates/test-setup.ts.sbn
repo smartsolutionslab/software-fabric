@@ -5,7 +5,7 @@ import { cleanup } from '@testing-library/vue';
 import { afterEach } from 'vitest';
 {{ slots["web.test-setup"] }}
 
-// On the vmThreads pool jsdom's window lacks the web streams and crypto.subtle, which a browser has.
+// On a vm pool jsdom's window lacks the web streams and crypto.subtle, which a browser has.
 for (const [name, value] of Object.entries(streams)) {
   if (!(name in globalThis)) {
     Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
