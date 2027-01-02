@@ -96,6 +96,12 @@ fails at every e-mail; after the upgrade it does not start, and the error names
 the setting. Give it a full address, such as `noreply@example.com`, before you
 deploy the upgrade.
 
+With a module in the ddd style, the new architecture rule
+`NoDomainEventReactionSendsEmail` fails a domain-event reaction that takes
+`IEmailSender` (#1170). The pack used to allow it and said a failed send is retried
+there; nothing retries a reaction, so its e-mail is lost while the server is down.
+Publish an integration event and send from its consumer.
+
 **Upgrading to 0.16.0 takes the NuGet releases of December 2026** (#1135), and
 some change what a project does. Check these before you deploy the upgrade:
 

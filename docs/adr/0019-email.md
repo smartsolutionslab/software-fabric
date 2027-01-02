@@ -88,8 +88,14 @@ The accepted proposal names the pack's gates and rules, and M5-02 builds them, e
   an unencrypted server, in an `appsettings*.json`;
 - an integration test against the AppHost: an e-mail sent through `IEmailSender` reaches Mailpit, and a server without
   TLS is refused;
-- AGENTS.md rules: send from a consumer or a reaction, never from an endpoint; a failed send throws; deduplicate on
-  `Metadata.EventIdentifier`; tests use the fake.
+- AGENTS.md rules: send from a consumer or a reaction (amended by #1170, below), never from an endpoint; a failed send
+  throws; deduplicate on `Metadata.EventIdentifier`; tests use the fake.
+
+**Amended** (#1170, 2027-01-02, found in fabric-pilot#118): "or a reaction" is withdrawn. A domain-event reaction that
+throws is logged and nothing retries it (the `module.style.ddd` pack's ADR), so an e-mail sent there is lost while the
+server is down, which contradicts "a failed send is retried". Only an integration event's consumer sends. In a project
+with a module in the ddd style the architecture rule `NoDomainEventReactionSendsEmail` fails a reaction whose
+constructor takes `IEmailSender`.
 
 Left to M5-02, in its own review: the configuration keys' names (the pilot's are its module's, `Notifications:*`),
 and how the pilot's TLS, timeout and sign-in behaviour is split between the building block and its settings.

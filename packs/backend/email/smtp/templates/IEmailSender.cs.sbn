@@ -1,8 +1,8 @@
 namespace {{ namespace }}.BuildingBlocks.Email;
 
 /// <summary>
-/// Sends e-mail over the project's SMTP server. A failure throws, so the consumer or reaction that sends is retried;
-/// it sends again on a retry, so it deduplicates on the event it handles.
+/// Sends e-mail over the project's SMTP server. A failure throws. Send from an integration event's consumer: it is
+/// retried when the send fails and then sends again, so it deduplicates on the event it handles.
 /// </summary>
 public interface IEmailSender
 {

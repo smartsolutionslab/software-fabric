@@ -1,0 +1,61 @@
+using System.Reflection;
+using {{ namespace }}.BuildingBlocks.DomainEvents;
+using {{ namespace }}.BuildingBlocks.Email;
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// A domain-event reaction that throws is logged and nothing retries it, so an e-mail it sends is lost while the SMTP
+/// server is down; an integration event's consumer is retried. The rule reads what each reaction's constructors take,
+/// which is how a reaction gets what it needs. It does not see one that sends through another class or a command.
+/// </summary>
+public sealed class NoDomainEventReactionSendsEmail : IArchitectureRule
+{
+    private const BindingFlags Constructors = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+
+    public string Description => "No domain-event reaction takes IEmailSender: nothing retries a reaction that fails, so its e-mail would be lost; an integration event's consumer sends it.";
+
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.OfModules(model).And(RuleScope.OfModules(model, "Application"));
+
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Modules/Planted/Planted.Application/PlantedReaction.cs",
+        """
+        using System.Threading;
+        using System.Threading.Tasks;
+        using {{ namespace }}.BuildingBlocks.Domain;
+        using {{ namespace }}.BuildingBlocks.DomainEvents;
+        using {{ namespace }}.BuildingBlocks.Email;
+
+        namespace {{ namespace }}.Modules.Planted.Application;
+
+        public sealed record PlantedHappened : IDomainEvent;
+
+        public sealed class PlantedReaction(IEmailSender sender) : IDomainEventReaction<PlantedHappened>
+        {
+            public Task ReactAsync(
+                PlantedHappened domainEvent,
+                CancellationToken cancellationToken) =>
+                sender.SendAsync(new EmailMessage("a@example.com", "Planted", "Planted"), cancellationToken);
+        }
+        """);
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        return model.ModuleAssemblies
+            .SelectMany(assembly => assembly.GetTypes())
+            .Where(DomainEventReactions.IsReaction)
+            .Where(TakesTheSender)
+            .Select(reaction => reaction.FullName!)
+            .Order(StringComparer.Ordinal)
+            .Select(reaction => $"{reaction} takes IEmailSender, and nothing retries a domain-event reaction that fails; publish an integration event and send from its consumer.");
+    }
+
+    /// <summary>Whether a constructor takes the sender, as the interface or as a class that implements it.</summary>
+    private static bool TakesTheSender(Type reaction) =>
+        reaction.GetConstructors(Constructors)
+            .SelectMany(constructor => constructor.GetParameters())
+            .Any(parameter => typeof(IEmailSender).IsAssignableFrom(parameter.ParameterType));
+}
