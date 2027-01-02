@@ -61,6 +61,7 @@ export default defineConfigWithVueTs(
       ],
     },
   },
+{{ named_conditions_lint }},
 {{- if slots["web.lint-configs"] != "" }}
 {{ slots["web.lint-configs"] }},{{ end }}
 );

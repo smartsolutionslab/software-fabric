@@ -9,4 +9,5 @@ export default tseslint.config(
     files: ['**/*.ts'],
     languageOptions: { globals: globals.browser },
   },
+{{ named_conditions_lint }},
 );

@@ -63,6 +63,7 @@ export default tseslint.config(
       ],
     },
   },
+{{ named_conditions_lint }},
 {{- if slots["web.lint-configs"] != "" }}
 {{ slots["web.lint-configs"] }},{{ end }}
 );
