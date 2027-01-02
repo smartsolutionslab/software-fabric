@@ -107,7 +107,7 @@ public sealed class SchemaMigrationsAssembly(
     private static bool IsLiteral(PropertyInfo property) =>
         property.Name is nameof(ColumnOperation.DefaultValue) or nameof(ColumnOperation.Comment);
 
-    private bool NamesModuleSchema(IAnnotation annotation) =>
+    private bool NamesModuleSchema(Annotation annotation) =>
         context.NamesModuleSchema(annotation.Name) || (annotation.Value is string text && context.NamesModuleSchema(text));
 
     private bool NamesModuleSchema(
