@@ -238,7 +238,7 @@ public sealed class ChangeCommandTests : IDisposable
     /// <summary>Takes the test on with a copy of the catalog that lists the transitions fabric 0.13.0's did.</summary>
     private void ListTransitions()
     {
-        const string union = "      union:\n        tier: experimental\n";
+        const string union = "      union:\n        tier: supported  # nightly run 53171937606\n";
         const string nullable = "      nullable: { tier: supported,";
         var text = File.ReadAllText(Paths.RepositoryCatalog);
         text.ShouldContain(union, Case.Sensitive);

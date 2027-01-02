@@ -61,7 +61,7 @@ profiles:
     backend.topology: services
     backend.tenancy: none
 
-# A `# nightly run <id>` comment names the nightly matrix run in which every combination containing the option
+# A `# nightly run <id>` comment names the matrix run, nightly or dispatched, in which every combination containing the option
 # passed, which promoted it to supported (ADR-0003, amended 2026-11-06).
 dimensions:
 
@@ -86,7 +86,7 @@ dimensions:
     options:
       modular-monolith: { tier: supported }
       services:
-        tier: experimental
+        tier: supported  # nightly run 53171937606
         # V1 of services (ADR-0017): tenancy none (D3), REST only (D5).
         requires: ["backend.bus.transport != none", "backend.tenancy == none"]
         conflicts: ["backend.api-protocols has grpc"]
@@ -133,7 +133,7 @@ dimensions:
     default: [rest]
     options:
       rest: { tier: supported }
-      grpc: { tier: experimental, requires: ["backend.api-protocols has rest"] }
+      grpc: { tier: supported, requires: ["backend.api-protocols has rest"] }  # nightly run 53171937606
 
   backend.errors:
     scope: project
@@ -150,7 +150,7 @@ dimensions:
       typed-outcomes: { tier: supported, note: "readonly struct; handlers return Success(value) / Failure(error) without repeating type arguments" }
       minimal:        { tier: supported, note: "a sealed class with Success, Failure and Match" }
       union:
-        tier: experimental
+        tier: supported  # nightly run 53171937606
         note: "Result<T> is a C# 15 union declaration of the value and an ApiError; either case converts into it (ADR-0022)"
 
   backend.guards:
@@ -174,7 +174,7 @@ dimensions:
       keycloak:     { tier: supported }
       entra-id:     { tier: supported }  # nightly run 42800894655
       generic-oidc: { tier: supported }  # nightly run 42800894655
-      none:         { tier: experimental, note: "no authentication: every endpoint is anonymous and there is no sign-in" }
+      none:         { tier: supported, note: "no authentication: every endpoint is anonymous and there is no sign-in" }  # nightly run 53171937606
 
   backend.authorization:
     scope: project
@@ -183,8 +183,8 @@ dimensions:
     default: []
     note: "Empty: every module endpoint requires a signed-in user and nothing more. ADR-0009."
     options:
-      roles:  { tier: experimental, note: "access by role: the identity provider's roles in the token" }
-      claims: { tier: experimental, note: "access by claim or profile information (department, email_verified, a custom attribute)" }
+      roles:  { tier: supported, note: "access by role: the identity provider's roles in the token" }  # nightly run 53171937606
+      claims: { tier: supported, note: "access by claim or profile information (department, email_verified, a custom attribute)" }  # nightly run 53171937606
 
   backend.tenancy:
     scope: project
@@ -194,7 +194,7 @@ dimensions:
       none:                { tier: supported }
       column:              { tier: supported, requires: ["backend.auth != none"] }
       schema-per-tenant:
-        tier: experimental
+        tier: supported  # nightly run 53171937606
         # Reason: the schema-per-tenant pack creates and migrates tenant schemas with PostgreSQL's SQL; SQL Server support is a later issue.
         requires: ["backend.database == postgres", "backend.auth != none"]
       database-per-tenant: { tier: experimental, requires: ["backend.auth != none"] }
@@ -206,7 +206,7 @@ dimensions:
     options:
       none:         { tier: supported, note: "the project calls no language model" }
       anthropic:    { tier: supported }  # nightly run 42800894655
-      openai:       { tier: experimental }
+      openai:       { tier: supported }  # nightly run 53171937606
       azure-openai: { tier: supported }  # nightly run 42800894655
       ollama:       { tier: supported, note: "a local model server" }  # nightly run 42800894655
 
@@ -227,11 +227,11 @@ dimensions:
     note: "Empty: the project calls the model and adds nothing around it. ADR-0012."
     options:
       rag:
-        tier: experimental
+        tier: supported  # nightly run 53171937606
         note: "retrieval-augmented generation: a module indexes its own records with pgvector in its own schema and queries them by similarity"
         requires: ["backend.database == postgres"]
       evals:
-        tier: experimental
+        tier: supported  # nightly run 53171937606
         note: "evaluates the project's LLM use cases with Microsoft.Extensions.AI.Evaluation against its own provider, in a CI job that is off by default; ADR-0014"
         settings:
           threshold: { default: 4, minimum: 1, maximum: 5, note: "the lowest mean score (1 to 5) per evaluator metric the eval job accepts" }
@@ -243,7 +243,7 @@ dimensions:
     note: "The provider of the embedding generator, behind Microsoft.Extensions.AI's IEmbeddingGenerator. Defaults to backend.llm when that provider has embeddings; anthropic has none, so it is chosen explicitly there. ADR-0012."
     options:
       openai:       { tier: supported }  # nightly run 42800894655
-      azure-openai: { tier: experimental }
+      azure-openai: { tier: supported }  # nightly run 53171937606
       ollama:       { tier: supported, note: "a local model server" }  # nightly run 42800894655
 
   backend.mcp:
@@ -254,9 +254,9 @@ dimensions:
     options:
       # With services each service is its own MCP server, at /<module>/mcp (ADR-0010 and ADR-0017, amended).
       server:
-        tier: experimental
+        tier: supported  # nightly run 53171937606
         note: "the project exposes MCP tools, opted in per command or query"
-      client: { tier: experimental, note: "the project uses external MCP servers" }
+      client: { tier: supported, note: "the project uses external MCP servers" }  # nightly run 53171937606
 
   # ─────────────────────────── Backend · per module ──────────────────────────
 
@@ -316,7 +316,7 @@ dimensions:
     requires: ["module.communication has integration-events"]
     options:
       contract-interface:
-        tier: experimental
+        tier: supported  # nightly run 53171937606
         conflicts: ["backend.topology == services"]
       integration-events: { tier: supported }
 
@@ -341,7 +341,7 @@ dimensions:
     scope: project
     default: nsubstitute
     options:
-      moq:         { tier: experimental }
+      moq:         { tier: supported }  # nightly run 53171937606
       nsubstitute: { tier: supported }
 
   backend.test.integration:
@@ -420,8 +420,8 @@ dimensions:
         tier: supported  # nightly run 42800894655
         # Reason: the pack builds React remotes only (owner decision D5, #232).
         requires: ["frontend.framework == react"]
-      native-federation: { tier: experimental }
-      web-components:    { tier: experimental }
+      native-federation: { tier: supported }  # nightly run 53171937606
+      web-components:    { tier: supported }  # nightly run 53171937606
 
   frontend.mfe-mixed-frameworks:
     scope: project
@@ -496,10 +496,10 @@ dimensions:
         tier: supported
         requires: ["frontend.framework == react"]
       tanstack-router:
-        tier: experimental
+        tier: supported  # nightly run 53171937606
         requires: ["frontend.framework == react"]
       vue-router:
-        tier: experimental
+        tier: supported  # nightly run 53171937606
         requires: ["frontend.framework == vue"]
 
   frontend.forms:
@@ -509,7 +509,7 @@ dimensions:
       react-hook-form:
         tier: supported
         requires: ["frontend.framework == react"]
-      tanstack-form: { tier: experimental }
+      tanstack-form: { tier: supported }  # nightly run 53171937606
       vee-validate:
         tier: supported  # nightly run 42800894655
         requires: ["frontend.framework == vue"]
@@ -531,7 +531,7 @@ dimensions:
       tailwind:      { tier: supported }
       css-modules:   { tier: supported }  # nightly run 42800894655
       library-theme:
-        tier: experimental
+        tier: supported  # nightly run 53171937606
         note: "the UI library's own theming system"
         # Reason: these libraries are headless or styled with Tailwind only, so they have no theming system of their own.
         conflicts: ["frontend.ui-library in (shadcn, shadcn-vue, reka-ui, radix-headless)"]
@@ -587,7 +587,7 @@ dimensions:
         # Reason: the component package is React only (owner decision D5, #232), and its components are styled with
         # Tailwind only, which the pack refuses loudly otherwise (D4: such combinations are catalog rules, #271).
         requires: ["frontend.framework == react", "frontend.styling == tailwind"]
-      web-components:        { tier: experimental, note: "tokens plus Lit web components with Storybook, framework-neutral" }
+      web-components:        { tier: supported, note: "tokens plus Lit web components with Storybook, framework-neutral" }  # nightly run 53171937606
 
   frontend.data-grid:
     scope: project
@@ -629,8 +629,8 @@ dimensions:
       none:    { tier: supported }
       # With services the hub or the event stream lives on the edge, and services send it browser events over the bus
       # (ADR-0017, amended).
-      signalr: { tier: experimental }
-      sse:     { tier: experimental }
+      signalr: { tier: supported }  # nightly run 53171937606
+      sse:     { tier: supported }  # nightly run 53171937606
 
   frontend.agent-ui:
     scope: project
@@ -672,7 +672,7 @@ dimensions:
       storybook-tests:
         tier: supported  # nightly run 42800894655
         requires: ["frontend.design-system == tokens-and-components"]
-      screenshot-tests: { tier: experimental }
+      screenshot-tests: { tier: supported }  # nightly run 53171937606
       accessibility:    { tier: supported, note: "axe in component and e2e tests" }
 
   # ─────────────────────────── Frontend · theme ──────────────────────────────
@@ -686,9 +686,9 @@ dimensions:
     changeable: true
     note: "shadcn/ui's own colour themes on its slate neutrals, in a light and a dark palette: the primary colour, focus rings, the sidebar's active item and the charts, and a design system's brand tokens."
     options:
-      blue:   { tier: experimental }
-      green:  { tier: experimental }
-      orange: { tier: experimental }
+      blue:   { tier: supported }  # nightly run 53171937606
+      green:  { tier: supported }  # nightly run 53171937606
+      orange: { tier: supported }  # nightly run 53171937606
 
   frontend.font:
     scope: project
@@ -698,8 +698,8 @@ dimensions:
     changeable: true
     note: "The app's typeface: a variable font (SIL Open Font License) installed from npm and bundled with the app, never loaded from a font host, under the theme's type scale (display, title, body, caption)."
     options:
-      inter: { tier: experimental }
-      geist: { tier: experimental, note: "with Geist Mono for monospace text (identifiers, codes)" }
+      inter: { tier: supported }  # nightly run 53171937606
+      geist: { tier: supported, note: "with Geist Mono for monospace text (identifiers, codes)" }  # nightly run 53171937606
 
   # ─────────────────────────── Backend · blob storage ────────────────────────
   # Before the reads (#247) and e-mail (ADR-0019), which come last: every profile takes none (ADR-0020).
@@ -713,8 +713,8 @@ dimensions:
     changeable: true
     note: "Files kept by name outside the database, in a container per module. ADR-0020."
     options:
-      none:       { tier: experimental, note: "the project stores no files outside its database" }
-      azure-blob: { tier: experimental, note: "Azure Blob Storage: Azurite locally, a storage account when deployed; a module's names carry its tenant under tenancy" }
+      none:       { tier: supported, note: "the project stores no files outside its database" }  # nightly run 53171937606
+      azure-blob: { tier: supported, note: "Azure Blob Storage: Azurite locally, a storage account when deployed; a module's names carry its tenant under tenancy" }  # nightly run 53171937606
 
   # ─────────────────────────── Backend · data access add-ons ─────────────────
   # Last in the catalog (owner decision on #247): a dimension active in every profile renumbers no profile's ADRs here.
@@ -743,5 +743,5 @@ dimensions:
     changeable: true
     note: "E-mail the project sends, behind IEmailSender (src/BuildingBlocks/Email). ADR-0019."
     options:
-      none: { tier: experimental, note: "the project sends no e-mail" }
-      smtp: { tier: experimental, note: "over SMTP with MailKit, into Mailpit when the AppHost runs" }
+      none: { tier: supported, note: "the project sends no e-mail" }  # nightly run 53171937606
+      smtp: { tier: supported, note: "over SMTP with MailKit, into Mailpit when the AppHost runs" }  # nightly run 53171937606
