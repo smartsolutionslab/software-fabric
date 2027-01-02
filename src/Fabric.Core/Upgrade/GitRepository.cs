@@ -128,7 +128,7 @@ internal sealed class GitRepository
             basePaths,
             project,
             theirPaths,
-            (path, inBase) => Required(Git(top, "cat-file", "blob", $"{(inBase ? mergeBase : theirs)}:{path}")));
+            (path, inBase) => Blob(inBase ? mergeBase : theirs, path));
         var renamedFrom = renamed.ToDictionary(rename => rename.To, rename => rename.From, StringComparer.Ordinal);
         var renamedBase = renamed.Count == 0 ? mergeBase : WithRenames(mergeBase, baseEntries, renamed, scratch);
         Required(Git(top, "read-tree", "-m", "-u", "--aggressive", renamedBase, "HEAD", theirs));
@@ -170,6 +170,16 @@ internal sealed class GitRepository
             }
         }
 
+        // Only a file both sides have can list a package of each; one of them deleted in a conflict is the other's alone.
+        List<(string Path, IReadOnlyList<DuplicatePackage>? Duplicates)> projectFiles =
+        [
+            .. merged.Select(file => file.Path)
+                .Concat(conflicts.Where(conflict => conflict.Kind is ConflictKind.BothChanged or ConflictKind.BothAdded).Select(conflict => conflict.Path))
+                .Where(path => DuplicatePackages.IsProjectFile(path) && !notRegularFiles.Contains(path))
+                .Order(StringComparer.Ordinal)
+                .Select(path => (path, DuplicatePackages.Find(path, Blob("HEAD", path), Blob(theirs, path), File.ReadAllText(Path.Combine(top, path))))),
+        ];
+
         var edited = Git(top, "diff", "--quiet", mergeBase, "HEAD").ExitCode != 0;
         return new UpgradeOutcome(
             [.. taken.OrderBy(file => file.Path, StringComparer.Ordinal)],
@@ -184,8 +194,12 @@ internal sealed class GitRepository
                 project,
                 theirPaths,
                 renamed),
+            DuplicatePackages = [.. projectFiles.SelectMany(file => file.Duplicates ?? [])],
+            UnreadableProjectFiles = [.. projectFiles.Where(file => file.Duplicates is null).Select(file => file.Path)],
         };
     }
+
+    private string Blob(string treeish, string path) => Required(Git(top, "cat-file", "blob", $"{treeish}:{path}"));
 
     /// <summary>
     /// The base tree with each renamed file under its new name. Merged against it, a deleted file theirs renamed and
