@@ -1,0 +1,59 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace {{ namespace }}.Architecture.Tests.Rules;
+
+/// <summary>
+/// The condition of an <c>if</c> or <c>else if</c> reads like a sentence: it has at most one <c>&amp;&amp;</c> or
+/// <c>||</c>, those in a lambda inside it included, or is one call, property or local whose name says what holds
+/// (<c>if (invoice.NeedsReminder(now))</c>). A pattern (<c>status is "open" or "late"</c>) is one check, however many
+/// alternatives it has. A <c>while</c>, a <c>?:</c> and the returned condition of a named method are not checked. Whether
+/// the name is a good one no rule can say; the reviewer does. Sources under <c>src/</c> and <c>tests/</c> are parsed;
+/// code a tool writes (<see cref="GeneratedCode"/>) is exempt.
+/// </summary>
+public sealed class ConditionsAreShortOrNamed : IArchitectureRule
+{
+    public const int MaximumOperators = 1;
+
+    public string Description => "An if condition has at most one && or ||, or a name that says what holds.";
+
+    public RuleScope Scope(ArchitectureModel model) =>
+        RuleScope.Of(
+            "the C# sources under src and tests",
+            model.Sources.Where(tree => !GeneratedCode.Holds(tree.FilePath)));
+
+    public RuleProbe Probe => RuleProbe.Planting(
+        "src/Planted/Planted.cs",
+        "if (args.Length > 0 && args[0].Length > 0 && args[0][0] != '-') return;");
+
+    public IEnumerable<string> Violations(ArchitectureModel model)
+    {
+        {{ not_null "model" }}
+
+        return model.Sources
+            .Where(tree => !GeneratedCode.Holds(tree.FilePath))
+            .SelectMany(Violations)
+            .ToList();
+    }
+
+    /// <summary>The violations in one source file, its path relative to the project root.</summary>
+    private static IEnumerable<string> Violations(SyntaxTree tree)
+    {
+        var path = tree.FilePath;
+        foreach (var statement in tree.GetRoot().DescendantNodes().OfType<IfStatementSyntax>())
+        {
+            var operators = statement.Condition.DescendantNodesAndSelf().Count(IsAndOrOr);
+            if (operators <= MaximumOperators) continue;
+
+            var line = statement.IfKeyword.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+            yield return $"{path}:{line}: this condition has {operators} && or ||, and may have {MaximumOperators}. Give it a name that says what holds: if ({OnOneLine(statement.Condition)})";
+        }
+    }
+
+    private static bool IsAndOrOr(SyntaxNode node) =>
+        node.IsKind(SyntaxKind.LogicalAndExpression) || node.IsKind(SyntaxKind.LogicalOrExpression);
+
+    private static string OnOneLine(ExpressionSyntax condition) =>
+        string.Join(' ', condition.ToString().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+}
