@@ -1,6 +1,7 @@
 # Dependabot keeps this repository's own NuGet packages and actions current (#1148), by the rules the base pack
-# generates for a project: minor and patch updates grouped, a major one on its own. What the templates under packs/ pin
-# it does not see: a test that compares them fails until they follow. What to do with its pull requests: AGENTS.md.
+# generates for a project: minor and patch updates grouped, a major one on its own, but for the paths of one action
+# (#1160). What the templates under packs/ pin it does not see: a test that compares them fails until they follow.
+# What to do with its pull requests: AGENTS.md.
 version: 2
 updates:
   - package-ecosystem: nuget
@@ -34,5 +35,11 @@ updates:
     commit-message:
       prefix: chore(deps)
     groups:
+      # Dependabot takes each path of an action (actions/cache, its restore and save) for a dependency of its own, and
+      # ActionVersionsTests holds them to one version: so they move in one pull request, a major one too. The exclusion
+      # is needed: of two groups that match, Dependabot prefers one without patterns to one with a wildcard.
+      actions-cache:
+        patterns: [actions/cache, actions/cache/*]
       actions-minor-and-patch:
+        exclude-patterns: [actions/cache, actions/cache/*]
         update-types: [minor, patch]

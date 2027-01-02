@@ -14,7 +14,7 @@
           echo "cache-key=playwright-chromium-$ImageOS-$ImageVersion-$version" >> "$GITHUB_OUTPUT"
         working-directory: web/app
       - id: chromium
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cache/ms-playwright
@@ -22,7 +22,8 @@
           key: ${{ steps.playwright.outputs.cache-key }}
       - if: steps.chromium.outputs.cache-hit == 'true'
         run: find ~/.cache/playwright-debs -name '*.deb' -exec sudo cp -t /var/cache/apt/archives {} +
-      # On a hit this downloads nothing: the browser is in place, and apt finds its packages among its archives.
+      # On a hit the browser is in place and apt finds its packages among its archives. It still fetches the package
+      # lists, and any package Ubuntu has updated since the entry was made, until a new runner image starts a new one.
       - run: pnpm exec playwright install --with-deps chromium
         working-directory: web/app
       # No .deb file when the image already has every package; that is not a failure.

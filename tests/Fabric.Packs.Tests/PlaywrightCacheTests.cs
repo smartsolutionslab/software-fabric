@@ -4,7 +4,7 @@ namespace Fabric.Packs.Tests;
 
 /// <summary>
 /// The generated e2e job keeps Playwright's Chromium and the .deb files of its system libraries in the Actions cache
-/// (#1145): a download that stalls costs the run minutes, so only a new runner image or Playwright version makes one.
+/// (#1145): a download that stalls costs the run minutes, so a hit leaves apt the package lists and what Ubuntu updated since.
 /// </summary>
 public sealed class PlaywrightCacheTests : IDisposable
 {
