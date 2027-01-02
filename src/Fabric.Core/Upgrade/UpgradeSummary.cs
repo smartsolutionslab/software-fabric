@@ -187,7 +187,8 @@ public static class UpgradeSummary
     /// </summary>
     private static IEnumerable<string> DefaultPolicyNotes(string oldVersion, UpgradeOutcome outcome)
     {
-        if (!Writes(outcome, PersonEndpoints) || Releases.IsBefore(oldVersion, PersonRequired) || !Releases.IsBefore(oldVersion, DefaultPolicyKept))
+        var ignoredTheDefaultPolicy = !Releases.IsBefore(oldVersion, PersonRequired) && Releases.IsBefore(oldVersion, DefaultPolicyKept);
+        if (!ignoredTheDefaultPolicy || !Writes(outcome, PersonEndpoints))
         {
             yield break;
         }
@@ -596,7 +597,8 @@ public static class UpgradeSummary
 
         // The host serves the document from its C#, all of which is under src/; which change alters it cannot be told
         // from a path (a Kernel enum's JSON converter is enough), so any C# file there counts.
-        if (hasOpenApiDocument && paths.Any(path => path.StartsWith("src/", StringComparison.Ordinal) && path.EndsWith(".cs", StringComparison.Ordinal)))
+        var changesTheHost = paths.Any(path => path.StartsWith("src/", StringComparison.Ordinal) && path.EndsWith(".cs", StringComparison.Ordinal));
+        if (hasOpenApiDocument && changesTheHost)
         {
             notes.Add($"- that {OpenApiDocument} and the client generated from it match what the host serves: C# under src/ changed; " +
                 "run the integration tests, which rewrite the document, commit it, then run pnpm codegen in web/app and adapt the screens.");
@@ -605,7 +607,8 @@ public static class UpgradeSummary
         // Client code a pack generates is written against the stock base API (its exports, and with RTK Query the
         // FetchBaseQueryError its base query reports); a project's own wrapper may not give them. A change to the base
         // API alone brings no new code that relies on it, and is listed as taken, merged or a conflict anyway.
-        if (hasBaseApi && paths.Any(path => path.StartsWith(WebSource, StringComparison.Ordinal) && path != BaseApi))
+        var changesItsCallers = paths.Any(path => path.StartsWith(WebSource, StringComparison.Ordinal) && path != BaseApi);
+        if (hasBaseApi && changesItsCallers)
         {
             notes.Add($"- that generated client code under {WebSource} works with the project's {BaseApi}: it relies on that file's " +
                 "exports and its base query's error type as fabric writes them (FetchBaseQueryError with RTK Query); keep them, then run pnpm build in web/app.");

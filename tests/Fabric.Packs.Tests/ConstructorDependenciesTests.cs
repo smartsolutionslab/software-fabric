@@ -64,7 +64,8 @@ public sealed class ConstructorDependenciesTests
             locating.AddRange(Locators
                 .Where(locator => !marked && read.Contains(locator, StringComparison.Ordinal))
                 .Select(locator => $"{path}: {locator}"));
-            if (marked && (text.Contains("IServiceProvider ", StringComparison.Ordinal) || text.Contains("(IServiceProvider", StringComparison.Ordinal)))
+            var holdsAProvider = text.Contains("IServiceProvider ", StringComparison.Ordinal) || text.Contains("(IServiceProvider", StringComparison.Ordinal);
+            if (marked && holdsAProvider)
             {
                 locating.Add($"{path}: a marked type still holds an IServiceProvider");
             }

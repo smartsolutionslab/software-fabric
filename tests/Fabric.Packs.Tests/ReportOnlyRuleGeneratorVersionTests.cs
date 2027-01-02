@@ -38,9 +38,9 @@ public sealed class ReportOnlyRuleGeneratorVersionTests
         {
             RecordGenerator(project, line);
             var (exitCode, output) = project.Test(ArchitectureTests);
-            if (exitCode != 0
-                || !output.Contains($"skipped Shop.Architecture.Tests.ArchitectureRulesTests.Rule_holds(rule: \"{Rule}\")", StringComparison.Ordinal)
-                || !output.Contains("Report-only until fabric 99.0.0", StringComparison.Ordinal))
+            var isReported = output.Contains($"skipped Shop.Architecture.Tests.ArchitectureRulesTests.Rule_holds(rule: \"{Rule}\")", StringComparison.Ordinal)
+                && output.Contains("Report-only until fabric 99.0.0", StringComparison.Ordinal);
+            if (exitCode != 0 || !isReported)
             {
                 notReported.Add($"{line.Replace("\t", "<tab>", StringComparison.Ordinal)} (exit code {exitCode}):\n{output}");
             }

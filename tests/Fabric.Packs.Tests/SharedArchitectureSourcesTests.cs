@@ -52,7 +52,8 @@ public sealed partial class SharedArchitectureSourcesTests
             .OrderBy(file => file.Template, StringComparer.Ordinal))
         {
             var source = File.ReadAllText(Path.Combine(root, template));
-            if (target != RepositoryFile && (source.Contains("RepositoryRoot(", StringComparison.Ordinal) || source.Contains("\"build.proj\"", StringComparison.Ordinal)))
+            var findsTheRoot = source.Contains("RepositoryRoot(", StringComparison.Ordinal) || source.Contains("\"build.proj\"", StringComparison.Ordinal);
+            if (target != RepositoryFile && findsTheRoot)
             {
                 ownRoot.Add(template);
             }

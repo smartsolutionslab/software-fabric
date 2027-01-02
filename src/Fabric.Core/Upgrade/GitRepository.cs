@@ -148,8 +148,8 @@ internal sealed class GitRepository
 
             // A symlink or submodule on any side is a type change, never merged as text: writing the result through a
             // link would change whatever it points at.
-            if (kind is ConflictKind.BothChanged or ConflictKind.BothAdded && !notRegularFiles.Contains(path) &&
-                MergeFile(path, stages.Contains(1), labels, scratch))
+            var isText = kind is ConflictKind.BothChanged or ConflictKind.BothAdded && !notRegularFiles.Contains(path);
+            if (isText && MergeFile(path, stages.Contains(1), labels, scratch))
             {
                 merged.Add(new ChangedFile(kind == ConflictKind.BothAdded ? 'A' : 'M', path));
             }

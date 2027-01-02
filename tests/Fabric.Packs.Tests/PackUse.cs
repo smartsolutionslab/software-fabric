@@ -35,7 +35,7 @@ internal static class PackUse
                     type = outer;
                 }
 
-                if (type is { FullName: { } name } && type.Assembly == typeof(PackUse).Assembly && IsTestClass(type))
+                if (type is { FullName: { } name } && IsTestClass(type))
                 {
                     return name;
                 }
@@ -49,5 +49,6 @@ internal static class PackUse
     public static void RecordEverything() => Log.Record(TestClass, Everything);
 
     private static bool IsTestClass(Type type) =>
-        type.GetMethods().Any(method => method.IsDefined(typeof(FactAttribute), inherit: true));
+        type.Assembly == typeof(PackUse).Assembly
+        && type.GetMethods().Any(method => method.IsDefined(typeof(FactAttribute), inherit: true));
 }

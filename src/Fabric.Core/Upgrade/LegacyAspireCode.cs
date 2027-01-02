@@ -139,7 +139,9 @@ public static partial class LegacyAspireCode
         {
             var current = source[index];
             var next = index + 1 < source.Length ? source[index + 1] : '\0';
-            if ((current == '{' && next == '{') || (current == '}' && next == '}') || (verbatim && current == '"' && next == '"') || (!verbatim && current == '\\'))
+            var isDoubled = current == next && (current is '{' or '}' || (verbatim && current == '"'));
+            var startsAnEscape = !verbatim && current == '\\';
+            if (isDoubled || startsAnEscape)
             {
                 Blank(source, index, Math.Min(index + 2, source.Length), code);
                 index += 2;
@@ -219,6 +221,9 @@ public static partial class LegacyAspireCode
         {
             var current = source[index];
             var next = index + 1 < source.Length ? source[index + 1] : '\0';
+            var closesTheHole = depth == 0 && current == '}' && Run(source, index, '}') >= closers;
+            var isPartOfAQualifier = next == ':' || (index > 0 && source[index - 1] == ':');
+            var startsTheFormat = depth == 0 && current == ':' && !isPartOfAQualifier;
             if (current == '"' || current == '\'')
             {
                 index = AppendLiteral(source, index, code);
@@ -237,12 +242,12 @@ public static partial class LegacyAspireCode
                 Blank(source, index, end, code);
                 index = end;
             }
-            else if (depth == 0 && current == '}' && Run(source, index, '}') >= closers)
+            else if (closesTheHole)
             {
                 Blank(source, index, index + closers, code);
                 return index + closers;
             }
-            else if (depth == 0 && current == ':' && next != ':' && (index == 0 || source[index - 1] != ':'))
+            else if (startsTheFormat)
             {
                 var end = index;
                 while (end < source.Length && !(source[end] == '}' && Run(source, end, '}') >= closers))

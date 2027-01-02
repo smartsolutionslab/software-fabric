@@ -20,7 +20,12 @@ internal static partial class ProbeTests
         foreach (var file in theirs)
         {
             var match = Probe().Match(file.Path);
-            if (!match.Success || repository.Has(baseTree, file.Path) || repository.Has("HEAD", file.Path))
+            if (!match.Success)
+            {
+                continue;
+            }
+
+            if (repository.Has(baseTree, file.Path) || repository.Has("HEAD", file.Path))
             {
                 continue;
             }

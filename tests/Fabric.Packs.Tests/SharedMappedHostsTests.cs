@@ -46,7 +46,8 @@ public sealed class SharedMappedHostsTests
         {
             var source = File.ReadAllText(Path.Combine(root, template));
             var buildsHost = source.Contains("WebApplicationFactory<", StringComparison.Ordinal);
-            if (buildsHost && (template != ServedHostRule || !source.Contains("MappedHosts.Configure(", StringComparison.Ordinal)))
+            var servesTheSharedHost = template == ServedHostRule && source.Contains("MappedHosts.Configure(", StringComparison.Ordinal);
+            if (buildsHost && !servesTheSharedHost)
             {
                 ownHost.Add(template);
             }

@@ -65,7 +65,8 @@ public partial class PackGuideTests
                 inCode = !inCode;
             }
 
-            if (!inCode && (line.StartsWith("## ", StringComparison.Ordinal) || line.StartsWith("### ", StringComparison.Ordinal)))
+            var isHeading = line.StartsWith("## ", StringComparison.Ordinal) || line.StartsWith("### ", StringComparison.Ordinal);
+            if (!inCode && isHeading)
             {
                 sections.Add((line, string.Empty));
             }

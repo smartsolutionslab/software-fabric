@@ -175,7 +175,8 @@ public static class PackLoader
             }
         }
 
-        if (pack.Modules.Count > 0 && catalog.Dimensions.TryGetValue(pack.Dimension, out var scoped) && scoped.Scope == DimensionScope.Module)
+        var isModuleScoped = catalog.Dimensions.TryGetValue(pack.Dimension, out var scoped) && scoped.Scope == DimensionScope.Module;
+        if (pack.Modules.Count > 0 && isModuleScoped)
         {
             // The modules decide which module-scoped packs are selected, so such a pack cannot decide the modules.
             yield return $"brings modules, but {pack.Dimension} is module-scoped; only a base or project-scoped pack may bring a module.";

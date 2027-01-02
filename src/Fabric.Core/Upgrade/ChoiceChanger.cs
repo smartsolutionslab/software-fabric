@@ -152,7 +152,7 @@ public static class ChoiceChanger
             {
                 refusals.Add($"{dimension} is module-scoped; pass --module <name> to change a module's choices (ADR-0016 C4).");
             }
-            else if (!forModule && !known.Changeable && !known.HasTransitions)
+            else if (!forModule && known is { Changeable: false, HasTransitions: false })
             {
                 refusals.Add($"{dimension} cannot be changed after generation: the catalog does not mark it changeable (ADR-0016 C2).");
             }

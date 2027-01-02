@@ -192,7 +192,8 @@ internal sealed class MatrixSearch
                 return false;
             }
 
-            if (next < 0 || (possible == 1 && !forced))
+            var isFirstForced = possible == 1 && !forced;
+            if (next < 0 || isFirstForced)
             {
                 (next, forced) = (factor, possible == 1);
             }
@@ -221,9 +222,16 @@ internal sealed class MatrixSearch
         var inactive = own.Count(factor => assignment[factor] == Inactive);
         var chosen = own.Count(factor => assignment[factor] >= 0);
         var active = Active(dimension);
-        if ((inactive > 0 && chosen > 0)
-            || (active == false && (chosen > 0 || pinned.Contains(dimension)))
-            || (active == true && (inactive > 0 || (own.Count == 0 && !dimensions[dimension].Multi))))
+        var isHalfChosen = inactive > 0 && chosen > 0;
+        var isChosenThoughInactive = active == false && (chosen > 0 || pinned.Contains(dimension));
+        if (isHalfChosen || isChosenThoughInactive)
+        {
+            return false;
+        }
+
+        var hasNothingToChoose = own.Count == 0 && !dimensions[dimension].Multi;
+        var cannotBeChosen = inactive > 0 || hasNothingToChoose;
+        if (active == true && cannotBeChosen)
         {
             return false;
         }

@@ -263,7 +263,7 @@ public sealed class NullableAbsenceTests
             {
                 yield return $"{line}: a null-forgiving operator, {node}";
             }
-            else if (node is BinaryExpressionSyntax coalesce && coalesce.IsKind(SyntaxKind.CoalesceExpression) && IsSentinel(coalesce.Right))
+            else if (FallsBackToASentinel(node))
             {
                 yield return $"{line}: a fallback to a sentinel, {node}";
             }
@@ -274,6 +274,9 @@ public sealed class NullableAbsenceTests
             }
         }
     }
+
+    private static bool FallsBackToASentinel(SyntaxNode node) =>
+        node is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceExpression } coalesce && IsSentinel(coalesce.Right);
 
     private static bool IsSentinel(ExpressionSyntax expression) =>
         expression.ToString() is "Guid.Empty" or "string.Empty" or "String.Empty" or "\"\"";
