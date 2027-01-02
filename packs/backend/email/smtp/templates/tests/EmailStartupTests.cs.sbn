@@ -6,7 +6,7 @@ namespace {{ namespace }}.Email.Tests;
 
 /// <summary>
 /// A host given a sender address MailKit cannot send from does not start, naming the setting, rather than failing at
-/// every e-mail. A host without e-mail settings starts, and only a send fails.
+/// every e-mail. Registering e-mail asks for no settings: without them only what builds the sender fails.
 /// </summary>
 public class EmailStartupTests
 {
@@ -38,7 +38,7 @@ public class EmailStartupTests
     }
 
     {{ test_attribute }}
-    public async Task A_host_without_any_email_settings_starts()
+    public async Task A_host_without_any_email_settings_starts_when_nothing_builds_the_sender()
     {
         using var host = MailingHost(null);
 
