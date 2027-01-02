@@ -122,6 +122,26 @@ public class DuplicatePackagesTests
     }
 
     [Fact]
+    public void A_conflict_over_one_of_two_entries_both_sides_list_makes_no_third()
+    {
+        const string bumped = """<PackageVersion Include="MailKit" Version="4.1.0" />""";
+
+        Found(Items(bumped, Other, Ours), Items(Theirs, Other, Ours), Items(Conflict(bumped, Theirs), Other, Ours)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Entries_whose_versions_have_conditions_of_their_own_are_not_the_same()
+    {
+        static string Versioned(string framework) =>
+            $"""<PackageReference Include="MailKit"><Version Condition="'$(TargetFramework)' == '{framework}'">4.0.0</Version></PackageReference>""";
+
+        var duplicate = Found(Items(Versioned("net10.0")), Items(Versioned("net11.0")), Items(Versioned("net10.0"), Versioned("net11.0"))).ShouldHaveSingleItem();
+
+        duplicate.Entries.Select(entry => entry.Metadata).ShouldBe(
+            ["Version=4.0.0 [Condition='$(TargetFramework)' == 'net10.0']", "Version=4.0.0 [Condition='$(TargetFramework)' == 'net11.0']"]);
+    }
+
+    [Fact]
     public void Windows_line_endings_and_a_byte_order_mark_change_nothing()
     {
         static string Windows(string text) => "\uFEFF" + text.Replace("\n", "\r\n", StringComparison.Ordinal);

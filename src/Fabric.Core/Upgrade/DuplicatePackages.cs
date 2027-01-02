@@ -47,10 +47,14 @@ public static class DuplicatePackages
         Dictionary<string, int> project,
         Dictionary<string, int> theirs)
     {
-        var merged = Counted(entries);
+        var merged = entries.GroupBy(Key).ToDictionary(same => same.Key, Resolved, StringComparer.Ordinal);
         return [.. entries.Where(entry => entries.Exists(other => !ReferenceEquals(entry, other) && Overlap(entry, other) &&
             !Has(project, entry, other, merged) && !Has(theirs, entry, other, merged)))];
     }
+
+    /// <summary>How many of them a resolved file can list: of each conflict, one side's.</summary>
+    private static int Resolved(IEnumerable<PackageEntry> entries) =>
+        entries.GroupBy(entry => entry.Conflict).Sum(place => place.CountBy(entry => entry.FromTheirs).Max(side => side.Value));
 
     private static bool Overlap(PackageEntry one, PackageEntry other) =>
         (one.Conflict == 0 || one.Conflict != other.Conflict || one.FromTheirs == other.FromTheirs) &&
@@ -149,8 +153,13 @@ public static class DuplicatePackages
         element.Attributes()
             .Where(attribute => attribute.Name.LocalName is not ("Include" or "Condition"))
             .Select(attribute => $"{attribute.Name.LocalName}={attribute.Value}")
-            .Concat(element.Elements().Select(child => $"{child.Name.LocalName}={child.Value.Trim()}"))
+            .Concat(element.Elements().Select(child => $"{child.Name.LocalName}={child.Value.Trim()}{Attributes(child)}"))
             .Order(StringComparer.Ordinal));
+
+    /// <summary>The attributes of a child element, such as a <c>Version</c> with a condition of its own; empty without any.</summary>
+    private static string Attributes(XElement child) => child.HasAttributes
+        ? $" [{string.Join(", ", child.Attributes().Select(attribute => $"{attribute.Name.LocalName}={attribute.Value}").Order(StringComparer.Ordinal))}]"
+        : string.Empty;
 
     /// <summary>The conditions of an entry and everything around it; <c>Otherwise</c> is the condition that none beside it holds.</summary>
     private static List<string> Conditions(XElement element) =>
