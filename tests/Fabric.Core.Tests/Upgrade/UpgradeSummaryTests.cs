@@ -73,6 +73,21 @@ public class UpgradeSummaryTests
             """.ReplaceLineEndings("\n"));
     }
 
+    /// <summary>#1171: an entry that lists other packages too is not one to delete as a whole.</summary>
+    [Theory]
+    [InlineData("", "line 3 (no version) and line 5 (no version); the same, so either goes")]
+    [InlineData("Npgsql", "line 3 (no version, with Npgsql) and line 5 (no version); the same, but take out this package alone, not those listed with it")]
+    public void The_summary_says_an_entry_can_go_only_where_it_lists_no_other_package(string listedWith, string expected)
+    {
+        string[] others = [.. listedWith.Split(';', StringSplitOptions.RemoveEmptyEntries)];
+        PackageEntry first = new("PackageReference", "MailKit", string.Empty, [], 3, 0, FromTheirs: false) { ListedWith = others };
+        PackageEntry second = new("PackageReference", "MailKit", string.Empty, [], 5, 0, FromTheirs: false);
+        var outcome = Outcome with { DuplicatePackages = [new("src/Host/Host.csproj", [first, second])] };
+
+        UpgradeSummary.Write("shop", "0.16.0", "0.17.0", outcome, false, false, [], [], [])
+            .ShouldContain($"  src/Host/Host.csproj: PackageReference MailKit, {expected}{Environment.NewLine}");
+    }
+
     /// <summary>ADR-0031: fabric 0.14.0 renames its identity types; a project older than that hears what changed and what is up to it.</summary>
     [Fact]
     public void An_upgrade_from_before_the_identity_names_changed_names_fabrics_renamed_types_and_leaves_the_projects_own_to_the_project()

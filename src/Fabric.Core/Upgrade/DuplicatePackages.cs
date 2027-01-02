@@ -25,12 +25,18 @@ public static class DuplicatePackages
         string merged)
     {
         var lines = Lines(merged);
-        if (Read(lines.Where(line => line.FromTheirs != true)) is not { } entries || Read(lines.Where(line => line.FromTheirs != false)) is not { } others)
+        if (Read(lines.Where(line => line.FromTheirs != true)) is not { } ours || Read(lines.Where(line => line.FromTheirs != false)) is not { } others)
         {
             return null;
         }
 
-        entries.AddRange(others.Where(entry => entry.FromTheirs));
+        // An entry both sides read alike counts once; any other is two readings, of which a resolved file holds one.
+        var shared = ours.Select(Reading).Intersect(others.Select(Reading)).ToHashSet(StringComparer.Ordinal);
+        List<PackageEntry> entries =
+        [
+            .. ours.Select(entry => shared.Contains(Reading(entry)) ? entry with { Conflict = 0 } : InConflict(entry, fromTheirs: false)),
+            .. others.Where(entry => !shared.Contains(Reading(entry))).Select(entry => InConflict(entry, fromTheirs: true)),
+        ];
         var (projectKeys, theirKeys) = (Keys(project), Keys(theirs));
         return
         [
@@ -40,6 +46,12 @@ public static class DuplicatePackages
                 .Where(duplicate => duplicate.Entries.Count > 0),
         ];
     }
+
+    private static string Reading(PackageEntry entry) => $"{entry.Line}\n{Key(entry)}\n{entry.Metadata}";
+
+    /// <summary>A conflict inside the entry, which its first line does not show, is told from others by that line.</summary>
+    private static PackageEntry InConflict(PackageEntry entry, bool fromTheirs) =>
+        entry with { Conflict = entry.Conflict == 0 ? -entry.Line : entry.Conflict, FromTheirs = fromTheirs };
 
     /// <summary>The entries of one package that overlap with another of it, unless one side lists those two itself.</summary>
     private static List<PackageEntry> Duplicated(
@@ -126,25 +138,25 @@ public static class DuplicatePackages
             return null;
         }
 
+        IEnumerable<PackageEntry> Entries(XElement element)
+        {
+            string[] packages = [.. ((string?)element.Attribute("Include") ?? string.Empty)
+                .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+            var conflict = element.AncestorsAndSelf().Select(ancestor => Line(ancestor).Conflict).FirstOrDefault(number => number > 0);
+            return packages.Select(package =>
+                new PackageEntry(element.Name.LocalName, package, Metadata(element), Conditions(element), Line(element).Number, conflict, FromTheirs: false)
+                {
+                    ListedWith = [.. packages.Where(other => !other.Equals(package, StringComparison.OrdinalIgnoreCase))],
+                });
+        }
+
+        (string Text, int Number, int Conflict, bool? FromTheirs) Line(XElement element) => lines[((IXmlLineInfo)element).LineNumber - 1];
+
         return
         [
             .. document.Descendants()
                 .Where(element => Items.Contains(element.Name.LocalName, StringComparer.OrdinalIgnoreCase))
-                .SelectMany(
-                    element => ((string?)element.Attribute("Include") ?? string.Empty)
-                        .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
-                    (element, package) =>
-                    {
-                        var line = lines[((IXmlLineInfo)element).LineNumber - 1];
-                        return new PackageEntry(
-                            element.Name.LocalName,
-                            package,
-                            Metadata(element),
-                            Conditions(element),
-                            line.Number,
-                            line.Conflict,
-                            line.FromTheirs == true);
-                    }),
+                .SelectMany(Entries),
         ];
     }
 

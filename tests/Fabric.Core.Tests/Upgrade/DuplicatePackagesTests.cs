@@ -44,6 +44,7 @@ public class DuplicatePackagesTests
         var duplicate = Found(Items(list), Items(single), Items(list, single)).ShouldHaveSingleItem();
 
         duplicate.Entries.Select(entry => (entry.Package, entry.Metadata)).ShouldBe([("mailkit", ""), ("MailKit", "PrivateAssets=all")]);
+        duplicate.Entries.Select(entry => string.Join(", ", entry.ListedWith)).ShouldBe(["Npgsql", ""]);
     }
 
     [Fact]
@@ -127,6 +128,30 @@ public class DuplicatePackagesTests
         const string bumped = """<PackageVersion Include="MailKit" Version="4.1.0" />""";
 
         Found(Items(bumped, Other, Ours), Items(Theirs, Other, Ours), Items(Conflict(bumped, Theirs), Other, Ours)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_conflict_over_the_condition_around_an_entry_counts_with_either_condition()
+    {
+        static string Group(string framework) => $"<ItemGroup Condition=\"'$(TargetFramework)' == '{framework}'\">";
+
+        var own = When("'$(TargetFramework)' == 'net11.0'", Ours);
+        string Merged(string group) => Project($"{group}\n{Theirs}\n</ItemGroup>\n<ItemGroup>\n{own}\n</ItemGroup>");
+
+        var duplicate = Found(Merged(Group("net10.0")), Items(Theirs), Merged(Conflict(Group("net10.0"), Group("net11.0")))).ShouldHaveSingleItem();
+
+        duplicate.Entries.Select(entry => (entry.Metadata, entry.Line, entry.Conflict, entry.FromTheirs))
+            .ShouldBe([("Version=5.2.1", 8, 1, true), ("Version=4.0.0", 11, 0, false)]);
+    }
+
+    [Fact]
+    public void A_conflict_inside_an_entry_makes_no_second_one()
+    {
+        static string Nested(string version) => $"<PackageVersion Include=\"MailKit\">\n{version}\n</PackageVersion>";
+        const string own = "<Version>4.1.0</Version>";
+        const string bumped = "<Version>5.2.1</Version>";
+
+        Found(Items(Nested(own)), Items(Nested(bumped)), Items(Nested(Conflict(own, bumped)))).ShouldBeEmpty();
     }
 
     [Fact]
