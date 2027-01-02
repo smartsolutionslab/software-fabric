@@ -45,6 +45,31 @@ public class SmtpSettingsTests
         {{ should_throw "InvalidOperationException" "() => SmtpSettings.From(Configuration(connection))" }};
     }
 
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `"noreply"` }}
+    {{ test_case_attribute `"Shop <noreply>"` }}
+    {{ test_case_attribute `""` }}
+    {{ test_case_attribute `"noreply@@example.com"` }}
+    public void A_sender_address_without_a_domain_or_that_is_none_is_refused(string address)
+    {
+        var configuration = Configuration("smtp://relay.example.com:587", ("Email:SenderAddress", address));
+
+        {{ should_throw "InvalidOperationException" "() => SmtpSettings.From(configuration)" }};
+    }
+
+    {{ test_cases_attribute }}
+    {{ test_case_attribute `"noreply@example.com"` }}
+    {{ test_case_attribute `"Shop <noreply@example.com>"` }}
+    {{ test_case_attribute `"noreply@localhost"` }}
+    public void A_sender_address_with_a_domain_is_taken_as_it_is_given(string address)
+    {
+        var settings = SmtpSettings.From(Configuration(
+            "smtp://relay.example.com:587",
+            ("Email:SenderAddress", address)));
+
+        {{ `settings.SenderAddress` | should_be `address` }};
+    }
+
     {{ test_attribute }}
     public void Without_a_mail_server_nothing_is_sent()
     {

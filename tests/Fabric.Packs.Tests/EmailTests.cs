@@ -24,6 +24,7 @@ public sealed class EmailTests
         "src/BuildingBlocks/Email/EmailMessage.cs",
         "src/BuildingBlocks/Email/SmtpSettings.cs",
         "src/BuildingBlocks/Email/SmtpCredentials.cs",
+        "src/BuildingBlocks/Email/SenderAddressSettings.cs",
         "src/BuildingBlocks/Email/MailKitEmailSender.cs",
         "src/BuildingBlocks/Email/Wiring/EmailRegistration.cs",
         "src/AppHost/Wiring/EmailWiring.cs",
@@ -32,6 +33,7 @@ public sealed class EmailTests
         "tests/Architecture.Tests/Rules/NoSmtpPasswordInSettings.cs",
         "tests/Email.Tests/Email.Tests.csproj",
         "tests/Email.Tests/SmtpSettingsTests.cs",
+        "tests/Email.Tests/EmailStartupTests.cs",
         "tests/Email.Tests/MailKitEmailSenderTests.cs",
         "tests/Integration.Tests/EmailTests.cs",
     ];

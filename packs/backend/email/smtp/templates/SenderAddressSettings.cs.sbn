@@ -1,0 +1,10 @@
+namespace {{ namespace }}.BuildingBlocks.Email;
+
+/// <summary>
+/// The sender address on its own, so that the host checks one it is given when it starts; <see cref="SmtpSettings"/> is
+/// what e-mail is sent with. Null when none is configured.
+/// </summary>
+internal sealed class SenderAddressSettings
+{
+    public string? SenderAddress { get; init; }
+}

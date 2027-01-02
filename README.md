@@ -89,11 +89,18 @@ the merge would take it back: install that version or a later one, as the
 refusal says. `add-module`, `change` and `remove-sample` give the same advice
 for it (ADR-0016 D4).
 
+**Upgrading to 0.17.0 with `backend.email: smtp`:** the host checks
+`Email:SenderAddress` when it starts (#1166). A deployment whose sender is empty,
+has no domain (`noreply`, `Shop <noreply>`) or is not an address starts today and
+fails at every e-mail; after the upgrade it does not start, and the error names
+the setting. Give it a full address, such as `noreply@example.com`, before you
+deploy the upgrade.
+
 **Upgrading to 0.16.0 takes the NuGet releases of December 2026** (#1135), and
 some change what a project does. Check these before you deploy the upgrade:
 
-- MailKit 5.2.1 refuses an address without a domain. `Notifications:SenderAddress`
-  and every recipient need one.
+- MailKit 5.2.1 refuses an address without a domain. `Email:SenderAddress` and
+  every recipient need one.
 - Wolverine 7.4.4 reads the time from the `TimeProvider` the host registers for
   retention, scheduled retries and its nodes' heartbeats too. A test of yours that
   gives a whole host a `FakeTimeProvider` has to `Advance` it for a retry to run.
