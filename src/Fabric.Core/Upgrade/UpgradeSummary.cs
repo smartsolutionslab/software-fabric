@@ -446,6 +446,14 @@ public static class UpgradeSummary
             outcome.Conflicts.Select(conflict => $"{Describe(conflict, theirs)}: {conflict.Path}").ToList());
         Section(
             text,
+            "packages the merge lists twice; keep one entry of each, then git add",
+            outcome.DuplicatePackages.Select(Describe).ToList());
+        Section(
+            text,
+            "project files the merge left as no XML; repair them, and look for packages listed twice",
+            [.. outcome.UnreadableProjectFiles]);
+        Section(
+            text,
             "left out, since the project had deleted them under their old names",
             outcome.LeftOut.Select(rename => $"{rename.To}, once {rename.From}").ToList());
         Section(
@@ -483,6 +491,29 @@ public static class UpgradeSummary
     private static string DeletedBeside(BesideDeleted file, string theirs) => file.EmptiedFolder is { } folder
         ? $"every file of {folder}"
         : $"{string.Join(", ", file.Deleted)}, which {theirs} no longer writes";
+
+    private static string Describe(DuplicatePackage duplicate)
+    {
+        var entries = duplicate.Entries;
+        List<string> described = [.. entries.Select(Describe)];
+        var same = entries.All(entry => entry.Metadata == entries[0].Metadata && entry.Conditions.SequenceEqual(entries[0].Conditions));
+        var alone = entries.All(entry => entry.ListedWith.Count == 0);
+        var advice = (same, alone) switch
+        {
+            (true, true) => "the same, so either goes",
+            (true, false) => "the same, but take out this package alone, not those listed with it",
+            _ => "they differ, so the project decides",
+        };
+        return $"{duplicate.Path}: {entries[0].Item} {entries[0].Package}, {string.Join(", ", described[..^1])} and {described[^1]}; {advice}";
+    }
+
+    private static string Describe(PackageEntry entry)
+    {
+        var metadata = entry.Metadata.Length == 0 ? "no version" : entry.Metadata;
+        var condition = entry.Conditions.Count == 0 ? string.Empty : $", when {string.Join(" and ", entry.Conditions)}";
+        var others = entry.ListedWith.Count == 0 ? string.Empty : $", with {string.Join(", ", entry.ListedWith)}";
+        return $"line {entry.Line} ({metadata}{others}{condition}{(entry.Conflict == 0 ? string.Empty : ", in a conflict")})";
+    }
 
     private static string Describe(UpgradeConflict conflict, string theirs) => conflict.Kind switch
     {
