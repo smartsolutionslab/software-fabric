@@ -112,6 +112,15 @@ With a module in the ddd style, the new architecture rule
 there; nothing retries a reaction, so its e-mail is lost while the server is down.
 Publish an integration event and send from its consumer.
 
+**Upgrading any project to 0.17.0:** an `if` condition has at most one `&&` or `||`,
+or a name that says what holds (#1174). The new architecture rule
+`ConditionsAreShortOrNamed` reports each longer one, naming file, line and
+condition, as a skipped test, and the web app's lint warns of the same
+(`conditions/short-or-named`; in Vue also a template's `v-if`). Nothing fails yet:
+both do from 0.18.0 (ADR-0021), so name them before that upgrade. The
+generator's own templates follow the rule, so the upgrade changes conditions in
+many files it wrote; where you edited the same lines, the merge leaves a conflict.
+
 **Upgrading to 0.16.0 takes the NuGet releases of December 2026** (#1135), and
 some change what a project does. Check these before you deploy the upgrade:
 
