@@ -47,4 +47,3 @@ A `default` result holds neither case: nobody set it. The body of each union ref
 - A value-type success boxes: `Result<Guid>`, which every create returns, allocates once per request (accepted by the owner, ADR-0022 of the generator).
 - A result nobody set throws where it is matched or serialized; only patterns that ask for no case answer for it: `is null` and `is { }` are true, `is not null` is false.
 - A test asserts on the case a result holds, its `Value`, an `object?`.
-- The option is experimental until the nightly matrix passes every combination containing it, coverage included.

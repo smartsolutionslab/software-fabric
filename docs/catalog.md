@@ -40,7 +40,7 @@ resolved choices contain it: set by the profile or one it extends, or taken as a
 
 | Option | Tier | Requires | Conflicts | Profiles | Note |
 |---|---|---|---|---|---|
-| `grpc` | experimental | `backend.api-protocols has rest` | — | — | — |
+| `grpc` | supported | `backend.api-protocols has rest` | — | — | — |
 | `rest` | supported | — | — | `industrial-event-driven-mfe`, `lean-crud`, `saas-ai-react`, `saas-services-vue`, `saas-standard-react`, `saas-standard-vue`, `saas-strict-react` | — |
 
 ### `backend.api-style`
@@ -63,7 +63,7 @@ resolved choices contain it: set by the profile or one it extends, or taken as a
 | `entra-id` | supported | — | — | — | — |
 | `generic-oidc` | supported | — | — | — | — |
 | `keycloak` | supported | — | — | `industrial-event-driven-mfe`, `lean-crud`, `saas-ai-react`, `saas-services-vue`, `saas-standard-react`, `saas-standard-vue`, `saas-strict-react` | — |
-| `none` | experimental | — | — | — | no authentication: every endpoint is anonymous and there is no sign-in |
+| `none` | supported | — | — | — | no authentication: every endpoint is anonymous and there is no sign-in |
 
 ### `backend.authorization`
 
@@ -74,8 +74,8 @@ resolved choices contain it: set by the profile or one it extends, or taken as a
 
 | Option | Tier | Requires | Conflicts | Profiles | Note |
 |---|---|---|---|---|---|
-| `claims` | experimental | — | — | — | access by claim or profile information (department, email_verified, a custom attribute) |
-| `roles` | experimental | — | — | — | access by role: the identity provider's roles in the token |
+| `claims` | supported | — | — | — | access by claim or profile information (department, email_verified, a custom attribute) |
+| `roles` | supported | — | — | — | access by role: the identity provider's roles in the token |
 
 ### `backend.blob-storage`
 
@@ -86,8 +86,8 @@ resolved choices contain it: set by the profile or one it extends, or taken as a
 
 | Option | Tier | Requires | Conflicts | Profiles | Note |
 |---|---|---|---|---|---|
-| `azure-blob` | experimental | — | — | — | Azure Blob Storage: Azurite locally, a storage account when deployed; a module's names carry its tenant under tenancy |
-| `none` | experimental | — | — | `industrial-event-driven-mfe`, `lean-crud`, `saas-ai-react`, `saas-services-vue`, `saas-standard-react`, `saas-standard-vue`, `saas-strict-react` | the project stores no files outside its database |
+| `azure-blob` | supported | — | — | — | Azure Blob Storage: Azurite locally, a storage account when deployed; a module's names carry its tenant under tenancy |
+| `none` | supported | — | — | `industrial-event-driven-mfe`, `lean-crud`, `saas-ai-react`, `saas-services-vue`, `saas-standard-react`, `saas-standard-vue`, `saas-strict-react` | the project stores no files outside its database |
 
 ### `backend.bus.library`
 
@@ -151,8 +151,8 @@ resolved choices contain it: set by the profile or one it extends, or taken as a
 
 | Option | Tier | Requires | Conflicts | Profiles | Note |
 |---|---|---|---|---|---|
-| `none` | experimental | — | — | `industrial-event-driven-mfe`, `lean-crud`, `saas-ai-react`, `saas-services-vue`, `saas-standard-react`, `saas-standard-vue`, `saas-strict-react` | the project sends no e-mail |
-| `smtp` | experimental | — | — | — | over SMTP with MailKit, into Mailpit when the AppHost runs |
+| `none` | supported | — | — | `industrial-event-driven-mfe`, `lean-crud`, `saas-ai-react`, `saas-services-vue`, `saas-standard-react`, `saas-standard-vue`, `saas-strict-react` | the project sends no e-mail |
+| `smtp` | supported | — | — | — | over SMTP with MailKit, into Mailpit when the AppHost runs |
 
 ### `backend.errors`
 
@@ -186,7 +186,7 @@ resolved choices contain it: set by the profile or one it extends, or taken as a
 | `azure-openai` | supported | — | — | — | — |
 | `none` | supported | — | — | `industrial-event-driven-mfe`, `lean-crud`, `saas-services-vue`, `saas-standard-react`, `saas-standard-vue`, `saas-strict-react` | the project calls no language model |
 | `ollama` | supported | — | — | — | a local model server |
-| `openai` | experimental | — | — | `saas-ai-react` | — |
+| `openai` | supported | — | — | `saas-ai-react` | — |
 
 ### `backend.llm.agents`
 
@@ -209,7 +209,7 @@ resolved choices contain it: set by the profile or one it extends, or taken as a
 
 | Option | Tier | Requires | Conflicts | Profiles | Note |
 |---|---|---|---|---|---|
-| `azure-openai` | experimental | — | — | — | — |
+| `azure-openai` | supported | — | — | — | — |
 | `ollama` | supported | — | — | — | a local model server |
 | `openai` | supported | — | — | `saas-ai-react` | — |
 
@@ -222,8 +222,8 @@ resolved choices contain it: set by the profile or one it extends, or taken as a
 
 | Option | Tier | Requires | Conflicts | Profiles | Note |
 |---|---|---|---|---|---|
-| `evals` | experimental | — | — | `saas-ai-react` | evaluates the project's LLM use cases with Microsoft.Extensions.AI.Evaluation against its own provider, in a CI job that is off by default; ADR-0014 |
-| `rag` | experimental | `backend.database == postgres` | — | `saas-ai-react` | retrieval-augmented generation: a module indexes its own records with pgvector in its own schema and queries them by similarity |
+| `evals` | supported | — | — | `saas-ai-react` | evaluates the project's LLM use cases with Microsoft.Extensions.AI.Evaluation against its own provider, in a CI job that is off by default; ADR-0014 |
+| `rag` | supported | `backend.database == postgres` | — | `saas-ai-react` | retrieval-augmented generation: a module indexes its own records with pgvector in its own schema and queries them by similarity |
 
 Settings:
 
@@ -237,8 +237,8 @@ Settings:
 
 | Option | Tier | Requires | Conflicts | Profiles | Note |
 |---|---|---|---|---|---|
-| `client` | experimental | — | — | — | the project uses external MCP servers |
-| `server` | experimental | — | — | — | the project exposes MCP tools, opted in per command or query |
+| `client` | supported | — | — | — | the project uses external MCP servers |
+| `server` | supported | — | — | — | the project exposes MCP tools, opted in per command or query |
 
 ### `backend.mediator`
 
@@ -260,7 +260,7 @@ Settings:
 |---|---|---|---|---|---|
 | `minimal` | supported | — | — | — | a sealed class with Success, Failure and Match |
 | `typed-outcomes` | supported | — | — | `industrial-event-driven-mfe`, `lean-crud`, `saas-ai-react`, `saas-services-vue`, `saas-standard-react`, `saas-standard-vue`, `saas-strict-react` | readonly struct; handlers return Success(value) / Failure(error) without repeating type arguments |
-| `union` | experimental | — | — | — | Result&lt;T> is a C# 15 union declaration of the value and an ApiError; either case converts into it (ADR-0022) |
+| `union` | supported | — | — | — | Result&lt;T> is a C# 15 union declaration of the value and an ApiError; either case converts into it (ADR-0022) |
 
 ### `backend.tenancy`
 
@@ -272,7 +272,7 @@ Settings:
 | `column` | supported | `backend.auth != none` | — | `saas-ai-react`, `saas-standard-react`, `saas-standard-vue`, `saas-strict-react` | — |
 | `database-per-tenant` | experimental | `backend.auth != none` | — | — | — |
 | `none` | supported | — | — | `industrial-event-driven-mfe`, `lean-crud`, `saas-services-vue` | — |
-| `schema-per-tenant` | experimental | `backend.database == postgres`, `backend.auth != none` | — | — | — |
+| `schema-per-tenant` | supported | `backend.database == postgres`, `backend.auth != none` | — | — | — |
 
 ### `backend.test.assertions`
 
@@ -325,7 +325,7 @@ Settings:
 
 | Option | Tier | Requires | Conflicts | Profiles | Note |
 |---|---|---|---|---|---|
-| `moq` | experimental | — | — | — | — |
+| `moq` | supported | — | — | — | — |
 | `nsubstitute` | supported | — | — | `industrial-event-driven-mfe`, `lean-crud`, `saas-ai-react`, `saas-services-vue`, `saas-standard-react`, `saas-standard-vue`, `saas-strict-react` | — |
 
 ### `backend.topology`
@@ -336,7 +336,7 @@ Settings:
 | Option | Tier | Requires | Conflicts | Profiles | Note |
 |---|---|---|---|---|---|
 | `modular-monolith` | supported | — | — | `industrial-event-driven-mfe`, `lean-crud`, `saas-ai-react`, `saas-standard-react`, `saas-standard-vue`, `saas-strict-react` | — |
-| `services` | experimental | `backend.bus.transport != none`, `backend.tenancy == none` | `backend.api-protocols has grpc` | `saas-services-vue` | — |
+| `services` | supported | `backend.bus.transport != none`, `backend.tenancy == none` | `backend.api-protocols has grpc` | `saas-services-vue` | — |
 
 ### `frontend.agent-ui`
 
@@ -405,9 +405,9 @@ Settings:
 
 | Option | Tier | Requires | Conflicts | Profiles | Note |
 |---|---|---|---|---|---|
-| `blue` | experimental | — | — | `industrial-event-driven-mfe`, `lean-crud`, `saas-ai-react`, `saas-services-vue`, `saas-standard-react`, `saas-standard-vue`, `saas-strict-react` | — |
-| `green` | experimental | — | — | — | — |
-| `orange` | experimental | — | — | — | — |
+| `blue` | supported | — | — | `industrial-event-driven-mfe`, `lean-crud`, `saas-ai-react`, `saas-services-vue`, `saas-standard-react`, `saas-standard-vue`, `saas-strict-react` | — |
+| `green` | supported | — | — | — | — |
+| `orange` | supported | — | — | — | — |
 
 ### `frontend.dashboards`
 
@@ -441,7 +441,7 @@ Settings:
 | `none` | supported | — | — | `lean-crud`, `saas-ai-react`, `saas-services-vue`, `saas-standard-react`, `saas-standard-vue`, `saas-strict-react` | the UI library as shipped |
 | `tokens` | supported | — | — | — | Style Dictionary tokens, framework-neutral |
 | `tokens-and-components` | supported | `frontend.framework == react`, `frontend.styling == tailwind` | — | `industrial-event-driven-mfe` | tokens plus an own component package with Storybook |
-| `web-components` | experimental | — | — | — | tokens plus Lit web components with Storybook, framework-neutral |
+| `web-components` | supported | — | — | — | tokens plus Lit web components with Storybook, framework-neutral |
 
 ### `frontend.font`
 
@@ -453,8 +453,8 @@ Settings:
 
 | Option | Tier | Requires | Conflicts | Profiles | Note |
 |---|---|---|---|---|---|
-| `geist` | experimental | — | — | — | with Geist Mono for monospace text (identifiers, codes) |
-| `inter` | experimental | — | — | `industrial-event-driven-mfe`, `lean-crud`, `saas-ai-react`, `saas-services-vue`, `saas-standard-react`, `saas-standard-vue`, `saas-strict-react` | — |
+| `geist` | supported | — | — | — | with Geist Mono for monospace text (identifiers, codes) |
+| `inter` | supported | — | — | `industrial-event-driven-mfe`, `lean-crud`, `saas-ai-react`, `saas-services-vue`, `saas-standard-react`, `saas-standard-vue`, `saas-strict-react` | — |
 
 ### `frontend.forms`
 
@@ -465,7 +465,7 @@ Settings:
 |---|---|---|---|---|---|
 | `formkit` | supported | `frontend.framework == vue` | — | — | — |
 | `react-hook-form` | supported | `frontend.framework == react` | — | `industrial-event-driven-mfe`, `lean-crud`, `saas-ai-react`, `saas-standard-react`, `saas-strict-react` | — |
-| `tanstack-form` | experimental | — | — | — | — |
+| `tanstack-form` | supported | — | — | — | — |
 | `vee-validate` | supported | `frontend.framework == vue` | — | `saas-services-vue`, `saas-standard-vue` | — |
 
 ### `frontend.framework`
@@ -498,8 +498,8 @@ Settings:
 | Option | Tier | Requires | Conflicts | Profiles | Note |
 |---|---|---|---|---|---|
 | `module-federation` | supported | `frontend.framework == react` | — | `industrial-event-driven-mfe` | — |
-| `native-federation` | experimental | — | — | — | — |
-| `web-components` | experimental | — | — | — | — |
+| `native-federation` | supported | — | — | — | — |
+| `web-components` | supported | — | — | — | — |
 
 ### `frontend.pwa`
 
@@ -519,8 +519,8 @@ Settings:
 | Option | Tier | Requires | Conflicts | Profiles | Note |
 |---|---|---|---|---|---|
 | `none` | supported | — | — | `lean-crud`, `saas-ai-react`, `saas-services-vue`, `saas-standard-react`, `saas-standard-vue`, `saas-strict-react` | — |
-| `signalr` | experimental | — | — | `industrial-event-driven-mfe` | — |
-| `sse` | experimental | — | — | — | — |
+| `signalr` | supported | — | — | `industrial-event-driven-mfe` | — |
+| `sse` | supported | — | — | — | — |
 
 ### `frontend.routing`
 
@@ -530,8 +530,8 @@ Settings:
 | Option | Tier | Requires | Conflicts | Profiles | Note |
 |---|---|---|---|---|---|
 | `react-router` | supported | `frontend.framework == react` | — | `industrial-event-driven-mfe`, `lean-crud`, `saas-ai-react`, `saas-standard-react`, `saas-strict-react` | — |
-| `tanstack-router` | experimental | `frontend.framework == react` | — | — | — |
-| `vue-router` | experimental | `frontend.framework == vue` | — | `saas-services-vue`, `saas-standard-vue` | — |
+| `tanstack-router` | supported | `frontend.framework == react` | — | — | — |
+| `vue-router` | supported | `frontend.framework == vue` | — | `saas-services-vue`, `saas-standard-vue` | — |
 
 ### `frontend.state`
 
@@ -554,7 +554,7 @@ Settings:
 | Option | Tier | Requires | Conflicts | Profiles | Note |
 |---|---|---|---|---|---|
 | `css-modules` | supported | — | — | — | — |
-| `library-theme` | experimental | — | `frontend.ui-library in (shadcn, shadcn-vue, reka-ui, radix-headless)` | — | the UI library's own theming system |
+| `library-theme` | supported | — | `frontend.ui-library in (shadcn, shadcn-vue, reka-ui, radix-headless)` | — | the UI library's own theming system |
 | `tailwind` | supported | — | — | `industrial-event-driven-mfe`, `lean-crud`, `saas-ai-react`, `saas-services-vue`, `saas-standard-react`, `saas-standard-vue`, `saas-strict-react` | — |
 
 ### `frontend.test.extras`
@@ -566,7 +566,7 @@ Settings:
 | Option | Tier | Requires | Conflicts | Profiles | Note |
 |---|---|---|---|---|---|
 | `accessibility` | supported | — | — | `industrial-event-driven-mfe`, `lean-crud`, `saas-ai-react`, `saas-services-vue`, `saas-standard-react`, `saas-standard-vue`, `saas-strict-react` | axe in component and e2e tests |
-| `screenshot-tests` | experimental | — | — | — | — |
+| `screenshot-tests` | supported | — | — | — | — |
 | `storybook-tests` | supported | `frontend.design-system == tokens-and-components` | — | — | — |
 
 ### `frontend.ui-library`
@@ -617,7 +617,7 @@ Settings:
 
 | Option | Tier | Requires | Conflicts | Profiles | Note |
 |---|---|---|---|---|---|
-| `contract-interface` | experimental | — | `backend.topology == services` | — | — |
+| `contract-interface` | supported | — | `backend.topology == services` | — | — |
 | `integration-events` | supported | — | — | `industrial-event-driven-mfe`, `lean-crud`, `saas-ai-react`, `saas-services-vue`, `saas-standard-react`, `saas-standard-vue`, `saas-strict-react` | — |
 
 ### `module.cqrs`

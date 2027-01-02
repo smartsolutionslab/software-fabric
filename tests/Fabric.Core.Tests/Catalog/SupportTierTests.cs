@@ -115,24 +115,61 @@ public class SupportTierTests
     }
 
     /// <summary>
-    /// Owner decision on #240: these also passed every combination of nightly run 42800894655, but their packs changed on
-    /// main after it, so the run did not build what main generates; they stay experimental until a run that does.
-    /// generative and ag-ui left this list when nightly run 42998190693 promoted them.
+    /// ADR-0003 (amended 2026-11-06), by the rule of #287: matrix run 53171937606 (main 449d7886, 2027-01-01) passed all 66
+    /// combinations; these are the experimental options with a pack whose pack is unchanged on main since the run.
     /// </summary>
     [Theory]
+    [InlineData("backend.topology", "services")]
+    [InlineData("backend.api-protocols", "grpc")]
+    [InlineData("backend.result-style", "union")]
     [InlineData("backend.auth", "none")]
+    [InlineData("backend.authorization", "roles")]
+    [InlineData("backend.authorization", "claims")]
     [InlineData("backend.tenancy", "schema-per-tenant")]
+    [InlineData("backend.llm", "openai")]
+    [InlineData("backend.llm.extras", "rag")]
+    [InlineData("backend.llm.extras", "evals")]
+    [InlineData("backend.llm.embeddings", "azure-openai")]
+    [InlineData("backend.mcp", "server")]
+    [InlineData("backend.mcp", "client")]
+    [InlineData("module.communication", "contract-interface")]
+    [InlineData("backend.test.mocks", "moq")]
+    [InlineData("frontend.mfe-technique", "native-federation")]
+    [InlineData("frontend.mfe-technique", "web-components")]
+    [InlineData("frontend.routing", "tanstack-router")]
+    [InlineData("frontend.routing", "vue-router")]
+    [InlineData("frontend.forms", "tanstack-form")]
+    [InlineData("frontend.styling", "library-theme")]
     [InlineData("frontend.design-system", "web-components")]
     [InlineData("frontend.realtime", "signalr")]
-    [InlineData("frontend.mfe-technique", "native-federation")]
     [InlineData("frontend.realtime", "sse")]
-    [InlineData("frontend.routing", "tanstack-router")]
-    [InlineData("frontend.styling", "library-theme")]
-    public void An_option_whose_pack_changed_after_nightly_run_42800894655_stays_experimental(string dimension, string option)
+    [InlineData("frontend.test.extras", "screenshot-tests")]
+    [InlineData("frontend.color-scheme", "blue")]
+    [InlineData("frontend.color-scheme", "green")]
+    [InlineData("frontend.color-scheme", "orange")]
+    [InlineData("frontend.font", "inter")]
+    [InlineData("frontend.font", "geist")]
+    [InlineData("backend.blob-storage", "none")]
+    [InlineData("backend.blob-storage", "azure-blob")]
+    [InlineData("backend.email", "none")]
+    [InlineData("backend.email", "smtp")]
+    public void An_option_every_combination_of_matrix_run_53171937606_passed_with_is_supported(string dimension, string option)
     {
         var catalog = CatalogReader.ReadFile(RepositoryRoot.File("catalog", "catalog.yaml"));
 
-        catalog.Dimensions[dimension].Options[option].Tier.ShouldBe(SupportTier.Experimental);
+        catalog.Dimensions[dimension].Options[option].Tier.ShouldBe(SupportTier.Supported);
+    }
+
+    /// <summary>
+    /// vue passed every combination of matrix run 53171937606 too, but #1161 changed its pack on main after it, so the run
+    /// did not build what main generates; it stays experimental until a run that does.
+    /// </summary>
+    [Fact]
+    public void An_option_whose_pack_changed_after_matrix_run_53171937606_stays_experimental()
+    {
+        var catalog = CatalogReader.ReadFile(RepositoryRoot.File("catalog", "catalog.yaml"));
+
+        catalog.Dimensions["frontend.framework"].Options["vue"].Tier.ShouldBe(SupportTier.Experimental);
     }
 
     [Fact]
