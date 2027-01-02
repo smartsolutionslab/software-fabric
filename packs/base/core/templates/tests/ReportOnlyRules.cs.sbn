@@ -34,8 +34,8 @@ public static class ReportOnlyRules
 
         var name = rule.GetType().Name;
         var release = All.FirstOrDefault(entry => entry.Rule == name).Release;
-        if (violations.Count == 0 || release is null || ProjectGenerator() is not { } generator) return null;
-        if (!IsBefore(generator, release)) return null;
+        if (violations.Count == 0 || release is null) return null;
+        if (ProjectGenerator() is not { } generator || !IsBefore(generator, release)) return null;
 
         return $"Report-only until fabric {release}, which fails on these findings ({rule.Description}):{Environment.NewLine}" +
             string.Join(Environment.NewLine, violations.Select(violation => $"- {violation}"));

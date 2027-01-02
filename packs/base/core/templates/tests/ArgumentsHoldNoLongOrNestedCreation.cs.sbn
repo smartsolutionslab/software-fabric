@@ -56,7 +56,7 @@ public sealed class ArgumentsHoldNoLongOrNestedCreation : IArchitectureRule
             List<string> reasons = [];
             var span = value.GetLocation().GetLineSpan();
             var lines = span.EndLinePosition.Line - span.StartLinePosition.Line + 1;
-            if (IsCreation(value) && lines > MaximumLines && !IsShortTargetTypedCreation(value))
+            if (lines > MaximumLines && IsCreationWorthAName(value))
             {
                 reasons.Add($"is a creation of {lines} lines");
             }
@@ -87,6 +87,9 @@ public sealed class ArgumentsHoldNoLongOrNestedCreation : IArchitectureRule
         PostfixUnaryExpressionSyntax postfix when postfix.IsKind(SyntaxKind.SuppressNullableWarningExpression) => Unwrapped(postfix.Operand),
         _ => expression,
     };
+
+    /// <summary>Whether the value, when long, is a creation that belongs in a named local or a factory method.</summary>
+    private static bool IsCreationWorthAName(ExpressionSyntax value) => IsCreation(value) && !IsShortTargetTypedCreation(value);
 
     private static bool IsShortTargetTypedCreation(ExpressionSyntax value) =>
         value is ImplicitObjectCreationExpressionSyntax { Initializer: null, ArgumentList.Arguments: var arguments }

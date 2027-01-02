@@ -72,14 +72,15 @@ public sealed class GuardClausesStandOnOneLine : IArchitectureRule
             return null;
         }
 
-        if (HasComment(statement.CloseParenToken.TrailingTrivia)
-            || HasComment(block.OpenBraceToken.TrailingTrivia)
-            || HasComment(jump.GetLeadingTrivia())
-            || HasComment(jump.GetTrailingTrivia())
-            || HasComment(block.CloseBraceToken.LeadingTrivia))
-        {
-            return null;
-        }
+        SyntaxTriviaList[] aroundTheJump =
+        [
+            statement.CloseParenToken.TrailingTrivia,
+            block.OpenBraceToken.TrailingTrivia,
+            jump.GetLeadingTrivia(),
+            jump.GetTrailingTrivia(),
+            block.CloseBraceToken.LeadingTrivia,
+        ];
+        if (aroundTheJump.Any(HasComment)) return null;
 
         var condition = statement.Condition.ToString();
         var body = jump.ToString();
