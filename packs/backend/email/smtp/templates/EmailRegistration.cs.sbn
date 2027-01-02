@@ -10,12 +10,19 @@ public static class EmailRegistration
         /// <summary>
         /// Registers the project's one <see cref="IEmailSender"/>: MailKit, through the SMTP server of the connection string
         /// <c>mail</c>. The settings are read when the sender is first needed, and a missing one fails there, naming it;
-        /// registering connects to nothing.
+        /// registering connects to nothing. A sender address that is configured is checked when the host starts, since
+        /// one without a domain would fail every e-mail.
         /// </summary>
         public IServiceCollection AddEmail(IConfiguration configuration)
         {
             {{ not_null "configuration" }}
 
+            services.AddOptions<SenderAddressSettings>()
+                .Bind(configuration.GetSection("Email"))
+                .Validate(
+                    settings => settings.SenderAddress is not { } address || SmtpSettings.IsUsableSenderAddress(address),
+                    SmtpSettings.UnusableSenderAddress)
+                .ValidateOnStart();
             return services
                 .AddSingleton(_ => SmtpSettings.From(configuration))
                 .AddSingleton<IEmailSender, MailKitEmailSender>();

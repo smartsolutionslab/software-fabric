@@ -6,8 +6,8 @@ using Microsoft.Extensions.Options;
 namespace {{ namespace }}.Email.Tests;
 
 /// <summary>
-/// A host given a sender address MailKit cannot send from does not start, naming the setting, rather than failing at every
-/// e-mail. A host without e-mail settings starts, and only a send fails.
+/// A host given a sender address MailKit cannot send from does not start, naming the setting, rather than failing at
+/// every e-mail. A host without e-mail settings starts, and only a send fails.
 /// </summary>
 public class EmailStartupTests
 {
@@ -20,7 +20,9 @@ public class EmailStartupTests
     {
         using var host = MailingHost(address);
 
-        var refused = await {{ should_throw_async "OptionsValidationException" ("() => host.StartAsync(" + test_cancellation_token + ")") }};
+        var starting = host.StartAsync({{ test_cancellation_token }});
+
+        var refused = await {{ should_throw_async "OptionsValidationException" "() => starting" }};
 
         {{ `refused.Message` | should_contain `"Email:SenderAddress"` }};
         {{ `refused.Message` | should_contain `"domain"` }};

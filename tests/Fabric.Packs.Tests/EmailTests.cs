@@ -24,6 +24,7 @@ public sealed class EmailTests
         "src/BuildingBlocks/Email/EmailMessage.cs",
         "src/BuildingBlocks/Email/SmtpSettings.cs",
         "src/BuildingBlocks/Email/SmtpCredentials.cs",
+        "src/BuildingBlocks/Email/SenderAddressSettings.cs",
         "src/BuildingBlocks/Email/MailKitEmailSender.cs",
         "src/BuildingBlocks/Email/Wiring/EmailRegistration.cs",
         "src/AppHost/Wiring/EmailWiring.cs",
