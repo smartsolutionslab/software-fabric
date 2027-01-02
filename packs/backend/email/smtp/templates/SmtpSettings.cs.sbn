@@ -7,10 +7,10 @@ namespace {{ namespace }}.BuildingBlocks.Email;
 /// <summary>
 /// Where e-mail goes, whom it is from, and how it is encrypted: the connection string <c>mail</c>
 /// (<c>smtp://host:port</c> for STARTTLS, <c>smtps://host:port</c> for TLS from the start) and
-/// <c>Email:SenderAddress</c>, which needs a domain. A server that does not offer TLS is refused, unless <c>Email:AllowUnencryptedSmtp</c> is
-/// true, which only the AppHost sets, for the local Mailpit. A server that requires authentication is signed in to with
-/// <c>Email:SmtpUserName</c> and <c>Email:SmtpPassword</c>, given together; without them nothing signs in, as with
-/// Mailpit.
+/// <c>Email:SenderAddress</c>, which needs a domain. A server that does not offer TLS is refused, unless
+/// <c>Email:AllowUnencryptedSmtp</c> is true, which only the AppHost sets, for the local Mailpit. A server that requires
+/// authentication is signed in to with <c>Email:SmtpUserName</c> and <c>Email:SmtpPassword</c>, given together; without
+/// them nothing signs in, as with Mailpit.
 /// </summary>
 public sealed record SmtpSettings
 {
