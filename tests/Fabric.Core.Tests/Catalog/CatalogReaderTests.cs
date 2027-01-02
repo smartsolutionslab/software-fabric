@@ -118,24 +118,6 @@ public class CatalogReaderTests
         uiLibraries["mantine"].Tier.ShouldBe(SupportTier.Experimental);
     }
 
-    [Theory]
-    [InlineData("backend.auth", "none")]
-    [InlineData("backend.authorization", "roles")]
-    [InlineData("backend.authorization", "claims")]
-    public void An_authentication_or_authorization_option_without_a_pack_is_experimental(string dimension, string option)
-    {
-        ReadRepositoryCatalog().Dimensions[dimension].Options[option].Tier.ShouldBe(SupportTier.Experimental);
-    }
-
-    [Theory]
-    [InlineData("backend.llm", "openai")]
-    [InlineData("backend.mcp", "server")]
-    [InlineData("backend.mcp", "client")]
-    public void An_llm_or_mcp_option_a_nightly_run_has_not_passed_is_experimental(string dimension, string option)
-    {
-        ReadRepositoryCatalog().Dimensions[dimension].Options[option].Tier.ShouldBe(SupportTier.Experimental);
-    }
-
     [Fact]
     public void Agents_are_a_choice_only_for_a_project_that_calls_a_model_and_default_to_none()
     {
@@ -210,20 +192,12 @@ public class CatalogReaderTests
         embeddings.Options.Keys.ShouldBe(["openai", "azure-openai", "ollama"]);
     }
 
-    [Theory]
-    [InlineData("backend.llm.extras", "rag")]
-    [InlineData("backend.llm.embeddings", "azure-openai")]
-    public void A_rag_option_a_nightly_run_has_not_passed_is_experimental(string dimension, string option)
-    {
-        ReadRepositoryCatalog().Dimensions[dimension].Options[option].Tier.ShouldBe(SupportTier.Experimental);
-    }
-
     [Fact]
     public void Evals_is_an_extra_with_a_threshold_from_one_to_five_that_defaults_to_four()
     {
         var evals = ReadRepositoryCatalog().Dimensions["backend.llm.extras"].Options["evals"];
 
-        evals.Tier.ShouldBe(SupportTier.Experimental);
+        evals.Tier.ShouldBe(SupportTier.Supported);
         evals.Requires.ShouldBeEmpty();
         var threshold = evals.Settings.ShouldHaveSingleItem().Value;
         threshold.Id.ShouldBe("threshold");

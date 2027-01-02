@@ -33,7 +33,7 @@ public sealed partial class FontTests
 
         dimension.Options.Keys.ShouldBe(["inter", "geist"]);
         dimension.Default.ShouldBe(["inter"]);
-        dimension.Options.Values.ShouldAllBe(option => option.Tier == SupportTier.Experimental);
+        dimension.Options.Values.ShouldAllBe(option => option.Tier == SupportTier.Supported);
         Files(React)["fabric.yaml"].ShouldContain("frontend.font: inter");
         Files(Vue)["fabric.yaml"].ShouldContain("frontend.font: inter");
         Files(React, "frontend.font=geist")["fabric.yaml"].ShouldContain("frontend.font: geist");
