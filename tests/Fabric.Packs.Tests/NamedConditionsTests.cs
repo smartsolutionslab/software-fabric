@@ -68,6 +68,9 @@ public sealed class NamedConditionsTests
         findings.ShouldBeEmpty(string.Join(Environment.NewLine, findings));
     }
 
+    /// <summary>What this class reads of the shared files, for the test that a second class's reading is recorded too.</summary>
+    internal static void ReadTheGeneratedFiles() => GeneratedProjects.DistinctFiles.ShouldNotBeEmpty();
+
     /// <summary>The fixtures under <c>tests/fixtures</c> are packs and files of earlier releases, kept as they were.</summary>
     [Fact]
     public void Every_condition_of_the_generators_own_code_is_short_or_named()

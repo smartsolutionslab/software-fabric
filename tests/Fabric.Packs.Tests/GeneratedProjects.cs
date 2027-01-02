@@ -12,8 +12,18 @@ internal static class GeneratedProjects
 
     private static readonly Lazy<List<(string Project, RenderedFile File)>> Written = new(() => [.. Generate()]);
 
-    /// <summary>Each file once per content, with the first project that has it.</summary>
-    public static IReadOnlyList<(string Project, RenderedFile File)> DistinctFiles => Written.Value;
+    /// <summary>
+    /// Each file once per content, with the first project that has it; a use of every pack for each class that reads them,
+    /// since the packs are only read while the first one asks.
+    /// </summary>
+    public static IReadOnlyList<(string Project, RenderedFile File)> DistinctFiles
+    {
+        get
+        {
+            PackUse.RecordEverything();
+            return Written.Value;
+        }
+    }
 
     private static IEnumerable<(string Project, RenderedFile File)> Generate() =>
         ChoiceSets()
