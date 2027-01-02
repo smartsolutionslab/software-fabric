@@ -476,7 +476,7 @@ Settings:
 | Option | Tier | Requires | Conflicts | Profiles | Note |
 |---|---|---|---|---|---|
 | `react` | supported | — | — | `industrial-event-driven-mfe`, `lean-crud`, `saas-ai-react`, `saas-standard-react`, `saas-strict-react` | — |
-| `vue` | experimental | — | — | `saas-services-vue`, `saas-standard-vue` | — |
+| `vue` | supported | — | — | `saas-services-vue`, `saas-standard-vue` | — |
 
 ### `frontend.mfe-mixed-frameworks`
 

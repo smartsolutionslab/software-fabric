@@ -399,7 +399,7 @@ dimensions:
       e2e.after-tests: { description: "Commands .github/scripts/e2e.sh runs once the end-to-end tests have passed, while the application it started still runs; a failing one ends the script with fail." }
     options:
       react: { tier: supported }
-      vue:   { tier: experimental }
+      vue:   { tier: supported }  # nightly run 53277670725
 
   frontend.architecture:
     scope: project
