@@ -34,7 +34,8 @@ export function SignedIn({ children }: { children: ReactNode }) {
   // silently is followed to its own expiry.
   useEffect(() => {
     const callback = instance.addEventCallback(({ eventType, interactionType, error: failure }) => {
-      if (eventType === EventType.ACQUIRE_TOKEN_FAILURE && failure && interactionType !== InteractionType.Silent) {
+      const signInFailed = eventType === EventType.ACQUIRE_TOKEN_FAILURE && interactionType !== InteractionType.Silent;
+      if (signInFailed && failure) {
         setError(failure);
       }
       if (eventType === EventType.ACQUIRE_TOKEN_SUCCESS) {
@@ -135,7 +136,8 @@ export function SignedIn({ children }: { children: ReactNode }) {
   // silently is followed to its own expiry.
   useEffect(() => {
     const callback = instance.addEventCallback(({ eventType, interactionType, error: failure }) => {
-      if (eventType === EventType.ACQUIRE_TOKEN_FAILURE && failure && interactionType !== InteractionType.Silent) {
+      const signInFailed = eventType === EventType.ACQUIRE_TOKEN_FAILURE && interactionType !== InteractionType.Silent;
+      if (signInFailed && failure) {
         setError(failure);
       }
       if (eventType === EventType.ACQUIRE_TOKEN_SUCCESS) {

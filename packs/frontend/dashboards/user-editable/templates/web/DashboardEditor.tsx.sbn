@@ -35,11 +35,12 @@ export function DashboardEditor() {
 
   // A dashboard opened again is edited from what the host answers now: never from the copy cached before a save, nor
   // from the one RTK Query keeps when the refresh fails.
+  const answer = detail.isFetching || detail.isError ? undefined : detail.data;
   let draft: DraftDashboard | undefined;
   if (opened?.isNew) {
     draft = { id: opened.id, name: '', widgets: [] };
-  } else if (opened && !detail.isFetching && !detail.isError && detail.data?.id === opened.id) {
-    draft = { id: detail.data.id, name: detail.data.name, widgets: fromSaved(detail.data.widgets) };
+  } else if (opened && answer?.id === opened.id) {
+    draft = { id: answer.id, name: answer.name, widgets: fromSaved(answer.widgets) };
   }
 
   return (
@@ -129,11 +130,12 @@ export function DashboardEditor() {
 
   // A dashboard opened again is edited from what the host answers now: never from the copy cached before a save, nor
   // from the one RTK Query keeps when the refresh fails.
+  const answer = detail.isFetching || detail.isError ? undefined : detail.data;
   let draft: DraftDashboard | undefined;
   if (opened?.isNew) {
     draft = { id: opened.id, name: '', widgets: [] };
-  } else if (opened && !detail.isFetching && !detail.isError && detail.data?.id === opened.id) {
-    draft = { id: detail.data.id, name: detail.data.name, widgets: fromSaved(detail.data.widgets) };
+  } else if (opened && answer?.id === opened.id) {
+    draft = { id: answer.id, name: answer.name, widgets: fromSaved(answer.widgets) };
   }
 
   return (

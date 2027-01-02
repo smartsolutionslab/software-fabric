@@ -70,6 +70,8 @@ const {
 );
 const opened = ref<Opened>();
 const draft = ref<Draft>();
+/** A saved dashboard was picked, and is not there to edit yet. */
+const isOpening = computed(() => opened.value?.isNew === false && !draft.value);
 const {
   data: detail,
   isFetching: detailFetching,
@@ -85,8 +87,13 @@ const {
 watch(
   [opened, detail, detailFetching, detailFailed],
   ([current, saved, fetching, failed]) => {
-    if (current && !current.isNew && !draft.value && !fetching && !failed && saved?.id === current.id) {
-      draft.value = { id: saved.id, name: saved.name, widgets: fromSaved(saved.widgets) };
+    if (!current || current.isNew) {
+      return;
+    }
+
+    const answer = fetching || failed ? undefined : saved;
+    if (!draft.value && answer?.id === current.id) {
+      draft.value = { id: answer.id, name: answer.name, widgets: fromSaved(answer.widgets) };
     }
   },
   { immediate: true },
@@ -138,7 +145,7 @@ function start() {
         @page="page = $event"
       />
     </nav>
-    <template v-if="opened && !opened.isNew && !draft">
+    <template v-if="isOpening">
       <Failure
         v-if="detailFailed"
         message="This dashboard could not be loaded."

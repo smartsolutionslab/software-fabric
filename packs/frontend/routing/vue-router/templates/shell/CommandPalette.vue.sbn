@@ -20,7 +20,8 @@ const open = ref(false);
 const router = useRouter();
 
 function onKeyDown(event: KeyboardEvent) {
-  if (event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey)) {
+  const isShortcut = event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey);
+  if (isShortcut) {
     event.preventDefault();
     open.value = !open.value;
   }

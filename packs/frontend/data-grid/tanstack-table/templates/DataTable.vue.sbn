@@ -55,7 +55,8 @@ const cell = computed(() => cn('border-b', cellPadding[density.value]));
 /** "Showing 26–50 of 312", or nothing while loading, without a page or for a page without rows. */
 const summary = computed(() => {
   const { paging, loading } = props;
-  if (loading || paging === undefined || rows.value.length === 0) {
+  const showsRows = !loading && rows.value.length > 0;
+  if (paging === undefined || !showsRows) {
     return undefined;
   }
 

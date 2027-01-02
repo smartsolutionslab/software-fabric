@@ -22,7 +22,8 @@ import styles from './SignedIn.module.css';
 const { account, isAuthenticated, isLoading, error, activeNavigator, loginRedirect, logoutRedirect } = useAuth();
 
 watchEffect(() => {
-  if (!isAuthenticated.value && !isLoading.value && !error.value && !activeNavigator.value) {
+  const mustSignIn = !isAuthenticated.value && !isLoading.value && !error.value && !activeNavigator.value;
+  if (mustSignIn) {
     void loginRedirect();
   }
 });

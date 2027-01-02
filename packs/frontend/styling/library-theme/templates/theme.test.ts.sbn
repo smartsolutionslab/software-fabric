@@ -71,12 +71,16 @@ function isContent(literal: ts.Node): boolean {
   return name !== undefined && content(name);
 }
 
+function looksLikeAColour(node: ts.Node): boolean {
+  return (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) && colour.test(node.text);
+}
+
 /**
  * Whether a component writes a colour: any literal in its code that looks like one, wherever it is, unless it is content
  * (the value of a content key or attribute). Text and comments are not code, so Issue #393 in either never counts.
  */
 function writesColour(node: ts.Node): boolean {
-  if ((ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) && colour.test(node.text) && !isContent(node)) {
+  if (looksLikeAColour(node) && !isContent(node)) {
     return true;
   }
   return ts.forEachChild(node, writesColour) === true;
@@ -117,7 +121,8 @@ function attributeWritesColour(attribute: Attribute): boolean {
   }
   const { name, arg, exp } = attribute;
   const isStatic = arg !== undefined && 'isStatic' in arg && arg.isStatic;
-  if (arg !== undefined && !isStatic && expressionWritesColour(decoded(arg), undefined)) {
+  const dynamicArgument = arg === undefined || isStatic ? undefined : decoded(arg);
+  if (dynamicArgument !== undefined && expressionWritesColour(dynamicArgument, undefined)) {
     return true;
   }
   const bound = name === 'bind' && arg !== undefined && isStatic ? decoded(arg) : undefined;

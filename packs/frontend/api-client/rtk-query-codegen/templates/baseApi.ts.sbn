@@ -34,6 +34,11 @@ function renewedSince(sent: Headers | undefined) {
   return sent !== undefined && current !== null && current !== sent.get('Authorization');
 }
 
+/** Whether there is a token the host has not refused yet: one renewed meanwhile, or one renewed now. */
+async function hasNewToken(refused: Headers | undefined) {
+  return renewedSince(refused) || (await {{ unauthorized }}.renew());
+}
+
 /**
  * Asks once more when the host answers 401 to a token that still looked valid here and the sign-in client renews it,
  * and sends the user to sign in again when it cannot. One another request renewed meanwhile is not renewed again: that
@@ -43,7 +48,7 @@ export function withReauthorization(send: BaseQuery): BaseQuery {
   return async (args, api, extraOptions) => {
     let result = await send(args, api, extraOptions);
     const refused = httpStatus(result.error) === 401;
-    if (refused && (renewedSince(result.meta?.request.headers) || (await {{ unauthorized }}.renew()))) {
+    if (refused && (await hasNewToken(result.meta?.request.headers))) {
       result = await send(args, api, extraOptions);
     }
     if (httpStatus(result.error) === 401) {

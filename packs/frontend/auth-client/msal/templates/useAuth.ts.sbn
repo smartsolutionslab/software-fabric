@@ -67,8 +67,9 @@ export function createAuth(client: AuthClient): Auth {
   // Signed in while the kept access token lasts, and signed out when it expires.
   let expiry: ReturnType<typeof setTimeout> | undefined;
   const follow = (signedIn: AccountInfo | null) => {
-    const expiresOn = accessTokenExpiresOn();
-    if (signedIn && accessToken() !== undefined && expiresOn !== undefined && expiresOn > Date.now()) {
+    const expiresOn = accessTokenExpiresOn() ?? 0;
+    const isTokenValid = accessToken() !== undefined && expiresOn > Date.now();
+    if (signedIn && isTokenValid) {
       clearTimeout(expiry);
       account.value = signedIn;
       expiry = setTimeout(() => {
