@@ -292,6 +292,8 @@ public sealed class WebBuildingBlocksTests
                 "src/lib/settle.test.ts > a mutation that fails settles to its error instead of throwing",
                 "src/lib/paging.test.tsx > choosing a page puts it in the address and keeps the rest of the address",
                 "src/lib/paging.test.tsx > choosing a page size starts again from the first page",
+                "src/lib/paging.test.tsx > choosing a page is a view transition where the browser has the API",
+                "src/lib/paging.test.tsx > choosing a page size is a view transition where the browser has the API",
                 "src/components/ui/list-pager.test.tsx > a list longer than a page says which page it shows and asks for the page before and after",
                 "src/components/ui/list-pager.test.tsx > a page past the end of the list still offers the way back to its last page",
                 "src/components/ui/list-pager.axe.test.tsx > the pager has no accessibility violations axe can find on a page in between in the dark theme",

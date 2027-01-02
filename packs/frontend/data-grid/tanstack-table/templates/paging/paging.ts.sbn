@@ -115,7 +115,7 @@ export function usePageAddress(listPageSize = defaultPageSize): PageAddress {
     } else {
       next.set('pageSize', String(nextPageSize));
     }
-    void navigate({ search: next.size === 0 ? '' : `?${next}`, hash });
+    void navigate({ search: next.size === 0 ? '' : `?${next}`, hash }, { viewTransition: true });
   };
 
   return {
