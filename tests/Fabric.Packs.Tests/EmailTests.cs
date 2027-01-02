@@ -32,6 +32,7 @@ public sealed class EmailTests
         "tests/Architecture.Tests/Rules/NoSmtpPasswordInSettings.cs",
         "tests/Email.Tests/Email.Tests.csproj",
         "tests/Email.Tests/SmtpSettingsTests.cs",
+        "tests/Email.Tests/EmailStartupTests.cs",
         "tests/Email.Tests/MailKitEmailSenderTests.cs",
         "tests/Integration.Tests/EmailTests.cs",
     ];

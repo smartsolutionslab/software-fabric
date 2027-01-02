@@ -12,6 +12,7 @@ files:
   - { template: templates/NoSmtpPasswordInSettings.cs.sbn, target: tests/Architecture.Tests/Rules/NoSmtpPasswordInSettings.cs }
   - { template: templates/tests/Email.Tests.csproj.sbn, target: tests/Email.Tests/Email.Tests.csproj }
   - { template: templates/tests/SmtpSettingsTests.cs.sbn, target: tests/Email.Tests/SmtpSettingsTests.cs }
+  - { template: templates/tests/EmailStartupTests.cs.sbn, target: tests/Email.Tests/EmailStartupTests.cs }
   - { template: templates/tests/MailKitEmailSenderTests.cs.sbn, target: tests/Email.Tests/MailKitEmailSenderTests.cs }
   - { template: templates/tests/StallingSmtpServer.cs.sbn, target: tests/Email.Tests/StallingSmtpServer.cs }
   # Testcontainers starts no Mailpit, as for Keycloak's Mailpit gate (docs/slots.md, the identity-provider vocabulary).
