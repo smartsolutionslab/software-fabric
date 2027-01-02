@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -51,7 +50,7 @@ public class EmailStartupTests
     private static IHost MailingHost(string? senderAddress)
     {
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
-        builder.Configuration.AddInMemoryCollection([new("Email:SenderAddress", senderAddress)]);
+        builder.Configuration["Email:SenderAddress"] = senderAddress;
         builder.Services.AddEmail(builder.Configuration);
         return builder.Build();
     }
