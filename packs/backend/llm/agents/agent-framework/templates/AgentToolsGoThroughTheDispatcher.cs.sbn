@@ -88,7 +88,7 @@ public sealed class AgentToolsGoThroughTheDispatcher : IArchitectureRule
             var code = OpCodesByValue[twoBytes ? unchecked((short)(0xFE00 | il[position + 1])) : il[position]];
             position += twoBytes ? 2 : 1;
 
-            if (code == OpCodes.Newobj || code == OpCodes.Call || code == OpCodes.Callvirt)
+            if (CreatesOrCalls(code))
             {
                 var member = method.Module.ResolveMember(
                     BitConverter.ToInt32(il, position),
@@ -98,7 +98,7 @@ public sealed class AgentToolsGoThroughTheDispatcher : IArchitectureRule
                 {
                     yield return $"new {constructor.DeclaringType!.Name}(...)";
                 }
-                else if (member is MethodInfo called && typeof(AITool).IsAssignableFrom(called.ReturnType) && called.DeclaringType is { } callee && callee.Assembly != BuildingBlocks && KnowsTools(callee.Assembly))
+                else if (member is MethodInfo called && MakesAToolOfItsOwn(called))
                 {
                     yield return $"{called.DeclaringType?.Name}.{called.Name}";
                 }
@@ -107,6 +107,16 @@ public sealed class AgentToolsGoThroughTheDispatcher : IArchitectureRule
             position += OperandSize(code, il, position);
         }
     }
+
+    private static bool CreatesOrCalls(OpCode code) =>
+        code == OpCodes.Newobj || code == OpCodes.Call || code == OpCodes.Callvirt;
+
+    /// <summary>Whether the method returns a tool and is not the BuildingBlocks' <see cref="DispatcherTool"/>.</summary>
+    private static bool MakesAToolOfItsOwn(MethodInfo called) =>
+        typeof(AITool).IsAssignableFrom(called.ReturnType)
+        && called.DeclaringType is { } callee
+        && callee.Assembly != BuildingBlocks
+        && KnowsTools(callee.Assembly);
 
     /// <summary>
     /// Whether an assembly can make a tool: Microsoft.Extensions.AI's abstractions themselves, or an assembly that

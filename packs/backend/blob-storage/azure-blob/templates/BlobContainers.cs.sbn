@@ -79,10 +79,7 @@ public sealed class BlobContainers
         var parts = connection.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var container = parts.Where(part => IsKey(part, ContainerNameKey)).Select(ValueOf).FirstOrDefault();
         var rest = parts.Where(part => !IsKey(part, ContainerNameKey)).ToList();
-        if (rest is [var only] && IsKey(only, EndpointKey) && Uri.TryCreate(
-            ValueOf(only),
-            UriKind.Absolute,
-            out var accountEndpoint))
+        if (EndpointAlone(rest) is { } accountEndpoint)
         {
             return (new BlobServiceClient(accountEndpoint, new DefaultAzureCredential()), container);
         }
@@ -121,6 +118,14 @@ public sealed class BlobContainers
             ? name.ToString()
             : throw new InvalidOperationException($"Module {module} cannot have a blob container: Azure names a container with 3 to 63 characters, and '{name}' has {name.Length}.");
     }
+
+    /// <summary>The blob endpoint the parts hold and nothing else, or null for a connection string with more in it.</summary>
+    private static Uri? EndpointAlone(List<string> parts) =>
+        parts is [var only]
+        && IsKey(only, EndpointKey)
+        && Uri.TryCreate(ValueOf(only), UriKind.Absolute, out var endpoint)
+            ? endpoint
+            : null;
 
     private static bool IsKey(
         string part,

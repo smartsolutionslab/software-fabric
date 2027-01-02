@@ -87,9 +87,11 @@ func accept_query_token(services, path)
     options.Events.OnMessageReceived = async context =>
     {
         await received(context);
-        if (context.Token is null
-            && context.HttpContext.Request.Path.StartsWithSegments(` + path + `, StringComparison.Ordinal)
-            && context.Request.Query["access_token"] is [{ Length: > 0 } token])
+        var path = context.Request.Path;
+        var opensTheStream = path.StartsWithSegments(` + path + `, StringComparison.Ordinal);
+        if (context.Token is not null || !opensTheStream) return;
+
+        if (context.Request.Query["access_token"] is [{ Length: > 0 } token])
         {
             context.Token = token;
         }

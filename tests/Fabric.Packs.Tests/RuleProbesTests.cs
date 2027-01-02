@@ -121,6 +121,7 @@ public sealed partial class RuleProbesTests
             ("ArgumentsHoldNoLongOrNestedCreation", "OfType<BaseArgumentListSyntax>()", "OfType<BracketedArgumentListSyntax>()"),
             ("ArgumentsOfALongCallAreOnePerLine", "list.Arguments.Count < 2 ||", "list.Arguments.Count < 9 ||"),
             ("BackendFailsWithoutAScope", "return Violations(workflow);", "return Violations(workflow).Take(0);"),
+            ("ConditionsAreShortOrNamed", "MaximumOperators = 1", "MaximumOperators = 9"),
             ("ConstructorsThatOnlyAssignArePrimary", "SyntaxKind.PublicKeyword)) return false", "SyntaxKind.FileKeyword)) return false"),
             ("DeclaredParametersAreOnePerLine", "or DelegateDeclarationSyntax\n", "\n"),
             ("EndpointsAndConsumersMakeNoValueObjects", "\"Consumer\"", "\"Listener\""),

@@ -377,9 +377,12 @@ public class PairwiseMatrixTests
         foreach (var set in sets)
         {
             var resolution = ChoiceResolver.Resolve(Catalog, null, set);
-            if (resolution.Choices is { } choices
-                && RuleEvaluator.Check(Catalog, choices).Count == 0
-                && choices.Project.Concat(choices.ModuleDefaults).All(entry => entry.Value.All(option => Domain.Contains($"{entry.Key}.{option}"))))
+            if (resolution.Choices is not { } choices || RuleEvaluator.Check(Catalog, choices).Count > 0)
+            {
+                continue;
+            }
+
+            if (choices.Project.Concat(choices.ModuleDefaults).All(entry => entry.Value.All(option => Domain.Contains($"{entry.Key}.{option}"))))
             {
                 pairs.UnionWith(Pairs(Points(choices)));
             }

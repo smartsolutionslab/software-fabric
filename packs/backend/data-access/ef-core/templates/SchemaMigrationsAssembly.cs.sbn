@@ -107,6 +107,24 @@ public sealed class SchemaMigrationsAssembly(
     private static bool IsLiteral(PropertyInfo property) =>
         property.Name is nameof(ColumnOperation.DefaultValue) or nameof(ColumnOperation.Comment);
 
+    private bool NamesModuleSchema(Annotation annotation) =>
+        context.NamesModuleSchema(annotation.Name) || (annotation.Value is string text && context.NamesModuleSchema(text));
+
+    private bool NamesModuleSchema(
+        MigrationOperation operation,
+        PropertyInfo property,
+        string text) =>
+        operation is not SqlOperation && !IsLiteral(property) && context.NamesModuleSchema(text);
+
+    /// <summary>Whether the property is the module's schema itself, which moving the operation replaces.</summary>
+    private bool HoldsModuleSchema(
+        PropertyInfo property,
+        object? value) =>
+        property.CanWrite
+        && property.Name.EndsWith("Schema", StringComparison.Ordinal)
+        && value is string schema
+        && schema == context.ModuleSchema;
+
     private bool IsForThisContext(TypeInfo type) => type.GetCustomAttribute<DbContextAttribute>()?.ContextType == context.GetType();
 
     /// <summary>
@@ -126,7 +144,7 @@ public sealed class SchemaMigrationsAssembly(
 
         foreach (var annotation in operation.GetAnnotations())
         {
-            if (context.NamesModuleSchema(annotation.Name) || (annotation.Value is string text && context.NamesModuleSchema(text)))
+            if (NamesModuleSchema(annotation))
             {
                 unmovable.Add(annotation.Name);
             }
@@ -145,13 +163,11 @@ public sealed class SchemaMigrationsAssembly(
         foreach (var property in operation.GetType().GetProperties(Properties).Where(property => property.GetIndexParameters().Length == 0))
         {
             var value = property.GetValue(operation);
-            if (property.CanWrite && property.Name.EndsWith(
-                "Schema",
-                StringComparison.Ordinal) && value is string schema && schema == context.ModuleSchema)
+            if (HoldsModuleSchema(property, value))
             {
                 property.SetValue(operation, context.CurrentSchema);
             }
-            else if (value is string text && operation is not SqlOperation && !IsLiteral(property) && context.NamesModuleSchema(text))
+            else if (value is string text && NamesModuleSchema(operation, property, text))
             {
                 unmovable.Add($"{operation.GetType().Name}.{property.Name} ({text})");
             }

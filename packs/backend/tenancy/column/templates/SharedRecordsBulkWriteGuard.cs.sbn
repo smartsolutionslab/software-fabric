@@ -91,16 +91,17 @@ public sealed partial class SharedRecordsBulkWriteGuard(ModuleDbContext context)
         if (!start.Success) return false;
 
         var rest = statement[start.Length..];
-        if (rest.StartsWith(
-            table,
-            StringComparison.Ordinal) && (rest.Length == table.Length || char.IsWhiteSpace(rest[table.Length])))
-        {
-            return true;
-        }
+        if (StartsWithWord(rest, table)) return true;
 
         var alias = Alias().Match(rest);
         return alias.Success && statement.Contains($"{table} AS {alias.Value}", StringComparison.Ordinal);
     }
+
+    private static bool StartsWithWord(
+        string text,
+        string word) =>
+        text.StartsWith(word, StringComparison.Ordinal)
+        && (text.Length == word.Length || char.IsWhiteSpace(text[word.Length]));
 
     /// <summary>Whitespace, <c>--</c> comment lines and <c>/* */</c> comments at the start of a statement.</summary>
     [GeneratedRegex(@"^(?:\s+|--[^\n]*(?:\n|$)|/\*.*?\*/)*", RegexOptions.Singleline | RegexOptions.CultureInvariant)]

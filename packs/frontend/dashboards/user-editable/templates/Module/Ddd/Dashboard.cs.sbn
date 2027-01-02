@@ -144,6 +144,9 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardIdentifier>
     /// <summary>Whether it was removed and not saved again since.</summary>
     public bool IsRemoved() => removed;
 
+    /// <summary>Whether the user may read or remove it: it is their own, and not removed.</summary>
+    public bool IsOpenTo(DashboardOwner user) => !removed && owner == user;
+
     private static DashboardCreated Created(
         DashboardIdentifier id,
         DashboardOwner owner,
@@ -171,7 +174,7 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardIdentifier>
         HashSet<string> keys = [with(StringComparer.Ordinal)];
         foreach (var widget in widgets)
         {
-            if (widget is null || string.IsNullOrWhiteSpace(widget.Key{{ value }}) || widget.Key{{ value }}.Length > MaximumKeyLength || !keys.Add(widget.Key{{ value }}))
+            if (widget is null || !TakesAKeyOfItsOwn(widget, keys))
             {
 {{~ if strict ~}}
                 return DashboardErrors.MisplacedWidget(widget?.Key, WidgetMisplacement.Key);
@@ -205,6 +208,12 @@ public sealed class Dashboard : EventSourcedAggregate<DashboardIdentifier>
 
         return null;
     }
+
+    /// <summary>Whether its key is valid and no earlier widget of the dashboard took it into <paramref name="keys"/>, where it goes.</summary>
+    private static bool TakesAKeyOfItsOwn(
+        DashboardWidget widget,
+        HashSet<string> keys) =>
+        !string.IsNullOrWhiteSpace(widget.Key{{ value }}) && widget.Key{{ value }}.Length <= MaximumKeyLength && keys.Add(widget.Key{{ value }});
 
     // Each bound on its own, never a sum: X + Width would wrap around for values near int.MaxValue.
     private static bool FitsTheGrid(DashboardWidget widget) =>
@@ -393,7 +402,7 @@ public sealed class Dashboard : AggregateRoot<DashboardIdentifier>
         HashSet<string> keys = [with(StringComparer.Ordinal)];
         foreach (var widget in widgets)
         {
-            if (widget is null || string.IsNullOrWhiteSpace(widget.Key) || widget.Key.Length > MaximumKeyLength || !keys.Add(widget.Key))
+            if (widget is null || !TakesAKeyOfItsOwn(widget, keys))
             {
 {{~ if strict ~}}
 {{ "                " + (misplaced "Key") }}
@@ -430,6 +439,12 @@ public sealed class Dashboard : AggregateRoot<DashboardIdentifier>
     private static WidgetKey? KeyOf(DashboardWidget? widget) => widget?.Key is { } key ? WidgetKey.From(key) : null;
 
 {{~ end ~}}
+    /// <summary>Whether its key is valid and no earlier widget of the dashboard took it into <paramref name="keys"/>, where it goes.</summary>
+    private static bool TakesAKeyOfItsOwn(
+        DashboardWidget widget,
+        HashSet<string> keys) =>
+        !string.IsNullOrWhiteSpace(widget.Key) && widget.Key.Length <= MaximumKeyLength && keys.Add(widget.Key);
+
     // Each bound on its own, never a sum: X + Width would wrap around for values near int.MaxValue.
     private static bool FitsTheGrid(DashboardWidget widget) =>
         widget.X >= 0 && widget.Width is >= 1 and <= Columns && widget.X <= Columns - widget.Width

@@ -31,7 +31,8 @@ const { user, isAuthenticated, isLoading, error, activeNavigator, signinRedirect
 {{~ end ~}}
 
 watchEffect(() => {
-  if (!isAuthenticated.value && !isLoading.value && !error.value && !activeNavigator.value) {
+  const mustSignIn = !isAuthenticated.value && !isLoading.value && !error.value && !activeNavigator.value;
+  if (mustSignIn) {
     void signinRedirect();
   }
 });

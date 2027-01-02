@@ -55,8 +55,8 @@ internal static class PlaywrightFailure
         foreach (var entry in archive.Entries.OrderBy(entry => entry.FullName, StringComparer.Ordinal))
         {
             // The trace's events (*.trace) and requests (*.network) are JSON lines; resources, sources and stacks are not read.
-            if (entry.FullName.Contains('/', StringComparison.Ordinal)
-                || !(entry.FullName.EndsWith(".trace", StringComparison.Ordinal) || entry.FullName.EndsWith(".network", StringComparison.Ordinal)))
+            var isJsonLines = entry.FullName.EndsWith(".trace", StringComparison.Ordinal) || entry.FullName.EndsWith(".network", StringComparison.Ordinal);
+            if (!isJsonLines || entry.FullName.Contains('/', StringComparison.Ordinal))
             {
                 continue;
             }

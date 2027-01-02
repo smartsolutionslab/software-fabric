@@ -75,12 +75,16 @@ function isContent(literal: ts.Node): boolean {
   return name !== undefined && content(name);
 }
 
+function looksLikeAColour(node: ts.Node): boolean {
+  return (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) && colour.test(node.text);
+}
+
 /**
  * Whether a component writes a colour: any literal in its code that looks like one, wherever it is, unless it is content
  * (the value of a content key or attribute). Text and comments are not code, so Issue #393 in either never counts.
  */
 function writesColour(node: ts.Node): boolean {
-  if ((ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) && colour.test(node.text) && !isContent(node)) {
+  if (looksLikeAColour(node) && !isContent(node)) {
     return true;
   }
   return ts.forEachChild(node, writesColour) === true;

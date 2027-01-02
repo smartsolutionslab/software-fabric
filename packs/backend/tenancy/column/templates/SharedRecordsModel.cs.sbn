@@ -76,7 +76,7 @@ public static class SharedRecordsModel
                 {
                     // Deleting a shared record must not reach the tenants' rows that reference it, which no change tracker
                     // has loaded: the database itself would delete or change every tenant's.
-                    if (entity.GetForeignKeys().FirstOrDefault(key => !key.IsOwnership && key.PrincipalEntityType.IsSharedByAllTenants() && ChangesDependents(key.DeleteBehavior)) is { } cascading)
+                    if (entity.GetForeignKeys().FirstOrDefault(CascadesFromASharedRecord) is { } cascading)
                     {
                         throw new InvalidOperationException(
                             $"{entity.ClrType.Name} references {cascading.PrincipalEntityType.ClrType.Name}, which is shared by all tenants, with a delete that cascades ({cascading.DeleteBehavior}): deleting a shared record would change every tenant's {entity.ClrType.Name} records. Configure OnDelete(DeleteBehavior.Restrict), NoAction or ClientSetNull.");
@@ -96,6 +96,9 @@ public static class SharedRecordsModel
             }
         }
     }
+
+    private static bool CascadesFromASharedRecord(IReadOnlyForeignKey key) =>
+        !key.IsOwnership && key.PrincipalEntityType.IsSharedByAllTenants() && ChangesDependents(key.DeleteBehavior);
 
     /// <summary>Whether deleting the principal deletes or changes its dependents in the database (or through EF Core for the ones it has loaded, ClientCascade).</summary>
     private static bool ChangesDependents(DeleteBehavior behavior) =>

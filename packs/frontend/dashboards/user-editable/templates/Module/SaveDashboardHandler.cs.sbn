@@ -113,16 +113,19 @@ public sealed class SaveDashboardHandler(
         HashSet<string> keys = [with(StringComparer.Ordinal)];
         foreach (var placement in command.Widgets)
         {
-            if (placement is null || string.IsNullOrWhiteSpace(placement.Key) || placement.Key.Length > 64 || !keys.Add(placement.Key))
+            if (placement is null || !TakesAKeyOfItsOwn(placement, keys))
             {
                 return DashboardsFailures.InvalidWidget(
                     placement?.Key,
                     "needs a key of 1 to 64 characters that no other widget on the dashboard has.");
             }
 
-            if (placement.Source is null || !catalog.TryFind(
-                placement.Source,
-                out var widget) || !await access.AllowsAsync(widget, cancellationToken))
+            if (placement.Source is null || !catalog.TryFind(placement.Source, out var widget))
+            {
+                return DashboardsFailures.UnknownWidget(placement.Source);
+            }
+
+            if (!await access.AllowsAsync(widget, cancellationToken))
             {
                 return DashboardsFailures.UnknownWidget(placement.Source);
             }
@@ -150,6 +153,12 @@ public sealed class SaveDashboardHandler(
 
         return null;
     }
+
+    /// <summary>Whether its key is valid and no earlier widget of the request took it into <paramref name="keys"/>, where it goes.</summary>
+    private static bool TakesAKeyOfItsOwn(
+        WidgetPlacement placement,
+        HashSet<string> keys) =>
+        !string.IsNullOrWhiteSpace(placement.Key) && placement.Key.Length <= 64 && keys.Add(placement.Key);
 }
 {{ else if module.values["module.style"] == "ddd" ~}}
 {{~ strict = module.values["module.ddd-depth"] == "strict" ~}}
@@ -299,12 +308,22 @@ public sealed class SaveDashboardHandler(
         // A missing widget, or one without a key, is the dashboard's to refuse.
         foreach (var placed in widgets.Where(widget => widget is not null && !string.IsNullOrWhiteSpace(widget.Key)))
         {
-            if (placed.Source is null || !catalog.TryFind(
-                placed.Source,
-                out var widget) || !await access.AllowsAsync(widget, cancellationToken))
+            if (placed.Source is null || !catalog.TryFind(placed.Source, out var widget))
             {
                 return DashboardsFailures.UnknownWidget({{ if strict }}placed.Source is { } source ? WidgetSource.From(source) : null{{ else }}placed.Source{{ end }});
             }
+
+{{~ if strict ~}}
+            if (!await access.AllowsAsync(widget, cancellationToken))
+            {
+                return DashboardsFailures.UnknownWidget(WidgetSource.From(placed.Source));
+            }
+{{~ else ~}}
+            if (!await access.AllowsAsync(widget, cancellationToken))
+            {
+                return DashboardsFailures.UnknownWidget(placed.Source);
+            }
+{{~ end ~}}
 
             var fits = widget.Kind == WidgetKind.Chart ? ChartVisuals.Contains(
                 placed.Visual,
@@ -499,9 +518,12 @@ public sealed class SaveDashboardHandler(
         foreach (var placed in widgets.Where(widget => widget is not null && !string.IsNullOrWhiteSpace(widget.Key)))
 {{~ end ~}}
         {
-            if (placed.Source{{ absent }} is null || !catalog.TryFind(
-                placed.Source{{ value }},
-                out var widget) || !await access.AllowsAsync(widget, cancellationToken))
+            if (placed.Source{{ absent }} is null || !catalog.TryFind(placed.Source{{ value }}, out var widget))
+            {
+                return DashboardsFailures.UnknownWidget(placed.Source);
+            }
+
+            if (!await access.AllowsAsync(widget, cancellationToken))
             {
                 return DashboardsFailures.UnknownWidget(placed.Source);
             }

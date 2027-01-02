@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 
 namespace {{ namespace }}.BuildingBlocks.Identity;
@@ -30,11 +31,14 @@ public sealed class TokenNamesAPerson : AuthorizationHandler<TokenNamesAPerson>,
         {{ not_null "requirement" }}
 
         // A policy may hold both variants, and each is handed both: decide by the requirement, not by this instance.
-        if (context.User.SubjectId() is not null || (requirement.applicationsToo && context.User.IsApplication()))
+        if (requirement.Admits(context.User))
         {
             context.Succeed(requirement);
         }
 
         return Task.CompletedTask;
     }
+
+    private bool Admits(ClaimsPrincipal caller) =>
+        caller.SubjectId() is not null || (applicationsToo && caller.IsApplication());
 }

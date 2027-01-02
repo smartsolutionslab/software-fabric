@@ -27,10 +27,7 @@ public static class IdempotentRetry
             var request = arguments.Outcome.Result?.RequestMessage ?? arguments.Context.GetRequestMessage();
 
             // Without a request the method is unknown, and an unknown method is not retried.
-            if (request is null || !(IsIdempotent(request.Method) || IsMarked(request)))
-            {
-                return ValueTask.FromResult(false);
-            }
+            if (request is null || !MayBeSentTwice(request)) return ValueTask.FromResult(false);
 
             return ValueTask.FromResult(HttpClientResiliencePredicates.IsTransient(arguments.Outcome));
         };
@@ -54,6 +51,8 @@ public static class IdempotentRetry
             return builder.AddHttpMessageHandler(() => new RetryEveryMethodMarker());
         }
     }
+
+    private static bool MayBeSentTwice(HttpRequestMessage request) => IsIdempotent(request.Method) || IsMarked(request);
 
     /// <summary>RFC 9110, section 9.2.2. POST and PATCH are the methods it leaves out.</summary>
     private static bool IsIdempotent(HttpMethod method) =>

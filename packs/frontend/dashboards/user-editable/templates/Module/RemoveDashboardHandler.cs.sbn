@@ -158,7 +158,7 @@ public sealed class RemoveDashboardHandler(
 
 {{~ if option ~}}
         var found = await aggregates.LoadAsync<Dashboard>(command.Id, cancellationToken);
-        if (!found.HasValue || found.Value.IsRemoved() || found.Value.Owner != DashboardOwner.From(subject))
+        if (!found.HasValue || !found.Value.IsOpenTo(DashboardOwner.From(subject)))
         {
             return {{ fail "Unit" ("DashboardsFailures.NotFound(command.Id" + (module.values["module.ddd-depth"] == "strict" ? "" : ".Value") + ")") }};
         }
@@ -166,7 +166,7 @@ public sealed class RemoveDashboardHandler(
         var dashboard = found.Value;
 {{~ else ~}}
         var dashboard = await aggregates.LoadAsync<Dashboard>(command.Id, cancellationToken);
-        if (dashboard is null || dashboard.IsRemoved() || dashboard.Owner != DashboardOwner.From(subject))
+        if (dashboard is null || !dashboard.IsOpenTo(DashboardOwner.From(subject)))
         {
             return {{ fail "Unit" ("DashboardsFailures.NotFound(command.Id" + (module.values["module.ddd-depth"] == "strict" ? "" : ".Value") + ")") }};
         }

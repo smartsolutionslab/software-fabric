@@ -77,7 +77,9 @@ public sealed partial class ModuleRulesTests
             var rule = file.Target[(Rules.Length + ModulePrefix.Length)..^".cs".Length];
             rules.Add(rule);
             var generic = pack.Files.SingleOrDefault(candidate => candidate.Target == $"{Rules}Module{rule}.cs");
-            if (generic is null || generic.PerModule || !Source(pack, generic).Contains($"public abstract class Module{rule}(", StringComparison.Ordinal))
+            var isWrittenOnce = generic is { PerModule: false }
+                && Source(pack, generic).Contains($"public abstract class Module{rule}(", StringComparison.Ordinal);
+            if (!isWrittenOnce)
             {
                 findings.Add($"{pack.Option} writes no abstract Module{rule} once per project");
             }

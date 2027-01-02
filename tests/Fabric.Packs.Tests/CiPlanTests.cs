@@ -232,7 +232,8 @@ public sealed class CiPlanTests : IDisposable
             var line = lines[index];
             var heredoc = line.IndexOf("<<", StringComparison.Ordinal);
             var assignment = line.IndexOf('=', StringComparison.Ordinal);
-            if (heredoc > 0 && (assignment < 0 || heredoc < assignment))
+            var opensAHeredoc = heredoc > 0 && (assignment < 0 || heredoc < assignment);
+            if (opensAHeredoc)
             {
                 var delimiter = line[(heredoc + 2)..];
                 List<string> value = [];

@@ -271,13 +271,20 @@ public static class ChoiceResolver
             Dictionary<string, IReadOnlyList<string>> next = [];
             foreach (var dimension in dimensions)
             {
-                if (!fixedValues.ContainsKey(dimension.Id) && defaultOf(dimension, view) is { } value && IsActive(dimension, view))
+                if (fixedValues.ContainsKey(dimension.Id) || !IsActive(dimension, view))
+                {
+                    continue;
+                }
+
+                if (defaultOf(dimension, view) is { } value)
                 {
                     next.Add(dimension.Id, value);
                 }
             }
 
-            if (next.Count == defaults.Count && next.All(entry => defaults.TryGetValue(entry.Key, out var previous) && previous.SequenceEqual(entry.Value)))
+            var hasSettled = next.Count == defaults.Count
+                && next.All(entry => defaults.TryGetValue(entry.Key, out var previous) && previous.SequenceEqual(entry.Value));
+            if (hasSettled)
             {
                 return next;
             }
@@ -315,13 +322,14 @@ public static class ChoiceResolver
 
         foreach (var dimension in dimensions)
         {
+            var lacksAValue = IsActive(dimension, values) && !values.ContainsKey(dimension.Id);
             if (misplaced.Contains(dimension.Id))
             {
                 errors.Add(
                     $"{dimension.Id} is set to {string.Join(", ", explicitValues[dimension.Id])}, but it only applies when {dimension.ActiveWhen}, " +
                     $"and {ConditionEvaluator.DescribeActual(dimension.ActiveWhen!, values)}.");
             }
-            else if (IsActive(dimension, values) && !values.ContainsKey(dimension.Id) && !misplaced.Contains(dimension.ActiveWhen?.Dimension ?? string.Empty))
+            else if (lacksAValue && !misplaced.Contains(dimension.ActiveWhen?.Dimension ?? string.Empty))
             {
                 errors.Add(dimension.DefaultFrom is { } followed
                     ? $"{dimension.Id} has no value: its default follows {followed}, and {DescribeFollowed(dimension, followed, values)}; " +

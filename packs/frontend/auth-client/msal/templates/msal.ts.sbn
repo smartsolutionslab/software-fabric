@@ -9,9 +9,10 @@ import { msalConfig } from './msalConfig';
 export function createMsal(): PublicClientApplication {
   const msal = new PublicClientApplication(msalConfig);
   msal.addEventCallback(({ eventType, payload }) => {
-    if (eventType === EventType.ACQUIRE_TOKEN_SUCCESS && payload && 'accessToken' in payload) {
-      msal.setActiveAccount(payload.account);
-      rememberAccessToken(payload);
+    const acquired = eventType === EventType.ACQUIRE_TOKEN_SUCCESS ? payload : null;
+    if (acquired && 'accessToken' in acquired) {
+      msal.setActiveAccount(acquired.account);
+      rememberAccessToken(acquired);
     }
     if (eventType === EventType.LOGOUT_START) {
       forgetAccessToken();

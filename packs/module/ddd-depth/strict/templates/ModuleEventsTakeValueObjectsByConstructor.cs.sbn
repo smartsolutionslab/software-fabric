@@ -251,10 +251,7 @@ public abstract class ModuleEventsTakeValueObjectsByConstructor(string module) :
         /// </summary>
         private Type First(Type type)
         {
-            if (!type.IsGenericType || type.IsGenericTypeDefinition || !recurring.Contains(type.GetGenericTypeDefinition()))
-            {
-                return type;
-            }
+            if (!type.IsConstructedGenericType || !recurring.Contains(type.GetGenericTypeDefinition())) return type;
 
             var reading = readings[type.GetGenericTypeDefinition()];
             var arguments = type.GetGenericArguments();

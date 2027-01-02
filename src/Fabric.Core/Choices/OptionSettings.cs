@@ -118,7 +118,12 @@ internal static class OptionSettings
         (dimension, option, setting) = (null!, null!, string.Empty);
         var last = key.LastIndexOf('.');
         var optionDot = last > 0 ? key.LastIndexOf('.', last - 1) : -1;
-        if (catalog.Dimensions.ContainsKey(key) || optionDot <= 0 || !catalog.Dimensions.TryGetValue(key[..optionDot], out var found))
+        if (catalog.Dimensions.ContainsKey(key) || optionDot <= 0)
+        {
+            return false;
+        }
+
+        if (!catalog.Dimensions.TryGetValue(key[..optionDot], out var found))
         {
             return false;
         }

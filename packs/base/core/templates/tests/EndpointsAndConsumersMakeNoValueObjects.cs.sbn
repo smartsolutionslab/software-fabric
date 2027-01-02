@@ -118,7 +118,8 @@ public sealed class EndpointsAndConsumersMakeNoValueObjects : IArchitectureRule
     /// </summary>
     private static bool IsValueObjectFactory(MethodInfo method)
     {
-        if (!method.IsStatic || !Factories.Contains(method.Name) || method.DeclaringType is not { } owner) return false;
+        if (!method.IsStatic || !Factories.Contains(method.Name)) return false;
+        if (method.DeclaringType is not { } owner) return false;
         if (!IsOfTheProject(owner) || IsError(owner)) return false;
         if (method.Name == "From") return Same(method.ReturnType, owner);
 

@@ -37,9 +37,7 @@ public class ListEndpointsArePagedTests({{ integration_fixture }})
             {
                 violations.Add($"GET {path} answers a plain list; a list endpoint answers PagedResult<T>.");
             }
-            else if (IsPagedResult(schema) && !(TakesFromQuery(operation!, "page") && TakesFromQuery(
-                operation!,
-                "pageSize")))
+            else if (IsPagedResult(schema) && !TakesPageAndPageSize(operation!))
             {
                 violations.Add($"GET {path} answers PagedResult<T> but does not take page and pageSize from the query.");
             }
@@ -99,6 +97,9 @@ public class ListEndpointsArePagedTests({{ integration_fixture }})
 
     private static bool IsPagedResult(JsonNode schema) =>
         schema["$ref"]?.GetValue<string>().StartsWith(PagedResultSchema, StringComparison.Ordinal) == true;
+
+    private static bool TakesPageAndPageSize(JsonNode operation) =>
+        TakesFromQuery(operation, "page") && TakesFromQuery(operation, "pageSize");
 
     private static bool TakesFromQuery(
         JsonNode operation,

@@ -62,4 +62,5 @@ export default tseslint.config(
       ],
     },
   },
+{{ named_conditions_lint }},
 );

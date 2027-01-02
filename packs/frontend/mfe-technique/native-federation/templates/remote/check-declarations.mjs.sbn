@@ -33,7 +33,8 @@ if (error !== undefined || signal !== null) {
   // One error per line, with its details indented beneath it; the file it is in comes first.
   const errors = stdout.split(/\n(?=\S)/).filter((line) => /error TS\d+/.test(line));
   const own = errors.filter((line) => !line.slice(0, line.indexOf('(')).includes('node_modules/'));
-  if (own.length > 0 || (status !== 0 && errors.length === 0)) {
+  const failedWithoutAnError = status !== 0 && errors.length === 0;
+  if (own.length > 0 || failedWithoutAnError) {
     process.stderr.write(own.length > 0 ? `${own.join('\n')}\n` : stdout + stderr);
     process.exitCode = 1;
   }

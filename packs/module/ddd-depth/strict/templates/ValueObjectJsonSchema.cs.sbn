@@ -33,9 +33,9 @@ public static class ValueObjectJsonSchema
             return Backed(schemaOf(backing), nullable, node);
         }
 
-        if (type.ElementType is { } element
-            && ValueObjectJsonConverterFactory.BackingValue(element) is { } value
-            && node is JsonObject collection)
+        if (type.ElementType is not { } element || node is not JsonObject collection) return node;
+
+        if (ValueObjectJsonConverterFactory.BackingValue(element) is { } value)
         {
             var elements = type.Kind == JsonTypeInfoKind.Dictionary ? "additionalProperties" : "items";
             collection[elements] = Plain(schemaOf(value));

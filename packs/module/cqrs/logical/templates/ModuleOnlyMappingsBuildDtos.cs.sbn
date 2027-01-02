@@ -99,11 +99,10 @@ public abstract class ModuleOnlyMappingsBuildDtos(string module) : IArchitecture
             var code = OpCodesByValue[twoBytes ? unchecked((short)(0xFE00 | il[position + 1])) : il[position]];
             position += twoBytes ? 2 : 1;
 
-            if ((code == OpCodes.Newobj || code == OpCodes.Call || code == OpCodes.Ldtoken)
-                && method.Module.ResolveMember(
-                    BitConverter.ToInt32(il, position),
-                    typeArguments,
-                    methodArguments) is ConstructorInfo constructor)
+            var member = MayNameAConstructor(code)
+                ? method.Module.ResolveMember(BitConverter.ToInt32(il, position), typeArguments, methodArguments)
+                : null;
+            if (member is ConstructorInfo constructor)
             {
                 yield return (code, constructor);
             }
@@ -111,6 +110,9 @@ public abstract class ModuleOnlyMappingsBuildDtos(string module) : IArchitecture
             position += OperandSize(code, il, position);
         }
     }
+
+    private static bool MayNameAConstructor(OpCode code) =>
+        code == OpCodes.Newobj || code == OpCodes.Call || code == OpCodes.Ldtoken;
 
     private static int OperandSize(
         OpCode code,

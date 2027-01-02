@@ -24,3 +24,50 @@ func npm_held_updates
   end
   ret held
 end
+func named_conditions_lint
+  # 'warn' until 0.18.0, as the architecture rule ConditionsAreShortOrNamed only reports until then (generator ADR-0021).
+  vue = project["frontend.framework"] == "vue"
+  config = `  {
+    // An if condition reads like a sentence (AGENTS.md, "Project structure"): at most one && or ||, or a name that says
+    // what holds.
+    files: ['**/*.{js,mjs,ts,${web}}'],
+    plugins: {
+      conditions: {
+        rules: {
+          'short-or-named': {
+            meta: { type: 'suggestion' },
+            create(context) {
+              const count = (node) =>
+                (context.sourceCode.visitorKeys[node.type] ?? [])
+                  .flatMap((key) => node[key] ?? [])
+                  .filter(Boolean)
+                  .reduce((sum, child) => sum + count(child), ['&&', '||'].includes(node.operator) ? 1 : 0);
+              const check = (test) => {
+                if (count(test) > 1) {
+                  context.report({
+                    node: test,
+                    message:
+                      'This condition has more than one && or ||. Give it a name that says what holds: a function, a ' +
+                      'property or a const.',
+                  });
+                }
+              };
+${visitor}
+            },
+          },
+        },
+      },
+    },
+    rules: { 'conditions/short-or-named': 'warn' },
+  }`
+  visitor = "              return { IfStatement: (node) => check(node.test) };"
+  if vue
+    visitor = `              const script = { IfStatement: (node) => check(node.test) };
+              // A .vue file's template is not the script's tree: its parser visits the template apart.
+              const template = context.sourceCode.parserServices?.defineTemplateBodyVisitor;
+              const branch = 'VAttribute[directive=true][key.name.name=/^(if|else-if)$/] > VExpressionContainer';
+              return template ? template({ [branch]: (node) => check(node.expression) }, script) : script;`
+  end
+  config = config | string.replace "${web}" (vue ? "vue" : "tsx")
+  ret config | string.replace "${visitor}" visitor
+end

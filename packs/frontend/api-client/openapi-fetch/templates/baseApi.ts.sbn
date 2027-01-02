@@ -47,6 +47,11 @@ function renewedSince(sent: Headers) {
   const current = headers.get('Authorization');
   return current !== null && current !== sent.get('Authorization');
 }
+
+/** Whether there is a token the host has not refused yet: one renewed meanwhile, or one renewed now. */
+async function hasNewToken(refused: Headers) {
+  return renewedSince(refused) || (await {{ unauthorized }}.renew());
+}
 {{~ end ~}}
 {{~ end ~}}
 {{~ if unauthorized != "" ~}}
@@ -60,7 +65,7 @@ async function send(request: Request) {
   const again = request.clone();
   const response = await fetch(request);
 {{~ if slots["web.api-headers"] != "" ~}}
-  if (response.status !== 401 || !(renewedSince(request.headers) || (await {{ unauthorized }}.renew()))) {
+  if (response.status !== 401 || !(await hasNewToken(request.headers))) {
 {{~ else ~}}
   if (response.status !== 401 || !(await {{ unauthorized }}.renew())) {
 {{~ end ~}}

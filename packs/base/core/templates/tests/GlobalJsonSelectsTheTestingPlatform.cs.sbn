@@ -45,10 +45,7 @@ public sealed class GlobalJsonSelectsTheTestingPlatform : IArchitectureRule
             return [$"global.json is not valid JSON: {exception.Message}"];
         }
 
-        if (root.ValueKind != JsonValueKind.Object
-            || !root.TryGetProperty("test", out var test)
-            || test.ValueKind != JsonValueKind.Object
-            || !test.TryGetProperty("runner", out var runner))
+        if (Member(root, "test") is not { } test || Member(test, "runner") is not { } runner)
         {
             return [$"global.json: test.runner is missing; it must be \"{Runner}\", or dotnet test --project fails with MSB1001: Unknown switch."];
         }
@@ -60,4 +57,9 @@ public sealed class GlobalJsonSelectsTheTestingPlatform : IArchitectureRule
 
         return [];
     }
+
+    private static JsonElement? Member(
+        JsonElement element,
+        string name) =>
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var member) ? member : null;
 }

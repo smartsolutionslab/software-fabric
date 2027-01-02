@@ -63,6 +63,7 @@ export default defineConfigWithVueTs(
       ],
     },
   },
+{{ named_conditions_lint }},
 );
 {{~ else ~}}
 import js from '@eslint/js';
@@ -129,5 +130,6 @@ export default tseslint.config(
       ],
     },
   },
+{{ named_conditions_lint }},
 );
 {{~ end ~}}

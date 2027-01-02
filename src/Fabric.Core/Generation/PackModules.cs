@@ -76,11 +76,12 @@ internal static class PackModules
         {
             var pinned = pins.ToDictionary(pin => pin.Key, pin => pin.Value.Options, StringComparer.Ordinal);
             var resolution = ChoiceResolver.ResolveModule(catalog, choices, pinned);
-            if (resolution.Values is { } brought
-                && recorded?.GetValueOrDefault(module) is { } own
-                && ChangedSince(brought, own).Any())
+            if (resolution.Values is { } brought && recorded?.GetValueOrDefault(module) is { } own)
             {
-                resolution = Changed(catalog, choices, pinned, brought, own);
+                if (ChangedSince(brought, own).Any())
+                {
+                    resolution = Changed(catalog, choices, pinned, brought, own);
+                }
             }
 
             if (resolution.Values is { } values)

@@ -115,7 +115,7 @@
                 if (options.type === 'Identifier') {
                   const variable = resolve(options);
                   // The built-in undefined (a global no declaration makes), unless something shadows it: no options.
-                  if (options.name === 'undefined' && (!variable || variable.defs.length === 0)) {
+                  if (options.name === 'undefined' && !variable?.defs.length) {
                     return undefined;
                   }
                   const definition = variable?.defs.length === 1 ? variable.defs[0] : undefined;
@@ -168,11 +168,8 @@
                   }
                   for (const property of declarator.id.type === 'ObjectPattern' ? declarator.id.properties : []) {
                     const local = property.value?.type === 'AssignmentPattern' ? property.value.left : property.value;
-                    if (
-                      property.type === 'Property' &&
-                      methods.has(keyName(property)) &&
-                      local?.type === 'Identifier'
-                    ) {
+                    const isMutate = property.type === 'Property' && methods.has(keyName(property));
+                    if (isMutate && local?.type === 'Identifier') {
                       mutates.add(variableOf(local));
                     }
                   }

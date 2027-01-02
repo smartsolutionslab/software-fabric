@@ -42,13 +42,16 @@ public sealed class DeclaredParametersAreOnePerLine : IArchitectureRule
         var syntax = tree.GetRoot();
         foreach (var list in syntax.DescendantNodes().OfType<BaseParameterListSyntax>())
         {
-            if (list.Parameters.Count >= 2 && IsDeclaration(list.Parent) && !IsOnePerLine(list))
+            if (DeclaresSeveral(list) && !IsOnePerLine(list))
             {
                 var line = LineOf(list.SyntaxTree, list.SpanStart) + 1;
                 yield return $"{path}:{line}: {NameOf(list.Parent)} declares {list.Parameters.Count} parameters without each on a line of its own. Break after the opening parenthesis and after every comma.";
             }
         }
     }
+
+    private static bool DeclaresSeveral(BaseParameterListSyntax list) =>
+        list.Parameters.Count >= 2 && IsDeclaration(list.Parent);
 
     private static bool IsDeclaration(SyntaxNode? parent) =>
         parent is BaseMethodDeclarationSyntax

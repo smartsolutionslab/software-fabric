@@ -114,19 +114,22 @@ public sealed class ServicesComeThroughTheConstructor : IArchitectureRule
                 return $"{name} is named in a type not marked [{Marker}(\"why\")]; take the service itself by constructor.";
             }
 
-            if (name == "RequestServices" && holder is null && named.Parent is MemberAccessExpressionSyntax or MemberBindingExpressionSyntax)
+            if (holder is null && ReadsRequestServices(named))
             {
                 return $"RequestServices is read in a type not marked [{Marker}(\"why\")]; take the service itself by constructor.";
             }
         }
 
-        if (node is InvocationExpressionSyntax invocation && holder is null && Lookup(invocation) is { } lookup)
-        {
-            return $"{lookup} asks a provider for a service outside Wiring/ and Program.cs; take the service itself by constructor.";
-        }
+        if (holder is not null || node is not InvocationExpressionSyntax invocation) return null;
 
-        return null;
+        return Lookup(invocation) is { } lookup
+            ? $"{lookup} asks a provider for a service outside Wiring/ and Program.cs; take the service itself by constructor."
+            : null;
     }
+
+    private static bool ReadsRequestServices(IdentifierNameSyntax named) =>
+        named.Identifier.ValueText == "RequestServices"
+        && named.Parent is MemberAccessExpressionSyntax or MemberBindingExpressionSyntax;
 
     /// <summary>The lookup an invocation makes, or none; EF Core's <c>Database.GetService</c> reads EF's own services.</summary>
     private static string? Lookup(InvocationExpressionSyntax invocation)

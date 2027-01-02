@@ -528,6 +528,11 @@ gates:
   `ReportOnlyRuleUpgradeTests.A_project_with_findings_for_a_new_report_only_rule_upgrades_passes_its_tests_lists_them_and_fails_them_from_the_next_minor`).
 - What `fabric new` and `add-module` write meets the rule, as any rule's
   code does: a project's findings are its own code's.
+- Lint has no such gate. A lint rule existing projects cannot meet at once
+  is written with the severity `warn` for that release, and a pack test
+  expects `error` as soon as the generator is at the next minor release, so
+  the change cannot be forgotten
+  (`NamedConditionsLintTests` holds `conditions/short-or-named` to it).
 
 ## What an architecture rule searches
 

@@ -867,7 +867,8 @@ public static class PrimitiveBoundary
         private void Reach(Held built)
         {
             var (type, context) = built;
-            if (type.IsEnum || !type.IsGenericType || !own.Contains(type.GetGenericTypeDefinition())) return;
+            if (type.IsEnum || !type.IsGenericType) return;
+            if (!own.Contains(type.GetGenericTypeDefinition())) return;
 
             var first = usages[context!].First;
             Use(
@@ -927,6 +928,7 @@ public static class PrimitiveBoundary
                 var computed = member is PropertyInfo property && property.PropertyType.IsGenericParameter && Computes(property);
                 foreach (var (held, whole, from) in Holds(memberType, definition, true, []).ToList())
                 {
+                    var isAnAnswer = computed && whole && held.Type == typeof(bool);
                     if (held.Context is not null)
                     {
                         Reach(held);
@@ -935,9 +937,12 @@ public static class PrimitiveBoundary
                     {
                         Reach(held.Type);
                     }
-                    else if (!exempt && !(computed && whole && held.Type == typeof(bool)) && named.Add((definition, name, held.Type)))
+                    else if (!exempt && !isAnAnswer)
                     {
-                        violations.Add(Message(from ?? used.First, name, held.Type));
+                        if (named.Add((definition, name, held.Type)))
+                        {
+                            violations.Add(Message(from ?? used.First, name, held.Type));
+                        }
                     }
                 }
             }
@@ -1029,10 +1034,8 @@ public static class PrimitiveBoundary
         /// </summary>
         private bool IsBuilt(Type type)
         {
-            if (!type.IsGenericType || type.ContainsGenericParameters || !usages.ContainsKey(type.GetGenericTypeDefinition()))
-            {
-                return false;
-            }
+            if (!type.IsGenericType || type.ContainsGenericParameters) return false;
+            if (!usages.ContainsKey(type.GetGenericTypeDefinition())) return false;
 
             var definition = type.GetGenericTypeDefinition();
             var parameters = definition.GetGenericArguments();
