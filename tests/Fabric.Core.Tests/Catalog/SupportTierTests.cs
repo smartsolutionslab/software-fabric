@@ -161,15 +161,16 @@ public class SupportTierTests
     }
 
     /// <summary>
-    /// vue passed every combination of matrix run 53171937606 too, but #1161 changed its pack on main after it, so the run
-    /// did not build what main generates; it stays experimental until a run that does.
+    /// ADR-0003 (amended 2026-11-06), by the rule of #287: nightly run 53277670725 (main e0b26c2c, 2027-01-02) passed all 66
+    /// combinations. It built vue's pack as #1161 left it, which matrix run 53171937606 had not, and the pack is unchanged on
+    /// main since.
     /// </summary>
     [Fact]
-    public void An_option_whose_pack_changed_after_matrix_run_53171937606_stays_experimental()
+    public void Vue_which_every_combination_of_nightly_run_53277670725_passed_with_is_supported()
     {
         var catalog = CatalogReader.ReadFile(RepositoryRoot.File("catalog", "catalog.yaml"));
 
-        catalog.Dimensions["frontend.framework"].Options["vue"].Tier.ShouldBe(SupportTier.Experimental);
+        catalog.Dimensions["frontend.framework"].Options["vue"].Tier.ShouldBe(SupportTier.Supported);
     }
 
     [Fact]

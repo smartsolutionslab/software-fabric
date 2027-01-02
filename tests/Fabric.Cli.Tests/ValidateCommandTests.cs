@@ -2,13 +2,16 @@ namespace Fabric.Cli.Tests;
 
 public class ValidateCommandTests
 {
-    [Fact]
-    public void A_valid_profile_exits_zero()
+    [Theory]
+    [InlineData("saas-standard-react")]
+    [InlineData("saas-standard-vue")]
+    [InlineData("saas-services-vue")]
+    public void A_valid_profile_exits_zero(string profile)
     {
-        var run = CliRun.Of("validate", "--profile", "saas-standard-react", "--catalog", Paths.RepositoryCatalog);
+        var run = CliRun.Of("validate", "--profile", profile, "--catalog", Paths.RepositoryCatalog);
 
         run.ExitCode.ShouldBe(0);
-        run.Output.ShouldStartWith("valid: profile saas-standard-react");
+        run.Output.ShouldStartWith($"valid: profile {profile}");
         // Every option it chooses is supported, so nothing is warned about (ADR-0003).
         run.Error.ShouldBeEmpty();
     }
