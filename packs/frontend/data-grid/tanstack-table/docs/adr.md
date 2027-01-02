@@ -21,5 +21,5 @@ A list longer than a page has a pager of its own, `ListPager`, below the table o
 {{~ end ~}}
 {{~ if object.has_key(project, "frontend.routing") && (project["frontend.routing"] == "react-router" || project["frontend.routing"] == "vue-router") ~}}
 
-A list's page and page size live in the address (`usePageAddress`, `src/lib/paging.ts`), so a link, a reload and Back show the same rows. A page or page size the host would refuse (below 1, a page size above 100, not a whole number) reads as the default; the defaults stay out of the address and the rest of it is kept. Choosing a page adds a history entry; choosing a page size starts from the first page.
+A list's page and page size live in the address (`usePageAddress`, `src/lib/paging.ts`), so a link, a reload and Back show the same rows. A page or page size the host would refuse (below 1, a page size above 100, not a whole number) reads as the default; the defaults stay out of the address and the rest of it is kept. Choosing a page adds a history entry; choosing a page size starts from the first page. Either is a view transition, as every navigation of the app is.
 {{~ end ~}}

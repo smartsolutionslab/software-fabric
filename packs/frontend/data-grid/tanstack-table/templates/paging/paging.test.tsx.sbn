@@ -1,11 +1,16 @@
-import { cleanup, renderHook } from '@testing-library/react';
+import { cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { act, type ReactNode } from 'react';
-import { MemoryRouter, useLocation } from 'react-router';
-import { afterEach, expect, test } from 'vitest';
+import { createMemoryRouter, MemoryRouter, useLocation } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
+import { afterEach, expect, test, vi } from 'vitest';
 import { usePageAddress } from './paging';
 
 // Without Vitest's globals, Testing Library does not unmount between tests by itself.
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  Reflect.deleteProperty(document, 'startViewTransition');
+});
 
 // The hook at an address, with the address it leads to.
 function renderAddress(entry: string, pageSize?: number) {
@@ -74,4 +79,38 @@ test('paging keeps the fragment of the address', () => {
   act(() => result.current.address.goToPage(2));
   expect(result.current.search).toBe('?status=open&page=2');
   expect(result.current.hash).toBe('#results');
+});
+
+/** A list's paging controls, for a test in a data router, as src/providers/AppRouter.tsx runs the app. */
+function PagingControls() {
+  const { goToPage, choosePageSize } = usePageAddress();
+  return (
+    <>
+      <button onClick={() => goToPage(2)}>Page 2</button>
+      <button onClick={() => choosePageSize(50)}>50 per page</button>
+    </>
+  );
+}
+
+test.each([
+  ['a page', 'Page 2', '?status=open&page=2'],
+  ['a page size', '50 per page', '?status=open&pageSize=50'],
+])('choosing %s is a view transition where the browser has the API', async (_choice, button, search) => {
+  // A stand-in for the browser's API: it runs the update at once, as a transition that is skipped does.
+  const startViewTransition = vi.fn((update: () => unknown) => {
+    const done = Promise.resolve(update()).then(() => undefined);
+    return { finished: done, ready: done, updateCallbackDone: done, skipTransition: () => undefined };
+  });
+  Object.defineProperty(document, 'startViewTransition', { value: startViewTransition, configurable: true });
+  const router = createMemoryRouter([{ path: '*', element: <PagingControls /> }], {
+    initialEntries: ['/invoices?status=open#results'],
+  });
+  render(<RouterProvider router={router} />);
+
+  await userEvent.click(screen.getByRole('button', { name: button }));
+
+  await waitFor(() => expect(router.state.location.search).toBe(search));
+  expect(router.state.location.hash).toBe('#results');
+  expect(router.state.historyAction).toBe('PUSH');
+  expect(startViewTransition).toHaveBeenCalledOnce();
 });
