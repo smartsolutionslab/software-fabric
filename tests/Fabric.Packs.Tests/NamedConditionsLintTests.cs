@@ -105,14 +105,14 @@ public sealed class NamedConditionsLintTests
             """);
 
         var (exitCode, output) = Shell.Run(
-            Path.Combine(project.ProjectDirectory, "web", "app", "written"),
+            Path.Combine(project.ProjectDirectory, "web", "app"),
             "pnpm",
             "exec",
             "eslint",
             "--no-inline-config",
             "--config",
-            "eslint.config.js",
-            ".");
+            "written/eslint.config.js",
+            "written");
 
         files.Count.ShouldBeGreaterThan(100);
         exitCode.ShouldBe(0, output);
