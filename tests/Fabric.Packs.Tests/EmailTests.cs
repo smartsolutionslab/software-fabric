@@ -18,6 +18,8 @@ public sealed class EmailTests
 
     private const string ArchitectureTests = "tests/Architecture.Tests/Architecture.Tests.csproj";
 
+    private const string ReactionRule = "tests/Architecture.Tests/Rules/NoDomainEventReactionSendsEmail.cs";
+
     private static readonly string[] EmailFiles =
     [
         "src/BuildingBlocks/Email/IEmailSender.cs",
@@ -63,6 +65,66 @@ public sealed class EmailTests
         }
         """;
 
+    private const string InvoicePaidEvent = """
+        using Shop.BuildingBlocks.Domain;
+
+        namespace Shop.Modules.Billing.Domain.Invoices.Events;
+
+        public sealed record InvoicePaid(string Customer) : IDomainEvent;
+        """;
+
+    private const string InvoicePaidContract = """
+        namespace Shop.Contracts.Billing;
+
+        public sealed record InvoicePaidV1(string Customer) : IntegrationEvent;
+        """;
+
+    private const string ReactionSendingEmail = """
+        using Shop.BuildingBlocks.DomainEvents;
+        using Shop.BuildingBlocks.Email;
+        using Shop.Modules.Billing.Domain.Invoices.Events;
+
+        namespace Shop.Modules.Billing.Application;
+
+        public sealed class InvoicePaidMailReaction(IEmailSender sender) : IDomainEventReaction<InvoicePaid>
+        {
+            public Task ReactAsync(
+                InvoicePaid domainEvent,
+                CancellationToken cancellationToken) =>
+                sender.SendAsync(new EmailMessage("a@example.com", "Paid", "Thank you."), cancellationToken);
+        }
+        """;
+
+    private const string ReactionSendingNothing = """
+        using Shop.BuildingBlocks.DomainEvents;
+        using Shop.Modules.Billing.Domain.Invoices.Events;
+
+        namespace Shop.Modules.Billing.Application;
+
+        public sealed class InvoicePaidReaction(TimeProvider time) : IDomainEventReaction<InvoicePaid>
+        {
+            public Task ReactAsync(
+                InvoicePaid domainEvent,
+                CancellationToken cancellationToken) =>
+                Task.Delay(TimeSpan.Zero, time, cancellationToken);
+        }
+        """;
+
+    private const string ConsumerSendingEmail = """
+        using Shop.BuildingBlocks.Email;
+        using Shop.Contracts.Billing;
+
+        namespace Shop.Modules.Billing.Application.Consumers;
+
+        public sealed class InvoicePaidV1Consumer(IEmailSender sender)
+        {
+            public Task HandleAsync(
+                InvoicePaidV1 message,
+                CancellationToken cancellationToken) =>
+                sender.SendAsync(new EmailMessage(message.Customer, "Paid", "Thank you."), cancellationToken);
+        }
+        """;
+
     [Fact]
     public void The_dimension_is_project_scoped_changeable_and_none_by_default_with_smtp_as_its_one_other_option()
     {
@@ -100,6 +162,84 @@ public sealed class EmailTests
             paths.ShouldNotContain(path => EmailFiles.Contains(path), profile);
             paths.ShouldContain("tests/Architecture.Tests/Rules/NoEmail.cs", profile);
         }
+    }
+
+    /// <summary>
+    /// A domain-event reaction that throws is logged and never retried, so an e-mail it sends is lost while the server is
+    /// down (#1170). Only a consumer's message is retried; what becomes of it then differs by transport.
+    /// </summary>
+    [Theory]
+    [InlineData("saas-standard-react", "", true, true)]
+    [InlineData("saas-services-vue", "", true, true)]
+    [InlineData("saas-standard-react", "backend.bus.transport=none", true, false)]
+    [InlineData("industrial-event-driven-mfe", "", false, true)]
+    [InlineData("lean-crud", "", false, false)]
+    public void The_pack_says_to_send_from_a_consumer_and_never_from_a_reaction_where_there_are_any(
+        string profile,
+        string choice,
+        bool reactions,
+        bool deadLetters)
+    {
+        var files = Files(profile, [Smtp, .. choice.Length == 0 ? Array.Empty<string>() : [choice]]);
+        var agents = EmailSection(files["AGENTS.md"]);
+        var adr = files["docs/adr/fabric/backend-email-smtp.md"];
+        var sender = files["src/BuildingBlocks/Email/IEmailSender.cs"];
+
+        agents.ShouldContain("- Send from an integration event's consumer, never from an endpoint");
+        foreach (var text in (string[])[agents, adr])
+        {
+            text.ShouldNotContain("consumer or a domain-event reaction");
+            text.ShouldNotContain("consumer or reaction");
+            text.Contains("ever from a domain-event reaction", StringComparison.Ordinal).ShouldBe(reactions, text);
+            text.Contains("nothing retries it", StringComparison.Ordinal).ShouldBe(reactions, text);
+            text.Contains("NoDomainEventReactionSendsEmail", StringComparison.Ordinal).ShouldBe(reactions, text);
+            text.Contains("dead-letter", StringComparison.Ordinal).ShouldBe(deadLetters, text);
+            text.Contains("outbox_messages", StringComparison.Ordinal).ShouldBe(!deadLetters, text);
+        }
+
+        adr.ShouldNotContain("dead letter");
+        sender.ShouldNotContain("reaction");
+        files.ContainsKey(ReactionRule).ShouldBe(reactions);
+    }
+
+    [Fact]
+    public void A_module_of_another_style_brings_the_rule_against_reactions_that_send_email()
+    {
+        using var project = new GeneratedProject(Profile, Smtp);
+        File.Exists(Path.Combine(project.ProjectDirectory, ReactionRule)).ShouldBeFalse();
+
+        project.Regenerate(("billing", ["module.style=ddd"]));
+
+        File.Exists(Path.Combine(project.ProjectDirectory, ReactionRule)).ShouldBeTrue();
+        EmailSection(File.ReadAllText(Path.Combine(project.ProjectDirectory, "AGENTS.md")))
+            .ShouldContain("Never from a domain-event reaction");
+    }
+
+    [Fact]
+    public void A_reaction_that_takes_the_sender_fails_the_architecture_tests_and_a_consumer_that_does_passes()
+    {
+        using var project = new GeneratedProject("saas-standard-react", Smtp);
+        project.AddModule("billing");
+        project.Write("src/Modules/Billing/Billing.Domain/Invoices/Events/InvoicePaid.cs", InvoicePaidEvent);
+        project.Write("src/Contracts/Billing/InvoicePaidV1.cs", InvoicePaidContract);
+        project.Write("src/Modules/Billing/Billing.Application/InvoicePaidReaction.cs", ReactionSendingNothing);
+        project.Write("src/Modules/Billing/Billing.Application/Consumers/InvoicePaidV1Consumer.cs", ConsumerSendingEmail);
+        project.Build();
+
+        var (cleanExitCode, cleanOutput) = project.Test(ArchitectureTests);
+        cleanExitCode.ShouldBe(0, cleanOutput);
+
+        project.Write("src/Modules/Billing/Billing.Application/InvoicePaidMailReaction.cs", ReactionSendingEmail);
+        project.Build();
+
+        var (exitCode, output) = project.Test(ArchitectureTests);
+
+        exitCode.ShouldNotBe(0, output);
+        output.ShouldContain("failed: 1");
+        output.ShouldContain("NoDomainEventReactionSendsEmail");
+        output.ShouldContain("Shop.Modules.Billing.Application.InvoicePaidMailReaction takes IEmailSender");
+        output.ShouldNotContain("InvoicePaidReaction takes");
+        output.ShouldNotContain("InvoicePaidV1Consumer takes");
     }
 
     [Fact]
@@ -279,6 +419,15 @@ public sealed class EmailTests
         exitCode.ShouldBe(0, output);
         output.ShouldContain("failed: 0");
         output.ShouldContain("succeeded: 2");
+    }
+
+    /// <summary>The e-mail section of an AGENTS.md, without the sections of the other packs.</summary>
+    private static string EmailSection(string agents)
+    {
+        const string heading = "## E-mail: SMTP";
+        var section = agents[agents.IndexOf(heading, StringComparison.Ordinal)..];
+        var next = section.IndexOf("\n## ", StringComparison.Ordinal);
+        return next < 0 ? section : section[..next];
     }
 
     private static Dictionary<string, string> Files(string profile, params string[] overrides)

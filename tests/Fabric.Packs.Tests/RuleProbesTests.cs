@@ -360,6 +360,7 @@ public sealed partial class RuleProbesTests
             ("McpClientsAreCreatedOnlyByTheBuildingBlocks", "Sdk = \"ModelContextProtocol\"", "Sdk = \"ModelContextProtocols\""),
             ("ModulesSearchOnlyTheirOwnVectors", "if (context.IsGenericParameter)", "if (context.IsEnum)"),
             ("ModulesUseOnlyTheirOwnContainer", "if (owner.IsGenericParameter)", "if (owner.IsEnum)"),
+            ("NoDomainEventReactionSendsEmail", "typeof(IEmailSender).IsAssignableFrom", "typeof(IEmailSender).IsSubclassOf"),
             ("NoSmtpPasswordInSettings", "name.Equals(\"SmtpPassword\"", "name.Equals(\"SmtpPasswords\""),
             ("OnlyTheEmailWiringNamesMailKit", "[\"MailKit\", ", "[\"MailKits\", "),
             ("OpenAIGeneratesTheProjectsEmbeddings", LogsEmbeddings, NamesEmbeddings),
