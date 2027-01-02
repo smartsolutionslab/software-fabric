@@ -32,6 +32,12 @@ The generator, not a generated project. It turns a set of choices from
   the same configuration as generated projects): `PackManifest.cs` holds `PackManifest`. That counts every kind: a
   class, record, struct, interface, enum or delegate, however small, gets its own file. Only types nested inside
   another type, and generated code, are exempt. A Release build fails on a violation.
+- An `if` condition is very short, with at most one `&&` or `||`, or has a name that says what holds: not
+  `if (pack.Modules.Count > 0 && found && dimension.Scope == DimensionScope.Module)` but
+  `if (pack.Modules.Count > 0 && isModuleScoped)`. The name is a method's, a property's or a `bool` local's. A pattern
+  (`is "a" or "b"`) is one check. Name what holds in the domain's words, not how it was found out and not as a
+  negation; two guards with the same exit are fine. Templates follow it too. Tests fail on a longer one
+  (`NamedConditionsTests`, `NamedConditionsLintTests`); a `while`, a `?:` and a returned condition are not checked.
 - Never silence a rule with `#pragma`, `[SuppressMessage]`, `NoWarn` or an `.editorconfig` severity; change the code.
 - In `Fabric.Packs.Tests`, hand `Generator.New`, `AddModule` and `Regenerate` `Repository.GeneratorPacks`, never
   `Repository.Packs.Packs`: CI runs a pull request's tests by the packs each class used (#987), and a test
