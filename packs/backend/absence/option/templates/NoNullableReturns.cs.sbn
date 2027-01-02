@@ -49,11 +49,17 @@ public sealed class NoNullableReturns : IArchitectureRule
     private static bool ReturnsNullableReference(MethodInfo method)
     {
         var returned = Nullability.Create(method.ReturnParameter);
-        if (returned.Type.IsGenericType && returned.Type.GetGenericTypeDefinition() is var definition && (definition == typeof(Task<>) || definition == typeof(ValueTask<>)))
+        if (IsATaskOfAValue(returned.Type))
         {
             returned = returned.GenericTypeArguments[0];
         }
 
         return !returned.Type.IsValueType && returned.ReadState == NullabilityState.Nullable;
+    }
+
+    private static bool IsATaskOfAValue(Type type)
+    {
+        var definition = type.IsGenericType ? type.GetGenericTypeDefinition() : null;
+        return definition == typeof(Task<>) || definition == typeof(ValueTask<>);
     }
 }

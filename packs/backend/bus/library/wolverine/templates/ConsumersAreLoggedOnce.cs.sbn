@@ -201,6 +201,9 @@ public sealed class ConsumersAreLoggedOnce : IArchitectureRule
     private static int LineOf(InvocationExpressionSyntax call) =>
         call.ArgumentList.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
 
+    private static bool ReportsTheException(Entry entry) =>
+        entry is { Level: LogLevel.Error, Exception: InvalidOperationException } && entry.Field("Outcome") == "Threw";
+
     private static async Task<List<string>> ProbeAsync()
     {
         List<string> violations = [];
@@ -214,7 +217,7 @@ public sealed class ConsumersAreLoggedOnce : IArchitectureRule
 
         await bus.InvokeAsync(new ProbeEvent(Fails: false), CancellationToken.None);
         var succeeded = recorder.Entries.Where(entry => entry.Field("UseCase") == consumer).ToList();
-        if (succeeded.Count != 1 || succeeded[0].Level != LogLevel.Information || succeeded[0].Field("Outcome") != "Succeeded")
+        if (succeeded is not [{ Level: LogLevel.Information } only] || only.Field("Outcome") != "Succeeded")
         {
             violations.Add($"A consumer run that succeeded wrote {Describe(succeeded)}; expected one entry at Information with the outcome Succeeded.");
         }
@@ -247,7 +250,7 @@ public sealed class ConsumersAreLoggedOnce : IArchitectureRule
         }
 
         var failed = recorder.Entries.Where(entry => entry.Field("UseCase") == consumer).ToList();
-        if (failed.Count != attempts.Count || failed.Any(entry => entry.Level != LogLevel.Error || entry.Field("Outcome") != "Threw" || entry.Exception is not InvalidOperationException))
+        if (failed.Count != attempts.Count || !failed.All(ReportsTheException))
         {
             violations.Add($"A consumer that throws wrote {Describe(failed)}; expected one entry per run at Error with the outcome Threw and its exception.");
         }

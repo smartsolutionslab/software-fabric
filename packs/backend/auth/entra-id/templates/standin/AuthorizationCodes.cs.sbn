@@ -33,17 +33,19 @@ public sealed class AuthorizationCodes(TimeProvider time)
         string redirectUri,
         string verifier)
     {
-        if (!pending.TryGetValue(code, out var sign)
-            || sign.Expires <= time.GetUtcNow()
-            || !string.Equals(redirectUri, sign.RedirectUri, StringComparison.Ordinal)
-            || !string.Equals(
-                Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))),
-                sign.Challenge,
-                StringComparison.Ordinal))
-        {
-            return null;
-        }
+        if (!pending.TryGetValue(code, out var sign) || !IsRedeemableWith(sign, redirectUri, verifier)) return null;
 
         return pending.TryRemove(code, out _) ? sign : null;
     }
+
+    private bool IsRedeemableWith(
+        PendingCode sign,
+        string redirectUri,
+        string verifier) =>
+        sign.Expires > time.GetUtcNow()
+        && string.Equals(redirectUri, sign.RedirectUri, StringComparison.Ordinal)
+        && string.Equals(
+            Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))),
+            sign.Challenge,
+            StringComparison.Ordinal);
 }

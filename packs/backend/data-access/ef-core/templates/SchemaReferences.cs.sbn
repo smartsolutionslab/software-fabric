@@ -33,9 +33,10 @@ public static class SchemaReferences
         for (var index = 0; index < tokens.Count; index++)
         {
             var (kind, text) = tokens[index];
-            if (kind == Kind.Identifier && text == schema && At(tokens, index + 1, Kind.Period)) return true;
+            if (At(tokens, index, Kind.Identifier, schema) && At(tokens, index + 1, Kind.Period)) return true;
 
-            if (kind == Kind.Literal && NamesAnObject(tokens, index) && Qualify(text, schema)) return true;
+            if (kind != Kind.Literal || !NamesAnObject(tokens, index)) continue;
+            if (Qualify(text, schema)) return true;
         }
 
         return false;
@@ -175,7 +176,7 @@ public static class SchemaReferences
         }
 
         // E'...' is a string with backslash escapes, so E'\'' does not end at its second quote.
-        if (wordEnd == position + 1 && current is 'E' or 'e' && wordEnd < sql.Length && sql[wordEnd] == '\'')
+        if (current is 'E' or 'e' && Starts(sql, position + 1, "'"))
         {
             var (escapedEnd, escaped) = Quoted(sql, wordEnd, '\'', backslashEscapes: true);
             return (escapedEnd, (Kind.Literal, escaped));
@@ -195,7 +196,8 @@ public static class SchemaReferences
         var current = position + 1;
         while (current < sql.Length)
         {
-            if (backslashEscapes && sql[current] == '\\' && current + 1 < sql.Length)
+            var startsAnEscape = backslashEscapes && sql[current] == '\\';
+            if (startsAnEscape && current + 1 < sql.Length)
             {
                 text.Append(sql[current + 1]);
                 current += 2;

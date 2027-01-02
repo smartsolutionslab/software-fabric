@@ -104,7 +104,8 @@ public static class ValueObjectConventions
             // A Domain type's members are walked once per closed type, but never inside a walk of the same definition:
             // Node<T> holding a Node<List<T>> would otherwise construct a new type at every step.
             var definition = type.IsGenericType ? type.GetGenericTypeDefinition() : type;
-            if (type.Assembly == domain && !expanding.Contains(definition) && expanded.Add(type))
+            var mayBeWalked = type.Assembly == domain && !expanding.Contains(definition);
+            if (mayBeWalked && expanded.Add(type))
             {
                 expanding.Add(definition);
                 CollectMembers(type);

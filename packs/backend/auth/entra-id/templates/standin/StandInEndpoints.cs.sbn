@@ -201,13 +201,16 @@ public static class StandInEndpoints
             return Results.BadRequest($"The stand-in redirects to {settings.RedirectOrigin} only.");
         }
 
-        if (query["response_type"] != "code" || query["code_challenge_method"] != "S256" || query["code_challenge"] is not [{ Length: > 0 }])
+        if (!AsksForACodeWithPkce(query))
         {
             return Results.BadRequest("The stand-in answers the authorization code flow with PKCE (S256) only.");
         }
 
         return null;
     }
+
+    private static bool AsksForACodeWithPkce(IQueryCollection query) =>
+        query["response_type"] == "code" && query["code_challenge_method"] == "S256" && query["code_challenge"] is [{ Length: > 0 }];
 
     private static bool SignsIn(
         StandInSettings settings,

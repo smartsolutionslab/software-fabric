@@ -87,7 +87,7 @@ public sealed class AzureOpenAIGeneratesTheProjectsEmbeddings : IArchitectureRul
         {
             var chat = both.GetRequiredService<IChatClient>().GetService<OpenAI.Chat.ChatClient>();
             var embeddings = both.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>().GetService<OpenAI.Embeddings.EmbeddingClient>();
-            if (chat is null || embeddings is null || !ReferenceEquals(chat.Pipeline, embeddings.Pipeline))
+            if (chat is null || !ReferenceEquals(chat.Pipeline, embeddings?.Pipeline))
             {
                 violations.Add("The IChatClient and the IEmbeddingGenerator do not share one OpenAI client: each holds a pipeline of its own to the same Azure OpenAI resource.");
             }

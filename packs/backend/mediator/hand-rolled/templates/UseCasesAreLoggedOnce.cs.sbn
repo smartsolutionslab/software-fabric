@@ -149,14 +149,15 @@ public sealed class UseCasesAreLoggedOnce : IArchitectureRule
                 violations.Add($"{name} wrote its entry at {entry.Level} with the outcome {entry.Field("Outcome")}; expected {level} and {outcome}.");
             }
 
-            if (outcome == "Threw"
-                && level == LogLevel.Error
-                && (thrown is null || !ReferenceEquals(entry.Exception, thrown)))
+            var threwAtError = outcome == "Threw" && level == LogLevel.Error;
+            var attachesTheException = thrown is not null && ReferenceEquals(entry.Exception, thrown);
+            if (threwAtError && !attachesTheException)
             {
                 violations.Add($"{name} did not reach the caller as itself with its entry's exception attached.");
             }
 
-            if (outcome == "Threw" && level != LogLevel.Error && entry.Exception is not null)
+            var threwBelowError = outcome == "Threw" && level != LogLevel.Error;
+            if (threwBelowError && entry.Exception is not null)
             {
                 violations.Add($"{name} attached its exception to an entry at {entry.Level}; only an exception at Error is attached, since another's message can quote the request.");
             }
@@ -205,7 +206,8 @@ public sealed class UseCasesAreLoggedOnce : IArchitectureRule
             }
 
             var entry = entries[0];
-            if (entry.Level != level || entry.Field("Outcome") != "Threw" || entry.Field("ErrorCode") != exception.GetType().FullName)
+            var namesTheException = entry.Field("Outcome") == "Threw" && entry.Field("ErrorCode") == exception.GetType().FullName;
+            if (entry.Level != level || !namesTheException)
             {
                 violations.Add($"{name}: the entry is at {entry.Level} with the outcome {entry.Field("Outcome")} and the error code {entry.Field("ErrorCode")}; expected {level}, Threw and {exception.GetType().FullName}. The host answers it with a status, so UseCaseLog.StatusOf must map it (use-cases.exception-statuses).");
             }

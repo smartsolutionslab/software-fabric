@@ -14,14 +14,9 @@ internal sealed class PageJsonConverter : JsonConverter<Page>
         Type typeToConvert,
         JsonSerializerOptions options)
     {
-        if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out var number) && Page.TryFrom(
-            number,
-            out var page))
-        {
-            return page;
-        }
+        if (reader.TokenType != JsonTokenType.Number || !reader.TryGetInt32(out var number)) throw OutOfBounds();
 
-        throw new JsonException($"A page is a whole number from 1 to {Page.Maximum}.");
+        return Page.TryFrom(number, out var page) ? page : throw OutOfBounds();
     }
 
     public override void Write(
@@ -34,4 +29,6 @@ internal sealed class PageJsonConverter : JsonConverter<Page>
 
         writer.WriteNumberValue(value.Value);
     }
+
+    private static JsonException OutOfBounds() => new($"A page is a whole number from 1 to {Page.Maximum}.");
 }

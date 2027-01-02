@@ -585,12 +585,9 @@ public sealed class AgentTests
             {
                 node = child;
             }
-            else if (node.ValueKind == JsonValueKind.Array && int.TryParse(
-                name,
-                System.Globalization.CultureInfo.InvariantCulture,
-                out var index) && index < node.GetArrayLength())
+            else if (ItemAt(node, name) is { } item)
             {
-                node = node[index];
+                node = item;
             }
             else
             {
@@ -599,6 +596,17 @@ public sealed class AgentTests
         }
 
         return node;
+    }
+
+    /// <summary>The array's item at the index the name is, or null when there is none.</summary>
+    private static JsonElement? ItemAt(
+        JsonElement node,
+        string name)
+    {
+        var isIndex = int.TryParse(name, System.Globalization.CultureInfo.InvariantCulture, out var index);
+        if (node.ValueKind != JsonValueKind.Array || !isIndex) return null;
+
+        return index < node.GetArrayLength() ? node[index] : null;
     }
 
     /// <summary>Every <c>$ref</c> in a schema.</summary>

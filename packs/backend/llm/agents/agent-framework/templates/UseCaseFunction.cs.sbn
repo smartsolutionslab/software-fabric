@@ -304,9 +304,8 @@ internal sealed class UseCaseFunction : AIFunction
 
         if (node is not JsonObject schema) return;
 
-        if (schema["$ref"] is JsonValue reference && reference.GetValue<string>() is var pointer && pointer.StartsWith(
-            "#/",
-            StringComparison.Ordinal))
+        var pointer = (schema["$ref"] as JsonValue)?.GetValue<string>();
+        if (pointer?.StartsWith("#/", StringComparison.Ordinal) == true)
         {
             var segments = pointer[2..].Split('/');
             List<string> rebased = [];
